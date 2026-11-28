@@ -1,0 +1,33 @@
+{
+ "run": "E435.champ_s0",
+ "problem": "lane_center",
+ "experiment": "E435",
+ "arm": "champ",
+ "seed": 0,
+ "commit": "3fa57a62982ab9a501b427fa76dcd741d978a246",
+ "tag": "lane_center/E435",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 107.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 10285
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 106.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 00:11:09",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 00:11:33",
+ "ended": "2026-11-29 00:15:07"
+}

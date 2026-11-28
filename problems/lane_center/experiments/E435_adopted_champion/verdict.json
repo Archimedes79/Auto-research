@@ -1,0 +1,68 @@
+{
+ "experiment": "E435",
+ "problem": "lane_center",
+ "tag": "lane_center/E435",
+ "snapshot": "3fa57a62982ab9a501b427fa76dcd741d978a246",
+ "kind": "measure",
+ "score": "graph.topo_F1",
+ "arms": {
+  "champ": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E435.champ_s0",
+     "numbers": {
+      "graph.topo_F1": 0.70072080791277,
+      "graph.junction_F1": 0.3288709578825112,
+      "graph.F1@1.0": 0.8517503483807723,
+      "graph.lanes_found": 0.7103977328251735,
+      "graph.dup_frac": 0.061289463717192474,
+      "graph.vert100_dp": 17.141516244769043
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.005816000339109451,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E435_adopted_champion/runs/E435.champ_s0/result.json"
+    },
+    "1": {
+     "run": "E435.champ_s1",
+     "numbers": {
+      "graph.topo_F1": 0.7038300119715547,
+      "graph.junction_F1": 0.316473580107375,
+      "graph.F1@1.0": 0.8555397230011059,
+      "graph.lanes_found": 0.7173360695788137,
+      "graph.dup_frac": 0.06272897888945353,
+      "graph.vert100_dp": 17.750227754986817
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.005736997991334647,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E435_adopted_champion/runs/E435.champ_s1/result.json"
+    }
+   }
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "26e8984ef56c",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-11-29 00:18",
+ "verdict": "DONE"
+}
