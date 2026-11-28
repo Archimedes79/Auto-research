@@ -46,4 +46,15 @@ R1: the step's hard cut before the head (a token invalid at existence 0.05 or be
 joins the delivered chain.
 
 ## Conclusion
-After `research judge`: the numbers with split and denominator, the comparison with E433.nms, what follows.
+**Measured** (`research judge`, 2026-11-29, `verdict.json`: DONE). The hypothesis holds on both seeds: the 18 graph numbers and the 22
+per-scene scores equal E433.nms exactly, on checkpoints 736418d07d3c4e1c / a11129b46335dfd5 and ground truth 5a92e34113f3, evaluator
+bf49712e5977; 2.323143 M parameters, 95.326 MB peak.
+
+VAL, 873 frames in 22 scenes, seeds 0 / 1: topo F1 0.7007 / 0.7038; junction F1 0.3289 / 0.3165 (precision 0.2303 / 0.2152, recall 0.5747 /
+0.5982); F1@0.5 0.6794 / 0.6853; F1@1.0 0.8518 / 0.8555; lanes found 0.7104 / 0.7173; heading error 8.87 / 9.10 deg; duplicates 0.0613 /
+0.0627; vertices per 100 m 17.14 / 17.75.
+
+Time per frame (predict, batch 1, `cost.quiet` = 1): median 21.38 / 21.03 ms, 90th percentile 46.58 / 38.74 ms.
+
+Follows: registered as the champion under D167. Against the former champion (E427, the same weights without the two steps; graph numbers
+by an earlier evaluator): topo F1 0.675 -> 0.702 and junction F1 0.251 -> 0.323, lanes found 0.722 -> 0.714 (means of the seeds).
