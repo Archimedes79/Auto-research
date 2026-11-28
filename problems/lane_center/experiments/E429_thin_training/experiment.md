@@ -7,8 +7,8 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 {
  "id": "E429",
  "title": "stage 2 trained with random thinning of the tokens",
- "question": "on VAL: does the champion's stage 2, trained with the tokens thinned at a random spacing (0 - 3 m) in every step and the labels bridged over the removed ones, deliver a graph at least as good as the same stage 2 without thinning, with all tokens present?",
- "hypothesis": "the head learned to wire neighbours about 2 m apart, so any sparser token set breaks its chains (TRAIN: a hard 1.9 m thinning before the head lost 0.044 lanes found); trained on random spacings it wires any spacing; with all tokens present the graph stays about the same, and the gain shows once tokens are thinned (E430)",
+ "question": "on VAL, with all tokens present: does the champion's stage 2, trained with the tokens thinned at a random spacing (0 - 3 m) in every step (labels made on the table contracted to the nodes with a token), deliver a graph no worse than the same stage 2 without thinning? Whether it wires a thinned token set better is E430's question",
+ "hypothesis": "random spacings in training do not take away the dense wiring: with all tokens present topo F1 stays within the band and lanes found and junction F1 within 0.01",
  "prediction": 0.0,
  "kind": "compare",
  "control": "retrain",
@@ -25,10 +25,13 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 ```
 
 ## Why
-A sparser set of tokens would remove duplicates and false forks (TRAIN: thinning before the head raised junction F1 by up to 0.13), but the
-head wires only the spacing it saw. Random thinning in training is the cheapest way to a head that wires any spacing; the old `token_drop`
-(removed D117) dropped the targets with the token instead of bridging them. Here the labels are made of the kept tokens
-(`lane_tokcache.label_frame` -> `lane_tok_data.sub_table`: a ground-truth link through an uncovered node goes to the next covered one).
+A sparser set of tokens would remove duplicates and false forks (TRAIN, the champion with three soft wiring layers, a hard step before the
+head at 1.75 m: junction F1 +0.13, lanes found -0.036), but the head wires only the spacing it saw (a hard 1.9 m step: lanes found -0.044).
+Random thinning in training is the cheapest way to a head that wires any spacing; the old `token_drop` (removed D117) dropped the targets
+with the token instead of bridging them. Here the table of every thinned step is first contracted to the nodes that have a token of their own
+(`lane_live_data.assigned_tables`), then labelled (`lane_tokcache.label_frame`): a ground-truth link goes on to the next node with a token.
+Without that contraction a node within reach of a token assigned elsewhere lost its link and the token before it learned a false end (found
+by the critic; TRAIN, 601 frames: 3.1 % of the assigned tokens with a downstream node under thinning, 0.25 % unthinned).
 
 ## The augmentation (`net/model/qthin.random_thin`, only in training)
 Per step and frame a spacing r ~ U(0, 3) m; in the order existence + U(0, 1) a token is dropped when a kept token of its direction (cosine >
@@ -41,10 +44,14 @@ Per step and frame a spacing r ~ U(0, 3) m; in the order existence + U(0, 1) a t
 ## What is read
 First the check: `retrain` stage-2 weights equal the champion's `e372_s4_s{seed}` bit for bit (script); if not, `thin` is compared with
 `retrain` all the same (both are this commit's), and the difference to the champion is reported. Then the standard rule on topo F1 with the
-guards. Reported: junction F1 / P / R, lanes found, vertices, the training's link likelihood.
+guards. Reported: junction F1 / P / R, lanes found, vertices, the training's link likelihood, and B''s node loss with its offset part of both
+arms (the output snap moves the delivered positions and could hide damage to the node head). The output snap stays only if E428 does not
+refute it.
 
 ## Prediction and what would refute it
-VAL `thin` against `retrain`: topo F1 within +-0.005. Refuted: topo F1 lower by more than 0.010 (the head lost the dense wiring).
+VAL `thin` against `retrain`: topo F1 within +-0.005. Refuted: topo F1 lower by more than 0.010, or lanes found or junction F1 lower by more
+than 0.01 (the head lost the dense wiring). The standard rule's verdict TIE alone does not confirm the hypothesis: these guards are read
+beside it.
 
 ## Design delta
 R6: stage 2 of the recipe would thin the tokens at random during training. No change of the delivered path.

@@ -57,4 +57,15 @@ VAL against `champ`: topo F1 +0.015, F1@0.5 +0.05, heading error -3 deg, junctio
 R1: the output gains a parameter-free differentiable step that reads the pyramid's pixel map; no hard step is added.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdict** (`research judge`, 2026-11-28, `verdict.json`): `snap` **KEEP**: topo F1 0.6748 -> 0.6852, +0.0104 [+0.0059, +0.0142] over the
+band of 0.010 (seeds +0.0113 / +0.0095); no guard broken. VAL, 873 frames in 22 scenes (a scene bootstrap of 22 is narrow); nothing adopted.
+
+- The check holds: links, `pnone` and `keep` of every one of the 873 frames equal E427.champ's on both seeds; a kept node moves 0.33 m on
+  average.
+- Means of the seeds, champion -> snap: F1@0.5 0.647 -> 0.685, F1@1.0 0.847 -> 0.855, heading error 11.60 -> 9.10 deg, vertices per 100 m
+  23.97 -> 21.56, junction F1 0.251 -> 0.249, lanes found 0.7223 -> 0.7214, duplicates 0.064 -> 0.067.
+- Cost: median 19.96 / 20.10 ms against 21.22 / 18.60 (the seeds of the champion differ by more than the arms), peak memory 88.9 -> 95.4 MB,
+  no parameter added.
+- Predictions: topo smaller than predicted (+0.0104 against +0.015), heading -2.5 against -3 deg, F1@0.5 +0.038 against +0.05, junction F1
+  as predicted. The gain on VAL is about half the TRAIN gain (+0.019).
+- Follows: adopting the step is the owner's decision (`research adopt`); later steps are measured with it.
