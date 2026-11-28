@@ -7,9 +7,9 @@ command line does is what Python does (`python -m GtGenerator COMMAND --help` ha
 
   make GT (all resumable; --out is always the ROOT that holds the stores, default <data root>/groundtruth (where.py); the lane stores are below ROOT/lane; they
   print the GT key, see GtGenerator/gt_api.py)
-    generate DATAROOT      GtGenerator.generate          the front GT + both lane GTs + the area masks of the BEV Fusion store (everything)
+    generate DATAROOT      GtGenerator.generate          the front GT + the lane GT of every rig + the area masks of the BEV Fusion store (everything)
     generate-bev DATAROOT  GtGenerator.generate_bev_gt   BEV Fusion: the front GT + the lane GT of its rig + the packed intersection masks
-    generate-lane DATAROOT GtGenerator.generate_lane_gt  the lane GT of one system (--rig lane_center | bev_fusion | all)
+    generate-lane DATAROOT GtGenerator.generate_lane_gt  the lane GT of one system (--rig: a rig, or all)
     area-masks             GtGenerator.area_masks        only the packed masks of an existing BEV Fusion lane store
   look at GT
     key SYSTEM             GtGenerator.gt_key            the key of what is stored (exit 1 when incomplete), --json for the dict
@@ -36,7 +36,7 @@ import json
 import os
 import sys
 
-from .api import SELFTEST_NAMES  # the parts and cases `selftest --only` can run
+from .api import SELFTEST_NAMES, rig_names  # the parts and cases `selftest --only` can run; the rigs (the table gt_api.RIG_TABLE)
 
 
 # ---------------------------------------------------------------------------------------------------------------- argument helpers
@@ -74,7 +74,7 @@ def _parser():
         sp.add_argument("dataroot", help="a nuScenes folder, e.g. ~/data/nuscenes_full (it holds v1.0-trainval/, maps/, samples/, sweeps/)")
 
     # ---- make GT
-    g = command("generate", "generate", "everything: the front GT, the lane GT of both systems and the area masks (pipeline.generate)")
+    g = command("generate", "generate", "everything: the front GT, the lane GT of every rig and the area masks (pipeline.generate)")
     dataroot(g)
     g.add_argument("--out", default=None, help="the ROOT of the stores (default <data root>/groundtruth, where.py): the front GT goes to OUT/<signature>/, the lane GT to OUT/lane/")
     g.add_argument("--version", default=None, help="v1.0-mini | v1.0-trainval (default: the one found in DATAROOT)")
@@ -97,9 +97,9 @@ def _parser():
     ln.add_argument("--version", default=None)
     _which_scenes(ln)
     ln.add_argument("--workers", type=int, default=1)
-    ln.add_argument("--rig", default="all", choices=["all", "lane_center", "bev_fusion"], help="the system: Spurmitte (lane_center), BEV Fusion (bev_fusion), or both")
+    ln.add_argument("--rig", default="all", choices=["all"] + rig_names(), help="the system (a rig), or all")
     au = command("audit-lane", "audit_lane", "audit a stored lane GT before it is released: every keyframe there, every file loads and holds what the version promises; exit 1 on a problem (store_audit.audit_lane)")
-    au.add_argument("system", choices=["bev_fusion", "lane_center"])
+    au.add_argument("system", choices=rig_names())
     au.add_argument("--dataset", default="v1.0-trainval", help="v1.0-mini | v1.0-trainval")
     au.add_argument("--dataroot", default=None, help="a nuScenes folder (default ~/data/nuscenes_full or ~/data/nuscenes)")
     au.add_argument("--scenes", nargs="+", help="only the keyframes of these sequences")
@@ -112,7 +112,7 @@ def _parser():
     am.add_argument("--force", action="store_true", help="make them again although they are complete")
     # ---- look at GT
     k = command("key", "gt_key", "the GT key of what is stored for a system: data + code signature of every part; exit 1 when incomplete (gt_api.gt_key)")
-    k.add_argument("system", choices=["bev_fusion", "lane_center"])
+    k.add_argument("system", choices=rig_names())
     k.add_argument("--dataset", default="v1.0-trainval", help="v1.0-mini | v1.0-trainval")
     _which_scenes(k)
     k.add_argument("--dataroot", default=None, help="a nuScenes folder: complete is then judged by every keyframe of its json tables")

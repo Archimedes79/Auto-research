@@ -286,18 +286,22 @@ def _table_check():
 def _root_check():
     """where the stores are: RESEARCH_DATA, else `data` of the machine file, both read at the call. A machine file that is named or exists and does not give the
     data root is an error that names the file, for the readers too (an empty answer would read as: nothing is stored, generate it); only a machine without any
-    machine file gets the folder in the repository"""
+    machine file gets the folder in the repository. The research core reads the same file to the same data root and refuses the same files (when `research` is
+    importable: autoresearch/ on the path; else that comparison is skipped and the line says so)"""
     import json
     import tempfile
     pkg = importlib.import_module(PACKAGE)
     with tempfile.TemporaryDirectory() as d:
-        good, corrupt, no_data, mistyped = (os.path.join(d, name) for name in ("good.json", "corrupt.json", "no_data.json", "mistyped.json"))
-        _write(good, json.dumps({"data": os.path.join(d, "data")}))
+        good, corrupt, no_data, missing, relative = (os.path.join(d, name) for name in ("good.json", "corrupt.json", "no_data.json", "missing.json", "relative.json"))
+        full = {"data": os.path.join(d, "data"), "runs": os.path.join(d, "runs"), "python": {}, "gpu_slots": 1}       # a machine file the research core accepts
+        _write(good, json.dumps(full))
         _write(corrupt, '{"data": ')
-        _write(no_data, json.dumps({"runs": d}))
+        _write(no_data, json.dumps({k: v for k, v in full.items() if k != "data"}))
+        _write(relative, json.dumps(dict(full, data="data")))
         with _environment(RESEARCH_DATA=None, RESEARCH_MACHINE=good):
             assert pkg.store_root() == os.path.join(d, "data", "groundtruth"), "the data root of the machine file that is named"
-        for bad in (corrupt, no_data, mistyped):
+        parity = _research_parity(good, (corrupt, no_data, missing, relative), d)
+        for bad in (corrupt, no_data, missing, relative):
             with _environment(RESEARCH_DATA=None, RESEARCH_MACHINE=bad):
                 assert bad in _raises(ValueError, pkg.store_root) and bad in _raises(ValueError, pkg.lane_tokens), "the error names the file"
             with _environment(RESEARCH_DATA=d, RESEARCH_MACHINE=bad):
@@ -309,6 +313,26 @@ def _root_check():
             # a file at the default place that cannot be read is no fresh clone
             _write(os.path.join(d, ".research", "machine.json"), '{"data": ')
             assert os.path.join(d, ".research", "machine.json") in _raises(ValueError, pkg.store_root)
+    return parity
+
+
+def _research_parity(good, bad, home):
+    """the research core (research.paths, imported here only) and where.py on the same machine files: the same file (named or at the default place of
+    HOME), the same data root, both refuse every file of `bad`. -> what was compared, or why not"""
+    try:
+        from research import paths
+    except ImportError:
+        return "the comparison with the research core SKIPPED (research is not importable: autoresearch/ is not on the path)"
+    from . import where
+    with _environment(RESEARCH_DATA=None, RESEARCH_MACHINE=good):
+        assert paths.machine_file() == where.machine_file() and os.path.join(paths.machine()["data"], "groundtruth") == where.root(), "the core and where.py read the same data root"
+    with _environment(RESEARCH_MACHINE=None, HOME=home):
+        assert paths.machine_file() == where.machine_file() == os.path.join(home, ".research", "machine.json"), "the same default place"
+    for path in bad:
+        with _environment(RESEARCH_DATA=None, RESEARCH_MACHINE=path):
+            _raises(paths.ResearchError, paths.machine)
+            _raises(ValueError, where.root)
+    return f"the research core reads the same data root and refuses the same {len(bad)} files"
 
 
 def _names_check():
@@ -382,10 +406,10 @@ def package():
     """the rule on the planted file, the public table against the docs, the store root, the readers on a made-up store"""
     _rule_check()
     names = _table_check()
-    _root_check()
+    parity = _root_check()
     _names_check()
     return (f"the planted file gives exactly its {len(PLANTED_FOUND)} violations, {names} public names resolve and are documented, the store root is read at the "
-            "call and a machine file that does not give it is an error, a lane read loads no front generator, a generator names its store")
+            f"call and a machine file that does not give it is an error ({parity}), a lane read loads no front generator, a generator names its store")
 
 
 def tree():

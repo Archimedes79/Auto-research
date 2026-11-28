@@ -14,6 +14,7 @@ problem), and `python -m GtGenerator selftest --only interface` runs it over the
 | I want | name | what comes back |
 |---|---|---|
 | where the stores are | `GtGenerator.store_root()` | str: `<data root>/groundtruth`, resolved at every call |
+| which rigs (systems) there are | `GtGenerator.rig_names()` | list of str, `["bev_fusion", "lane_center"]`: what every `rig` and `system` argument takes |
 | which GT this source reads (for a cache name, a record) | `GtGenerator.current_signature()` (front), `GtGenerator.lane_signature(rig="lane_center")`; on a generator object `gen.store_signature()` | str, 10 hex: the key of the STORE (after `same_gt_as`), never the code signature: an edit that changes no GT keeps it |
 | the version name of it | `GtGenerator.current_version()`, `GtGenerator.version_of_key("0.5_4_a107e0b4e8")`, `GtGenerator.version_names()` | "v13"; None for a key that is no released version; the list of all front versions, oldest first (what a split may name as its GT) |
 | the check before a training | `GtGenerator.gt_key("bev_fusion", "v1.0-trainval", "full")`; shell `python -m GtGenerator key bev_fusion --set full` (exit 1 when incomplete); `GtGenerator.missing(tokens)` / shell `have` for the front GT alone | `key`, a `GtGenerator.GtKey`: `key.complete`, `key.command` (the shell line that makes the parts that are missing, "" when none is), `key.id` (the same GT has the same id), `print(key)`; the list of tokens that are not stored |

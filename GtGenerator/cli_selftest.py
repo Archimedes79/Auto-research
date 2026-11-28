@@ -434,7 +434,13 @@ def _store_checks(root):
     # the documented module attributes are there after `import GtGenerator`, and the rigs of gt_api are those of lane_gt
     import GtGenerator
     from . import gt_api
-    assert GtGenerator.rig_masks.mask_for and set(GtGenerator.lane_gt.RIGS) == set(gt_api.SYSTEMS), "GtGenerator.lane_gt / GtGenerator.rig_masks are there, the systems of gt_api are the rigs of lane_gt"
+    assert GtGenerator.rig_masks.mask_for and set(GtGenerator.lane_gt.RIGS) == set(GtGenerator.rig_names()), "GtGenerator.lane_gt / GtGenerator.rig_masks are there, the rigs of gt_api.RIG_TABLE are those of lane_gt"
+    gt_api.RIG_TABLE["third"] = dict(gt_api.RIG_TABLE["lane_center"])
+    try:
+        assert [cli._parser().parse_args(argv).method for argv in (["key", "third"], ["audit-lane", "third"], ["generate-lane", "r", "--rig", "third"])] == ["gt_key", "audit_lane", "generate_lane_gt"], \
+            "a rig added as one row of gt_api.RIG_TABLE is a choice of the command line"
+    finally:
+        del gt_api.RIG_TABLE["third"]
     try:
         GtGenerator.nothing_here
         raise AssertionError("an unknown attribute must raise AttributeError")
