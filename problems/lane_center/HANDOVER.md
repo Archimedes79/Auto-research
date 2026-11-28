@@ -1,15 +1,18 @@
 # HANDOVER - lane_center (rewritten, not appended)
 
-**State 2026-11-28.** The champion is E372 S4 (D120), registered as `champions/lane_center/E396.champ/`: VAL topo F1 0.668172 / 0.681281
-(seed 0 / 1), junction F1 0.2538 / 0.2481; E427 measured it again with the same numbers. E397 (keep threshold 0.5
-against 0.6) is a TIE: the champion's decode stays. The evaluator hash is now bf49712e5977 (the anchor on E427.champ_s0 / _s1 agrees at
-tolerance 0): the champion is measured again under it before it serves as a control.
+**State 2026-11-29.** The champion is `champions/lane_center/E435.champ/` (D167): the weights of E372 S4 (D120) delivered with the map snap
+of the nodes (`qsnap`, E428) and the close-token step before the head (`qthin`, E430); the base config's stage 2 delivers with both (trained
+without them). VAL topo F1 0.700721 / 0.703830 (seed 0 / 1), junction F1 0.329 / 0.316, 21 ms per frame, evaluator bf49712e5977. The former
+champion `E396.champ` (0.668 / 0.681) is a comparison network. Measured and not adopted on 2026-11-28: stage 2 with random token thinning
+(E429), a path loss through junctions (E431: +0.031 lanes found, more duplicates; E433 with the close-token step: duplicates stay), the head
+reading the pixel maps (E432). E397 (keep threshold 0.5 against 0.6) is a TIE.
 
 **Next.**
 1. New work starts from the champion's settings in `training/configs/base.json`: a change enters the code default-off with its test, the
-   card switches it on; `research tests lane_center` and `research anchor lane_center <the champion's newest run>` after a change of the code.
+   card switches it on; `research tests lane_center` and `research anchor lane_center E435.champ_s0` after a change of the code.
 2. Open since v1 (`PROBLEM.md` "Known gaps"): the SD-map association as a stage of the delivered chain, the past at token level, speed.
    The step `predict` still opens the GT tables of its frames (`LiveData` -> `TokData`; `frames_collate` drops them): no number uses them.
+3. The close-token step ends in a hard cut (R1 names it): a soft form of it is open.
 
 **Know.** VAL has 22 scenes: the judge warns that a scene bootstrap below about 30 scenes is narrow. Training: the step `stage0` trains B'
 from random weights as in v1 (`training/train/qgraph_train.py`: the E271 grid head, the E273 phases, the E292 a phases with the Matrix-NMS

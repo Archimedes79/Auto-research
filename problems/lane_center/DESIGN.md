@@ -30,7 +30,7 @@ The model lives in `net/` in three layers, apart from the training system: `net/
 
 Training: stage 0 trains B' from random weights (`training/train/qgraph_train.py`: the E271 grid head, then the phases of E273 and E292, a gate after each; off by default: the stored B'), the step `tokens` caches its tokens; stage 1 trains the head on cached tokens (`training/train/jtoken_train.py`); stage 2 trains the head and the node head of B' together through the token loss (`training/train/jlive_train.py`).
 Not in the chain: the SD-map route and a past state (rules R2 and R9). The earlier system E324 s (its code in the tag `v1`) is a reference, never a bar.
-Headline, VAL 873 frames: topo F1 0.668 / 0.681 (two seeds), 16.2 ms on an RTX 3060, 2.3 M parameters; current best and the reference rows are in `PROBLEM.md`.
+Headline, VAL 873 frames: topo F1 0.701 / 0.704 (two seeds, E435), 21 ms on an RTX 3060, 2.3 M parameters (without the two steps of D167: 0.668 / 0.681); the reference rows are in `PROBLEM.md`.
 
 ## Rules
 | rule | why | open to attack when |
