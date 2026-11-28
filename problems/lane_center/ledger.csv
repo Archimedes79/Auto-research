@@ -31,3 +31,13 @@ E427,E427.champ_s0,champ,0,ok,graph.topo_F1,0.668172,MEASURED,,1a1dcd1dc5ad,2026
 E427,E427.champ_s1,champ,1,ok,graph.topo_F1,0.681281,MEASURED,,1a1dcd1dc5ad,2026-11-28 15:42:54,2026-11-28 15:46:17,d2dfebb49c91 / 5a92e34113f3,yes
 E428,E428.snap_s0,snap,0,ok,graph.topo_F1,0.679446,KEEP,"gain +0.0104 >= 0.01 and its interval [+0.0059, +0.0142] lies above 0",1d403e978e94,2026-11-28 17:25:40,2026-11-28 17:29:27,d2dfebb49c91 / 5a92e34113f3,yes
 E428,E428.snap_s1,snap,1,ok,graph.topo_F1,0.69082,KEEP,"gain +0.0104 >= 0.01 and its interval [+0.0059, +0.0142] lies above 0",1d403e978e94,2026-11-28 17:29:35,2026-11-28 17:32:59,d2dfebb49c91 / 5a92e34113f3,yes
+E429,E429.retrain_s0,retrain,0,ok,graph.topo_F1,0.679446,control,,94c38c591483,2026-11-28 17:40:00,2026-11-28 18:33:51,d2dfebb49c91 / 5a92e34113f3,yes
+E429,E429.retrain_s1,retrain,1,ok,graph.topo_F1,0.69082,control,,94c38c591483,2026-11-28 17:40:00,2026-11-28 18:32:19,d2dfebb49c91 / 5a92e34113f3,yes
+E429,E429.thin_s0,thin,0,ok,graph.topo_F1,0.673806,TIE,"gain -0.0089 lies inside the band 0.01 (interval [-0.0141, -0.0033])",94c38c591483,2026-11-28 17:40:00,2026-11-28 18:42:44,d2dfebb49c91 / 5a92e34113f3,yes
+E429,E429.thin_s1,thin,1,ok,graph.topo_F1,0.678672,TIE,"gain -0.0089 lies inside the band 0.01 (interval [-0.0141, -0.0033])",94c38c591483,2026-11-28 17:40:00,2026-11-28 18:31:40,d2dfebb49c91 / 5a92e34113f3,yes
+E430,E430.nms_s0,nms,0,ok,graph.topo_F1,0.700721,,,dce0dc9420e9,2026-11-28 17:54:57,2026-11-28 18:37:00,d2dfebb49c91 / 5a92e34113f3,yes
+E430,E430.nms_s1,nms,1,ok,graph.topo_F1,0.70383,,,dce0dc9420e9,2026-11-28 17:54:57,2026-11-28 18:39:48,d2dfebb49c91 / 5a92e34113f3,yes
+E430,E430.thinnms_s0,thinnms,0,running,,,,,dce0dc9420e9,2026-11-28 18:43:13,,,
+E430,E430.thinnms_s1,thinnms,1,running,,,,,dce0dc9420e9,2026-11-28 18:43:13,,,
+E431,E431.reach_s0,reach,0,running,,,,,dd7c63ed62fb,2026-11-28 18:35:12,,,
+E431,E431.reach_s1,reach,1,running,,,,,dd7c63ed62fb,2026-11-28 18:35:12,,,
