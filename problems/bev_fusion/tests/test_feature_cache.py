@@ -40,7 +40,7 @@ def _selftest_radar():
         assert not [f for f in os.listdir(tmp) if ".tmp" in f], "no partial files left"
         # a whole item through the cached dataset: cached features attached, radar equal to the plain dataset's; a batch
         # collates (this path broke once when the class lost its __getitem__)
-        fdir = os.path.join(netpath.SITE, "data/cache/cam_feats_mini")
+        fdir = os.path.join(netpath.site(), "data/cache/cam_feats_mini")
         assert os.path.isdir(fdir), f"the mini feature cache {fdir} is missing (README: what the tests need beside the code)"
         store = FeatureStore(fdir)
         cds.store, cds.stores = store, [store]                          # the item reads the per-source list made at construction

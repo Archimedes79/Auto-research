@@ -147,7 +147,8 @@ def zero_cam(batch):
     """every camera input times 0: the cached probability / context tensors the lift reads, and the images the lane branch and the camera student read
     (`lane_img`, `lane_img_old` of student_frames 'all', `img`) - a camera
     path that is left in the batch would make the test say 'the camera does not matter' (the t3 cam_off bug)"""
-    return {**batch, **{k: batch[k] * 0 for k in ("prob", "ctx", "prob2", "ctx2", "lane_img", "lane_img_old", "img") if k in batch and torch.is_tensor(batch[k])}}
+    return {**batch,
+            **{k: batch[k] * 0 for k in ("prob", "ctx", "prob2", "ctx2", "lane_img", "lane_img_old", "img") if k in batch and torch.is_tensor(batch[k])}}
 
 
 def map_radar(batch, fn):
@@ -342,7 +343,8 @@ def _probe_frames(refs, src, subj, rec, forward, modules, response, rows, out_di
             r2 = forward(perturb(batch))
             row = response_row(base, out0, rec.copy(), r2["out"][0.0])
             if changed_nothing(row):
-                print(f"WARNING: {pname} changed nothing in frame {ref.key}: the perturbation does not reach the network (a key it does not remove?)", flush=True)
+                print(f"WARNING: {pname} changed nothing in frame {ref.key}: the perturbation does not reach the network (a key it does not remove?)",
+                      flush=True)
             response.setdefault(pname, []).append(row)
         draw_panels(os.path.join(out_dir, f"frame_{k}.png"), f"{os.path.basename(run)} step {subj.step}  frame {ref.key}",
                     frame_panels(base, res["features"], out0, gt, [s_[0] for s_ in model.spec]))

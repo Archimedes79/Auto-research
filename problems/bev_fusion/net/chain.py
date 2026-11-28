@@ -3,8 +3,10 @@ weights of a checkpoint, and the one way a batch goes through the model and its 
 
     cfg = read_config("<run>/config.json")                        # ChainConfig: the fields of a run's config that the data, the network and the loss read
     model, loss, cached = build(cfg)                              # the model and the loss, head layouts matched
+    mcfg = model_config(cfg)                                      # the ModelConfig alone (what the datasets read: batches.make_datasets)
     step = load_weights(model, loss, "<run>/ckpt_00001500.pt")    # the weights a run is evaluated with (the EMA average), eval mode
-    res, batch = forward(model, batch, dts, device, cfg)          # one batch through the model: ego gaps, device, autocast, the state of the previous key frame
+    res, batch = forward(model, batch, dts, device, cfg)          # one batch through the model: ego gaps, device, autocast, the state of the
+                                                                  # previous key frame
     out, res, gts = forward_loss(model, loss, batch, step_frac, device, cfg)     # ... and its loss with the terms only a training step has
     (net/loss/train_terms.py)
 
@@ -12,6 +14,7 @@ The trainer's config (training/train.py TrainConfig) is ChainConfig plus the eng
 net/ (prep < model < loss) and below training/ and evaluation/."""
 import dataclasses
 import json
+import weakref
 from dataclasses import dataclass, field
 
 import torch
@@ -25,6 +28,8 @@ from bev_fusion.net.model.model import CAMERAS, BEVFusionModel, ModelConfig
 from bev_fusion.net.prep import splits
 from bev_fusion.net.prep.batches import batch_ego, to_device
 
+# the same table and rule as the engine's trainkit/amp.py amp_context: net/ imports no training tooling (DESIGN.md R13), so the evaluation does not depend on
+# the trainer's engine; tests/test_chain.py checks that the two agree
 AMP_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16}
 
 
@@ -57,8 +62,8 @@ class ChainConfig:
     balancing: str = "kendall"                   # task groups: "kendall" (learned weights) | "fixed" (loss.task_weighting)
     consistency: float = 0.0                     # weight of the train-only cross-time consistency (train_terms.py), 0 = off
     consistency_warmup: tuple = (0.2, 0.2)       # (hold, ramp) fractions: off for the first 20 %, then linear in
-    # radar_kind "delta_slots": weight of the radar encoder's reconstruction SIDE loss at the start of the training (radar_loss.aux_weight: floor + (start - floor)
-    # * 0.5 ** (progress / half)); it helps the first phase, the task losses are the goal; 0 = off (kept-fraction not computed either)
+    # radar_kind "delta_slots": weight of the radar encoder's reconstruction SIDE loss at the start of the training (radar_loss.aux_weight: floor + (start -
+    # floor) * 0.5 ** (progress / half)); it helps the first phase, the task losses are the goal; 0 = off (kept-fraction not computed either)
     radar_aux: float = 0.0
     radar_aux_floor: float = 0.05                # weight it decays to
     radar_aux_half: float = 0.2                  # half-life in fractions of the training
@@ -71,14 +76,16 @@ class ChainConfig:
     loss: dict = field(default_factory=dict)     # LossConfig fields
 
 
-# Options that left the code (they are in the git tag v1): where ("" = the top level of a config, else its dict of that name) -> {key: its off value}. A stored
-# config that names one at its off value still loads (it had no effect), at any other value it is refused. A removed KIND of a slot that is still there
+# Options that left the code (they are in the git tag v1): where ("" = the top level of a config, else its dict of that name) -> {key: the value whose
+# behaviour the code kept}: the off value of an option whose branch was removed, true for loss.hygiene_2026_11_02, whose on branch became the code. A stored
+# config that names one at that value still loads (the code does what it said), at any other value it is refused. A removed KIND of a slot that is still there
 # (radar_kind 'pillars', lane_branch 'rgb', balancing 'uwso') is refused where the kinds are checked (model.check_config, build).
 REMOVED = {"": {"uwso_T": 5.0},
            "model": {"trunk_kind": "dualbev", "cam_collapse": "zconv", "cam_adapter": False, "fusion": "concat", "share_mover": False, "splat_fused": False,
                      "sync_free": False, "dense_outputs": False, "rad_static_gate": False, "rad_static_vr": 1.0, "refine": False, "refine_k": 50,
                      "refine_jitter": 1, "lane_use_depth": True, "trunk_fpn_original": False},
-           "loss": {"sync_free": False, "line_bce": 0.0, "line_bce_pos": 3.0, "line_bce_ignore": 1.0, "consistency": False, "w_consistency": 0.1, "w_refine": 1.0}}
+           "loss": {"sync_free": False, "line_bce": 0.0, "line_bce_pos": 3.0, "line_bce_ignore": 1.0, "consistency": False, "w_consistency": 0.1,
+                    "w_refine": 1.0, "hygiene_2026_11_02": True}}
 
 
 def _switched_on(where, part):
@@ -122,19 +129,30 @@ def read_config(path):
 
 
 # ------------------------------------------------------------------------------------------------ model and loss
-def build(cfg):
-    """(model, loss, cached?). The head layout of the model follows the loss's layer spec: the flags that define it (centrelines, dense_objects,
-    radar_stationary, centreline_1m) are taken from the LossConfig, so the two cannot disagree; the model returns predictions in the loss's layout
-    (res["out"] = {dt: {"sem", "obj", "mass", ...}})."""
-    lc = LossConfig(**{**live("loss", cfg.loss), **({"task_weighting": "fixed"} if cfg.balancing == "fixed" else {})})
-    loss = BEVLoss(lc)
-    if cfg.balancing not in ("kendall", "fixed"):
-        raise ValueError(f"balancing {cfg.balancing!r}: kendall or fixed" + (" (uwso was removed in v2; tag v1)" if cfg.balancing == "uwso" else ""))
+def loss_config(cfg):
+    """the LossConfig of a run config: its loss dict without the REMOVED options; balancing 'fixed' sets the task weighting"""
+    return LossConfig(**{**live("loss", cfg.loss), **({"task_weighting": "fixed"} if cfg.balancing == "fixed" else {})})
+
+
+def model_config(cfg):
+    """the ModelConfig of a run config. The head layout of the model follows the loss's layer spec: the flags that define it (centrelines, dense_objects,
+    radar_stationary, centreline_1m) are taken from the LossConfig, so the two cannot disagree (a model dict that names one otherwise is a ValueError)"""
+    lc = loss_config(cfg)
     layout = {"centrelines": lc.centrelines, "dense_objects": lc.dense_objects, "radar_stationary": lc.radar_stationary, "centreline_1m": lc.centreline_1m}
     mcfg = ModelConfig(**{**layout, **live("model", cfg.model)})
     for k, v in layout.items():
         if getattr(mcfg, k) != v:
             raise ValueError(f"model.{k} = {getattr(mcfg, k)} but loss.{k} = {v}: the head layout must match the loss")
+    return mcfg
+
+
+def build(cfg):
+    """(model, loss, cached?) of a run config (model_config, loss_config); the model returns predictions in the loss's layout (res["out"] = {dt: {"sem", "obj",
+    "mass", ...}})."""
+    loss = BEVLoss(loss_config(cfg))
+    if cfg.balancing not in ("kendall", "fixed"):
+        raise ValueError(f"balancing {cfg.balancing!r}: kendall or fixed" + (" (uwso was removed in v2; tag v1)" if cfg.balancing == "uwso" else ""))
+    mcfg = model_config(cfg)
     cached = bool(cfg.feature_cache)
     if mcfg.camera_features != "dualbev" and not cached:
         raise ValueError(f"camera_features={mcfg.camera_features!r} needs a feature_cache")
@@ -162,7 +180,8 @@ def student_findings(cfg, mcfg):
     if mcfg.camera_student and mcfg.student_frames == "all" and cfg.n_cam < 2:
         out.append("model.student_frames 'all' feeds the student the older frames of the window: it needs n_cam >= 2")
     if cfg.student_anchor < 0 or not 0 <= cfg.student_anchor_floor <= 1 or not 0 < cfg.student_anchor_until <= 1:
-        out.append(f"student_anchor {cfg.student_anchor} (>= 0), student_anchor_floor {cfg.student_anchor_floor} (0..1), student_anchor_until {cfg.student_anchor_until} (0 < until <= 1)")
+        out.append(f"student_anchor {cfg.student_anchor} (>= 0), student_anchor_floor {cfg.student_anchor_floor} (0..1), student_anchor_until "
+                   f"{cfg.student_anchor_until} (0 < until <= 1)")
     if cfg.student_anchor > 0 and not (mcfg.camera_student and mcfg.student_trainable):
         out.append("student_anchor > 0 pulls a trainable student towards the cached teachers: it needs model.camera_student and model.student_trainable")
     return out
@@ -188,8 +207,8 @@ def load_weights(model, loss, path):
     found = model.load_state_dict({k[len("model."):]: v for k, v in state.items() if k.startswith("model.")}, strict=False)
     missing = [k for k in found.missing_keys if not k.startswith(external(model))]
     if missing or found.unexpected_keys:
-        raise RuntimeError(f"{path} does not fit this model: {len(missing)} keys it lacks (e.g. {missing[:2]}), {len(found.unexpected_keys)} keys the model does not have "
-                           f"(e.g. {found.unexpected_keys[:2]}): a checkpoint of another code version or config")
+        raise RuntimeError(f"{path} does not fit this model: {len(missing)} keys it lacks (e.g. {missing[:2]}), {len(found.unexpected_keys)} keys the model "
+                           f"does not have (e.g. {found.unexpected_keys[:2]}): a checkpoint of another code version or config")
     loss.load_state_dict({k[len("loss."):]: v for k, v in state.items() if k.startswith("loss.")})
     extra = model.load_state_dict(ck["ema"], strict=False).unexpected_keys
     if extra:
@@ -209,26 +228,27 @@ def autocast(amp, device):
     return torch.autocast("cpu", enabled=False)
 
 
-_CONTRACT_CHECKED = []      # interface.check_inputs / check_outputs run on the first forward of the process
+# the models whose interface contract was checked on their first forward: a speed cache only (the check reads the batch and the result, it changes no number);
+# weak, so a model that is dropped leaves the set
+_CONTRACT_CHECKED = weakref.WeakSet()
 
 
-def forward(model, batch, dts, device, cfg, strict=False, state=None, step=None):
+def forward(model, batch, dts, device, cfg, state=None, step=None):
     """one batch (still on the host) through the model at the times `dts` -> (the model's result, the batch on the device). With cfg.gap_ego the model decodes
-    dt = +-0.5 s with the TRUE gap of each sample and its gap-mean ego motion (batch["gap_steps"], made from the poses: no ground truth is read); strict: a dt
-    without such a gap is an
-    error (LossConfig.hygiene_2026_11_02). state / step: the model state of the previous keyframe and the ego step since then (batches.clip_step). The interface
-    contract is checked on the first batch of the process (training, validation and the evaluation all pass here)."""
-    ego = batch_ego(batch["gap_steps"], dts, device, strict=strict) if cfg.gap_ego else None
+    dt = +-0.5 s with the TRUE gap of each sample and its gap-mean ego motion (batch["gap_steps"], made from the poses: no ground truth is read; another dt is
+    an error, batches.batch_ego). state / step: the model state of the previous keyframe and the ego step since then (batches.clip_step). The interface contract
+    is checked on the first batch of each model (training, validation and the evaluation all pass here)."""
+    ego = batch_ego(batch["gap_steps"], dts, device) if cfg.gap_ego else None
     batch = to_device(batch, device, non_blocking=cfg.pin_memory)
     kw = {k: v for k, v in (("ego", ego), ("state", state), ("step", step)) if v is not None}
-    first = not _CONTRACT_CHECKED
+    first = model not in _CONTRACT_CHECKED
     if first:
         check_inputs(batch, dts=dts, ego=ego, raise_on=True)
     with autocast(cfg.amp, device):
         res = model(batch, dts=dts, **kw)
     if first:
         check_outputs(res, dts, raise_on=True)
-        _CONTRACT_CHECKED.append(True)
+        _CONTRACT_CHECKED.add(model)
     return res, batch
 
 
@@ -239,7 +259,7 @@ def forward_loss(model, loss, batch, step_frac, device, cfg, diag=False, train_t
     are put into out['diag']."""
     gts = sample_targets(batch["gt"])
     dts = tuple(sorted(gts))
-    res, batch = forward(model, batch, dts, device, cfg, strict=loss.cfg.hygiene_2026_11_02, state=state, step=step)
+    res, batch = forward(model, batch, dts, device, cfg, state=state, step=step)
     with torch.autocast("cpu", enabled=False), torch.autocast("cuda", enabled=False):
         preds = {dt: {k: ({a: b.float() for a, b in v.items()} if isinstance(v, dict) else v.float()) for k, v in p.items()}
                  for dt, p in res["out"].items()}                                    # already in the loss's layout

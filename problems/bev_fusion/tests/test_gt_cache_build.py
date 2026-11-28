@@ -11,7 +11,7 @@ from bev_fusion.net.prep.nuscenes_dataset import FrontRadarDataset, available_sc
 
 
 def _selftest():
-    os.chdir(netpath.SITE)                                       # the data folder: a relative cache folder is below it
+    os.chdir(netpath.site())                                     # the data folder: a relative cache folder is below it
     from nuscenes.nuscenes import NuScenes
     root = netpath.nuscenes_root(mini=True)
     nusc = NuScenes("v1.0-mini", dataroot=root, verbose=False)
@@ -26,7 +26,7 @@ def _selftest():
         # the memoised keyframes give the same GT as a plain generation (dt / steps in the meta are not mixed up)
         import numpy as np
         for tok in ds.samples[1:3]:
-            a, b = ds._gt(tok), fresh.gt.training_sample(tok, fresh.grid, fresh.gt_ss)
+            a, b = ds.ground_truth(tok), fresh.gt.training_sample(tok, fresh.grid, fresh.gt_ss)
             assert set(a) == set(b) == {"cur", "prev", "next"}
             for k in a:
                 assert set(a[k]["meta"]) == set(b[k]["meta"]), (k, set(a[k]["meta"]) ^ set(b[k]["meta"]))

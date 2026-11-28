@@ -2,7 +2,7 @@
 read and train through, and the one small post-processing step that picks discrete boxes and line cells for the metrics.
 
     dense = dense_boxes(obj, grid, groups)          every cell: peak weight w (B, G, X, Y) and the box it would decode to
-    boxes = select_boxes(dense, grid, groups)       local maximum, top-k, threshold -> the box dicts of object_head.decode
+    boxes = select_boxes(dense, grid, groups)       local maximum, top-k, threshold -> the box dicts of boxes_from_maps
     p = soft_line_map(dist, res)                    (..., X, Y) in [0, 1]; p >= 0.5 gives exactly evaluation/metrics.line_cells
 
 Boxes: the peak weight is w = hm * exp(-beta * (maxpool3(hm) - hm)): the heatmap at a local maximum, smoothly lower elsewhere.
@@ -11,7 +11,7 @@ The parameters per cell are those the head regresses there: centre = cell + offs
 and turned by pi where the class says "back" - and the velocity. soft=True (the dense output) adds the heading vector (hx, hy) = the
 axis times tanh(dir logit) (its length is the front / back confidence; the angle `yaw` itself cannot carry a gradient to the class)
 and scales the velocity by sigmoid(moving logit), both differentiable; soft=False (selection): the hard choices of
-object_head.decode, so select_boxes(dense_boxes(..., soft=False)) returns its boxes (call it on double maps for exact equality).
+boxes_from_maps, so select_boxes(dense_boxes(..., soft=False)) returns its boxes (call it on double maps for exact equality).
 Lines: from the predicted distance field (metres): near = sigmoid(k (res/2 - d)), a local minimum along x or y = sigmoid(k
 (min of the two neighbours - d)); p = min(near, max(min_x, min_y)), so p >= 0.5 exactly when line_cells marks the cell.
 Tests: tests/test_extract.py
@@ -76,7 +76,7 @@ _FIELDS = ("cx", "cy", "vx", "vy", "length", "width", "yaw", "radius")
 
 
 def _to_dicts(scores, group, vals, fields, groups, threshold):
-    """(B, K) scores / group index and (B, K, F) values -> list (B) of box dicts (object_head.decode's format), scores >= threshold; one
+    """(B, K) scores / group index and (B, K, F) values -> list (B) of box dicts (the format of boxes_from_maps), scores >= threshold; one
     transfer to the host for the whole batch, no per-box tensor access"""
     sc, gr, vl = scores.tolist(), group.tolist(), vals.tolist()
     col = {f: i for i, f in enumerate(fields)}
@@ -98,17 +98,19 @@ def _to_dicts(scores, group, vals, fields, groups, threshold):
 
 def select_boxes(dense, groups, k=50, threshold=0.2):
     """the post-processing of a dense box output (planner side): hard local maximum of the heatmap, top-k, threshold -> list (B) of box
-    dicts (object_head.decode's format); the K cells are gathered from the dense fields in one go"""
+    dicts (the format of boxes_from_maps); the K cells are gathered from the dense fields in one go"""
     scores, group, cell = _peaks(dense["hm"], k)
     fields = [f for f in _FIELDS if f in dense]
     vals = torch.stack([dense[f].reshape(dense[f].shape[0], -1).gather(1, cell) for f in fields], -1)
     return _to_dicts(scores, group, vals, fields, groups, threshold)
 
 
+@torch.no_grad()
 def boxes_from_maps(obj, grid, groups, k=50, threshold=0.2, from_probabilities=False):
-    """THE box extractor: head maps -> list (B) of box dicts. Only the K peak cells are gathered from the raw maps (on the device of the
-    maps) and parametrised, in float64, by the same `_params` as the dense output; object_head.decode, the evaluation
-    adapter and the prototype all come here. from_probabilities: hm already in [0, 1]."""
+    """THE box extractor: head maps -> list (B) of box dicts with 'score' (the local maxima of the heatmap, 3 x 3 max-pool, top-k, score threshold). Only the
+    K peak cells are gathered from the raw maps (on the device of the maps) and parametrised, in float64, by the same `_params` as the dense output; with
+    obj['mov'] the velocity is 0 where sigmoid(mov) < 0.5 (static: the AVE-optimal answer of a two-point mixture). The evaluation adapter and the prototype
+    come here; tests/test_extract.py checks it box by box against the plain per-box loop. from_probabilities: hm already in [0, 1]."""
     hm = obj["hm"] if from_probabilities else torch.sigmoid(obj["hm"])
     scores, group, cell = _peaks(hm, k)
     Y = hm.shape[3]

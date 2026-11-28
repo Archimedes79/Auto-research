@@ -9,7 +9,8 @@ ray origin s = p - r u, the sensor position at the measurement time, is known):
   dr   = r - |c - s|              residual of the distance against what the cell and the ray origin already imply (|dr| <= 0.36 m)
   dpsi = psi - bearing(c - s)     residual of the direction                                                   (c = cell centre)
   r and psi are decoded as |c - s| + dr and bearing(c - s) + dpsi: exact, nothing is lost. K = 3 detections per cell exact (slots),
-  the rest of the cell as a remainder mean (rasterize_delta_slots / decode_slots / unpack).
+  the rest of the cell as a remainder mean (rasterize_delta_slots / unpack; the decoder of the slots back to detections is the test's,
+  tests/test_radar_encoder.py decode_slots).
 The ray origin is taken from the detection dict ("sx", "sy") or derived as (x - r cos psi, y - r sin psi); an adapter that moves older
 sweeps by Doppler should supply the true origin.
 
@@ -147,24 +148,6 @@ def unpack(x, grid=None, K=K_SLOTS, v_max=rb.V_MAX, harmonics=rb.HARMONICS, stat
         out["rcs"].append(v[:, 3 + nd] * rb.RCS_SCALE)
         out["dt"].append(v[:, 4 + nd] * rb.AGE_SCALE)
     return {k: torch.stack(v, 1) for k, v in out.items()}
-
-
-def decode_slots(state, grid=None, K=K_SLOTS, v_max=rb.V_MAX, harmonics=rb.HARMONICS):
-    """Inverse of rasterize_delta_slots for the K exact slots: the detections they hold (b, x, y, r, psi, vr, rcs, dt) and the
-    remainder (cells with more than K detections: b, ix, iy, n = count - K, mean fields). vr is exact for |vr| < v_max."""
-    grid = grid or Grid()
-    u = unpack(state, grid, K, v_max, harmonics)
-    valid = u["valid"] > 0.5
-    b = torch.arange(state.shape[0], device=state.device)[:, None, None, None].expand_as(valid)
-    det = {"b": b[:, :K][valid[:, :K]]}
-    for k in ("x", "y", "r", "psi", "vr", "rcs", "dt"):
-        det[k] = u[k][:, :K][valid[:, :K]]
-    rv = valid[:, K]
-    bi, ix, iy = torch.nonzero(rv, as_tuple=True)
-    rem = {"b": bi, "ix": ix, "iy": iy, "n": state[:, 0][rv] - K}
-    for k in ("x", "y", "r", "psi", "vr", "rcs", "dt"):
-        rem[k] = u[k][:, K][rv]
-    return det, rem
 
 
 def _pass_through_(conv):

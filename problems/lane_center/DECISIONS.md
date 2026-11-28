@@ -13,6 +13,7 @@ here, the technical rules among them live in `DESIGN.md` (R1 - R7).
 | 2026-11-16 | D113: the mission is an end-to-end differentiable token champion that is good, simple and cheap; rule-step systems are never a bar. Now: `DESIGN.md` R3, R4. |
 | 2026-11-18 | D120: the champion is the two-stage token recipe with the S4 stage 2 (E372 S4: stage 1 E373 cb on the frozen lane head B' = E292 a, stage 2 trained together). Now: `DESIGN.md` R6; `champions/lane_center/`. |
 | 2026-11-26 | D154: the restructure into the research system (see the root `DECISIONS.md`); this folder holds the champion's code, moved from `bev_fusion_lane_center/` with its history. |
+| 2026-11-28 | D167: the owner's decision of 2026-11-28, about 23:43 (typed in the lane experiments chat: "Ja, übernehmen", answering whether to adopt the map snap plus the close-token step as the new champion or only bring the code to `main`): the champion is the champion's weights with the map snap of the delivered nodes (E428, `output_snap`) and the directional close-token step before the head (E430, `token_nms`, preset dir14); the owner was told that the step ends in a new hard cut before the head (a token invalid at existence 0.05 or below), which R1 now names. Covers bringing the code and records to `main`, the base config as the champion's recipe and registering the measured network; no TEST, no push. Now: `DESIGN.md` R1; `champions/lane_center/`. |
 
 ## Open
 | id | question |

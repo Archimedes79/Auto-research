@@ -154,7 +154,8 @@ def train_split(loss_fn, zero_grad, device="cpu", n=8, warmup=5):
         if i >= warmup:
             fw.append((t1 - t0) * 1e3)
             bw.append((t2 - t1) * 1e3)
-    return {"forward_loss": statistics.median(fw), "backward": statistics.median(bw), "forward_loss_min_max": [min(fw), max(fw)], "backward_min_max": [min(bw), max(bw)]}
+    return {"forward_loss": statistics.median(fw), "backward": statistics.median(bw), "forward_loss_min_max": [min(fw), max(fw)],
+            "backward_min_max": [min(bw), max(bw)]}
 
 
 def holds_gpu(args, scripts):
@@ -204,7 +205,8 @@ def gpu_state(samples=3, gap=0.5):
     try:
         utils, mems = [], []
         for i in range(samples):
-            q = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20).stdout
+            q = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                               timeout=20).stdout
             u, m = (float(x) for x in q.strip().splitlines()[0].split(","))
             utils.append(u)
             mems.append(m)
@@ -219,7 +221,8 @@ def gpu_state(samples=3, gap=0.5):
     # outside the try: a problem.json that cannot be read stops the timing, never a quiet miss
     scripts = gpu_scripts()
     try:
-        st["busy_processes"] = busy_processes(subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True, timeout=20).stdout, {os.getpid(), os.getppid()}, scripts)
+        st["busy_processes"] = busy_processes(subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True, timeout=20).stdout,
+                                              {os.getpid(), os.getppid()}, scripts)
     except Exception:                                                   # noqa: BLE001  (no ps: unknown)
         pass
     return st
@@ -244,23 +247,23 @@ def is_idle(state, device, check_memory=True):
 
 
 def why_busy(state):
-    return (f"utilisation {state['util_percent']} %, memory in use {state['mem_used_mb']} MB (baseline < {GPU_BASELINE_MB}), GPU processes {state['other_processes'] or 'none listed'}, "
-            f"trainer / evaluation processes {state['busy_processes'] or 'none'}")
+    return (f"utilisation {state['util_percent']} %, memory in use {state['mem_used_mb']} MB (baseline < {GPU_BASELINE_MB}), GPU processes "
+            f"{state['other_processes'] or 'none listed'}, trainer / evaluation processes {state['busy_processes'] or 'none'}")
 
 
 def report(res):
     t = res["inference_ms"]["total_ms"]
     s = sum(res["inference_ms"]["per_frame_ms"].values())
-    print(f"\nINFERENCE, batch 1, dts (-0.5, 0, 0.5), cold memory, median of {res['n']} frames (ms): total {t:.1f}, sum of the modules {s:.1f}, "
-          f"unattributed {res['inference_ms']['unattributed_ms']:+.1f} (host work outside the modules, sync overhead)")
+    print(f"\nINFERENCE, batch 1, dts (-0.5, 0, 0.5), cold memory, median of {res['n']} frames (ms): total {t:.1f}, sum of the modules {s:.1f}, unattributed "
+          f"{res['inference_ms']['unattributed_ms']:+.1f} (host work outside the modules, sync overhead)")
     for k, v in sorted(res["inference_ms"]["per_frame_ms"].items(), key=lambda kv: -kv[1]):
         c = res["inference_ms"]["calls"][k]
-        print(f"  {k:14s} {v:8.2f} ms per frame  ({c} call(s), {res['inference_ms']['per_call_ms'][k]:.2f} ms per call, {100 * v / s:4.1f} % of the module sum, "
-              f"{res['params'].get(k, 0) / 1e6:.2f} M parameters)")
+        print(f"  {k:14s} {v:8.2f} ms per frame  ({c} call(s), {res['inference_ms']['per_call_ms'][k]:.2f} ms per call, {100 * v / s:4.1f} % of the module "
+              f"sum, {res['params'].get(k, 0) / 1e6:.2f} M parameters)")
     if res.get("train_microbatch_ms"):
         tm = res["train_microbatch_ms"]
-        print(f"\nTRAINING micro-batch of 1 sample (forward + loss / backward), median of 8 (ms): {tm['forward_loss']:.1f} / {tm['backward']:.1f}  "
-              f"(min-max {tm['forward_loss_min_max'][0]:.1f}-{tm['forward_loss_min_max'][1]:.1f} / {tm['backward_min_max'][0]:.1f}-{tm['backward_min_max'][1]:.1f})")
+        print(f"\nTRAINING micro-batch of 1 sample (forward + loss / backward), median of 8 (ms): {tm['forward_loss']:.1f} / {tm['backward']:.1f}  (min-max "
+              f"{tm['forward_loss_min_max'][0]:.1f}-{tm['forward_loss_min_max'][1]:.1f} / {tm['backward_min_max'][0]:.1f}-{tm['backward_min_max'][1]:.1f})")
     print("load", res["state"]["load"], "|", why_busy(res["state"]), "->", "idle" if res["idle"] else "NOT IDLE: do not quote these numbers")
 
 
@@ -304,8 +307,10 @@ def run_timing(run, n=30, warmup=5, device="cuda", out=None, force=False, ckpt_d
         model.eval()
         model.load_state_dict({**model.state_dict(), **buffers})
     params = {k: sum(p.numel() for p in getattr(model, k).parameters()) for k in chain_modules(model) if hasattr(getattr(model, k), "parameters")}
-    res = {"run": os.path.basename(run), "step": subj.step, "device": str(dev), "n": n, "idle": idle, "state": state, "state_before_loop": state2, "inference_ms": inf,
-           "params": params, "train_microbatch_ms": train, "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if str(dev).startswith("cuda") else None}
+    res = {"run": os.path.basename(run), "step": subj.step, "device": str(dev), "n": n, "idle": idle, "state": state, "state_before_loop": state2,
+           "inference_ms": inf,
+           "params": params, "train_microbatch_ms": train,
+           "peak_gpu_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if str(dev).startswith("cuda") else None}
     out = out or os.path.join(run, "eval", "timing_modules.json")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w") as f:

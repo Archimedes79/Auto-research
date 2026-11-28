@@ -12,9 +12,10 @@ from bev_fusion.net.prep.precompute import MAPS, Precompute, _FANS, _radar_cells
 
 def _selftest():
     from bev_fusion.net.prep.geometry import depth_centres
-    from bev_fusion.net.model.lift_pd import Grid, _front_camera
+    from bev_fusion.net.model.lift_pd import Grid
+    from bev_fusion.tests.support.synthetic_batch import front_camera
     grid = Grid()
-    K, T, hw = _front_camera(torch.float32)
+    K, T, hw = front_camera(torch.float32)
     B = 2
 
     def pose(x, y, yaw):                                          # a radar's sensor -> vehicle matrix (yaw about z)
@@ -74,15 +75,8 @@ def _selftest():
     assert torch.equal(fl["vis_cam"][0], out["vis_cam"][0].flip(-1)) and torch.equal(fl["vis_cam"][1], out["vis_cam"][1])
     only = pre(dict(batch), keys=("vis_cam",))
     assert set(only) & set(MAPS) == {"vis_cam"}, "only the requested maps are made"
-    from bev_fusion.net.model.cached_model import CachedBEVFusionModel
-    from bev_fusion.net.model.model import ModelConfig
-    for cf in ("dualbev", "bevfusion"):
-        mcfg = ModelConfig(camera_features=cf, pretrained="", trunk_pretrained="")
-        a = Precompute.from_config(mcfg)(dict(batch), ("vis_cam",))["vis_cam"]
-        b = Precompute.from_model(CachedBEVFusionModel(mcfg))(dict(batch), ("vis_cam",))["vis_cam"]
-        assert torch.equal(a, b), f"from_config != from_model ({cf})"
-    print("precompute selftest passed: camera map = lift_pd.camera_visibility, radar fan = the radar_cells of GtGenerator on the calibrated poses, fusion area = camera x radar, "
-          "radar hits from the detections, existing keys kept, maps mirrored, from_config = from_model")
+    print("precompute selftest passed: camera map = lift_pd.camera_visibility, radar fan = the radar_cells of GtGenerator on the calibrated poses, fusion "
+          "area = camera x radar, radar hits from the detections, existing keys kept, maps mirrored")
 
 
 if __name__ == "__main__":

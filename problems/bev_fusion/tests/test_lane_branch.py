@@ -14,11 +14,12 @@ from bev_fusion.net.model.lift_pd import LiftPD
 
 
 def _selftest():
-    from bev_fusion.net.model.lift_pd import Grid, _front_camera
+    from bev_fusion.net.model.lift_pd import Grid
+    from bev_fusion.tests.support.synthetic_batch import front_camera
     torch.manual_seed(0)
     grid = Grid(z_levels=(-0.5, 0.0, 0.5, 1.0))
     depths = torch.arange(1.0, 60.0, 0.5)
-    K, T, hw = _front_camera(torch.float32)
+    K, T, hw = front_camera(torch.float32)
     H, W = hw
 
     # 1. shapes, zero start, gradients after one step (random frozen features: no checkpoint needed)
@@ -64,11 +65,11 @@ def _selftest():
     assert not any(p.requires_grad for p in br4.features.parameters()) and not br4.features.bn1.training
     assert br4.image_map(img[:1]).shape == (1, 32, H // 4, W // 4)
     print("res4 features frozen, BatchNorm in eval mode under train(): ok")
-    assert os.path.exists(DUALBEV_CKPT), f"the pre-trained weights {DUALBEV_CKPT} are not in {os.getcwd()} (README: what the tests need beside the code)"
+    assert os.path.exists(netpath.at_site(DUALBEV_CKPT)), \
+        f"the pre-trained weights {DUALBEV_CKPT} are not below {netpath.site()} (README: what the tests need beside the code)"
     Res4Features(DUALBEV_CKPT)
     print("res4 weights load from the DualBEV checkpoint (conv1, bn1, layer1): ok")
 
 
 if __name__ == "__main__":
-    os.chdir(netpath.SITE)                                       # the data folder: the res4 weights are named relative to it
     _selftest()

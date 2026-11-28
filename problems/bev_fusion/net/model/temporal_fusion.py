@@ -20,7 +20,7 @@ Per frame (`TemporalFusion.forward`):
 Why world-aligned: the memory itself is never resampled (only the new observation is splatted in once and the memory is
 read once per frame), so nothing blurs or lags over time - the failure of chained map splats (plan 7.1).
 `obs_mass` (B, 1, X, Y) marks where the sensor actually observed (camera field of view, radar coverage); cells
-outside write nothing. The state is a dict of tensors; `detach_state` cuts the graph (truncated BPTT).
+outside write nothing. The state is a dict of tensors; the trainer cuts its graph between keyframes unless it trains through them (seq_bptt).
 
 ONE code path for camera and radar (the owner's rule): the two branches differ only in the data they pass, not in the module.
 Conventions as net/model/splat.py: x forward, y left, maps (B, C, X, Y).
@@ -119,7 +119,7 @@ def read_memory(M, W, pose, ego_pts, X, Y, mem_grid):
 
 
 class TemporalFusion(nn.Module):
-    # w_max 2 (was 8, 2026-10-26): the fuse conv sees conf / w_max; sequence training uses clips of 3 keyframes (at most 2
+    # w_max 2 (was 8): the fuse conv sees conf / w_max; sequence training uses clips of 3 keyframes (at most 2
     # writes before the last read), so with 8 the conf input never exceeded about 0.25 in training but reaches 1.0 on a
     # long drive (out of distribution); with 2 it saturates inside a training clip. Window-only runs never read the memory.
     def __init__(self, c_in, c_out, grid, mem_cells=(256, 256), v_static=1.0, mem_tau=10.0, w_max=2.0, tau_src=0.3,
@@ -142,10 +142,6 @@ class TemporalFusion(nn.Module):
         return {"M": torch.zeros(B, self.c_in, H, Wd, device=device, dtype=dtype),
                 "W": torch.zeros(B, 1, H, Wd, device=device, dtype=dtype),
                 "pose": torch.zeros(B, 3, device=device, dtype=dtype)}
-
-    @staticmethod
-    def detach_state(state):
-        return {k: v.detach() for k, v in state.items()}
 
     def aggregate(self, out_w, mass_w, ages):
         """out_w (B, K, C, X, Y), mass_w (B, K, 1, X, Y), ages (K,) or per sample (B, K) seconds -> agg (B, C, X, Y),

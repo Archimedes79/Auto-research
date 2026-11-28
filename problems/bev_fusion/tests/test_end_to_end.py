@@ -1,45 +1,30 @@
 """End-to-end gate of the whole chain on real data (the last gate before training runs).
 
-One nuScenes mini keyframe (front camera now + 2 past frames, 5 radars, GT of k-1 / k / k+1) through
-net/model/model.py with net/loss/losses.py BEVLoss, overfitted for N steps (Adam, lr 5e-4, clipping). The chain
-can learn if: the total loss falls by at least half, the drivable-area IoU (evaluation/metrics.py, camera cells, 0 m
-tolerance) reaches 0.8 at dt 0 and 0.7 at dt +0.5 s, and the motion and object terms fall. A failure names the block.
-Run from the problem folder: ~/miniconda3/envs/gcar/bin/python -P -m bev_fusion.tests.test_end_to_end [--steps 150] [--cpu]
-GPU when one is free (>= 4 GB, at most 2-3 jobs; CLAUDE.md), else CPU (slow). It works in the site folder (net/netpath.SITE), which holds models/pretrained.
+The committed system (training/configs/base.json through net/chain.py at the CPU size of tests/support/base_system.py: widths shrunk, every kind kept) on one
+nuScenes mini keyframe (front camera features now + 2 past frames of both feature caches, the key-frame image of the lane branch, 5 radars, GT of k-1 / k /
+k+1), overfitted for N steps with chain.forward_loss (Adam, lr 5e-4, clipping; the train-only radar side loss included). The chain can learn if: the total
+loss falls by at least half, the drivable-area IoU (evaluation/metrics.py, camera cells, 0 m tolerance) reaches 0.8 at dt 0 and 0.7 at dt +0.5 s, and the
+motion and object terms fall. A failure names the block.
+Run from the problem folder: ~/miniconda3/envs/gcar/bin/python -P -m bev_fusion.tests.test_end_to_end [--steps 300] [--cpu]
+GPU when one is free (>= 4 GB, at most 2-3 jobs; CLAUDE.md), else CPU (slow).
 """
 import argparse
-import os
 import sys
 import time
 
 import torch
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-from bev_fusion.net import netpath
 from bev_fusion.evaluation.metrics import SegMeter
-from bev_fusion.net.loss.losses import BEVLoss, sample_targets
-from bev_fusion.net.model.model import BEVFusionModel, ModelConfig
-from bev_fusion.net.prep.nuscenes_dataset import FrontRadarDataset, collate
+from bev_fusion.net import chain
+from bev_fusion.net.loss.losses import sample_targets
+from bev_fusion.net.prep.feature_cache import collate_cached
+from bev_fusion.tests.support.base_system import SHRINK, base_system, mini_items
 
 
-def to_device(batch, dev):
-    out = {}
-    for k, v in batch.items():
-        if torch.is_tensor(v):
-            out[k] = v.to(dev)
-        elif k == "radar":
-            out[k] = {kk: vv.to(dev) if torch.is_tensor(vv) else vv for kk, vv in v.items()}
-        elif k == "steps":
-            out[k] = [[tuple(t.to(dev) for t in s) for s in f] for f in v]
-        else:
-            out[k] = v
-    return out
-
-
-def drivable_iou(model, batch, gts, dts):
+def drivable_iou(model, batch, gts, dts, dev, cfg):
     model.eval()
     with torch.no_grad():
-        res = model(batch, dts=dts)
+        res, _ = chain.forward(model, batch, dts, dev, cfg)
     model.train()
     out = {}
     for dt in dts:
@@ -55,46 +40,37 @@ def drivable_iou(model, batch, gts, dts):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--steps", type=int, default=150)
+    ap.add_argument("--steps", type=int, default=300)          # the base system at the CPU size: 0.69 at dt +0.5 after 150 steps, 0.83 after 300
     ap.add_argument("--cpu", action="store_true")
-    ap.add_argument("--sample", type=int, default=10)
     ap.add_argument("--threads", type=int, default=4)
     a = ap.parse_args()
-    os.chdir(netpath.SITE)                                            # the model's default weights are named relative to the site (models/pretrained)
     torch.manual_seed(0)
     torch.set_num_threads(a.threads)                                  # a busy CPU: few threads are faster
     dev = "cpu"
     if not a.cpu and torch.cuda.is_available() and torch.cuda.mem_get_info()[0] > 4 * 2 ** 30:
         dev = "cuda"
-    ds = FrontRadarDataset(netpath.nuscenes_root(mini=True), "v1.0-mini", n_cam=3, cam_stride=2, with_gt=True)
-    batch = collate([ds[a.sample]])
+    cfg, model, loss = base_system()
+    batch = collate_cached(mini_items(cfg, model.cfg, 1))
     gts = sample_targets(batch["gt"])
     dts = tuple(sorted(gts))
-    batch = to_device(batch, dev)
-    model = BEVFusionModel(ModelConfig()).to(dev)
+    model, loss = model.to(dev), loss.to(dev)
     model.train()
-    if model.cfg.freeze_camera:                                      # frozen heads: their output is a constant of
-        f = model.camera.image_features                              # the sample, computed once (exact, saves the
-        with torch.no_grad():                                        # ResNet-50 in every step)
-            memo = f(batch["img"].flatten(0, 1), batch["cam_vec"].flatten(0, 1))
-        model.camera.image_features = lambda *_: memo
-    crit = BEVLoss(grid=model.grid).to(dev)
-    params = [p for p in model.parameters() if p.requires_grad] + list(crit.parameters())
+    params = [p for p in model.parameters() if p.requires_grad] + list(loss.parameters())
     opt = torch.optim.Adam(params, lr=5e-4)
-    iou0 = drivable_iou(model, batch, gts, dts)
+    iou0 = drivable_iou(model, batch, gts, dts, dev, cfg)
     hist, t0 = [], time.time()
     for it in range(a.steps):
-        L = crit(model(batch, dts=dts)["out"], gts, step_frac=1.0)
+        L, _, _ = chain.forward_loss(model, loss, batch, 1.0, dev, cfg)
         opt.zero_grad(set_to_none=True)
         L["total"].backward()
         torch.nn.utils.clip_grad_norm_(params, 5.0)
         opt.step()
-        hist.append({k: float(v) for k, v in L.items() if k.startswith("group.") or k in ("total", "aux")})
+        hist.append({k: float(v.detach()) for k, v in L.items() if torch.is_tensor(v) and v.numel() == 1 and (k.startswith("group.") or k == "total")})
         if it % 25 == 0 or it == a.steps - 1:
             print(f"step {it:4d}  total {hist[-1]['total']:8.3f}  " +
                   "  ".join(f"{k[6:]} {v:.3f}" for k, v in hist[-1].items() if k.startswith("group.")), flush=True)
     ms = (time.time() - t0) / a.steps * 1000
-    iou1 = drivable_iou(model, batch, gts, dts)
+    iou1 = drivable_iou(model, batch, gts, dts, dev, cfg)
     first, last = hist[0], sum((h["total"] for h in hist[-10:])) / 10
     checks = {
         "total loss falls by half": last <= 0.5 * first["total"] if first["total"] > 0 else last < first["total"],
@@ -103,9 +79,8 @@ def main():
         "objects term falls": hist[-1]["group.objects"] < first["group.objects"],
         "motion term falls": hist[-1]["group.motion"] < first["group.motion"],
     }
-    print(f"device {dev}, {a.steps} steps, {ms:.0f} ms per training step; drivable IoU before "
-          + ", ".join(f"{dt:+.1f}: {iou0[dt]:.3f}" for dt in dts) + "; after "
-          + ", ".join(f"{dt:+.1f}: {iou1[dt]:.3f}" for dt in dts))
+    print(f"the base config at the CPU size {SHRINK}; device {dev}, {a.steps} steps, {ms:.0f} ms per training step; drivable IoU before "
+          + ", ".join(f"{dt:+.1f}: {iou0[dt]:.3f}" for dt in dts) + "; after " + ", ".join(f"{dt:+.1f}: {iou1[dt]:.3f}" for dt in dts))
     for k, ok in checks.items():
         print(("PASS " if ok else "FAIL ") + k)
     if not all(checks.values()):

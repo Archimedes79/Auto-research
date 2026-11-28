@@ -30,13 +30,13 @@ Every block is chosen in ModelConfig; each option is either the plan's design or
                 velocity head); a batch unrolls its F frames oldest -> newest, starting from the previous call's buffer (training: the
                 previous keyframe; none: cold). Train / deploy: training chains up to 3 keyframes x F frames, a stream is unbounded. The motion
                 block reads two RAW BEVs (current + the frame before it) in both modes. The radar keeps its own 0.5 s point buffer, or, with
-                radar_per_frame (t25, needs "recurrent" and rad_temporal 'window_memory'), one sweep per camera frame (batch["radar_seq"]) through the
+                radar_per_frame (needs "recurrent" and rad_temporal 'window_memory'), one sweep per camera frame (batch["radar_seq"]) through the
                 radar block and the radar temporal block over the same frames and ego chains as the camera (state["buf"]["rad_fused"], state["rad"]),
                 entering as a residual that starts as the identity (radar features + rad_mix(block output), rad_mix zero-initialised)
-  camera_student "" (default) | "evit_b1" | "resnet18" (t22 stage B, net/model/student_encoder.py): a small trained image encoder replaces, for the current
+  camera_student "" (default) | "evit_b1" | "resnet18" (net/model/student_encoder.py): a small trained image encoder replaces, for the current
   frame, the DualBEV
                 depth and context, the BEVFusion depth and context AND the lane branch's depth (it reads the DualBEV one); older frames keep their cached
-                outputs, or with student_frames "all" (t26) come from the student too
+                outputs, or with student_frames "all" come from the student too
   rad_temporal  "none" (default: the 0.5 s of sweeps are already accumulated at point level), "window_memory"
   fusion        concat (BEVFusion ConvFuser)
   heads         semantic (channels = losses.layer_spec, made from the layer table layers.py; centreline_1m adds the 1 m branch sem_1m) and
@@ -77,15 +77,19 @@ RAD_MASK = "radar_hits"                                     # the write mask of 
 
 @dataclass
 class ModelConfig:
+    # The defaults are the OFF value of every option (the plainest kind of each slot), not the committed system: a config names the system
+    # (training/configs/base.json, 15 fields away from these), a field it leaves out is that option off. Kept so on purpose: the stored configs and the arms of
+    # a card name only what they switch on, the synthetic tests define their variants against these defaults, and a changed default would switch an option
+    # on in every config that omits it. The tests of the system build it from the base config (tests/support/base_system.py).
     # "dualbev" (frozen DualBEV heads, stride 16) | "bevfusion" (cached BEVFusion features, stride 8; needs feature_cache) | "dual" (both, needs feature_cache +
     # feature_cache2)
     camera_features: str = "dualbev"
     lift: str = "pd"
     cam_temporal: str = "window_memory"
-    cam_buffer: str = "window"         # t21: what the camera temporal block carries from the past: "window" (the batch's n_cam frames, today) | "pair" (the
+    cam_buffer: str = "window"         # what the camera temporal block carries from the past: "window" (the batch's n_cam frames, today) | "pair" (the
                                        # previous raw BEV) | "recurrent" (the previous fused output); the last two need cam_temporal 'window_memory'
     rad_temporal: str = "none"
-    # t25: the radar branch runs per camera frame inside the recurrent unroll: each frame's own radar set (batch["radar_seq"], nuscenes_dataset radar_per_frame;
+    # the radar branch runs per camera frame inside the recurrent unroll: each frame's own radar set (batch["radar_seq"], nuscenes_dataset radar_per_frame;
     # the dataset follows this switch, batches.make_datasets) goes through the radar block and rad_temporal with the previous fused radar BEV as its past, like
     # the camera; needs cam_buffer 'recurrent' and rad_temporal 'window_memory'. The memory enters as a residual that starts as the identity: fused = radar
     # features + rad_mix(block output), rad_mix a zero-initialised 1 x 1 conv (new keys rad_mix.*), so a fresh block does not scramble the radar input of the
@@ -105,12 +109,12 @@ class ModelConfig:
     camera_off: bool = False           # study arm: the camera BEV is zero (radar-only system), the image heads are not run
     p_drop: float = 0.2                # modality dropout of the fusion in training (fusion.drop_modality: per sample the camera or the
                                        # radar input is zeroed, p / 2 each); forced to 0 when a sensor is off (camera_off, radar_kind
-                                       # "off"): dropping the only live sensor would blank the sample (review 2026-10-31 pass 2)
-    lane_branch: str = ""              # t7: stride-4 lane branch of the current frame added to the camera BEV after the temporal
+                                       # "off"): dropping the only live sensor would blank the sample
+    lane_branch: str = ""              # stride-4 lane branch of the current frame added to the camera BEV after the temporal
                                        # block (lane_branch.py): "" = off | "res4" (frozen ResNet-50 layer 1);
-                                       # camera_features 'dualbev' or 'dual' (t20: it reads the first source = DualBEV, and adds to the merged BEV)
+                                       # camera_features 'dualbev' or 'dual' (it reads the first source = DualBEV, and adds to the merged BEV)
     lane_pretrained: str = "models/pretrained/dualbev-r50-cbgs.pth"    # weights of the "res4" features
-    # t22 stage B: "" = off | a key of STUDENTS (net/model/student_encoder.py): a small trained image encoder that replaces the cached teacher outputs of the
+    # "" = off | a key of STUDENTS (net/model/student_encoder.py): a small trained image encoder that replaces the cached teacher outputs of the
     # CURRENT frame (frame 0) of both feature sources, from batch["lane_img"] (TrainConfig.lane_images); older frames keep their cached teacher outputs
     # (student_frames 'all': they come from the student too), and the lane branch (lane_branch) lifts with the student's DualBEV depth of frame 0 (the one the
     # main lift uses), gradient included. Needs the cached chain with camera_features 'dual'; module `student`, built LAST (every other tensor's init is the
@@ -124,27 +128,26 @@ class ModelConfig:
     # True: the student trains in the chain (lr group 'student', BatchNorm statistics fixed; add 'student' to grad_clip_split); False: frozen, not part of the
     # checkpoints (loaded from student_init)
     student_trainable: bool = False
-    # the frames the student replaces: "current" (frame 0 only; the older frames of a pair / window keep their cached teacher outputs, the stored configs of
-    # stage B) | "all" (t26, back from the cut stage B2, tag bf/t22.B2_s0: every frame of the window from its own image, <lane_images>/sweeps,
+    # the frames the student replaces: "current" (frame 0 only; the older frames of a pair / window keep their cached teacher outputs) | "all" (every frame of the window from its own image, <lane_images>/sweeps,
     # training/build_image_cache.py build-cache-older; the newest frame with a graph, the older F - 1 in one batched forward under no_grad, so they enter as
     # constants (values, not gradients: in training mode the BatchNorm statistics behind the lift still couple the frames); the anchor loss and the lane branch
     # stay on frame 0; a one-frame (stream) batch needs no older image)
     student_frames: str = "current"
     oversample: int = 4
     centrelines: bool = False          # head layout = losses.layer_spec(centrelines, dense_objects)
-    # plan 2026-11-03: a 1 m branch (SemanticHead on the sem head's state, 2 x 2 average-pooled) with the centre-line row of the layer table (layers.py): output
+    # a 1 m branch (SemanticHead on the sem head's state, 2 x 2 average-pooled) with the centre-line row of the layer table (layers.py): output
     # p["sem_1m"] = losses.layer_spec_1m; LossConfig.centreline_1m must agree. Off = no new parameter
     centreline_1m: bool = False
     dense_objects: bool = True
     radar_stationary: bool = True      # radar aux head = losses.radar_aux_spec(radar_stationary)
     aux_heads: bool = True
     object_direction: bool = False     # object head: sign-free axis + front / back class (object_head.ObjectHead)
-    object_moving: bool = False        # object head: moving / static logit, velocity on moving centres only (t11 hurdle)
-    motion_block: bool = False         # t15: the time mover's velocity field from net/model/motion_block.py (the current and the oldest
+    object_moving: bool = False        # object head: moving / static logit, velocity on moving centres only (a hurdle model)
+    motion_block: bool = False         # the time mover's velocity field from net/model/motion_block.py (the current and the oldest
                                        # camera frame - with cam_buffer 'pair' / 'recurrent' the frame just before the current one - + the radar
                                        # Doppler, a 3-level pyramid) instead of the 1x1 head on the trunk; needs >= 2 camera frames (n_cam) and a radar
     motion_strides: tuple = (4, 2, 1)  # its pyramid levels in cells, coarse to fine; (4, 2) = the runtime arm without the 0.5 m level
-    box_vel_from_field: bool = False   # t15: the object head's `vel` = the motion block's field (at dt != 0 moved with the state, the
+    box_vel_from_field: bool = False   # the object head's `vel` = the motion block's field (at dt != 0 moved with the state, the
                                        # vector turned with the ego yaw); the object head's own vel branch stays (unused for the output)
     pretrained: str = "models/pretrained/dualbev-r50-cbgs.pth"
     freeze_camera: bool = True
@@ -193,7 +196,7 @@ def _student(backbone):
     return StudentEncoder(backbone, pretrained=False, warp_h8=True)           # the weights come from student_init (or from the training)
 
 
-# camera student (t22 stage B, option camera_student): kind -> the encoder that stands in for the cached teachers of the current frame; which of its outputs
+# camera student (option camera_student): kind -> the encoder that stands in for the cached teachers of the current frame; which of its outputs
 # replaces which feature family's cached tensors: StudentEncoder.HEAD_OF
 STUDENTS = {"evit_b1": lambda: _student("efficientvit_b1"), "resnet18": lambda: _student("resnet18")}
 
@@ -223,21 +226,23 @@ def check_config(cfg):
         errs.append("lane_branch reads the depth, the calibration and the crop of the FIRST feature source (the lane image is the DualBEV one): it needs "
                     "camera_features 'dualbev' or 'dual'")
     if cfg.cam_buffer != "window" and cfg.cam_temporal != "window_memory":
-        errs.append(f"cam_buffer={cfg.cam_buffer!r} buffers a frame for the window-memory block: it needs cam_temporal 'window_memory' (is {cfg.cam_temporal!r})")
+        errs.append(f"cam_buffer={cfg.cam_buffer!r} buffers a frame for the window-memory block: it needs cam_temporal 'window_memory' (is "
+                    f"{cfg.cam_temporal!r})")
     if cfg.radar_kind == "delta_slots" and cfg.c_rad < n_channels():
         errs.append(f"radar_kind='delta_slots' needs c_rad >= {n_channels()} (one channel per input channel: the pass-through start); c_rad = {cfg.c_rad}")
     if not isinstance(cfg.radar_per_frame, bool):                     # a config value null / 0 / "false" must not silently switch the radar branch
         errs.append(f"radar_per_frame must be true or false, is {cfg.radar_per_frame!r}")
     elif cfg.radar_per_frame and (cfg.cam_buffer != "recurrent" or cfg.rad_temporal != "window_memory" or cfg.radar_kind == "off"):
-        errs.append("radar_per_frame steps the radar block next to the recurrent camera unroll: it needs cam_buffer 'recurrent', rad_temporal "
-                    "'window_memory' and a radar")
+        errs.append("radar_per_frame steps the radar block next to the recurrent camera unroll: it needs cam_buffer 'recurrent', rad_temporal 'window_memory' "
+                    "and a radar")
     if cfg.lane_branch and cfg.camera_off:                            # the branch reads the current image: a "camera off" arm would still see it
         errs.append("lane_branch reads the camera image: it cannot be combined with camera_off")
-    if cfg.camera_student:                                            # t22 stage B
+    if cfg.camera_student:
         if cfg.camera_student not in STUDENTS:
             errs.append(f"camera_student={cfg.camera_student!r}: one of {sorted(STUDENTS)}")
         if cfg.camera_features != "dual":
-            errs.append("camera_student replaces the cached outputs of BOTH feature sources (DualBEV and BEVFusion) of the current frame: it needs camera_features 'dual'")
+            errs.append("camera_student replaces the cached outputs of BOTH feature sources (DualBEV and BEVFusion) of the current frame: it needs "
+                        "camera_features 'dual'")
         if cfg.camera_off:
             errs.append("camera_student reads the camera image: it cannot be combined with camera_off")
         if not cfg.student_trainable and not cfg.student_init:
@@ -267,17 +272,16 @@ def check_config(cfg):
 
 
 class BEVFusionModel(nn.Module):
-    # True in the cached model (feature_cache.CachedBEVFusionModel): camera_student replaces cached outputs, so it needs it
+    # True in the cached model (cached_model.CachedBEVFusionModel): camera_student replaces cached outputs, so it needs it
     CACHED = False
-    # camera_student: the student's and the cached teacher's current-frame tensors of the last camera_bevs call, taken by _forward
-    _student_side = None
 
     def __init__(self, cfg=None):
         super().__init__()
         self.cfg = cfg = cfg or ModelConfig()
         check_config(cfg)
         if cfg.camera_student and not self.CACHED:
-            raise ValueError("camera_student replaces cached teacher outputs: it needs the cached chain (a feature_cache; feature_cache.CachedBEVFusionModel), not the live camera heads")
+            raise ValueError("camera_student replaces cached teacher outputs: it needs the cached chain (a feature_cache; feature_cache.CachedBEVFusionModel), "
+                             "not the live camera heads")
         self.grid = Grid(z_levels=cfg.z_levels, **cfg.grid_kwargs)
         # camera slot: pre-trained image heads (only image_features is used; the cached chain drops them) + lift + height collapse
         self.camera = FrontCameraEncoder()
@@ -292,7 +296,7 @@ class BEVFusionModel(nn.Module):
         srcs = CAMERAS[cfg.camera_features]                          # one lift + collapse per feature source (the order = the checkpoint's)
         self.lift = source_lift(srcs[0], cfg, self.grid)
         self.cam_reduce = _zconv(nz, n_ctx, cfg.c_cam)
-        for src in srcs[1:]:                                         # t10 "dual": lift2 + cam_reduce2 (BEVFusion features, stride 8)
+        for src in srcs[1:]:                                         # "dual": lift2 + cam_reduce2 (BEVFusion features, stride 8)
             setattr(self, "lift" + src.suffix, source_lift(src, cfg, self.grid))
             setattr(self, "cam_reduce" + src.suffix, _zconv(nz, n_ctx, cfg.c_cam))
         if len(srcs) > 1:                                            # the sources' BEVs merged back to c_cam
@@ -301,7 +305,8 @@ class BEVFusionModel(nn.Module):
         # temporal slot, one block per branch (the same table)
         self.cam_temporal = TEMPORALS[cfg.cam_temporal](cfg.c_cam, self.grid)
         # lane add-on (option): stride-4 branch of the current frame, added after the camera's temporal block
-        self.lane = LaneBranch(self.grid, depth_centres(), c_out=cfg.c_cam, oversample=cfg.oversample, pretrained=cfg.lane_pretrained) if cfg.lane_branch else None
+        self.lane = LaneBranch(self.grid, depth_centres(), c_out=cfg.c_cam, oversample=cfg.oversample,
+                               pretrained=cfg.lane_pretrained) if cfg.lane_branch else None
         # radar slot
         self.radar = RADARS[cfg.radar_kind](self.grid, cfg.c_rad)
         self.rad_temporal = TEMPORALS[cfg.rad_temporal](cfg.c_rad, self.grid)
@@ -319,7 +324,7 @@ class BEVFusionModel(nn.Module):
         self.spec = layer_spec(cfg.centrelines, cfg.dense_objects)
         self.mover = TimeMover(c, self.grid)
         self.motion_block = None
-        if cfg.motion_block:                                     # t15: the field comes from the block; the 1x1 head is removed (built by
+        if cfg.motion_block:                                     # the field comes from the block; the 1x1 head is removed (built by
             self.motion_block = MotionBlock(cfg.c_cam, self.grid, strides=tuple(cfg.motion_strides))   # TimeMover, then dropped: it would
             self.mover.motion = None                             # get no gradient; TimeMover then needs v_field on every call)
         self.sem_head = TimedHead(SemanticHead(c, len(self.spec)), c, self.mover)
@@ -334,9 +339,9 @@ class BEVFusionModel(nn.Module):
         self.spec_1m = layer_spec_1m(cfg.centreline_1m)
         self.head_1m = SemanticHead(c, len(self.spec_1m)) if self.spec_1m else None   # one pyramid level down, reads the sem head's moved state.
         # Built LAST: at one seed the init of every other module is the same with the option on or off (the random numbers it draws come after theirs)
-        # t22: the image encoder that stands in for the cached teachers of frame 0 (the cached model uses it)
+        # the image encoder that stands in for the cached teachers of frame 0 (the cached model uses it)
         self.student = _build_student(cfg) if cfg.camera_student else None
-        # t25 radar_per_frame (built after the student too): the residual of the radar memory starts as the identity
+        # radar_per_frame (built after the student too): the residual of the radar memory starts as the identity
         self.rad_mix = None
         if cfg.radar_per_frame:
             self.rad_mix = nn.Conv2d(cfg.c_rad, cfg.c_rad, 1)
@@ -346,22 +351,26 @@ class BEVFusionModel(nn.Module):
     # ---- camera
     def camera_bevs(self, batch):
         """(B, F, c_cam, X, Y) camera BEV per frame."""
+        return self.encode_camera(batch)[0]
+
+    def encode_camera(self, batch):
+        """the camera branch before its temporal block -> (camera BEV per frame (B, F, c_cam, X, Y), the depth of the current frame from the image heads
+        (B, 118, h, w; what the lane branch lifts with when the batch holds no cached depth) or None, the camera student's side (cached model only) or None)"""
         img = batch["img"]
         B, Fn = img.shape[:2]
         if self.cfg.camera_off:
-            return torch.zeros(B, Fn, self.cfg.c_cam, self.grid.nx, self.grid.ny, device=img.device)
+            return torch.zeros(B, Fn, self.cfg.c_cam, self.grid.nx, self.grid.ny, device=img.device), None, None
         if self.cfg.camera_features != "dualbev":
             raise ValueError(f"camera_features={self.cfg.camera_features!r} reads cached features (CachedBEVFusionModel)")
         with torch.set_grad_enabled(torch.is_grad_enabled() and not self.cfg.freeze_camera):
             prob, ctx = self.camera.image_features(img.flatten(0, 1), batch["cam_vec"].flatten(0, 1))
         prob, ctx = prob.view(B, Fn, *prob.shape[1:]), ctx.view(B, Fn, *ctx.shape[1:])
-        self._prob0 = prob[:, 0]                                  # depth of the current frame (lane branch)
         hw = img.shape[-2:]
         bevs = []
         for b in range(B):                                       # one calibration per sample (scenes differ)
             vol = self.lift(ctx[b], prob[b], batch["K"][b, 0], batch["T_cam_car"][b, 0], hw, batch["ida"])
             bevs.append(self.cam_reduce(vol))
-        return torch.stack(bevs)
+        return torch.stack(bevs), prob[:, 0], None
 
     @staticmethod
     def _flip_any(batch):
@@ -371,8 +380,7 @@ class BEVFusionModel(nn.Module):
 
     def camera_visibility(self, batch, like):
         """(B, 1, X, Y): the cells the current camera frame observes (LiftPD.visibility per sample) - the obs_mass of the
-        camera branch's world memory, so the empty BEV outside the field of view does not overwrite what the memory saw
-        (before 2026-10-26 the write used obs_mass = 1 everywhere)."""
+        camera branch's world memory, so the empty BEV outside the field of view does not overwrite what the memory saw."""
         return Precompute.from_model(self).camera(batch).to(like)
 
     @staticmethod
@@ -465,19 +473,19 @@ class BEVFusionModel(nn.Module):
         return fused, state
 
     def _camera_buffered(self, frames, steps, radar, state, step, obs, rad_in=None):
-        """cam_buffer 'pair' / 'recurrent' (t21). The motion block, when present, reads (current raw BEV, previous raw BEV) in both - never the
+        """cam_buffer 'pair' / 'recurrent'. The motion block, when present, reads (current raw BEV, previous raw BEV) in both - never the
         fused state; its time baseline is the previous processed frame (0.167 s at stride 2), not the window's oldest frame, in batch mode
         too (frame 1), so stream = batch. 'pair': the window is ONE frame, the previous one (a batch of 2 frames is the window path with
         K = 1). 'recurrent': `_recur` over `_moves`; rad_in (radar_per_frame, `_radar_frames`): the radar branch steps over the same frames and
-        moves, from state["rad"] and buf["rad_fused"]. radar None: no motion block (`advance`). -> (camera BEV, cam state, motion-block levels or
-        None, the new state["buf"], (fused radar BEV, radar state) or None)"""
+        moves, from state["rad"] and buf["rad_fused"]. -> (camera BEV, cam state, motion-block levels or None, the new state["buf"], (fused radar BEV, radar
+        state) or None)"""
         Fn, mode = frames.shape[1], self.cfg.cam_buffer
         if mode == "pair" and Fn > 2:
             raise ValueError(f"cam_buffer 'pair' takes two frames (n_cam 2) or one (stream), the batch has {Fn}")
         buf = self._buffer_in(frames, state, step)
         pair, pair_steps, warm = self._previous(frames, steps, buf, step)
         v_levels = None
-        if self.motion_block is not None and radar is not None:
+        if self.motion_block is not None:
             v_levels = self.motion_block(*block_inputs(pair, pair_steps, radar, self.grid))
         rad = None
         if mode == "pair":
@@ -486,7 +494,8 @@ class BEVFusionModel(nn.Module):
             moves = self._moves(frames, steps, step)
             cam, cam_state = self._recur(self.cam_temporal, frames, moves, state.get("cam"), None if buf is None else buf["fused"], [obs] * Fn)
             if rad_in is not None:
-                rad = self._recur(self.rad_temporal, rad_in["bevs"], moves, state.get("rad"), None if buf is None else buf["rad_fused"], rad_in["obs"], self.rad_mix)
+                rad = self._recur(self.rad_temporal, rad_in["bevs"], moves, state.get("rad"), None if buf is None else buf["rad_fused"], rad_in["obs"],
+                                  self.rad_mix)
         new_buf = self._next_buffer(frames, cam, mode == "recurrent")
         if rad is not None:
             new_buf["rad_fused"] = rad[0]
@@ -503,7 +512,7 @@ class BEVFusionModel(nn.Module):
         return self.radar(radar, B), None
 
     def _radar_frames(self, batch, like):
-        """radar_per_frame (t25): the radar branch's input for the recurrent unroll, from batch["radar_seq"] (one radar set per camera frame, 0 = newest, the
+        """radar_per_frame: the radar branch's input for the recurrent unroll, from batch["radar_seq"] (one radar set per camera frame, 0 = newest, the
         camera frames' order; `like` = the camera BEVs (B, F, C, X, Y)). -> {"bevs": (B, F, c_rad, X, Y) the radar block on each frame's own sweep,
         "obs": the memory's write mask of each frame's sweep (radar_hits) as a list indexed like the frames, "side": the newest frame's
         radar_side or None}"""
@@ -515,30 +524,14 @@ class BEVFusionModel(nn.Module):
         enc = [self._encode_radar(r, B, like.device) for r in seq]
         return {"bevs": torch.stack([e[0] for e in enc], 1), "side": enc[0][1], "obs": [pre.radar_mask(RAD_MASK, r, B).to(like) for r in seq]}
 
-    def advance(self, batch, state=None, step=None):
-        """stream mode, a frame that needs no output (cam_buffer 'pair' / 'recurrent'): lift + the camera temporal block only - no motion block,
-        trunk or heads - and the new state, the one `forward` would return for the cam / buf (and rad) entries; forward() on the next frame
-        continues from it. One frame, `step` as in forward. Needs rad_temporal 'none' (its state would go stale) or radar_per_frame (t25: the
-        frame's sweep, batch["radar_seq"] of one set, goes through the radar block and rad_temporal as well); a mirror-augmented batch is
-        refused (training only)."""
-        if self.cfg.cam_buffer == "window" or (self.rad_temporal is not None and not self.cfg.radar_per_frame) or self._flip_any(batch):
-            raise ValueError("advance: cam_buffer 'pair' / 'recurrent', rad_temporal 'none' (or radar_per_frame) and no flipped sample")
-        batch = Precompute.from_model(self)(dict(batch), ("vis_cam",))
-        frames = self.camera_bevs(batch)
-        self._student_side = None                                 # no loss follows an advance
-        steps = [[tuple(torch.as_tensor(t, dtype=frames.dtype, device=frames.device) for t in s) for s in f] for f in batch["steps"]]
-        rad_in = self._radar_frames(batch, frames) if self.cfg.radar_per_frame else None
-        _, cam_state, _, buf, rad = self._camera_buffered(frames, steps, None, state or {}, step, batch["vis_cam"].to(frames), rad_in)
-        return dict(state or {}, cam=cam_state, buf=buf, **({} if rad is None else {"rad": rad[1]}))
-
     def forward(self, batch, dts=(0.0,), state=None, step=None, ego=None):
         """batch from nuscenes_dataset.collate (or the same layout); dts: the times to decode (s, either sign);
         state: per-branch temporal states of the previous call (sequence training), step: the ego step (dt, v, omega)
-        since that call, scalars or per-sample (B,) tensors. cam_buffer 'pair' / 'recurrent' (t21): the state also holds "buf" (the previous
+        since that call, scalars or per-sample (B,) tensors. cam_buffer 'pair' / 'recurrent': the state also holds "buf" (the previous
         frame's raw camera BEV, and its fused output); a batch of ONE frame is a stream step: the previous frame comes from state["buf"] (none:
         cold start) and `step` is the ego step since it, one triple or the per-sweep chain (a list of triples like batch["steps"][k], which
         is what the batch path uses); with 'recurrent' a batch of several frames continues from state["buf"] too when `step` is given (the
-        trainer's keyframe gap step), 'pair' never. radar_per_frame (t25): batch["radar_seq"] holds one radar set per camera frame (a stream step: one), the
+        trainer's keyframe gap step), 'pair' never. radar_per_frame: batch["radar_seq"] holds one radar set per camera frame (a stream step: one), the
         radar state stepped per frame is state["rad"] and the buffer also holds the fused radar BEV (state["buf"]["rad_fused"]). Returns {"out": preds, "state":
         ..., "features": trunk features}, preds in the layout of losses.BEVLoss: {dt: {"sem", "obj" (object head maps), "mass" (splat mass at dt), "v_hat" (dt =
         0), "cam_aux" / "radar_aux" (dt = 0, training only)}}. ego: optional {nominal dt: (dt, v, omega)} as (B,) tensors -
@@ -550,10 +543,8 @@ class BEVFusionModel(nn.Module):
                ((RAD_MASK,) if self.rad_temporal is not None and not self.cfg.radar_per_frame else ())     # every memory kind gets its write mask (arms
                                                                                     # matched); radar_per_frame makes it per frame in _radar_frames
         batch = Precompute.from_model(self)(dict(batch), need) if need else batch   # layer 1: only the maps a memory reads, in
-        cam_frames = self.camera_bevs(batch)                                         # the batch's frame (kept when precomputed)
-        # camera_student: set by the cached model's camera_bevs, handed out with the result
-        student_side, self._student_side = self._student_side, None
-        steps = [[tuple(torch.as_tensor(t, dtype=cam_frames.dtype, device=cam_frames.device) for t in s) for s in f]
+        cam_frames, depth0, student_side = self.encode_camera(batch)                # the batch's frame (kept when precomputed)
+        steps =[[tuple(torch.as_tensor(t, dtype=cam_frames.dtype, device=cam_frames.device) for t in s) for s in f]
                  for f in batch["steps"]]
         cam_obs = batch["vis_cam"].to(cam_frames) if "vis_cam" in need else None
         flip = batch.get("flip")                                 # mirror augmentation (net/prep/augment.py): the other inputs
@@ -561,27 +552,27 @@ class BEVFusionModel(nn.Module):
         if flipped:                                              # and the targets of these samples were mirrored by flip_batch
             cam_frames = flip_cam(cam_frames, None, flip)[0]     # (the visibility map is mirrored by the precompute step)
         v_levels, buf, rad_out = None, None, None
-        rad_in = self._radar_frames(batch, cam_frames) if self.cfg.radar_per_frame else None      # t25: the radar block on every frame's own sweep
-        if self.cfg.cam_buffer != "window":                      # t21: one buffered frame instead of the window (_camera_buffered)
+        rad_in = self._radar_frames(batch, cam_frames) if self.cfg.radar_per_frame else None      # the radar block on every frame's own sweep
+        if self.cfg.cam_buffer != "window":                      # one buffered frame instead of the window (_camera_buffered)
             cam, cam_state, v_levels, buf, rad_out = self._camera_buffered(cam_frames, steps, batch["radar"], state, step, cam_obs, rad_in)
         else:
-            if self.motion_block is not None:                    # t15: the velocity field from two camera frames + radar (motion_block.py)
+            if self.motion_block is not None:                    # the velocity field from two camera frames + radar (motion_block.py)
                 v_levels = self.motion_block(*block_inputs(cam_frames, steps, batch["radar"], self.grid))
             cam, cam_state = self._branch_temporal(self.cam_temporal, cam_frames, steps, state.get("cam"), step, cam_obs)
-        if self.lane is not None:                                # t7: current frame at stride 4, zero start, mirrored like cam; the depth, K, ida
+        if self.lane is not None:                                # current frame at stride 4, zero start, mirrored like cam; the depth, K, ida
                                                                  # are those of source 1 (DualBEV; with 'dual' also what batch["prob"], ["ida"] hold)
             img0 = batch["lane_img"] if "lane_img" in batch else batch["img"][:, 0]
-            # t22: the student replaces the depth of frame 0 here too: the lane branch lifts with the same student depth as the main lift
+            # the student replaces the depth of frame 0 here too: the lane branch lifts with the same student depth as the main lift
             if student_side is not None:
                 prob0 = student_side["p16"].float()              # (its graph is kept: a student that trains gets the lane branch's gradient too)
             else:
-                prob0 = batch["prob"][:, 0].float() if "prob" in batch else self._prob0
+                prob0 = batch["prob"][:, 0].float() if "prob" in batch else depth0
             hw = batch["hw"] if "hw" in batch else batch["img"].shape[-2:]
             lane = self.lane(img0, prob0, batch["K"][:, 0], batch["T_cam_car"][:, 0], hw, batch["ida"])
             if flipped:
                 lane = flip_cam(lane[:, None], None, flip)[0][:, 0]
             cam = cam + lane
-        if rad_in is not None:                                   # t25: the radar branch ran next to the camera's unroll (the side loss: the newest frame)
+        if rad_in is not None:                                   # the radar branch ran next to the camera's unroll (the side loss: the newest frame)
             (rad, rad_state), radar_side = rad_out, rad_in["side"]
         else:
             rad, radar_side = self._encode_radar(batch["radar"], cam.shape[0], cam.device)
@@ -599,7 +590,7 @@ class BEVFusionModel(nn.Module):
             carry = vf if (vf is not None and self.cfg.box_vel_from_field and abs(float(dt)) > 1e-6) else None
             sem, a = self.sem_head(S, dt_i, v_i, w_i, return_aux=True, v_field=vf)
             obj, ao = self.obj_head(S, dt_i, v_i, w_i, return_aux=True, v_field=vf, carry=carry)
-            if vf is not None and self.cfg.box_vel_from_field:   # the box velocity is the field (t12's second decision)
+            if vf is not None and self.cfg.box_vel_from_field:   # the box velocity is the field
                 obj = dict(obj, vel=vf if carry is None else _turn(ao["carry"], w_i, dt_i))
             p = {"sem": sem, "obj": obj, "mass": a["mass"]}
             if self.head_1m is not None:                         # the 1 m level: the state the sem head decoded at t + dt, average-pooled

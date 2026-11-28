@@ -413,7 +413,7 @@
     "net/loss/train_terms.py",
     "net/loss/student_loss.py"
    ],
-   "note": "one module: the Kendall weights and the cross-head terms (motion and time consistency) stay together; heads declare their output keys; the terms per layer come from the layer table (area: BCE + overlap, polyline: dilated Dice + distance + direction, dense box); loss.hygiene_2026_11_02 switches the corrected terms of the 2026-11-02 findings"
+   "note": "one module: the Kendall weights and the cross-head terms (motion and time consistency) stay together; heads declare their output keys; the terms per layer come from the layer table (area: BCE + overlap, polyline: dilated Dice + distance + direction, dense box); the object and motion terms are weighted by w_obj and leave out the velocity of an object whose velocity is unknown"
   },
   {
    "id": "lane",
@@ -424,7 +424,7 @@
    "code": [
     "net/model/lane_branch.py::LaneBranch"
    ],
-   "note": "reads the lane image, K, T, ida and the DualBEV depth of the current frame; its BEV is added to the camera BEV after the temporal block; mirrored on its own; off for new from-scratch base runs (D65; its config t20_base_nol4.json is in the tag v1); since t20 it also works on the dual camera features (it reads the first source's depth, K and crop and adds to the merged camera BEV): at 20 m a stride-16 image pixel is 0.57 m wide (more than a 0.5 m cell), a stride-4 pixel 0.14 m"
+   "note": "reads the lane image, K, T, ida and the DualBEV depth of the current frame; its BEV is added to the camera BEV after the temporal block; mirrored on its own; off for new from-scratch base runs (D65; the base config without it is in the tag v1); it also works on the dual camera features (it reads the first source's depth, K and crop and adds to the merged camera BEV): at 20 m a stride-16 image pixel is 0.57 m wide (more than a 0.5 m cell), a stride-4 pixel 0.14 m"
   },
   {
    "id": "soft",
@@ -500,7 +500,7 @@
     "net/prep/splits.py",
     "splits/"
    ],
-   "note": "scene names only (small 60 / 10, large 428 / 82, xl 700 / 82), each with the GtGenerator version its caches were checked against; the base config names large (\"split\"); net/prep/splits.py resolves the name into the lists for both config readers (net/chain.py read_raw), a stored config with inline lists is read as it is, names the split of a run (manifest.json, split.json) and is the evaluation's set table; gt_scenes.py turns the lists into the GT a run needs"
+   "note": "scene names only (small 60 / 10, large 428 / 82, xl 700 / 82), each with the GtGenerator version its caches were checked against; the base config names large (\"split\"); net/prep/splits.py resolves the name into the lists for both config readers (net/chain.py read_raw), a stored config with inline lists is read as it is, names the split of a run (manifest.json, split.json) and is the evaluation's set table; the GT cache of a run's scenes is filled by the dataset on first use or ahead by net/prep/gt_cache_build.py"
   }
  ],
  "edges": [

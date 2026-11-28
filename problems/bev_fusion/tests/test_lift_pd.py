@@ -5,8 +5,9 @@
 import numpy as np
 import torch
 
-from bev_fusion.net.model.lift_pd import LiftPD, _front_camera, frustum_table, height_to_channels, lift_pd
+from bev_fusion.net.model.lift_pd import LiftPD, frustum_table, height_to_channels, lift_pd
 from bev_fusion.net.prep.geometry import Grid, build_table
+from bev_fusion.tests.support.synthetic_batch import front_camera
 
 
 def _selftest():
@@ -15,7 +16,7 @@ def _selftest():
     grid = Grid()
     dc = torch.arange(1.0, 60.01, 0.5, dtype=dt)                                       # 119 bins (any bins work)
     D = len(dc)
-    K, T, hw = _front_camera(dt)
+    K, T, hw = front_camera(dt)
     zl = torch.tensor(grid.z_levels, dtype=dt)
     tab = build_table(grid, zl, K, T, hw, dc)
     X, Y, Z = tab["shape"]
@@ -60,7 +61,7 @@ def _selftest():
     assert torch.allclose(v1[near & m], torch.ones_like(v1[near & m])), "one-hot depth peak"
 
     # 4 rig independence: camera 1 m further forward, same image -> BEV shifted by 2 cells
-    K2, T2, _ = _front_camera(dt, x0=1.0)
+    K2, T2, _ = front_camera(dt, x0=1.0)
     tab2 = build_table(grid, zl, K2, T2, hw, dc)
     a = lift_pd(feat, uni, tab, use_depth=False)
     c = lift_pd(feat, uni, tab2, use_depth=False)
@@ -82,7 +83,7 @@ def _selftest():
     assert (got[sel_c] - ctr[sel_c]).abs().max() > 0.1, "the two conventions differ by up to half a cell"
     mod_f = LiftPD(grid, dc, use_depth=False, frustum_cells=True)
     mod_c = LiftPD(grid, dc, use_depth=False)
-    Kf, Tf, _ = _front_camera(torch.float32)
+    Kf, Tf, _ = front_camera(torch.float32)
     f_in = torch.randn(1, 3, h_f, w_f)
     assert not torch.allclose(mod_f(f_in, f_in[:, :1], Kf, Tf, hw), mod_c(f_in, f_in[:, :1], Kf, Tf, hw)), "option changes the lift"
 

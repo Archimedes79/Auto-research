@@ -59,8 +59,8 @@ def resolve(cfg, splits_dir=SPLITS):
     if not isinstance(name, str):
         raise ValueError(f"split must be a split name (a string) or null, got {name!r}")
     if any(out.get(k) for k in LISTS):
-        raise ValueError(f"split {name!r} and inline train_scenes / val_scenes in one config: keep one. Base with lists + a split: --set train_scenes=[] --set val_scenes=[] "
-                         f"--set split={name}; base with a split + a preset that brings lists (small_set): --set split=null")
+        raise ValueError(f"split {name!r} and inline train_scenes / val_scenes in one config: keep one. Base with lists + a split: --set train_scenes=[] --set "
+                         f"val_scenes=[] --set split={name}; base with a split + a preset that brings lists (small_set): --set split=null")
     d = load(name, splits_dir)
     out.update(_split=name, train_scenes=d["train"], val_scenes=d["val"])
     return out
@@ -114,7 +114,8 @@ def manifest(run_dir, card=None, splits_dir=SPLITS):
     train, val = cfg.get("train_scenes") or [], cfg.get("val_scenes") or []
     rec = _read(card) if card else None
     return {"run": os.path.basename(os.path.normpath(run_dir)),
-            "split": {"name": name_of(train, val, splits_dir), "train": {"n": len(train), "hash": list_hash(train)}, "val": {"n": len(val), "hash": list_hash(val)}},
+            "split": {"name": name_of(train, val, splits_dir), "train": {"n": len(train), "hash": list_hash(train)},
+                      "val": {"n": len(val), "hash": list_hash(val)}},
             "gt": {"signature": gt.get("gt_signature"), "version": gt.get("gt_version")},
             "card": {k: rec.get(k) for k in ("hypothesis", "prediction", "rule")} if rec else None}
 
@@ -134,7 +135,8 @@ def write_split_json(run_dir, out_dir, frames=None, splits_dir=SPLITS):
     out = {"run": os.path.basename(os.path.normpath(run_dir)), "split": None if train is None else name_of(train, val, splits_dir),
            "official_split": {"train": cfg.get("train_split"), "val": cfg.get("val_split")},
            "gt": {"signature": gt.get("gt_signature"), "version": gt.get("gt_version")},
-           "train": None if train is None else list(train), "val": None if val is None else list(val), "evaluation_frames": None if frames is None else list(frames),
+           "train": None if train is None else list(train), "val": None if val is None else list(val),
+           "evaluation_frames": None if frames is None else list(frames),
            "note": "no config.json: scene lists unknown" if train is None else None}
     path = os.path.join(out_dir, "split.json")
     _write(path, out)

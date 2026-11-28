@@ -7,7 +7,16 @@ import math
 import torch
 
 from bev_fusion.net.model.lift_pd import Grid
-from bev_fusion.net.model.splat import VelocityHead, chain_positions, ego_speed_yawrate, grid_points, splat, splat_bev, splat_positions, splat_window
+from bev_fusion.net.model.splat import VelocityHead, chain_positions, grid_points, splat, splat_bev, splat_positions, splat_window
+
+
+def ego_speed_yawrate(T_src, T_tgt, dt):
+    """Ego speed v and yaw rate omega between two ego poses (4x4, ego -> world; batch (B, 4, 4) or single) over dt, consistent with splat_positions: omega =
+    heading change / dt, v = forward displacement in the source frame / dt (the reading of a poses-only drive in the splat's motion model)."""
+    rel = torch.linalg.inv(T_src) @ T_tgt                       # target ego pose in the source ego frame
+    dth = torch.atan2(rel[..., 1, 0], rel[..., 0, 0])
+    dt = torch.as_tensor(dt, dtype=rel.dtype, device=rel.device)
+    return rel[..., 0, 3] / dt, dth / dt
 
 
 def _exact_ctrv(x, y, dt, v, w):

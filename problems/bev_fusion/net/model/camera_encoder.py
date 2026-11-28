@@ -20,6 +20,7 @@ import torch.nn.functional as F
 import torchvision
 
 from bev_fusion.net.model.lift_pd import Grid, LiftPD
+from bev_fusion.net.netpath import at_site
 from bev_fusion.net.prep.geometry import DEPTH_BINS, depth_centres  # noqa: F401
 from bev_fusion.net.prep.images import IMG_MEAN, IMG_STD, nuscenes_front_ida  # noqa: F401
 
@@ -175,7 +176,8 @@ class FrontCameraEncoder(nn.Module):
 
     def load_pretrained(self, path):
         """Load img_backbone., img_neck., img_view_transformer.depth_net. from a DualBEV checkpoint; returns a report
-        (loaded, missing, unexpected-with-prefix, shape mismatches)."""
+        (loaded, missing, unexpected-with-prefix, shape mismatches). A relative path is below the site."""
+        path = at_site(path)
         try:                                       # third-party file: tensors only, no code; mmap keeps RAM low
             ck = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
         except RuntimeError:                       # legacy (non-zip) format cannot be memory-mapped

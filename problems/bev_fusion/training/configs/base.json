@@ -92,7 +92,6 @@
  },
  "loss": {
   "w_obj_vel": 1.0,
-  "hygiene_2026_11_02": true,
   "centreline_1m": true,
   "radar_stationary": false
  }

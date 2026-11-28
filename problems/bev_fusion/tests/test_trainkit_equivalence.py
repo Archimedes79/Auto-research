@@ -22,10 +22,11 @@ from bev_fusion.net.model.model import ModelConfig
 from bev_fusion.tests.support import synthetic_batch
 from trainkit import control
 
-# steps 1, 2, 4 (3 is skipped); 2, 4
-GOLDEN = {"train totals": [29.28260326385498, 23.38815450668335, 27.408717155456543], "val totals": [33.12045764923096, 25.308552742004395],
+# steps 1, 2, 4 (3 is skipped); 2, 4. Pinned again when the off branch of loss.hygiene_2026_11_02 left the code (this config ran it): the totals and the
+# weights are those of the code before with that option on
+GOLDEN = {"train totals": [29.28260326385498, 23.332109928131104, 27.383939266204834], "val totals": [32.818010330200195, 25.191092491149902],
           # files, log, incidents, config (the config without the removed key uwso_T: the same run)
-          "run record": "fc39674bad178264", "weights": "4bed3499a2ffe731"}
+          "run record": "218c1aafd1d2ae2f", "weights": "5d5247dada855a8a"}
 MODEL =dict(pretrained="", trunk_pretrained="", oversample=1, c_cam=8, c_rad=64, c_fuse=16, trunk_width=0.25, radar_kind="delta_slots", motion_block=True)
 CONFIG = dict(name="golden", device="cpu", workers=0, batch_size=1, accum=2, steps=4, warmup=2, lr=2e-3, ema=0.2, grad_clip=1.0, grad_clip_split=("motion_block",),
               lr_groups={"radar": {"lr": 1e-3, "warmup": 3}}, freeze=("aux_rad",), log_every=1, eval_every=2, save_every=2, keep=1, eval_batches=2, seq_len=2,

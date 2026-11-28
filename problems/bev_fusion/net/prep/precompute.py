@@ -2,7 +2,7 @@
 frame and read by the network, the training and the evaluation alike. Today it adds the visibility maps to a batch; calibration, ego
 steps, compensated radar points and the frozen image features come from the dataset and the feature caches.
 
-    pre = Precompute.from_model(model)      # grid, heights and depth range of the model's camera slot (or .from_config(ModelConfig))
+    pre = Precompute.from_model(model)      # grid, heights and depth range of the model's camera slot
     batch = pre(batch [, keys])             # adds the maps below (default all), (B, 1, X, Y) in [0, 1], each in the batch's frame
                                             # (mirrored for flipped samples); a key already present is kept
 
@@ -68,22 +68,11 @@ class Precompute:
     def from_model(cls, model):
         return cls(model.grid, model.cfg.z_levels, model.lift.depth_centres, model.cfg.oversample)
 
-    @classmethod
-    def from_config(cls, mcfg):
-        """the same step from a ModelConfig alone (no network built): the grid, heights and depth range of its camera slot"""
-        from bev_fusion.net.prep.geometry import depth_centres
-        from bev_fusion.net.prep.geometry import Grid
-        if mcfg.camera_features == "bevfusion":
-            from bev_fusion.net.prep.geometry import DEPTHS
-            dc = DEPTHS
-        else:
-            dc = depth_centres()
-        return cls(Grid(z_levels=mcfg.z_levels, **mcfg.grid_kwargs), mcfg.z_levels, torch.as_tensor(dc, dtype=torch.float32), mcfg.oversample)
-
     def camera(self, batch):
         K, T = batch["K"], batch["T_cam_car"]
         hw = batch["hw"] if "hw" in batch else batch["img"].shape[-2:]
-        vis = [camera_visibility(self.grid, self.z_levels, self.depth_centres, K[b, 0], T[b, 0], hw, batch.get("ida"), self.oversample) for b in range(K.shape[0])]
+        vis = [camera_visibility(self.grid, self.z_levels, self.depth_centres, K[b, 0], T[b, 0], hw, batch.get("ida"),
+                                 self.oversample) for b in range(K.shape[0])]
         return torch.stack(vis)[:, None].to(device=K.device, dtype=torch.float32)
 
     def radar_fan(self, batch):

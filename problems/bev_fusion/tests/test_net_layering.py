@@ -1,11 +1,11 @@
 """The layers of the problem's code (DESIGN.md R13), the style of a problem that is a package and the ground-truth interface; CPU, seconds, no data.
 
-    net/netpath.py  <  net/prep  <  net/model  <  net/loss  <  net/chain.py  <  training/ | evaluation/
+    net/netpath.py  <  net/prep  <  net/model  <  net/loss  <  net/chain.py  <  training/ | evaluation/ | tools/
 
-Layers (the table of this file): a module imports its own layer and the layers below it. training/ and evaluation/ stand side by side on top: neither imports
-the other (the evaluation reads the network through net/chain.py, never through the trainer). Only training/ imports the training tooling
-(autoresearch/trainkit, autoresearch/research), and no production module imports tests/. EVERY import counts: inside a function, a self-test or an
-`if __name__` block too. Named exceptions: the offline cache builders of the preprocessing run the frozen camera heads (net/model), and the student encoder
+Layers (the table of this file): a module imports its own layer and the layers below it. training/, evaluation/ and tools/ (the steps that are neither)
+stand side by side on top: none imports another (the evaluation reads the network through net/chain.py, never through the trainer). Only training/ imports the
+training tooling (autoresearch/trainkit, autoresearch/research), and no production module imports tests/. EVERY import counts: inside a function, a self-test or
+an `if __name__` block too. Named exceptions: the offline cache builders of the preprocessing run the frozen camera heads (net/model), and the student encoder
 reads a trained student with the engine's strict checkpoint loader, imported inside that function.
 Package (autoresearch/research/pkgcheck.py): a module of the problem is imported absolutely as bev_fusion.<folders>.<module>, never flat, from the problem
 folder, relative or through the repository; every code folder holds an empty __init__.py; nothing works on the module path (sys.path, loading a file as a
@@ -26,8 +26,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 NAME = os.path.basename(ROOT)
 # package prefix -> rank
 LAYERS = tuple((f"{NAME}.{prefix}", rank)
-               for prefix, rank in (("net.netpath", 0), ("net.prep", 1), ("net.model", 2), ("net.loss", 3), ("net.chain", 4), ("training", 5), ("evaluation", 5)))
-FOLDERS = ("net", "net/prep", "net/model", "net/loss", "training", "evaluation")
+               for prefix, rank in (("net.netpath", 0), ("net.prep", 1), ("net.model", 2), ("net.loss", 3), ("net.chain", 4), ("training", 5),
+                                    ("evaluation", 5), ("tools", 5)))
+FOLDERS = ("net", "net/prep", "net/model", "net/loss", "training", "evaluation", "tools")
 # preprocessing that runs the frozen camera heads of net/model
 BUILDERS = {f"{NAME}.net.prep.build_feature_cache", f"{NAME}.net.prep.cache_bevfusion_features"}
 TOOLING = {"trainkit", "research"}                                                   # the training tooling of autoresearch/
@@ -59,7 +60,8 @@ def imports(source):
             if isinstance(child, ast.Import):
                 found.extend((a.name, child.lineno, inside) for a in child.names)
             elif isinstance(child, ast.ImportFrom) and child.level == 0 and child.module:
-                found.extend((f"{child.module}.{a.name}", child.lineno, inside) for a in child.names)      # `from <problem>.net import chain` names ...net.chain
+                # `from <problem>.net import chain` names ...net.chain
+                found.extend((f"{child.module}.{a.name}", child.lineno, inside) for a in child.names)
             walk(child, inside or isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)))
     walk(ast.parse(source), False)
     return found
@@ -110,8 +112,8 @@ def style_bites():
         layout = ((lambda: open(os.path.join(p, "net/loss/__init__.py"), "w").write("X = 1\n"), "not empty"),
                   (lambda: os.remove(os.path.join(p, "net/loss/__init__.py")), "no __init__.py"),
                   (lambda: json.dump(dict(real, pythonpath=["net"]), open(os.path.join(p, "problem.json"), "w")), '"pythonpath"'),
-                  (lambda: json.dump(dict(real, steps={"train": {"run": ["{python}", "training/train.py", "{config}"]}}), open(os.path.join(p, "problem.json"), "w")),
-                   "steps.train"),
+                  (lambda: json.dump(dict(real, steps={"train": {"run": ["{python}", "training/train.py", "{config}"]}}),
+                                     open(os.path.join(p, "problem.json"), "w")), "steps.train"),
                   (lambda: json.dump(dict(real, tests=["tests/test_chain.py"]), open(os.path.join(p, "problem.json"), "w")), "problem.json tests"))
         for plant, what in layout:
             plant()
@@ -154,9 +156,10 @@ def main():
     assert twice == [], "\n".join(twice)
     below = GtGenerator.check_imports([ROOT])
     assert not below, "\n".join(below)
-    print("test_net_layering passed: " + ", ".join(f"{c} {p[len(NAME) + 1:]}" for p, c in count.items()) + f" modules; no import goes up a layer or between training/ and "
-          f"evaluation/, net/ and evaluation/ read no training tooling ({len(planted)} planted violations are found); the package style holds ({styled} planted violations "
-          f"are found) and every module is loaded once; the ground truth is reached through the interface of GtGenerator only")
+    layers = ", ".join(f"{c} {p[len(NAME) + 1:]}" for p, c in count.items())
+    print(f"test_net_layering passed: {layers} modules; no import goes up a layer or between training/, evaluation/ and tools/, net/ and evaluation/ read no "
+          f"training tooling ({len(planted)} planted violations are found); the package style holds ({styled} planted violations are found) and every module "
+          f"is loaded once; the ground truth is reached through the interface of GtGenerator only")
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ def sha256(path):
 
 def main(argv):
     cfg = json.load(open(argv[0], encoding="utf-8"))
-    src_dir = os.path.join(netpath.SITE, cfg["_import"].format(seed=cfg["seed"]))
+    src_dir = netpath.at_site(cfg["_import"].format(seed=cfg["seed"]))
     found = sorted(glob.glob(os.path.join(src_dir, "ckpt_*.pt")))
     if not found:
         raise SystemExit(f"no checkpoint in {src_dir}")

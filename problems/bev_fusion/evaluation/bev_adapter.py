@@ -29,10 +29,12 @@ from bev_fusion.evaluation import bev_sets
 from bev_fusion.evaluation.bev_task import BEVTask
 from bev_fusion.evaluation.metrics import ms_per_frame
 from GtGenerator import version_of_key
-from bev_fusion.net import chain, netpath
+from bev_fusion.net import chain
+from bev_fusion.net.model.bevfusion_camera import BEVFusionImageSide
 from bev_fusion.net.model.camera_encoder import FrontCameraEncoder
-from bev_fusion.net.model.object_head import decode
+from bev_fusion.net.model.extract import boxes_from_maps
 from bev_fusion.net.prep.batches import clip_step, make_datasets, to_device
+from bev_fusion.net.prep.cameras import CAMERAS
 from bev_fusion.net.prep.feature_cache import collate_cached
 from bev_fusion.net.prep.geometry import depth_centres
 from bev_fusion.net.prep import splits
@@ -103,13 +105,19 @@ def gt_version(sig) -> Optional[str]:
 
 # everything the evaluator is made of (the default of evaluator_tree_hash)
 EVALUATOR_PATHS = (os.path.join(ROOT, "evaluation"), os.path.join(AUTORESEARCH, "Evaluation"))
-# the files that shape the NUMBERS (the resume guard of a store): the metrics, the adapter that predicts, the task and its optional blocks, the Evaluation's
-# frame loop, counts, sampling and comparison core, and the views (`bev_views.py` holds `masks()`, every map's denominator, `gt_boxes()` and `layer_index()`;
-# `bev_annotation_pts.py` builds the point-count table that the `cov` metric loads; `bev_views.py` also holds the page rendering, so a picture-only edit there
-# changes the hash too; `bev_eval.py` is the class interface's adapter: the reference and the metrics without the loss).
-# Not the timing, the module probe or the README: an edit there changes no number and must not orphan a store that took 30 minutes
-NUMBER_PATHS = tuple(os.path.join(ROOT, "evaluation", f) for f in ("bev_adapter.py", "bev_task.py", "metrics.py", "bev_velocity.py", "bev_fusion_area.py", "bev_curves.py",
-                                                                    "bev_views.py", "bev_annotation_pts.py", "bev_eval.py")) + \
+# the files of this problem that shape the NUMBERS of a stored prediction (the resume guard of a store): every module the class interface's adapter
+# (bev_eval.py) reaches through its imports - the sets, the Source with its datasets and the reference (the GT and its targets), the task, the metrics and the
+# views (`bev_views.py` holds `masks()`, every map's denominator; its page rendering is in the same file, so a picture-only edit there changes the hash too) -
+# with the __init__.py files the imports run. tests/test_evaluator_hash.py walks the imports and checks this list in both directions; the walk stops where no
+# scored number passes (its NOT_SCORED: the network and the box decoding, which make a prediction and are hashed in its identity, the timing, the module
+# probe): an edit there must not orphan a store that took 30 minutes
+SCORED_FILES = ("__init__.py", "evaluation/__init__.py", "evaluation/bev_adapter.py", "evaluation/bev_annotation_pts.py", "evaluation/bev_curves.py",
+                "evaluation/bev_errors.py", "evaluation/bev_eval.py", "evaluation/bev_fusion_area.py", "evaluation/bev_sets.py", "evaluation/bev_task.py",
+                "evaluation/bev_velocity.py", "evaluation/bev_views.py", "evaluation/metrics.py", "net/__init__.py", "net/netpath.py", "net/prep/__init__.py",
+                "net/prep/batches.py", "net/prep/cameras.py", "net/prep/feature_cache.py", "net/prep/geometry.py", "net/prep/image_cache.py",
+                "net/prep/images.py", "net/prep/nuscenes_dataset.py", "net/prep/splits.py", "net/prep/targets.py")
+# ... and those of the Evaluation: its frame loop, counts, sampling and comparison core
+NUMBER_PATHS = tuple(os.path.join(ROOT, f) for f in SCORED_FILES) + \
     tuple(os.path.join(AUTORESEARCH, "Evaluation", f) for f in ("comparison", "quantitative.py", "store.py", "runner.py", "contracts.py", "sampling.py"))
 
 
@@ -135,7 +143,8 @@ def evaluator_hash() -> Optional[str]:
     try:
         return evaluator_tree_hash(paths=NUMBER_PATHS)
     except OSError as ex:
-        print(f"WARNING: evaluator hash not available ({type(ex).__name__}: {ex}); the store is not protected against a resume with other evaluator code", flush=True)
+        print(f"WARNING: evaluator hash not available ({type(ex).__name__}: {ex}); the store is not protected against a resume with other evaluator code",
+              flush=True)
         return None
 
 
@@ -186,7 +195,7 @@ def outputs_of(model, res):
         prob, dist = predictions(p, 0, spec)
         dts[dt] = {"prob": prob, "dist": dist,
                    "mass": p["mass"][0, 0].float().cpu().numpy() if p.get("mass") is not None else None,
-                   "dets": decode({k: v[:1].float().cpu() for k, v in p["obj"].items()}, grid, NUSC_GROUPS, k=100, threshold=0.05)[0],
+                   "dets": boxes_from_maps({k: v[:1].float().cpu() for k, v in p["obj"].items()}, grid, NUSC_GROUPS, k=100, threshold=0.05)[0],
                    "vhat": p["v_hat"][0].float().cpu().numpy() if p.get("v_hat") is not None else None,
                    # the object head's raw velocity map (bev_velocity centres)
                    "objvel": p["obj"]["vel"][0].float().cpu().numpy() if "vel" in p["obj"] else None}
@@ -206,6 +215,13 @@ def task_spec(model):
 
 def _identity(x):
     return x
+
+
+def reference(source, key):
+    """the ground truth of the frame `key` of a BEVSource without its inputs, as `load` gives it: {dt: the training's per-side targets} (the dataset's GT,
+    from its cache)"""
+    gts = sample_targets([source.ds.ground_truth(key)])
+    return {dt: gts[dt][0] for dt in gts}
 
 
 # ------------------------------------------------------------------------------------------------ Source
@@ -318,20 +334,28 @@ def bev_taps(grid):
                     "never grows", **{**kw, "alive_check": False}),
             TapSpec("camera_visibility", "map", "camera", "1 = the camera sees the cell", "all ones or all zeros", **kw),
             TapSpec("radar_raster", "feature_map", "radar", "detections per cell (first channel) as dots", "raster shifted against the objects", **kw),
-            TapSpec("radar_feat", "feature_map", "radar", "the raster smeared by a 3x3 context (delta_slots: the features of the slot encoder)", "features without raster dots", **kw),
-            TapSpec("radar_state", "feature_map", "radar", "delta_slots only: the lossless slot raster (valid, dr, dpsi, Doppler code, rcs, age, offsets per slot) next to the features: "
+            TapSpec("radar_feat", "feature_map", "radar", "the raster smeared by a 3x3 context (delta_slots: the features of the slot encoder)",
+                    "features without raster dots", **kw),
+            TapSpec("radar_state", "feature_map", "radar",
+                    "delta_slots only: the lossless slot raster (valid, dr, dpsi, Doppler code, rcs, age, offsets per slot) next to the features: "
                     "blobs where the detections are", "empty although there are detections, or blobs away from the objects", **kw),
-            TapSpec("radar_memory", "feature_map", "radar", "the radar memory (rad_temporal, when on): older sweeps moved to the present", "never changes from frame to frame", **kw),
+            TapSpec("radar_memory", "feature_map", "radar", "the radar memory (rad_temporal, when on): older sweeps moved to the present",
+                    "never changes from frame to frame", **kw),
             TapSpec("fused", "feature_map", "fusion", "camera and radar features together", "dead channels", **kw),
             TapSpec("trunk", "feature_map", "trunk", "feature regions: road, off-road, objects", "noise or one single colour",
                     extent=ext, flip_x=True),
-            TapSpec("motion_l0", "feature_map", "motion", "motion block, coarsest level: |v| smooth, bright on moving objects", "uniform, or a field along the ego motion", **kw),
-            TapSpec("motion_l1", "feature_map", "motion", "motion block, second level (the finest when the block has two): the coarse field refined", "noise, or the coarse field copied", **kw),
-            TapSpec("motion_l2", "feature_map", "motion", "motion block, FINEST level whatever the number of levels (= v_hat): moving objects bright, static cells ~ 0",
+            TapSpec("motion_l0", "feature_map", "motion", "motion block, coarsest level: |v| smooth, bright on moving objects",
+                    "uniform, or a field along the ego motion", **kw),
+            TapSpec("motion_l1", "feature_map", "motion", "motion block, second level (the finest when the block has two): the coarse field refined",
+                    "noise, or the coarse field copied", **kw),
+            TapSpec("motion_l2", "feature_map", "motion",
+                    "motion block, FINEST level whatever the number of levels (= v_hat): moving objects bright, static cells ~ 0",
                     "bright on static cells (ego motion not removed)", **kw),
-            TapSpec("hurdle_mov", "logits", "heads", "the hurdle's moving / static logits per class (max sigmoid shown): high on moving objects", "high everywhere, or nowhere",
+            TapSpec("hurdle_mov", "logits", "heads", "the hurdle's moving / static logits per class (max sigmoid shown): high on moving objects",
+                    "high everywhere, or nowhere",
                     **{**kw, "alive_check": False}),
-            TapSpec("radar_aux", "logits", "heads", "the radar auxiliary head on the radar branch (evaluation-time view; trained only with aux_heads): radar-visible layers", "empty", **kw)]
+            TapSpec("radar_aux", "logits", "heads",
+                    "the radar auxiliary head on the radar branch (evaluation-time view; trained only with aux_heads): radar-visible layers", "empty", **kw)]
 
 
 def output_taps(model, out0, arrays, names, device):
@@ -354,6 +378,17 @@ def _first_of_pair(o):
 def _state_of_pair(o):
     """the lossless raster of a delta_slots radar encoder; anything else has none (the recorder skips a tap that cannot be read)"""
     return o[1] if isinstance(o, tuple) and len(o) > 1 else None
+
+
+def camera_head(features, device):
+    """the frozen image heads of one feature source (model.CAMERAS: 'dualbev' or 'bevfusion') with random weights, on a random 256 x 704 image, as a call for
+    ms_per_frame: what a camera frame costs before the feature cache"""
+    x = torch.randn(1, 3, 256, 704, device=device)
+    if features == "dualbev":
+        head, cam_vec = FrontCameraEncoder().to(device).eval(), torch.zeros(1, 27, device=device)
+        return lambda: head.image_features(x, cam_vec)
+    head = BEVFusionImageSide().to(device).eval()
+    return lambda: head.image_features(x)
 
 
 def bev_hooks() -> dict:
@@ -411,11 +446,10 @@ class BEVSubject(Subject):
                 "seq_len": self.cfg.seq_len}
 
     def ops(self, sample):
-        """GMACs of the cached chain at batch 1 with dts -0.5 / 0 / +0.5 (the path `benchmark` times), counted by torch; the pre-trained
-        camera heads are a fixed cost that is not in it"""
-        b1 = to_device(sample.inputs, self.device)
-        r = count_ops(lambda: self.model(b1, dts=(-0.5, 0.0, 0.5)))
-        r["note"] += "; the cached chain at batch 1 with dts -0.5 / 0 / +0.5 (what benchmark() times), without the pre-trained camera heads"
+        """GMACs of the system's forward (chain.forward, cold) at batch 1 with dts -0.5 / 0 / +0.5 (the path `benchmark` times), counted by torch; the
+        frozen camera heads, whose outputs the system reads from its caches, are not in it"""
+        r = count_ops(lambda: chain.forward(self.model, sample.inputs, (-0.5, 0.0, 0.5), self.device, self.cfg))
+        r["note"] += "; the system's forward at batch 1 with dts -0.5 / 0 / +0.5 (what benchmark() times), without the frozen camera heads"
         return r
 
     def arm(self, taps):
@@ -440,18 +474,19 @@ class BEVSubject(Subject):
         return Prediction(outputs={"dt": dts}, taps=arrays, info={"loss": loss})
 
     def benchmark(self, sample, n=30, warmup=5):
-        """ms per frame of the CACHED chain at batch 1 (the pre-trained camera heads are a fixed cost, timed separately):
-        dt 0 and (-0.5, 0, +0.5); only valid on an idle GPU (the load is recorded by the caller)"""
-        b1 = to_device(sample.inputs, self.device)
+        """ms per frame of the system's forward at batch 1 (chain.forward from the host batch, cold: the copy to the device, the ego gaps, the autocast of the
+        run, the model): dt 0 and (-0.5, 0, +0.5); the frozen camera heads of every feature source of the run (camera_heads_median: their sum, camera_heads:
+        each) are a fixed cost the system reads from its caches, timed apart with random weights. Only valid on an idle GPU (the load is recorded by the
+        caller)"""
         out = {}
         with torch.no_grad():
-            out["bev_dt0_median"] = ms_per_frame(lambda: self.model(b1, dts=(0.0,)), n=n, warmup=warmup, batch1=False)["median"]
-            m3 = ms_per_frame(lambda: self.model(b1, dts=(-0.5, 0.0, 0.5)), n=n, warmup=warmup, batch1=False)
+            out["bev_dt0_median"] = ms_per_frame(lambda: chain.forward(self.model, sample.inputs, (0.0,), self.device, self.cfg), n=n, warmup=warmup,
+                                                 batch1=False)["median"]
+            m3 = ms_per_frame(lambda: chain.forward(self.model, sample.inputs, (-0.5, 0.0, 0.5), self.device, self.cfg), n=n, warmup=warmup, batch1=False)
             out["bev_3dt_median"] = m3["median"]
-            cam = FrontCameraEncoder().to(self.device).eval()
-            x, cv = torch.randn(1, 3, 256, 704, device=self.device), torch.zeros(1, 27, device=self.device)
-            out["camera_heads_median"] = ms_per_frame(lambda: cam.image_features(x, cv), n=min(n, 30), warmup=5, batch1=False)["median"]
-            del cam
+            out["camera_heads"] = {src.features: ms_per_frame(camera_head(src.features, self.device), n=min(n, 30), warmup=5, batch1=False)["median"]
+                                   for src in (CAMERAS[self.model.cfg.camera_features] if self.model.CACHED else ())}    # a live model runs them itself
+        out["camera_heads_median"] = sum(out["camera_heads"].values())
         out["median_ms"], out["p90_ms"], out["mean_ms"], out["n"] = m3["median"], m3["p90"], m3["mean"], n
         return out
 
@@ -460,29 +495,30 @@ class BEVSubject(Subject):
 
 
 # ------------------------------------------------------------------------------------------------ entry
-def build(run: str, device: str = "cuda", split: str = "val", workers: int = 2, ckpt_dir: Optional[str] = None, control: str = "", evaluator: Optional[str] = None):
+def build(run: str, device: str = "cuda", split: str = "val", workers: int = 2, ckpt_dir: Optional[str] = None, control: str = "",
+          evaluator: Optional[str] = None):
     """(Source, Subject, Task) of a training run. split: the set to evaluate on (evaluation/bev_sets.py): 'val' | 'train' = the run's own lists (the train one
     is the overfitting check), '<split>.<part>' (small.val) = the lists of that file of splits/ put into the config before the data is made. evaluator: the
-    evaluator hash of the Source (default: taken now). Works in the problem's data folder (netpath.SITE): the configs name their files relative to it."""
+    evaluator hash of the Source (default: taken now). The files the config names are below the problem's data folder (netpath.at_site), and its caches are
+    read as the config says."""
     run = os.path.abspath(run)
-    os.chdir(netpath.SITE)
     device = device if torch.cuda.is_available() else "cpu"
     cfg = chain.read_config(os.path.join(run, "config.json"))
     # the run's own lists for val / train, the file's for small.val
     cfg.train_scenes, cfg.val_scenes = bev_sets.lists(split, cfg.train_scenes, cfg.val_scenes)
-    if not cfg.radar_cache and os.path.isdir(os.path.join("data", "cache", "radar")):
-        cfg.radar_cache = "data/cache/radar"                       # exact: only faster
-    train_ds, val_ds = make_datasets(cfg)
+    train_ds, val_ds = make_datasets(cfg, chain.model_config(cfg))
     ds = train_ds if bev_sets.part_of(split) == "train" else val_ds
     named = bev_sets.parse(split)[0] is not None
-    source = BEVSource(cfg, ds, workers=workers, control=control, split=split, evaluator=evaluator or evaluator_hash(), set_hash=bev_sets.set_hash(split) if named else None)
+    source = BEVSource(cfg, ds, workers=workers, control=control, split=split, evaluator=evaluator or evaluator_hash(),
+                       set_hash=bev_sets.set_hash(split) if named else None)
     # make_datasets drops scenes that are not in the official part or have no front-camera files, silently: not for a set
     if named:
         want = bev_sets.lists(split, [], [])[0 if bev_sets.part_of(split) == "train" else 1]
         gone = sorted(set(want) - set(source.scenes()))
         if gone:
-            raise SystemExit(f"set {split}: {len(gone)} of its {len(want)} scenes cannot be read by this run's data ({', '.join(gone[:5])}{', ...' if len(gone) > 5 else ''}): "
-                             f"not in the official {bev_sets.part_of(split)} split of nuScenes, or no front-camera files; its features / GT caches may still be missing too")
+            raise SystemExit(f"set {split}: {len(gone)} of its {len(want)} scenes cannot be read by this run's data "
+                             f"({', '.join(gone[:5])}{', ...' if len(gone) > 5 else ''}): not in the official {bev_sets.part_of(split)} split of nuScenes, or "
+                             f"no front-camera files; its features / GT caches may still be missing too")
     subject = BEVSubject(run, device, ckpt_dir)
     task = BEVTask(subject.model.grid, task_spec(subject.model), [g for g, _ in NUSC_GROUPS], depth_centres=lambda: depth_centres().numpy(),
                    z_levels=tuple(subject.model.cfg.z_levels))
