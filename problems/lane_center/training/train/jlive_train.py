@@ -1,14 +1,15 @@
 """Trainer of E372 (stage S4 of the token champion, D113): the JOINT fine-tune of the champion token head with B' in the loop (`net/model/lane_net.LaneNet`: B''s tokens and the labels made live in every step). A run starts it through the research worker (`training/train/lane_train.py stage2`).
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
-        [--thin-max 3.0] [--token-nms dir14] [--output-snap map] [--reach-weight 1.0]
+        [--thin-max 3.0] [--token-nms dir14] [--output-snap map] [--reach-weight 1.0] [--pix 1]
 
 The options of the last line (all off by default): --thin-max R: in every step each frame's tokens are thinned at a spacing drawn in [0, R] m before the head
 and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels are made on the table contracted to the nodes
 with a token of their own, `lane_live_data.assigned_tables`, so a link goes on over every other node); --token-nms: the
 named directional close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto
 the pixel map (`qsnap.PRESETS`; no loss reads it); --reach-weight W: + W x the reachability loss through junctions (`reach.reach_loss`, its numbers
-logged as reach_*; the head-loss kill rules keep reading the head's loss alone).
+logged as reach_*; the head-loss kill rules keep reading the head's loss alone); --pix 1: the head also reads the pyramid's pixel maps
+(`jtoken`, `qpix`); its new parts start at zero, everything else from the head run.
 
 Arms (card section 0): z = `--train-nodes 0` (B' frozen, the head's loss only), s4 = `--train-nodes 1` (B''s node head trains on the head's loss + b_weight x its own node loss `loss_qgraph.node_loss`; the head keeps the graph of its inputs: `--live-inputs 0`
 with `--train-nodes 1`, E372's control arm b, is refused: the tag v1 has it). `--seed` = B''s seed (the default `--b-run` runs/e292_a_s<S>, the frame order of the E365 cache; the head run must be of the same seed), `--head-seed` = the data order (default: the head run's).
@@ -62,9 +63,9 @@ from lane_center.net.model import qthin as QTH
 from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
-          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight")
+          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight", "pix")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0, output_layers=None,       # E393's / E425's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
-                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0)
+                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0, pix=0)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -108,6 +109,7 @@ def parse_args(argv=None):
     ap.add_argument("--token-nms", default=None, choices=sorted(QTH.PRESETS), dest="token_nms", help="the network trains WITH the named directional close-token step in its forward (qthin.PRESETS) and keeps it")
     ap.add_argument("--output-snap", default=None, choices=sorted(QS.PRESETS), dest="output_snap", help="the model delivers its nodes moved onto the pixel map (qsnap.PRESETS); no loss reads it")
     ap.add_argument("--reach-weight", type=float, default=0.0, dest="reach_weight", help="the weight of the reachability loss through junctions (net/loss/reach.py); 0 = off")
+    ap.add_argument("--pix", type=int, choices=(0, 1), default=0, help="1: the head also reads the pyramid's pixel maps (qpix); its new parts start at zero")
     a = ap.parse_args(argv)
     assert a.thin_max >= 0 and a.reach_weight >= 0, f"--thin-max {a.thin_max} --reach-weight {a.reach_weight}: not negative"
     assert a.steps > 0 and a.bs > 0 and a.lr > 0 and a.b_weight >= 0, f"--steps {a.steps} --bs {a.bs} --lr {a.lr} --b-weight {a.b_weight}"
@@ -178,7 +180,10 @@ class Joint(LN.LaneNet):
 def build(args, runs):
     """-> (Joint: the head of the head run with the arm's live_inputs and its weights, B' of the B' run with the node head trainable in s4 (and its pyramid with train_pyr), its state the b_state of `b_state_from` when given (strict); B''s run args)"""
     head = LN.build_head(args)
-    head.load_state_dict(LN.load_checkpoint(os.path.join(runs, args["head_run"], "model.pt"))["state"])
+    state = LN.load_checkpoint(os.path.join(runs, args["head_run"], "model.pt"))["state"]
+    new = [k for k in head.state_dict() if k not in state]                                      # --pix: the new parts of the head keep their zero start
+    assert all(args.get("pix") and k.startswith(("pixin.", "curve.")) for k in new), f"the head run {args['head_run']} lacks {new[:4]}"
+    head.load_state_dict(dict({k: head.state_dict()[k] for k in new}, **state))
     b_args = LN.load_checkpoint(os.path.join(_abs(args["b_run"]), "model.pt")).get("args") or {}
     joint = Joint(LN.load_b(_abs(args["b_run"])), head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"))
     if args.get("b_state_from"):

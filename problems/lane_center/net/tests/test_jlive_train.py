@@ -616,7 +616,7 @@ def runs(T, w, tmp):
     ch = dict(seed=lambda v: v + 1, head_run=lambda v: v + "x", head_sha256=lambda v: "0" * 64, b_run=lambda v: v + "x", b_sha256=lambda v: "0" * 64, train_nodes=lambda v: 1 - v, live_inputs=lambda v: 1 - v, b_weight=lambda v: v * 2,
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
-              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0)
+              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: 1 - v)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -659,6 +659,14 @@ def runs(T, w, tmp):
     net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "st4", "model.pt"))[0]
     assert net.nms == QTH.PRESETS["dir14"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
     _reach_by_hand()
+    # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them
+    with Built(T, [w["B"]]):
+        T.train(T.parse_args(cli(w, "px", 1, steps=2, extra=["--pix", "1"])), runs=tmp, ckpt_every=500)
+    mp = torch.load(os.path.join(tmp, "px", "model.pt"), weights_only=False)
+    new = [k for k in mp["state"] if k.startswith(("pixin.", "curve."))]
+    assert new and abs(mp["rec"]["h"][0] - a_["rec"]["h"][0]) < 1e-5 and mp["rec"]["h"][1] != a_["rec"]["h"][1], (mp["rec"]["h"], a_["rec"]["h"])
+    assert float(mp["state"]["pixin.2.weight"].abs().sum()) > 0 and float(mp["state"]["curve.2.weight"].abs().sum()) > 0, "the new parts train"
+    assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "px", "model.pt"))[0].head.pix, "the model builds the head with the map reads"
     _bridge_by_hand()
 
 

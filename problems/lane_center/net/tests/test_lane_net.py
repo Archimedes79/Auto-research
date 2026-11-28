@@ -46,6 +46,7 @@ from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.model import qgraph as QG
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
+from lane_center.net.model import qpix as QPX
 from lane_center.net.prep import qtargets as QT
 
 NP_KEYS = ("pos", "dirv", "e_p", "flags_p", "s_p")                                                     # the float fields of `tokens_np` (what the read-out writer reads; plus cell and valid)
@@ -780,6 +781,43 @@ def _t_thin():
     assert int(t1["valid"].sum()) < int(t0["valid"].sum()), "the toy's tokens thin"
 
 
+def _t_pix():
+    """the reads of the pixel maps (`qpix`): a bilinear read by hand, the samples along the heading, the curve evidence on a map with one straight lane, and
+    in the network only a head with `pix` gets them"""
+    m = torch.zeros(1, 1, 100, 100)
+    m[0, 0, 60, 30] = 1.0                                                  # pixel centre (10.5, -19.5)
+    got = QPX.read(m, torch.tensor([[[[10.5, -19.5], [11.0, -19.5], [10.5, -18.5], [90.0, 0.0]]]]))
+    assert got[0, 0, :, 0].tolist() == [1.0, 0.5, 0.0, 0.0], got
+    lane = torch.zeros(1, 5, 100, 100)
+    lane[:, 0], lane[:, 1] = -12.0, 1.0
+    lane[:, 0, :, 50] = 8.0                                                # a lane along x at y = 0.5
+    pos = torch.tensor([[[0.0, 0.5], [6.0, 0.5], [6.0, 4.5]]])
+    d = torch.tensor([[[1.0, 0.0], [1.0, 0.0], [1.0, 0.0]]])
+    ev = QPX.curve_evidence(pos, d, lane)
+    assert float(ev[0, 0, 1, 0]) > 0.99 and float(ev[0, 0, 1, 1]) > 0.99 and float(ev[0, 0, 1, 2]) > 0.99, ev[0, 0, 1]
+    assert float(ev[0, 0, 2, 1]) < 0.1 and float(ev[0, 1, 0, 2]) < 0.0, "off the lane the smallest p drops; backwards the heading disagrees"
+    pts, tan = QPX.curve_points(pos, d, torch.tensor([0.0, 1.0]))
+    assert torch.allclose(pts[0, 0, 2], pos[0, [0, 2]]) and torch.allclose(tan[0, 0, 2], d[0, [0, 2]])
+    s = QPX.token_samples(pos, d, torch.arange(16.0).view(1, 16, 1, 1).expand(1, 16, 100, 100), lane)
+    s = s.view(1, 3, len(QPX.ALONG), QPX.NF1 + QPX.NC)
+    assert s.shape[-1] * s.shape[-2] == QPX.NSAMPLE and torch.allclose(s[0, 0, :, :16], torch.arange(16.0).expand(7, 16)) and torch.allclose(s[0, 0, :, 17], torch.ones(7)), "feat1 and the heading in the token's frame"
+    assert float(s[0, 0, 3, 16]) > 0.99 and float(s[0, 2, 3, 16]) < 0.01
+    x = torch.randn(1, 39, 200, 200).half()
+    torch.manual_seed(5)
+    plain, pix = LN.build_head({}), LN.build_head(dict(pix=1))
+    pix.load_state_dict(dict(pix.state_dict(), **plain.state_dict()))
+    plain.eval(), pix.eval()
+    a, b = LN.LaneNet(_toy_model(), plain, K=64).eval(), LN.LaneNet(_toy_model(), pix, K=64).eval()
+    with torch.no_grad():
+        (oa, ta), (ob, tb) = a(x), b(x)
+    assert "pix" not in ta and tb["pix"].shape == (1, 64, QPX.NSAMPLE) and tb["pmap"].shape == (1, 5, 100, 100)
+    assert torch.allclose(oa["logp"], ob["logp"], atol=1e-6), "the new parts start at zero"
+    with torch.no_grad():
+        pix.curve[-1].weight.fill_(0.5)
+        oc = b(x)[0]
+    assert not torch.allclose(oa["logp"], oc["logp"], atol=1e-3), "the curve evidence reaches the wiring"
+
+
 def selftest():
     torch.manual_seed(0)
     _t_targets()
@@ -795,6 +833,7 @@ def selftest():
     _t_snap()
     _t_out_snap()
     _t_thin()
+    _t_pix()
     print("test_lane_net selftest ok")
 
 

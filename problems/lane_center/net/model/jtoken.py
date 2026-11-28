@@ -16,6 +16,9 @@ softmax, read by one Linear after layer 1 and after layer 3 (both readings get t
 Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m}, z^c_ij = q^c_i.k^c_j / sqrt(32) + bias^c(g_ij) + log(w_j + 1e-3)
 + b^c_j on the allowed pairs of `jtok.pair_geometry`, plus one learned none slot per class: p^c(.|i) = softmax over {allowed keys} + {none}. Two
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
+With `pix` (off in the champion) the head also reads the pyramid's pixel maps (`qpix`): `pix` (B, K, qpix.NSAMPLE), the maps around every token along its
+heading, added to x0 through an MLP; `pmap` (B, 5, N, N), the line map, read along the curve of every pair (`qpix.curve_evidence`) and added to the wiring
+logits of both classes through a pair MLP. Both MLPs end in zeros at the start, so a head that starts from a stored one starts as it.
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
 `fork_gate`; `refine_positions` writes the delivered node positions `pos`. Tests: net/tests/test_jtoken.py"""
 import math
@@ -24,8 +27,10 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 from lane_center.net.model import jtok as JT
+from lane_center.net.model import qpix as QPX
 
 SHORT, NG = JT.SHORT, JT.NG
 NEG = -1e4                                                                  # the fill of a masked logit
@@ -220,7 +225,7 @@ def refine_positions(pos, dirv, valid, logp, cand, pnone, cfg):
 class JTokenHead(nn.Module):
     """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4)"""
 
-    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None):
+    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, pix=False):
         super().__init__()
         for cfg, keys in ((skip, SKIP_KEYS), (gap, GAP_KEYS), (fork, FORK_KEYS), (refine, POS_KEYS)):
             assert cfg is None or sorted(cfg) == sorted(keys), (cfg, keys)
@@ -242,6 +247,13 @@ class JTokenHead(nn.Module):
         # the first Linear of (x_i, x_j, g_ij) split into three
         self.sc_i, self.sc_j, self.sc_g, self.sc_o = nn.Linear(d, 32), nn.Linear(d, 32, bias=False), nn.Linear(NG, 32, bias=False), nn.Linear(32, 2)
         self.register_buffer("step", torch.zeros((), dtype=torch.long))
+        self.pix = bool(pix)
+        if self.pix:                                                        # step 5: the reads of the pixel maps, their MLPs ending in zeros
+            self.pixin = nn.Sequential(nn.Linear(QPX.NSAMPLE, d), nn.GELU(), nn.Linear(d, d))
+            self.curve = nn.Sequential(nn.Linear(QPX.NCURVE, 16), nn.GELU(), nn.Linear(16, 2))
+            for m in (self.pixin[-1], self.curve[-1]):
+                nn.init.zeros_(m.weight)
+                nn.init.zeros_(m.bias)
         # the Python mirror of `step` (no device sync per forward); kept by forward, set_step and load_state_dict
         self._step_py = 0
         self.live_inputs = live_inputs
@@ -281,12 +293,21 @@ class JTokenHead(nn.Module):
         feat = torch.cat([pos / JT.HALF, fourier(pos), dirv, b["e"][..., None], b["e_raw"][..., None], b["flags"], b["s"][..., None], b["uout"][..., None],
                           b["uin"][..., None]], -1).float()
         x = self.ln0(self.proj(b["tok"].float()) + self.mlp(feat))
+        if self.pix:
+            pix, pmap = (v if self.live_inputs else _const(v) for v in (batch["pix"], batch["pmap"]))
+            x = x + self.pixin(pix.float())
         x = self.layers[0](x, g, lw(w_in), valid)
         types1, w1 = self.read_types(x)
         for layer in self.layers[1:]:
             x = layer(x, g, lw(w1 if learned else w_in), valid)
         types3, w3 = self.read_types(x)
         wb = self.wbias(g).float().permute(0, 3, 1, 2)                              # bias^c(g_ij)
+        if self.pix:                                                                # the line map along the curve of every pair
+            if torch.is_grad_enabled():                                     # the curve points of all K x K pairs are not kept for the backward pass
+                ev = checkpoint(QPX.curve_evidence, pos, dirv, pmap, use_reentrant=False)
+            else:
+                ev = QPX.curve_evidence(pos, dirv, pmap)
+            wb = wb + self.curve(ev).float().permute(0, 3, 1, 2)
         logp, xn = self.read_wiring(x, wb, lw(w3 if learned else w_in), cand)          # the wiring layer
         pt = types3.softmax(-1)
         if self.skip is not None:                                           # E399

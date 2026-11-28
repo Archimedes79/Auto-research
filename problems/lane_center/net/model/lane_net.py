@@ -40,6 +40,7 @@ from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.model import qgraph as QG
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
+from lane_center.net.model import qpix as QPX
 
 ARCH_DEFAULTS = dict(none_weight=1.0, head_seed=None, live_inputs=False)   # what a run of before these options means (the head of the first build)
 ARCH = dict(d=64, heads=4, layers=3, ffn=128)                               # the champion's architecture (the head of the first build), a constant since D117
@@ -72,7 +73,7 @@ def build_head(args):
     absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer"""
     d, heads, layers, ffn = arch(args)
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
-                         live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])))
+                         pix=bool(args.get("pix")), live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])))
 
 
 def arch(args):
@@ -220,6 +221,9 @@ class LaneNet(nn.Module):
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
+            if self.head is not None and self.head.pix:                     # what the head reads from the maps, at the tokens as it sees them
+                with torch.autocast(device_type=dev.type, enabled=False):
+                    tk = dict(tk, pix=QPX.token_samples(tk["pos"], tk["dirv"], P["feat1"], P["centre1"]), pmap=P["centre1"][:, :QPX.NC].float())
             if self.out_snap is not None:                                   # read now (the map is at hand), used after the head (`delivered`)
                 sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
                 tk = dict(tk, snap_pos=sp, snap_dirv=sd)

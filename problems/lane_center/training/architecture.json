@@ -88,7 +88,9 @@
    "row": 1,
    "code": [
     "net/model/qsnap.py::snap",
-    "net/model/qsnap.py::chord_blend"
+    "net/model/qsnap.py::chord_blend",
+    "net/model/qpix.py::token_samples",
+    "net/model/qpix.py::curve_evidence"
    ],
    "note": "optional (a run's args output_snap): after the wiring each node moves softly onto the pyramid's 1 m pixel map and its direction is blended with the chords of its short links; no parameter; off in the champion",
    "sub": "qsnap.py"

@@ -25,6 +25,7 @@ from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.prep import qtargets as QT
 
+MAP_KEYS = ("pix", "pmap")                                                                              # the reads of the pixel maps (`lane_net.LaneNet.tokens`, a head with `pix`)
 NODE_KEYS = ("exists", "flags", "offset", "dirv", "sstart", "uout", "uin")                              # the maps `qgraph.node_loss` reads (B''s dense target)
 GRAPH_KEYS = tuple(k for k in LP.TOKEN_FIELDS if k != "valid")                                          # the token inputs of the head that carry the graph (valid is a constant)
 
@@ -155,7 +156,9 @@ def label_batch(tk, tables, token, row, K, allowed=None):
 
 
 def head_inputs(tk):
-    """the keys the token head reads (`jtoken.INPUTS`: GRAPH_KEYS + valid) of the live tokens `tk`, graph kept: the head's forward reads nothing else, so a trainer can queue `head(head_inputs(tk))` before the label step"""
+    """the keys the token head reads (`jtoken.INPUTS`: GRAPH_KEYS + valid; MAP_KEYS when the network made them, for a head with `pix`) of the live tokens `tk`, graph kept: the head's forward reads nothing else, so a trainer can queue `head(head_inputs(tk))` before the label step"""
+    if "pix" in tk:                                                                                    # a head with `pix` also reads the maps
+        return dict(head_inputs({k: v for k, v in tk.items() if k not in MAP_KEYS}), **{k: tk[k] for k in MAP_KEYS})
     return {k: tk[k] for k in GRAPH_KEYS + ("valid",)}
 
 
