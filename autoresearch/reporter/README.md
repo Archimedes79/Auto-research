@@ -36,7 +36,7 @@ A `Table: ...` line becomes the numbered caption of the table after it, the alt 
 
 ## Rules the tool enforces
 - `{{name}}` is filled from `values` (a JSON key path with a format, or a literal). A missing file, key, name or picture becomes a highlighted **PENDING** mark. `check` looks for every decimal number of the text (code blocks aside) in the `sources`, exactly or as a rounded source number.
-- `--strict` (build, check) exits 1 while a PENDING mark or an unfound number is left; `build --strict` also without an architecture drawing: a section's `svg` part that is not the scaffold's placeholder (a problem's: its `training/architecture.svg`).
+- `--strict` (build, check) exits 1 while a PENDING mark or an unfound number is left; `build --strict` also without an architecture drawing: a section's `svg` part that draws something (an empty `<svg/>` does not) and is not the scaffold's placeholder (a problem's: its `training/architecture.svg`); a plain `build` prints the missing drawing as a warning.
 - `pack` ships the `utilities` (chapter B lists them, by default with the first line of their docstring) and refuses a zip at or above `pack.limit` (`include_report: false`: code and utilities only, the limit counts html + zip) and, with `require_clean_git`, uncommitted code. Nothing is sent.
 - A **copy** of a report folder names the original in `"origin"`: paths that leave the folder are read from there. `research report <problem> <folder>` builds such a copy in the run root and draws the pictures its `"draw"` names.
 

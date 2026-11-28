@@ -8,7 +8,7 @@ ground truth, training, evaluation (numbers, pictures, compute time), a verdict 
 | file | what |
 |---|---|
 | `__init__.py` (empty, in every code folder) | the problem is the package `toy`: its modules import each other as `from toy.net.model.net import DiscNet`, nothing edits `sys.path` |
-| `problem.json` | the steps (prepare, train, evaluate; a step is `{python} -P -m toy.<module>`), the score `seg.iou` with its band, a guard, the control floor, the holdout split, the protected files, the tests |
+| `problem.json` | the steps (prepare, train, evaluate; a step is `{python} -P -m toy.<module>`, with its `gpus` and `dir`), the TEST steps, the score `seg.iou` with its band, two guards (`min`, `max_drop`), the control floor, the scored frames and the anchor tolerance, the holdout split, the protected files, the tests |
 | `dataset/` | the recipe of the raw data (`make_data.py`) and its manifest (shards with split, size, sha256) |
 | `gt/` | the ground-truth generator: `raster.py` is the hashed part; the store is named by the signature (rasteriser, options, data manifest) |
 | `net/` | `prep/` the shard reader (checks every shard's hash, guards the holdout), `model/` the network, `loss/` the loss |

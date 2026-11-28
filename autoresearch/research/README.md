@@ -15,13 +15,15 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
         v
  <runs root>/<problem>/<run>/  (not in git)          problems/<p>/experiments/E###_slug/runs/<run>/{config,run,result}.json  (git)
         |
- judge: card + problem.json read FROM THE TAG -> every run ok? -> control valid? -> arms scored alike? -> paired scene bootstrap over
-        the pooled seeds from the stored counts -> guards -> verdict.json; one commit of the records   (the standard rule: judge.py)
+ judge: card + problem.json read FROM THE TAG -> the rule of the tag the same as today's? -> every run ok? -> comparison valid? -> arms
+        scored alike? -> paired scene bootstrap over the pooled seeds from the stored counts -> decide (standard rule, seeds, guards) ->
+        verdict.json; one commit of the records   (the rule: judge.RULE and spec.RULE_SPEC)
         |
  adopt (the owner's decision): a KEEP must come out again, judged once more from the records (minutes; not by hand) -> the arm's settings
-        become the defaults of the base config (its code is committed, default off, before the start) -> anchor: the evaluation repeated with
-        the working tree gives the same numbers -> champions/<problem>/, one commit (a failure before the commit leaves base config and
-        champions/ as they were)
+        become the defaults of the base config (its code is committed, default off, before the start) -> anchor: the evaluation step of the
+        arm's runs repeated with the working tree's code gives their numbers (the stored weights predict again, or - lane_center - the stored
+        predictions are scored again; the new defaults are not run: that needs a new run) -> champions/<problem>/, one commit (a failure
+        before the commit leaves base config and champions/ as they were)
  register (the owner's decision): a measured network (kind measure, verdict DONE) as champion or comparison network
         (adopt and register need the seeds' run folders)
 ```
@@ -30,7 +32,7 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
 | verb | what |
 |---|---|
 | `tests <p> [--only text]` | the problem's own tests (`problem.json` `tests`: modules of its package, started with `-P -m`) with its interpreter and module path and, when it has `training/architecture.json`, the drawing against the code; after any change of the problem's code |
-| `py <p> [python arguments]` | python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from any folder (`py toy -m toy.tests.test_toy --quick`), with `-P` when the problem is a package (one that is none yet starts without, so a script finds the modules next to it); a diagnostic, never a run |
+| `py <p> [python arguments]` | python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from any folder (`py toy -m toy.tests.test_toy --quick`), with `-P`; a diagnostic, never a run |
 | `anchor <p> <run>` | a finished run's evaluation step run again with the working tree: do its numbers come out (`anchor_tolerance`)? It covers what that step runs: a problem that predicts in a step of its own (`lane_center`) re-scores the stored predictions, so a change of its network needs a new run |
 | `compare <p> <run> <run>` | two finished runs side by side: a diagnostic, never a verdict |
 | `clean <p>` | writes the run folders nothing needs any more to a list file in the run root, with a hash. The owner confirms that list with a decided row that names the hash; `clean <p> --delete <list> --decision D<n>` then deletes its runs, each checked again: finished, no live step, a verdict with no arm KEEP, INCONCLUSIVE, TIE or MEASURED, named by no card (`from`, `needs`, a `{runs}/<run>` setting), no champion or comparison seed |
@@ -46,7 +48,7 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
 | file | what |
 |---|---|
 | `problem.json` | name, tag prefix, python environment, base config, steps (a step that writes into a subfolder of the run folder names it, `dir`: its `log.jsonl` and `CONTROL` are there), default steps, score, guards, control floor, evaluation split and metrics, holdout, protected files, its tests (`tests`). Schema: `spec.py`, `PROBLEM_KEYS` |
-| `__init__.py`, empty, in the problem folder and every code folder | the problem is one package named like its folder: `from <problem>.net.model.net import DiscNet`; steps and tests are modules (`{python} -P -m <problem>.<module>`), nothing edits `sys.path`. Checked by `pkgcheck.py`, which the problem's own test calls. A problem that is no package yet (no `__init__.py`) keeps script paths and the key `pythonpath`; in a package that key is refused |
+| `__init__.py`, empty, in the problem folder and every code folder | the problem is one package named like its folder: `from <problem>.net.model.net import DiscNet`; steps and tests are modules (`{python} -P -m <problem>.<module>`), nothing edits `sys.path`. Checked by `pkgcheck.py`: `check` and `start` refuse a violation (with the problem's interpreter), and the problem's own test calls it. The key `pythonpath` and script paths serve only the snapshots of before the packages (judged and resumed as they were); in a package that key is refused |
 | the base config | every setting an arm may change; has `name`, `seed`, `out_root` |
 | `training/train.py` (or other steps) | reads one composed config (json path as its argument), writes `log.jsonl` and checkpoints into its run folder; exit 0 done, 75 stopped (`trainkit` keeps this contract) |
 | `evaluation/adapter.py` + `evaluation/evaluation.json` | the `Evaluation` adapter: source, subject, task (metrics with additive counts, views); the core gives defaults for the rest (`Evaluation/defaults.py`) |
@@ -58,13 +60,20 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
 | `experiment.md` | the agent | question, arms, rule; the conclusion after the verdict |
 | `runs/<run>/config.json` | `start` | the composed config of the run |
 | `runs/<run>/run.json` | `start` (queued), `resume` (queued again), the worker | state, steps with exit codes and times, commit, tag, machine |
-| `runs/<run>/result.json` (`test.json`) | the evaluation step (of `test`) | numbers, per-scene score, identities, where the counts and predictions are |
-| `verdict.json` | the judge | the verdict, effect and interval, control check, guards, the rule as frozen, the judge's own code (`judge_code`) |
+| `runs/<run>/result.json` (`test.json`, written once) | the evaluation step (of `test`) | numbers, per-scene score, identities, where the counts and predictions are, what scored them (`evaluation`: ground truth and its signature, evaluator, the hash of the engine's files that shape a number `engine` (`evaluate.ENGINE`), torch / CUDA `runtime`, the source's `scenes_hash` when it names one) |
+| `verdict.json` | the judge | the verdict, effect and interval, control check, guards, the rule as frozen, the bootstrap draws (`boot`), the judge's own code (`judge_code`, with the hash of the rule), a rule accepted by hand (`rule_changed`: what changed, the reason, the decided decision) |
 | `ledger.csv` | `index` | generated from the above, never edited |
 | `champions/<problem>/` | `adopt`, `register` | champion and comparison networks (`../../champions/README.md`) |
 
 ## Rules the code enforces
 - The rule is what the tag holds: the evaluation step and the judge read card and `problem.json` from the snapshot; later edits do not count.
+  The rule - every function and constant from the results to the verdict (`judge.RULE`, `spec.RULE_SPEC`: validity, comparability,
+  the standard rule, seeds, guards, the effect, the default draws `BOOT`) - runs from the working tree, so the judge compares it with the
+  snapshot's (the text without comments, docstrings and blank lines: the same on every python) and refuses when it differs;
+  `judge ... --rule-changed "<why>" --decision D<n>` judges with today's rule by hand under a decided decision, both written into the
+  verdict (`rule_changed`; `adopt` acts on it only while that decision is decided). A snapshot from before `decide` holds the rule
+  `judge.EQUIVALENT` names for it (checked by judging its stored experiments again: the same verdicts and numbers). The computation and
+  the bootstrap run from the snapshot.
 - Callers of `new` in one checkout get different experiment numbers; two clones can still pick the same one.
 - A run executes its snapshot, never the working tree. A second `start` of the same experiment reuses its tag; more seeds: append them to
   the card's `seeds`, then `start`.
@@ -72,26 +81,47 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
   from ONE tree (a run: its snapshot): `problems/`, `autoresearch/` and the top of the repository. The core's own steps (the evaluation,
   the judge's computation, `anchor`, `compare`, report pictures) start python with `-P` (`paths.core_step`); a problem's steps start as
   its `problem.json` writes them, which for a package is `-P -m` (`pkgcheck.py` refuses another form), and its tests and `research py`
-  get `-P` when it is a package. The evaluation step refuses when a module of the problem's package, `Evaluation`, `trainkit`,
+  get `-P`. The evaluation step refuses when a module of the problem's package, `Evaluation`, `trainkit`,
   `research` or `GtGenerator` was loaded from outside the snapshot: before it predicts, and again before it writes its record (what it
-  stored is then removed). `Evaluation` refuses an adapter that was imported from outside its project folder. An install of a problem
-  or of the core into the environment would make the working tree importable by every process; it is not done.
+  stored is then removed). A step of the problem is checked before it starts: the worker asks the step's interpreter, with the step's
+  environment and folder, where these names resolve (`snapcheck.py`) and fails the step when one lies outside the snapshot (an install,
+  a `.pth` file, a second root). Not checked: a step whose first word is not the problem's interpreter, and a step started with `-E`
+  or `-I` (it ignores the module path the check used; `pkgcheck.py` refuses both forms in a package). What a step does to its own
+  module path while it runs is refused statically (`pkgcheck.py` P3, at `check`); a process the step starts with an environment of
+  its own is not seen. `Evaluation` refuses an adapter that was imported from
+  outside its project folder. An install of a problem or of the core into the environment would make the working tree importable by
+  every process; it is not done.
 - Only the worker of a registered run writes records: the evaluation step refuses to run outside a worker. `start` refuses uncommitted code
   of the problem and the core (records and `literature/` are not code).
 - Identity = code, config, weights, ground truth, data. Stored predictions are reused only under the same identity.
-- Arms are compared only when scored alike (split, frames, ground truth by its content signature, evaluator, metrics), else INVALID; records
-  that hold no signature are compared by the ground truth's name, with a warning in the verdict.
+- Arms are compared only when scored alike (split, frames, ground truth by its content signature, evaluator, metrics, the engine's files
+  that shape a number, torch / CUDA, and the scene list when the source names one), else INVALID; records that hold no signature, engine
+  or runtime (written before they were kept) are compared without it, with a warning in the verdict. `score.better` must agree with
+  the metric's own direction (the evaluation step refuses, the judge says INVALID); a guard has no direction of its own (`better` is
+  refused): it is its metric's.
 - A control below the floor of `problem.json`, or with seeds further apart than the card allows, makes the verdict INVALID. A broken guard
   makes a winning variant a TIE, with the gain and the guard in the verdict.
 - A KEEP of the standard rule needs two seeds that agree in sign: from one seed, or from seeds that disagree, it is INCONCLUSIVE (the
   interval is a bootstrap over the scenes; only a second seed shows what training alone moves). A card's own rule script decides after it.
-- A GPU step waits for one of the machine's slots; a step with `gpu_mb` also waits, holding its slot, until that much memory is free on
-  its GPU and no other such step started in the last 45 s; waiting steps have no order. It reads what is allocated now, so memory that
-  jobs outside this system hold counts, but nothing is reserved: a job that grows later, or one that started a moment ago outside this
-  system, is not seen. Its own GPU counts when the worker bound it (a machine with several GPUs) or the caller set
-  `CUDA_DEVICE_ORDER=PCI_BUS_ID`; otherwise every GPU of the machine must have the memory. More than the GPU has at all fails the step.
-  When `nvidia-smi` cannot be asked, it does not wait; `run.json` records the free memory the step saw (`gpu_free_mb`).
-- TEST and protected files: `../METHOD.md`, hard rules 1 and 2. The holdout gate is read by `research test`, in the evaluation step and
+- A GPU step waits for as many of the machine's slots as its `gpus` (all at once: it never holds some while it waits, so two cannot
+  deadlock). Waiting for slots has no order, so a step of several slots can starve while steps of one slot keep taking them.
+- A GPU step with a memory need then also waits, holding its slots, until (a) that much is free on its GPU, (b) it and the
+  reservations of the running steps together stay 2000 MiB below the GPU's memory (display and driver; a step alone may take all),
+  (c) no other such step started in the last 45 s and (d) none has waited longer for memory: a smaller step behind a waiting one does
+  not overtake it, even where it would fit. While it runs, its slot holds the need reserved, so memory it takes only later is not
+  given to another step with a need. The need is the run's config `gpu_mb.<step>` (the base config lists it, an arm that needs more
+  sets it; the steps never see the key), else the step's `gpu_mb` in `problem.json`.
+  Not covered: a step without a need reserves nothing and is not held back by reservations (nor is a job outside this system: of both
+  only what they hold now counts); a run composed before its problem's base config listed `gpu_mb` has only the need of
+  `problem.json`; a worker of a checkout with older code neither reserves nor looks at reservations.
+  Its own GPU counts when the worker bound it (a machine with several GPUs) or the caller set `CUDA_DEVICE_ORDER=PCI_BUS_ID`;
+  otherwise every GPU of the machine must have the memory, and its reservation counts against every GPU. More than the GPU has at all
+  fails the step. When `nvidia-smi` cannot be asked, it does not wait; `run.json` records the need and the free memory the step saw
+  (`gpu_need_mb`, `gpu_free_mb`).
+- TEST and protected files: `../METHOD.md`, hard rules 1 and 2, and their limits: the hook sees the editing tools only, not a shell that
+  writes (`sed -i`, `cp`, PowerShell), and any dated `D<n>:` row above `## Open` counts as decided. The gates protect against the
+  mistakes of an agent that uses the tools as meant, not against one that goes around them; that a decided row is the owner's word
+  rests on the discipline of the agents. The holdout gate is read by `research test`, in the evaluation step and
   wherever data are read through `Evaluation` (`Evaluation/defaults.py`: `holdout_open`; `guard` for a problem's own reader).
 
 ## Machine file (`~/.research/machine.json`, not in git)

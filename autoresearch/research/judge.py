@@ -1,10 +1,12 @@
 """The verdict of an experiment, by the rule its snapshot holds.
 
-For every arm other than the control: every run finished and evaluated? (else INCOMPLETE, nothing written; a run a kill rule stopped makes its
-arm CUT, the control INVALID) -> the control valid? (its score reaches the floor of problem.json for every seed, and its seeds lie no further
-apart than the card's max_seed_spread; else INVALID) -> scored alike? (split, frames, ground truth, evaluator and metrics the same in both
-arms; else INVALID) -> the paired scene bootstrap of the pooled seeds (research/compute.py, in the snapshot with the problem's interpreter)
--> the standard rule (a KEEP of one seed only, or whose seeds disagree in sign, is INCONCLUSIVE: `seed_check`):
+For every arm other than the control: every run finished and evaluated? (else INCOMPLETE, nothing written) -> the comparison valid?
+(`invalid`: the control not stopped by a kill rule, its score reaches the floor of problem.json for every seed, its seeds lie no further
+apart than the card's max_seed_spread, every run of this experiment executed the snapshot, problem.json's direction of the score is the
+metric's own; else every arm INVALID) -> the arm (`arm_check`: a kill rule stopped it: CUT; not scored alike - split, frames, ground truth,
+evaluator, metrics, engine, torch / CUDA, scene list: INVALID) -> the paired scene bootstrap of the pooled seeds (research/compute.py, in
+the snapshot with the problem's interpreter) -> `decide` (the standard rule; a KEEP of one seed only, or whose seeds disagree in sign, is
+INCONCLUSIVE: `seed_check`):
 
     gain = variant - control in the direction of the score (positive = better); e = the card's min_effect (default: the problem's band)
     TIE           |gain| < e: inside the band, whatever the interval  (also a KEEP whose guard broke: the gain and the guard are in the reason)
@@ -13,17 +15,26 @@ arms; else INVALID) -> the paired scene bootstrap of the pooled seeds (research/
     INCONCLUSIVE  |gain| >= e but the interval includes 0: add a seed
 
 A card may name a rule script instead (`rule.script`, in the experiment folder, so frozen in the snapshot): it gets the computed numbers and the
-standard verdict as json on stdin and prints {"verdict", "reason"}."""
+standard verdict as json on stdin and prints {"verdict", "reason"}.
+
+The rule (RULE here and RULE_SPEC in spec.py: every function and constant from the results to the verdict) runs from the working tree,
+so it is compared with the snapshot's first (`rule_of`: their text without comments, docstrings and blank lines); a rule that differs
+refuses the verdict, unless it is accepted by hand with a reason under a decided decision (`rule_changed`, written into the verdict). A
+snapshot from before `decide` holds the rule EQUIVALENT names for it."""
 from __future__ import annotations
 
+import ast
+import hashlib
+import io
 import json
 import math
 import os
 import subprocess
 import time
-from typing import Any, Dict, List, Optional, Tuple
+import tokenize
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from research import gitio, spec
+from research import gates, gitio, spec
 from research.launch import load_card, load_problem
 from research.paths import (CORE, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, read_json, record_dir, rel, repo, runs_root,
                             write_json)
@@ -32,18 +43,74 @@ from research.worker import ensure_code
 VERDICTS = ("KEEP", "CUT", "TIE", "INCONCLUSIVE", "INVALID")
 JUDGE_FILES = ("research/judge.py", "research/spec.py", "research/launch.py", "research/paths.py", "research/gitio.py", "research/worker.py")
 SNAPSHOT_FILES = ("research/compute.py", "Evaluation/stats.py")
+RULE = ("BOOT", "COMPARABLE", "RECORDED", "_recorded", "incomparable", "control_problems", "invalid", "arm_check", "sign_of", "standard",
+        "seed_check", "gain_interval", "guards_broken", "decide")                     # the rule in this file: from the results to the verdict
+LEGACY = ("standard", "seed_check", "gain_interval", "guards_broken", "control_problems", "incomparable", "COMPARABLE", "judge")
+LEGACY_SPEC = ("min_effect",)
+# a snapshot from before `decide` -> the rule it holds: the hash of its LEGACY definitions (judge() then held the decision) -> the hash of the
+# first rule with `decide`, which judged every stored experiment of such a snapshot as before (2026-11-28: E399, E420, E422; the verdicts
+# and numbers the same). Never edit an entry: a later rule is another rule for these snapshots too
+EQUIVALENT = {"ff869e7d9451": "51342bcc0fb2"}                  # the snapshots of E399 - E433 (lane_center)
+
+
+# ------------------------------------------------------------------------------------------------ the rule as text
+def definitions(source: str, names: Sequence[str]) -> Dict[str, str]:
+    """name -> the text of its top-level definition (a function or a constant) without comments, docstring and blank lines: a hash of it is
+    the same on every python; a reflowed line counts"""
+    lines = source.split("\n")
+    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+        if tok.type == tokenize.COMMENT:
+            row, col = tok.start
+            lines[row - 1] = lines[row - 1][:col]
+    out = {}
+    for node in ast.parse(source).body:
+        target = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else None
+        name = node.name if isinstance(node, ast.FunctionDef) else target.id if isinstance(target, ast.Name) else None
+        if name not in names:
+            continue
+        doc = node.body[0] if isinstance(node, ast.FunctionDef) and ast.get_docstring(node) is not None else None
+        skip = range(doc.lineno, doc.end_lineno + 1) if doc else range(0)
+        out[name] = "\n".join(ln.rstrip() for i, ln in enumerate(lines[node.lineno - 1:node.end_lineno], node.lineno) if i not in skip and ln.strip())
+    return out
+
+
+def rule_of(judge_py: str, spec_py: str, names: Sequence[str] = RULE, spec_names: Sequence[str] = spec.RULE_SPEC) -> Dict[str, str]:
+    """the rule in the texts of judge.py and spec.py"""
+    return {**{f"judge.{n}": t for n, t in definitions(judge_py, names).items()}, **{f"spec.{n}": t for n, t in definitions(spec_py, spec_names).items()}}
+
+
+def rule_hash(rule: Dict[str, str]) -> str:
+    return hashlib.sha256(json.dumps(rule, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def _texts(commit: Optional[str] = None) -> Tuple[str, str]:
+    """judge.py and spec.py of a snapshot, or of the working tree"""
+    if commit:
+        return tuple(gitio.show(repo(), commit, f"autoresearch/research/{f}") for f in ("judge.py", "spec.py"))     # type: ignore[return-value]
+    return tuple(open(os.path.join(CORE, "research", f), encoding="utf-8").read() for f in ("judge.py", "spec.py"))  # type: ignore[return-value]
+
+
+def rule_changes(commit: str) -> List[str]:
+    """what of the rule differs between the snapshot and the working tree ([] = the same). A snapshot from before `decide` holds the rule
+    EQUIVALENT names for its LEGACY definitions, or one that is not known"""
+    frozen, now = rule_of(*_texts(commit)), rule_of(*_texts())
+    if "judge.decide" in frozen:
+        return [n for n in sorted(set(frozen) | set(now)) if frozen.get(n) != now.get(n)]
+    if EQUIVALENT.get(rule_hash(rule_of(*_texts(commit), LEGACY, LEGACY_SPEC))) == rule_hash(now):
+        return []
+    return ["the rule of a snapshot from before `decide`"]
 
 
 def judge_code() -> Dict[str, Any]:
     """the code of a verdict, recorded in it: the files that run from the working tree while judging (the rule, the card and problem readers,
-    the snapshot's unpacking) with one hash (12 hex); compute.py and the bootstrap run from the snapshot (and so does a rule script), whose
-    commit the verdict records already"""
-    import hashlib
+    the snapshot's unpacking) with one hash (12 hex), and the hash of the rule alone; compute.py and the bootstrap run from the snapshot
+    (and so does a rule script), whose commit the verdict records already"""
     h = hashlib.sha256()
     for f in JUDGE_FILES:
         with open(os.path.join(CORE, f), "rb") as fh:
             h.update(f.encode() + b"\0" + fh.read())
-    return {"hash": h.hexdigest()[:12], "files": [f"autoresearch/{f}" for f in JUDGE_FILES], "from_snapshot": [f"autoresearch/{f}" for f in SNAPSHOT_FILES]}
+    return {"hash": h.hexdigest()[:12], "rule": rule_hash(rule_of(*_texts())), "files": [f"autoresearch/{f}" for f in JUDGE_FILES],
+            "from_snapshot": [f"autoresearch/{f}" for f in SNAPSHOT_FILES]}
 
 
 def _arm_runs(problem: str, card: Dict[str, Any], arm: str) -> Dict[str, str]:
@@ -77,27 +144,81 @@ def _results(problem: str, runs: Dict[str, str]) -> Tuple[Dict[str, Dict[str, An
     return got, missing, killed
 
 
+# ------------------------------------------------------------------------------------------------ the rule (RULE)
+BOOT = 2000                                                     # the bootstrap draws when the card names none
+
 COMPARABLE = (("split", lambda r: r["split"]), ("frames", lambda r: r["frames"]), ("ground truth", lambda r: r["evaluation"].get("gt")),
               ("evaluator", lambda r: r["evaluation"].get("evaluator")), ("metrics", lambda r: r["evaluation"].get("metrics")))
+
+# what a record holds only since it was kept: compared between the records that hold it; (name, key of result["evaluation"], what a
+# record without it leaves unseen: a warning; "" = no warning, only some sources name it)
+RECORDED = (("ground truth signature", "gt_signature", "the ground truth is compared by its name only"),
+            ("evaluation engine", "engine", "a change of the engine's files that shape a number between them is not seen"),
+            ("torch / CUDA", "runtime", "another torch or CUDA between them is not seen"),
+            ("scene list", "scenes_hash", ""))
+
+
+def _recorded(result: Dict[str, Any], key: str) -> Any:
+    got = result["evaluation"].get(key)
+    return None if got == "" else got
 
 
 def incomparable(runs: List[Dict[str, Any]]) -> List[str]:
     """what differs between the results of the runs of one comparison (they must be scored on the same frames, ground truth and evaluator).
-    "ground truth" is the name a source gives it; its content signature is compared between the records that hold one (`unsigned`)"""
+    "ground truth" is the name a source gives it; what RECORDED names is compared between the records that hold it (`unrecorded`)"""
     out = []
     for name, get in COMPARABLE:
         vals = {json.dumps(get(r["result"]), sort_keys=True, default=str) for r in runs}
         if len(vals) > 1:
             out.append(f"{name} differs: {sorted(vals)[:3]}")
-    signatures = {r["result"]["evaluation"].get("gt_signature") for r in runs} - {None, ""}
-    if len(signatures) > 1:
-        out.append(f"ground truth signature differs: {sorted(signatures)[:3]}")
+    for name, key, _ in RECORDED:
+        vals = {json.dumps(_recorded(r["result"], key), sort_keys=True) for r in runs if _recorded(r["result"], key) is not None}
+        if len(vals) > 1:
+            out.append(f"{name} differs: {sorted(vals)[:3]}")
     return out
 
 
-def unsigned(runs: List[Dict[str, Any]]) -> List[str]:
-    """the runs whose record holds no ground-truth signature (records of before it was kept): their ground truth is compared by name only"""
-    return [r.get("run", "?") for r in runs if not r["result"]["evaluation"].get("gt_signature")]
+def control_problems(scores: Dict[str, Any], floor: Optional[float], spread: Optional[float], sign: float, score: str) -> List[str]:
+    """why the control is not valid: a seed below the floor of problem.json, or seeds further apart than the card's max_seed_spread; an
+    undefined score fails both"""
+    ok = {s: v for s, v in scores.items() if isinstance(v, (int, float)) and math.isfinite(v)}
+    out = []
+    if floor is not None:
+        bad = {s: v for s, v in scores.items() if s not in ok or sign * (v - floor) < 0}
+        if bad:
+            out.append(f"the control does not reach the floor {score} {floor} (seed: score {bad})")
+    if spread is not None and len(scores) > 1:
+        if len(ok) < len(scores):
+            out.append(f"the control's seeds are not all defined ({scores}), so their spread is not known")
+        elif max(ok.values()) - min(ok.values()) > spread:
+            out.append(f"the control's seeds lie {max(ok.values()) - min(ok.values()):.4f} apart, more than {spread}")
+    return out
+
+
+def invalid(p: Dict[str, Any], card: Dict[str, Any], commit: str, c_runs: Dict[str, Any], c_killed: List[str], v_runs: Dict[str, Dict[str, Any]]) -> List[str]:
+    """why the whole comparison is INVALID: a control that a kill rule stopped or that is not valid (`control_problems`), a run of this
+    experiment that did not execute the snapshot, a direction of the score in problem.json that is not the metric's own"""
+    score = p["score"]["metric"]
+    scores = {s: r["result"]["score"]["value"] for s, r in c_runs.items()}
+    out = ([f"a kill rule stopped the control: {', '.join(c_killed)}"] if c_killed else []) + control_problems(
+        scores, p.get("control_floor", {}).get(score), card.get("rule", {}).get("max_seed_spread"), sign_of(p), score)
+    every = [r for runs in [c_runs] + list(v_runs.values()) for r in runs.values()]
+    foreign = [r["run"] for r in every if r["run"].startswith(card["id"] + ".") and (r["commit"] != commit or r["result"].get("identity", {}).get("commit") != commit)]
+    if foreign:
+        out.append(f"runs that did not execute the snapshot {commit[:10]}: {foreign}")
+    return out + sorted({why for r in every for why in [spec.direction_error(p, r["result"].get("better", {}))] if why})
+
+
+def arm_check(killed: List[str], results: List[Dict[str, Any]]) -> Optional[Tuple[str, str]]:
+    """the verdict of an arm before its numbers: a kill rule stopped it (CUT), or it is not scored alike with the control (INVALID)"""
+    if killed:
+        return "CUT", f"a kill rule of the card stopped the arm: {', '.join(killed)}"
+    differs = incomparable(results)
+    return ("INVALID", "the arms are not scored alike: " + "; ".join(differs)) if differs else None
+
+
+def sign_of(p: Dict[str, Any]) -> float:
+    return 1.0 if p["score"]["better"] == "higher" else -1.0
 
 
 def standard(gain: float, lo: float, hi: float, e: float) -> Tuple[str, str]:
@@ -149,20 +270,32 @@ def guards_broken(guards: List[Dict[str, Any]], numbers: Dict[str, Dict[str, Any
     return broken
 
 
-def control_problems(scores: Dict[str, Any], floor: Optional[float], spread: Optional[float], sign: float, score: str) -> List[str]:
-    """why the control is not valid: a seed below the floor of problem.json, or seeds further apart than the card's max_seed_spread; an
-    undefined score fails both"""
-    ok = {s: v for s, v in scores.items() if isinstance(v, (int, float)) and math.isfinite(v)}
+def decide(num: Dict[str, Any], p: Dict[str, Any], card: Dict[str, Any]) -> Dict[str, Any]:
+    """the computed numbers of an arm -> its verdict: the standard rule, then the seeds (`seed_check`), then the guards (a KEEP whose guard
+    broke is a TIE; the reason of a KEEP the seeds stopped names the guard too); the prediction hit when within the band"""
+    sign, e = sign_of(p), spec.min_effect(card, p)
+    gain, lo, hi = gain_interval(num["pooled"], sign)
+    verdict, reason = standard(gain, lo, hi, e)
+    per_seed = {s: sign * v["diff"] for s, v in num["seeds"].items()}
+    kept = verdict == "KEEP"
+    verdict, reason = seed_check(verdict, reason, per_seed)
+    broken = guards_broken(p.get("guards", []), num["guards"])
+    if verdict == "KEEP" and broken:
+        verdict, reason = "TIE", f"not adopted: {reason}, but a guard broke: {'; '.join(broken)}"
+    elif kept and broken:                                        # the seeds stopped it first: the reason still names the guard
+        reason = f"{reason}; a guard broke too: {'; '.join(broken)}"
+    return {"verdict": verdict, "reason": reason, "gain": gain, "interval": [lo, hi], "prediction": card["prediction"],
+            "prediction_hit": abs(gain - card["prediction"]) <= e, "guards_broken": broken}
+
+
+# ------------------------------------------------------------------------------------------------ judging
+def unrecorded(runs: List[Dict[str, Any]]) -> List[str]:
+    """warnings: what records of before it was kept could not compare (RECORDED)"""
     out = []
-    if floor is not None:
-        bad = {s: v for s, v in scores.items() if s not in ok or sign * (v - floor) < 0}
-        if bad:
-            out.append(f"the control does not reach the floor {score} {floor} (seed: score {bad})")
-    if spread is not None and len(scores) > 1:
-        if len(ok) < len(scores):
-            out.append(f"the control's seeds are not all defined ({scores}), so their spread is not known")
-        elif max(ok.values()) - min(ok.values()) > spread:
-            out.append(f"the control's seeds lie {max(ok.values()) - min(ok.values()):.4f} apart, more than {spread}")
+    for name, key, unseen in RECORDED:
+        lack = [r.get("run", "?") for r in runs if _recorded(r["result"], key) is None]
+        if unseen and lack:
+            out.append(f"{name} not compared: the records of {', '.join(lack)} hold none, so {unseen}")
     return out
 
 
@@ -179,7 +312,9 @@ def _compute(problem: str, code: str, p: Dict[str, Any], query: Dict[str, Any]) 
     return json.loads(r.stdout.decode())
 
 
-def judge(problem: str, exp_id: str, boot: int = 2000) -> Dict[str, Any]:
+def judge(problem: str, exp_id: str, rule_changed: str = "", decision: str = "") -> Dict[str, Any]:
+    """`rule_changed` and `decision`: judge with today's rule although it is not the snapshot's - by hand, with the reason, under a decided
+    decision of the problem (both are written into the verdict)"""
     root = repo()
     p_now = load_problem(problem)
     tag = f"{p_now['tag_prefix']}/{exp_id}"
@@ -194,13 +329,20 @@ def judge(problem: str, exp_id: str, boot: int = 2000) -> Dict[str, Any]:
     score, better = p["score"]["metric"], p["score"]["better"]
     if card.get("kind") == "measure":
         return measure(problem, card, p, tag, commit)
-    sign = 1.0 if better == "higher" else -1.0
-    e = spec.min_effect(card, p)
+    changed = rule_changes(commit)
+    if changed and not (rule_changed and decision in gates.decided(problem)):
+        raise ResearchError(f"the rule changed since the snapshot {tag} ({', '.join(changed)}): the verdict follows the rule the snapshot holds. "
+                            f"{'The decision ' + repr(decision) + ' is not a decided one. ' if decision else ''}To judge with today's rule, by hand, "
+                            f"under a decided decision and with the reason in the verdict: `research judge {problem} {exp_id} --rule-changed "
+                            f"\"<why today's rule may decide>\" --decision D<n>`")
     control = card["control"]
+    rule = card.get("rule", {})
+    boot = rule.get("boot", BOOT)
     c_runs, c_missing, c_killed = _results(problem, _arm_runs(problem, card, control))
     out: Dict[str, Any] = {"experiment": exp_id, "problem": problem, "tag": tag, "snapshot": commit, "control": control, "score": score, "better": better,
-                           "min_effect": e, "rule": card.get("rule", {}), "boot": card.get("rule", {}).get("boot", boot), "seeds": card["seeds"],
-                           "arms": {}, "by": "research judge", "judge_code": judge_code(), "date": time.strftime("%Y-%m-%d %H:%M")}
+                           "min_effect": spec.min_effect(card, p), "rule": rule, "boot": boot, "seeds": card["seeds"],
+                           "arms": {}, "by": "research judge", "judge_code": judge_code(), "date": time.strftime("%Y-%m-%d %H:%M"),
+                           **({"rule_changed": {"changed": changed, "reason": rule_changed, "decision": decision}} if changed else {})}
     incomplete = list(c_missing)
     arms = [a for a in card["arms"] if a != control]
     v_runs, v_killed = {}, {}
@@ -209,52 +351,29 @@ def judge(problem: str, exp_id: str, boot: int = 2000) -> Dict[str, Any]:
         incomplete += miss
     if incomplete:
         return {**out, "verdict": "INCOMPLETE", "missing": incomplete}
-    # the control
-    floor = p.get("control_floor", {}).get(score)
-    c_scores = {s: r["result"]["score"]["value"] for s, r in c_runs.items()}
-    spread = card.get("rule", {}).get("max_seed_spread")
-    problems = ([f"a kill rule stopped the control: {', '.join(c_killed)}"] if c_killed else []) + control_problems(c_scores, floor, spread, sign, score)
-    foreign = [r["run"] for runs_ in [c_runs] + list(v_runs.values()) for r in runs_.values()
-               if r["run"].startswith(exp_id + ".") and (r["commit"] != commit or r["result"].get("identity", {}).get("commit") != commit)]
-    if foreign:
-        problems.append(f"runs that did not execute the snapshot {commit[:10]}: {foreign}")
-    out["control_check"] = {"scores": c_scores, "floor": floor, "max_seed_spread": spread, "problems": problems}
+    problems = invalid(p, card, commit, c_runs, c_killed, v_runs)
+    out["control_check"] = {"scores": {s: r["result"]["score"]["value"] for s, r in c_runs.items()}, "floor": p.get("control_floor", {}).get(score),
+                            "max_seed_spread": rule.get("max_seed_spread"), "problems": problems}
     code = ensure_code(problem, commit)
-    guards = p.get("guards", [])
     for a in arms:
         seeds = sorted(set(c_runs) & set(v_runs[a]), key=int)
-        if problems:
-            out["arms"][a] = {"verdict": "INVALID", "reason": "; ".join(problems)}
+        results = [c_runs[s] for s in seeds] + [v_runs[a][s] for s in seeds]
+        early = ("INVALID", "; ".join(problems)) if problems else arm_check(v_killed[a], results)
+        if early:
+            out["arms"][a] = {"verdict": early[0], "reason": early[1]}
             continue
-        if v_killed[a]:
-            out["arms"][a] = {"verdict": "CUT", "reason": f"a kill rule of the card stopped the arm: {', '.join(v_killed[a])}"}
-            continue
-        differs = incomparable([c_runs[s] for s in seeds] + [v_runs[a][s] for s in seeds])
-        if differs:
-            out["arms"][a] = {"verdict": "INVALID", "reason": "the arms are not scored alike: " + "; ".join(differs)}
-            continue
-        q = {"score": score, "guards": [g["metric"] for g in guards], "boot": card.get("rule", {}).get("boot", boot),
+        q = {"score": score, "guards": [g["metric"] for g in p.get("guards", [])], "boot": boot,
              "control": {s: c_runs[s]["result"]["evaluation"]["id"] for s in seeds}, "variant": {s: v_runs[a][s]["result"]["evaluation"]["id"] for s in seeds}}
         num = _compute(problem, code, p, q)
-        gain, lo, hi = gain_interval(num["pooled"], sign)
-        verdict, reason = standard(gain, lo, hi, e)
-        per_seed = {s: sign * v["diff"] for s, v in num["seeds"].items()}
-        kept = verdict == "KEEP"
-        verdict, reason = seed_check(verdict, reason, per_seed)
-        broken = guards_broken(guards, num["guards"])
-        if verdict == "KEEP" and broken:
-            verdict, reason = "TIE", f"not adopted: {reason}, but a guard broke: {'; '.join(broken)}"
-        elif kept and broken:                                    # the seeds stopped it first: the reason still names the guard
-            reason = f"{reason}; a guard broke too: {'; '.join(broken)}"
-        arm_out = {"verdict": verdict, "reason": reason, "gain": gain, "interval": [lo, hi], "seeds": seeds, "numbers": num,
-                   "prediction": card["prediction"], "prediction_hit": abs(gain - card["prediction"]) <= e,
-                   "guards_broken": broken}
-        old = unsigned([c_runs[s] for s in seeds] + [v_runs[a][s] for s in seeds])
+        d = decide(num, p, card)
+        arm_out = {"verdict": d["verdict"], "reason": d["reason"], "gain": d["gain"], "interval": d["interval"], "seeds": seeds, "numbers": num,
+                   "prediction": d["prediction"], "prediction_hit": d["prediction_hit"], "guards_broken": d["guards_broken"]}
+        old = unrecorded(results)
         if old:
-            arm_out["warnings"] = [f"ground truth compared by name only: the records of {', '.join(old)} hold no signature"]
-        script = card.get("rule", {}).get("script")
+            arm_out["warnings"] = old
+        script = rule.get("script")
         if script:
-            arm_out["standard"] = {"verdict": verdict, "reason": reason}
+            arm_out["standard"] = {"verdict": arm_out["verdict"], "reason": arm_out["reason"]}
             res = subprocess.run([interpreter(p["python"]), os.path.join(code, rel(experiment_dir(problem, exp_id)), script)],
                                  input=json.dumps(arm_out, default=float).encode(), capture_output=True, cwd=os.path.join(code, "problems", problem),
                                  env=_snapshot_env(problem, code))

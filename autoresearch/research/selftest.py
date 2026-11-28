@@ -4,13 +4,16 @@ this checkout and no machine state is touched).
     python -m research.selftest [--quick]        (from autoresearch/, with the interpreter that has torch; --quick: the parts only, seconds)
 
 The chain: new -> check -> start (snapshot, tag, workers) -> runs from the snapshot -> judge (verdict, ledger, commit) -> adopt (anchor) and the
-refusals: code from outside the snapshot (the working tree raises while the runs go; a second root on the module path), a card changed after its start, an adoption whose anchor test or commit fails or whose run folder is gone (base config and
+refusals: code from outside the snapshot (the working tree raises while the runs go; a second root on the module path; an install ahead of a
+step's snapshot), a break of the package style at check, a card changed after its start, a standard rule changed since the snapshot (and
+its acceptance by hand under a decided decision), a score read the wrong way round, a second TEST of a run, an adoption whose anchor test or commit fails or whose run folder is gone (base config and
 champions/ put back), an untrained control (INVALID), a kill rule (also on a later row, in a step's own folder), stop and resume, a
 registration without a DONE verdict, a holdout read (also with the variables of a TEST run but no log row), an evaluation by hand, an edit of
 a protected file or the state folder without and with a grant (also with a broken gates.py), clean (a list, then exactly it under the
 decided row that names its hash), a forged verdict at adoption, a GPU step's device, and push-check against a bare remote."""
 from __future__ import annotations
 
+import fcntl
 import glob
 import json
 import os
@@ -54,6 +57,10 @@ def parts(tmp: str) -> None:
     assert len(tests("tests.test_toy", "toys.tests.test_toy", "../x.py", 3)) == 4
     listed = dict(p, pythonpath=["net"])                             # the search path of a problem that is no package: refused in one that is
     assert spec.problem_errors(listed, "toy") == [] and any("pythonpath" in e for e in spec.problem_errors(listed, "toy", packaged=True))
+    # directions: a guard has none of its own; score.better must be what the metric says of the score
+    assert any("no 'better'" in e for e in spec.problem_errors(dict(p, guards=[{"metric": "seg.recall", "better": "low", "max_drop": 0.1}]), "toy"))
+    assert spec.direction_error(p, {"seg.iou": "high"}) == "" and "better when low" in spec.direction_error(p, {"seg.iou": "low"})
+    assert "unknown" in spec.direction_error(p, {})
     base = json.load(open(os.path.join(REPO, "problems", "toy", "training", "configs", "base.json"), encoding="utf-8"))
     card = {"id": "E1", "title": "t", "question": "q", "hypothesis": "h", "prediction": 0.02, "control": "c", "seeds": [0, 1],
             "arms": {"c": {"set": {"width": 4}}, "a": {"set": {"widht": 8}}}}
@@ -97,6 +104,36 @@ def parts(tmp: str) -> None:
     assert judge.control_problems({"0": 0.50, "1": 0.52}, 0.3, 0.05, 1.0, "s") == []
     assert len(judge.control_problems({"0": float("nan"), "1": 0.5}, 0.3, 0.05, 1.0, "s")) == 2
     assert judge.control_problems({"0": 0.5, "1": 0.6}, None, 0.05, 1.0, "s") and judge.control_problems({"0": 0.2}, 0.3, None, 1.0, "s")
+    # the rule as the snapshot holds it: a docstring, a comment or a blank line change nothing, an operator or a constant does; only the
+    # names of RULE count; every name of RULE and RULE_SPEC is defined
+    rule = 'BOOT = 2000  # draws\n\n\ndef standard(g, e):\n    """why"""\n\n    return g < e\n\n\ndef other():\n    return 1\n'
+    reworded = rule.replace('"""why"""', '"""because"""').replace("g < e", "g < e  # band").replace("return 1", "return 2").replace("\n\n    return", "\n    return")
+    assert judge.rule_of(rule, "") == judge.rule_of(reworded, "") and sorted(judge.rule_of(rule, "")) == ["judge.BOOT", "judge.standard"]
+    assert judge.rule_of(rule, "") != judge.rule_of(rule.replace("g < e", "g <= e"), "") != judge.rule_of(rule.replace("2000", "300"), "")
+    assert len(judge.rule_of(*judge._texts())) == len(judge.RULE) + len(spec.RULE_SPEC), "every name of the rule is defined"
+    # a snapshot from before `decide` holds the rule EQUIVALENT names for its LEGACY definitions, or an unknown one
+    old = 'def judge(x):\n    return standard(x)\n\n\ndef standard(x):\n    return x\n'
+    real_texts, real_eq = judge._texts, dict(judge.EQUIVALENT)
+    try:
+        judge._texts = lambda commit=None: (old, "") if commit else real_texts()
+        assert judge.rule_changes("snap") == ["the rule of a snapshot from before `decide`"]
+        judge.EQUIVALENT[judge.rule_hash(judge.rule_of(old, "", judge.LEGACY, judge.LEGACY_SPEC))] = judge.rule_hash(judge.rule_of(*real_texts()))
+        assert judge.rule_changes("snap") == []
+    finally:
+        judge._texts = real_texts
+        judge.EQUIVALENT.clear()
+        judge.EQUIVALENT.update(real_eq)
+    # the engine's files that shape a number: every .py of Evaluation outside tests/ is named on one side; only those of ENGINE move the hash
+    from research import evaluate
+    engine = shutil.copytree(os.path.join(CORE, "Evaluation"), os.path.join(tmp, "engine"), ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    found = {os.path.relpath(os.path.join(d, f), engine).replace(os.sep, "/") for d, _, fs in os.walk(engine) for f in fs if f.endswith(".py")}
+    assert not set(evaluate.ENGINE) & set(evaluate.NOT_ENGINE) and found == set(evaluate.ENGINE) | set(evaluate.NOT_ENGINE), \
+        f"name every engine file in evaluate.ENGINE (shapes a number) or NOT_ENGINE: {sorted(found ^ (set(evaluate.ENGINE) | set(evaluate.NOT_ENGINE)))}"
+    first = evaluate.engine_hash(engine)
+    open(os.path.join(engine, "selftest.py"), "a").write("# an edit of a test\n")
+    assert evaluate.engine_hash(engine) == first
+    open(os.path.join(engine, "stats.py"), "a").write("# an edit of a file that shapes a number\n")
+    assert evaluate.engine_hash(engine) != first
     # kill rules on a growing log: every row from after_step on (a later row fires), NaN fires, rows that are no step rows are skipped
     log = os.path.join(tmp, "log.jsonl")
     k = worker.Kill([{"metric": "total", "after_step": 5, "above": 0.5}], log)
@@ -139,9 +176,9 @@ def parts(tmp: str) -> None:
     # a step's environment: nothing of the caller's trees, the machine file and its own values; the rest (PATH) kept
     saved = dict(os.environ)
     try:
-        os.environ.update(BFLC_ROOT="/elsewhere", RESEARCH_EVAL_OUT="/elsewhere", RESEARCH_RUN="E9.z_s0", GIT_DIR="/elsewhere/.git")
+        os.environ.update(AR_PROJECT="/elsewhere", RESEARCH_EVAL_OUT="/elsewhere", RESEARCH_RUN="E9.z_s0", GIT_DIR="/elsewhere/.git")
         e = child_env(RESEARCH_RUN="E1.a_s0")
-        assert not {"BFLC_ROOT", "RESEARCH_EVAL_OUT", "GIT_DIR"} & set(e) and e["RESEARCH_RUN"] == "E1.a_s0" and e["RESEARCH_MACHINE"] == machine_file()
+        assert not {"AR_PROJECT", "RESEARCH_EVAL_OUT", "GIT_DIR"} & set(e) and e["RESEARCH_RUN"] == "E1.a_s0" and e["RESEARCH_MACHINE"] == machine_file()
         assert e.get("PATH") == os.environ.get("PATH")
         # clean: a card names runs by from / needs and by a {runs}/<run> path in its settings
         from research import upkeep
@@ -172,19 +209,93 @@ def parts(tmp: str) -> None:
         seen, real = [2000, 2000, 9000], (worker.visible_free, worker.BEAT_S, worker.SETTLE_S)
         try:
             worker.BEAT_S, worker.visible_free = 0, lambda env: ((seen.pop(0) if seen else 9000), 12288)
-            assert w.wait_memory(6000, {}) == 9000 and not seen, "it waits until the memory is free"
-            expect_error(w.wait_memory, "its GPU has 12288 MiB", 20000, {})         # more than the GPU has: it fails, it does not wait for ever
+            assert w.wait_memory(6000, {}, [], 0) == 9000 and not seen, "it waits until the memory is free"
+            expect_error(w.wait_memory, "its GPU has 12288 MiB", 20000, {}, [], 0)  # more than the GPU has: it fails, it does not wait for ever
             worker.SETTLE_S = 3600
             open(os.path.join(w.out, "STOP_REQUESTED"), "w").close()
             try:
-                w.wait_memory(6000, {})
+                w.wait_memory(6000, {}, [], 0)
                 raise AssertionError("a step that started a moment ago makes the next one wait, although the memory looks free")
             except worker.Stopped:
                 pass
             worker.visible_free = lambda env: None
-            assert w.wait_memory(6000, {}) is None
+            assert w.wait_memory(6000, {}, [], 0) is None
+            quiet = lambda text="": None                                                    # noqa: E731
+            slot = lambda: worker.gpu_slots(2, 1, quiet)                                    # noqa: E731
+            with slot() as s0:                                          # nvidia-smi cannot be asked: the need is reserved all the same
+                assert w.wait_memory(6000, {}, s0, 2) is None and worker.reserved_mb(2, [1], "*") == [(6000, "E1.a_s0")]
+            # what a running step reserved counts for the next one although the memory still looks free (a training grows after its
+            # start); a slot that was left reserves nothing
+            worker.visible_free, worker.SETTLE_S = lambda env: (11000, 12288), 0
+            os.remove(os.path.join(w.out, "STOP_REQUESTED"))
+            nxt = object.__new__(worker.Worker)
+            nxt.rid, nxt.out = "E1.b_s0", os.path.join(tmp, "second_step")
+            os.makedirs(nxt.out)
+            with slot() as s0:
+                assert w.wait_memory(7000, {}, s0, 2) == 11000
+                with slot() as s1:
+                    assert s1 != s0 and worker.reserved_mb(2, s1, "*") == [(7000, "E1.a_s0")] == worker.reserved_mb(2, s1, "1")
+                    assert nxt.wait_memory(3000, {}, s1, 2) == 11000, "3000 beside 7000 of 12288 fit"
+                    open(os.path.join(nxt.out, "STOP_REQUESTED"), "w").close()
+                    try:
+                        nxt.wait_memory(5000, {}, s1, 2)
+                        raise AssertionError("5000 beside 7000 of 12288 must wait, whatever looks free")
+                    except worker.Stopped:
+                        pass
+            with slot(), slot() as s1:
+                assert worker.reserved_mb(2, s1, "*") == [], "the earlier holder's reservation is gone"
+            with worker.gpu_slots(3, 2, quiet) as two, worker.gpu_slots(3, 1, quiet) as one:    # a step of two slots reserves once
+                assert w.wait_memory(7000, {}, two, 3) == 11000
+                assert worker.reserved_mb(3, one, "*") == [(7000, "E1.a_s0")] and worker.reserved_mb(3, two, "*") == []
+            pinned = {"CUDA_VISIBLE_DEVICES": "1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
+            with slot() as s0:
+                assert w.wait_memory(7000, pinned, s0, 2) == 11000
+                with slot() as s1:
+                    assert worker.reserved_mb(2, s1, "0") == [] and worker.reserved_mb(2, s1, "1") == worker.reserved_mb(2, s1, "*") != []
+            # what a killed worker left in a slot file: nothing while the slot is free, nothing under a holder that writes nothing
+            # (older code), and gone once a holder of this code takes the slot
+            dead = subprocess.Popen(["true"])
+            dead.wait()
+            with open(worker.slot_path(0), "w") as f:
+                f.write(f"run 9000 * {dead.pid} E1.dead_s0\n")
+            assert worker.reserved_mb(2, [1], "*") == []
+            old = os.open(worker.slot_path(0), os.O_RDWR)
+            fcntl.flock(old, fcntl.LOCK_EX)
+            assert worker.reserved_mb(2, [1], "*") == [], "its writer is gone"
+            os.write(old, f"run 9000 * {os.getpid()} E1.live_s0\n".encode().ljust(80))
+            os.lseek(old, 0, os.SEEK_SET)
+            assert worker.reserved_mb(2, [1], "*") == [(9000, "E1.live_s0")], "a living writer's line counts"
+            os.close(old)
+            assert worker.reserved_mb(2, [1], "*") == [], "a free slot reserves nothing"
+            with slot() as s0:
+                assert s0 == [0] and os.path.getsize(worker.slot_path(0)) == 0
+            # the step that has waited longer goes first, even where the younger one would fit
+            with slot() as s0, slot() as s1:
+                worker.write_slot(s0[0], "wait", 1.0, "*", "E1.a_s0")
+                try:
+                    nxt.wait_memory(1000, {}, s1, 2)
+                    raise AssertionError("a step that waits longer is not overtaken")
+                except worker.Stopped:
+                    pass
+                assert worker.waiting_before(2, s1, 2.0, "*") == "E1.a_s0" and worker.waiting_before(2, s0, 1.0, "*") == "", "the younger one blocks nobody"
+                worker.write_slot(s0[0], "run", 1000, "*", "E1.a_s0")
+                assert nxt.wait_memory(1000, {}, s1, 2) == 11000
         finally:
             worker.visible_free, worker.BEAT_S, worker.SETTLE_S = real
+        # GPU slots: a step takes as many as its `gpus`, all at once; one that cannot get them all holds none while it waits
+        never = lambda: True                                                                                       # noqa: E731
+        with worker.gpu_slots(3, 2, print) as two:
+            assert two == [0, 1]
+            with worker.gpu_slots(3, 1, print) as one:
+                assert one == [2]
+            try:
+                with worker.gpu_slots(3, 2, print, never):
+                    raise AssertionError("two slots given while only one is free")
+            except worker.Stopped:
+                pass
+            with worker.gpu_slots(3, 1, print) as again:
+                assert again == [2], "a step that could not get all its slots gave back the one it got"
+        expect_error(lambda: worker.gpu_slots(1, 2, print).__enter__(), "needs 2 GPU slot(s) and this machine has 1")
         # research new: the number is not given twice, also when another caller takes it between the look at the folders and the claim
         from research import launch
         experiments = os.path.join(root, "problems", "x", "experiments")
@@ -205,17 +316,13 @@ def parts(tmp: str) -> None:
         finally:
             os.mkdir = mkdir
         assert made.endswith("E005_c") and sorted(os.listdir(experiments)) == [".E2.claim", "E001_a", "E003_b", "E004_other", "E005_c"], (made, os.listdir(experiments))
-        # research py: a problem that is no package starts without -P, so a script finds the module next to it (as its tests do); a
-        # package starts with -P, and the script's folder is not on the module path
+        # research py starts with -P: the script's folder is not on the module path
         sub = os.path.join(root, "problems", "x", "sub")
         os.makedirs(sub)
         open(os.path.join(sub, "sib.py"), "w").close()
         with open(os.path.join(sub, "tool.py"), "w") as f:
             f.write("import sys\ntry:\n    import sib\nexcept ImportError:\n    sys.exit(7)\n")
-        assert upkeep.py("x", [os.path.join(sub, "tool.py")]) == 0
-        open(os.path.join(root, "problems", "x", "__init__.py"), "w").close()
         assert upkeep.py("x", [os.path.join(sub, "tool.py")]) == 7
-        os.remove(os.path.join(root, "problems", "x", "__init__.py"))
         # research tests: a test past its timeout is killed with everything it started
         with open(os.path.join(root, "problems", "x", "hang.py"), "w") as f:
             f.write("import subprocess, time\nopen('child.pid', 'w').write(str(subprocess.Popen(['sleep', '60']).pid))\ntime.sleep(60)\n")
@@ -232,9 +339,19 @@ def parts(tmp: str) -> None:
     r = {"split": "val", "frames": 160, "evaluation": {"gt": "g1", "evaluator": "e1", "metrics": ["seg"]}}
     assert judge.incomparable([{"result": r}, {"result": r}]) == []
     assert any("ground truth" in x for x in judge.incomparable([{"result": r}, {"result": dict(r, evaluation=dict(r["evaluation"], gt="g2"))}]))
-    signed = lambda s: {"run": f"E1.a_{s}", "result": dict(r, evaluation=dict(r["evaluation"], gt_signature=s))}      # noqa: E731
-    assert judge.incomparable([signed("s1"), signed("s1")]) == [] and any("signature" in x for x in judge.incomparable([signed("s1"), signed("s2")]))
-    assert judge.incomparable([signed("s1"), {"result": r}]) == [] and judge.unsigned([signed("s1"), {"run": "E1.c_s0", "result": r}]) == ["E1.c_s0"]
+    # what a record holds only since it is kept (signature, engine, torch / CUDA, scene list): compared where both hold it, else a warning
+    # (none for the scene list, which only some sources name); an engine of an older record is read from its identity
+    full = dict(r["evaluation"], gt_signature="s1", engine="e1", runtime={"torch": "2.8"}, scenes_hash="h1")
+    for key, other in (("gt_signature", "s2"), ("engine", "e2"), ("runtime", {"torch": "2.9"}), ("scenes_hash", "h2")):
+        name = next(n for n, k, _ in judge.RECORDED if k == key)
+        held = lambda rid, **ev: {"run": rid, "result": dict(r, evaluation={k: v for k, v in dict(full, **ev).items() if v is not None})}   # noqa: E731
+        assert judge.incomparable([held("E1.a_s0"), held("E1.c_s0")]) == [] and judge.unrecorded([held("E1.a_s0"), held("E1.c_s0")]) == []
+        assert any(name in x for x in judge.incomparable([held("E1.a_s0"), held("E1.c_s0", **{key: other})])), key
+        assert judge.incomparable([held("E1.a_s0"), held("E1.c_s0", **{key: None})]) == [], key
+        said = judge.unrecorded([held("E1.a_s0"), held("E1.c_s0", **{key: None})])
+        assert said == [] if key == "scenes_hash" else (len(said) == 1 and name in said[0] and "E1.c_s0" in said[0]), (key, said)
+    old_engine = {"run": "E1.c_s0", "result": dict(r, identity={"engine": "e2"})}    # an older record: the identity's hash of every engine file
+    assert judge.incomparable([old_engine, {"run": "E1.a_s0", "result": dict(r, evaluation=dict(r["evaluation"], engine="e1"))}]) == []
     # a GPU slot's device: with several GPUs slot k takes device k modulo their number; with one or none the environment stays as it is
     two = {"CUDA_VISIBLE_DEVICES": "2,3"}
     assert [worker.gpu_env(k, two) for k in (0, 1, 2)] == [{"CUDA_VISIBLE_DEVICES": d} for d in ("2", "3", "2")]
@@ -255,6 +372,20 @@ def parts(tmp: str) -> None:
     assert "MiB" in worker.memory_wait(6000, 5999, 1e9) and "started" in worker.memory_wait(6000, 11000, worker.SETTLE_S - 1)
     gated = lambda **keys: [e for e in spec.problem_errors(dict(p, steps=dict(p["steps"], train=dict(p["steps"]["train"], **keys)))) if "gpu_mb" in e]   # noqa: E731
     assert gated(gpus=1, gpu_mb=6000) == [] and gated(gpu_mb=6000) and gated(gpus=1, gpu_mb=0) and gated(gpus=1, gpu_mb="6000")
+    # a run's need: its config's gpu_mb.<step> (an arm may raise it), else the step's of problem.json; held_device names one certain GPU
+    step = {"gpus": 1, "gpu_mb": 8000}
+    assert [spec.gpu_need(c, "train", step) for c in ({}, {"gpu_mb": None}, {"gpu_mb": {"train": None}}, {"gpu_mb": {"train": 7500}})] == [8000] * 3 + [7500]
+    assert spec.gpu_need({"gpu_mb": {"other": 1}}, "train", {"gpus": 1}) == 0
+    wrong = lambda table: spec.gpu_mb_errors({"gpu_mb": table}, {"train": step, "evaluate": {}}, "")      # noqa: E731
+    assert wrong({}) == [] == wrong({"train": 5000}) == wrong({"train": None}) == spec.gpu_mb_errors({}, {}, "")
+    assert all(wrong(t) for t in ({"evaluate": 5000}, {"nosuch": 5000}, {"train": 0}, {"train": "5000"}, {"train": True}, [5000]))
+    same = spec._same_as_control({"control": "c", "arms": {"c": {}, "m": {"set": {"gpu_mb": {"train": 7500}}}}}, {"gpu_mb": {"train": None}})
+    assert len(same) == 1 and "the same settings" in same[0], same                            # more memory alone changes nothing that is compared
+    assert worker.held_device({}) == "*" == worker.held_device({"CUDA_VISIBLE_DEVICES": "1"}) == worker.held_device({"CUDA_VISIBLE_DEVICES": "0,1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"})
+    assert worker.held_device({"CUDA_VISIBLE_DEVICES": "1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}) == "1"
+    beside = lambda need: worker.memory_wait(need, 11000, 1e9, 12288, [(7000, "E1.a_s0")])        # noqa: E731
+    assert beside(12288 - worker.HEADROOM_MB - 7000) == "" and "reserved by E1.a_s0" in beside(12288 - worker.HEADROOM_MB - 6999)
+    assert worker.memory_wait(12000, 12288, 1e9, 12288) == "", "a step alone may take the whole GPU"
     scored_by_the_snapshot(tmp, p, card)
     packages(tmp)
     for tool, said in (("topic_table.py --selftest", "topic_table selftest passed"), ("code_digest.py selftest", "selftest ok")):
@@ -263,7 +394,7 @@ def parts(tmp: str) -> None:
         assert r.returncode == 0 and said in r.stdout, (tool, r.stdout[-1500:], r.stderr[-1500:])
     say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, a needed run, decisions, the TEST log, "
         "protected paths, stream names, a step's environment, the references clean keeps, experiment numbers, a test past its timeout, a GPU "
-        "slot's device, the snapshot's card, the module path of a package and of a problem that is none yet, the style check of a package "
+        "slot's device, GPU memory needs and reservations, the snapshot's card, the module path of a package and of a problem that is none yet, the style check of a package "
         "(every planted violation found), the literature tools' own tests")
 
 
@@ -301,7 +432,7 @@ def packages(tmp: str) -> None:
                (n, "from problems.pk.a import m\n", "through the repository"), (n, "import autoresearch.Evaluation\n", "through the repository"),
                (n, "from old.a import m\n", "another problem's package"), (n, "from pk.b import x\n", "no such module"),
                (n, "import sys\nsys.path.insert(0, 'x')\n", "sys.path"), (n, "import site\nsite.addsitedir('x')\n", "addsitedir"),
-               (n, "import os\nROOT = os.environ['BFLC_ROOT']\n", "BFLC_ROOT"), (n, "import os\nenv = dict(os.environ, PYTHONPATH='x')\n", "PYTHONPATH"),
+               (n, "import os\nenv = dict(os.environ, PYTHONPATH='x')\n", "PYTHONPATH"),
                (n, "import importlib.util\nspec = importlib.util.spec_from_file_location('m', 'p')\n", "spec_from_file_location"),
                (n, "import runpy\n\n\ndef go():\n    runpy.run_path('p')\n", "run_path"), (n, "import imp\n", "the module imp"),
                (n, "import sys as s\ns.path.insert(0, 'x')\n", ": sys.path:"), (n, "import os\nos.sys.path.insert(0, 'x')\n", "os.sys.path"),
@@ -411,7 +542,8 @@ def scored_by_the_snapshot(tmp: str, p: dict, card: dict) -> None:
         for name, file in (("toy.leak", "/elsewhere/problems/toy/leak.py"), ("toy.fine", os.path.join(REPO, "problems", "toy", "fine.py")), ("toyish", "/elsewhere/toyish.py")):
             sys.modules[name] = type(sys)(name)
             sys.modules[name].__file__ = file
-        assert evaluate.outside_snapshot(REPO, "toy") == ["/elsewhere/problems/toy/leak.py", elsewhere], evaluate.outside_snapshot(REPO, "toy")
+        from research.snapcheck import outside_snapshot
+        assert outside_snapshot(REPO, "toy") == ["/elsewhere/problems/toy/leak.py", elsewhere], outside_snapshot(REPO, "toy")
     finally:
         os.chdir(here)
         os.environ.clear()
@@ -484,6 +616,8 @@ def make_repo(tmp: str) -> str:
         prob["steps"][name] = {"run": [*module, "toy.device_probe", "{run_dir}", f"{name}.txt"], "gpus": gpus, "note": "selftest: a GPU step"}
     prob["steps"]["one"]["gpu_mb"] = 1                           # selftest: the step asks for free GPU memory before it starts
     json.dump(prob, open(os.path.join(toy, "problem.json"), "w", encoding="utf-8"), indent=1)
+    base = json.load(open(os.path.join(toy, prob["config"]), encoding="utf-8"))
+    json.dump(dict(base, gpu_mb={"one": None}), open(os.path.join(toy, prob["config"]), "w", encoding="utf-8"), indent=1)   # an arm may raise it
     for name, text in (("stage_probe.py", STAGE_PROBE), ("device_probe.py", DEVICE_PROBE)):
         with open(os.path.join(toy, name), "w", encoding="utf-8") as f:
             f.write(text)
@@ -538,7 +672,7 @@ def chain(tmp: str) -> None:
     root = make_repo(tmp)
     machine = os.path.join(tmp, "machine", "machine.json")
     os.makedirs(os.path.dirname(machine))
-    json.dump({"data": os.path.join(tmp, "data"), "runs": os.path.join(tmp, "runs"), "python": {"gcar": sys.executable}, "gpu_slots": 1}, open(machine, "w"))
+    json.dump({"data": os.path.join(tmp, "data"), "runs": os.path.join(tmp, "runs"), "python": {"gcar": sys.executable}, "gpu_slots": 2}, open(machine, "w"))
     core = os.path.join(root, "autoresearch")
     env = dict(os.environ, RESEARCH_MACHINE=machine, PYTHONPATH=core, RESEARCH_TMP_CORE=core)
     for k in ("RESEARCH_REPO", "RESEARCH_RUN", "RESEARCH_RECORD", "RESEARCH_HOLDOUT_RUN", "RESEARCH_RUNS", "RESEARCH_DATA"):
@@ -564,9 +698,10 @@ def chain(tmp: str) -> None:
     assert "no such path" in typo.stdout + typo.stderr, typo
     net_py = os.path.join(root, "problems", "toy", "net", "model", "net.py")
     keep = open(net_py, encoding="utf-8").read()
-    open(net_py, "a", encoding="utf-8").write("# a half-done edit of another chat\n")
+    open(net_py, "a", encoding="utf-8").write("# a half-done edit of another chat, which also breaks the package style\nimport sys\nsys.path.insert(0, 'x')\n")
     dirty = json.loads(research(["check", "toy", "E1"], env, ok=(1,)).stdout)["errors"]
     assert any("not committed" in e and "problems/toy/net/model/net.py" in e for e in dirty), dirty
+    assert any("package style" in e and "net/model/net.py" in e and "sys.path" in e for e in dirty), dirty
     assert "not committed" in research(["start", "toy", "E1"], env, ok=(1,)).stderr
     open(net_py, "w", encoding="utf-8").write(keep)
     reading = os.path.join(root, "problems", "toy", "literature", "topics", "discs")      # a note being written never blocks a run
@@ -597,13 +732,31 @@ def chain(tmp: str) -> None:
     assert "no run E1.zz_s0" in research(["stop", "toy", "E1.zz_s0"], env, ok=(1,)).stderr
     assert "numbers, comma separated" in research(["start", "toy", "E1", "--seeds", "abc"], env, ok=(1,)).stderr
     open(os.path.join(root, e1, "experiment.md"), "w").write(text + "\nThe conclusion may be written; the card block may not change.\n")
-    v = json.loads(research(["judge", "toy", "E1", "--write", "--boot", "300"], env).stdout)
+    v = json.loads(research(["judge", "toy", "E1", "--write"], env).stdout)
     arm = v["arms"]["a"]
     assert arm["verdict"] in ("KEEP", "TIE", "CUT", "INCONCLUSIVE") and len(arm["interval"]) == 2 and v["records_commit"] and v["snapshot"] == snap, v
+    assert v["boot"] == 300 and "rule_changed" not in v and v["judge_code"]["rule"], v
+    # the standard rule as the snapshot holds it: today's judge.py with another rule refuses; by hand, with a reason, it judges and says so
+    judge_py = os.path.join(core, "research", "judge.py")
+    keep_judge = open(judge_py, encoding="utf-8").read()
+    assert keep_judge.count("if abs(gain) < e:") == 1
+    open(judge_py, "w", encoding="utf-8").write(keep_judge.replace("if abs(gain) < e:", "if abs(gain) <= e:"))
+    why = ["--rule-changed", "the selftest accepts it"]
+    try:
+        changed = research(["judge", "toy", "E1"], env, ok=(1,)).stderr
+        undecided = research(["judge", "toy", "E1", *why, "--decision", "D2"], env, ok=(1,)).stderr
+        by_hand = json.loads(research(["judge", "toy", "E1", *why, "--decision", "D1"], env).stdout)
+    finally:
+        open(judge_py, "w", encoding="utf-8").write(keep_judge)
+    assert "rule changed since the snapshot toy/E1 (judge.standard)" in changed and "--decision D<n>" in changed, changed
+    assert "'D2' is not a decided one" in undecided, undecided
+    assert by_hand["rule_changed"] == {"changed": ["judge.standard"], "reason": "the selftest accepts it", "decision": "D1"}, by_hand.get("rule_changed")
+    assert by_hand["judge_code"]["rule"] != v["judge_code"]["rule"] and by_hand["arms"]["a"]["gain"] == arm["gain"]
     log = subprocess.run(["git", "log", "-1", "--name-only", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
     assert "verdict" in log and "problems/toy/ledger.csv" in log and "verdict.json" in log, log
     assert json.loads(research(["index", "toy", "--check"], env).stdout)["current"]
-    say(f"judge: {arm['verdict']} (gain {arm['gain']:+.3f} [{arm['interval'][0]:+.3f}, {arm['interval'][1]:+.3f}]), verdict.json, ledger, one commit")
+    say(f"judge: {arm['verdict']} (gain {arm['gain']:+.3f} [{arm['interval'][0]:+.3f}, {arm['interval'][1]:+.3f}]), verdict.json, ledger, one commit; "
+        "a standard rule other than the snapshot's refuses, by hand it judges with the reason in the verdict")
     open(net_py, "w", encoding="utf-8").write(keep)                  # the working tree is whole again
     foreign_code(tmp, root, env, snap, rec_a0)
     code = os.path.join(tmp, "runs", "toy", "_code", snap[:12])
@@ -650,7 +803,7 @@ def chain(tmp: str) -> None:
     write_card(root, e2, {"id": "E2", "title": "broken control", "question": "q", "hypothesis": "h", "prediction": 0.1, "control": "c", "seeds": [0],
                           "arms": {"c": {"set": {**quick, "steps": 1, "lr": 1e-9, "warmup": 1, "save_every": 1, "eval_every": 1}}, "a": {"set": quick}}, "rule": {"boot": 200}})
     wait(root, e2, json.loads(research(["start", "toy", "E2"], env).stdout)["started"])
-    v2 = json.loads(research(["judge", "toy", "E2", "--write", "--boot", "200"], env).stdout)
+    v2 = json.loads(research(["judge", "toy", "E2", "--write"], env).stdout)
     assert v2["arms"]["a"]["verdict"] == "INVALID" and "floor" in v2["arms"]["a"]["reason"], v2
     assert v2["judge_code"]["files"] and "autoresearch/research/compute.py" in v2["judge_code"]["from_snapshot"], v2["judge_code"]
     say("an untrained control makes the verdict INVALID, not KEEP")
@@ -718,8 +871,13 @@ def chain(tmp: str) -> None:
         with_row = {how: read_test(as_test, how) for how in probes}
         no_run = read_test({k: v for k, v in as_test.items() if k != "RESEARCH_HOLDOUT_RUN"}, "handed")
         in_step = step()
+        open(os.path.join(os.path.dirname(rec_a0), "test.json"), "w").write("{}\n")            # a TEST of before: TEST is used once
+        twice = {"step": step(), "worker": research(["worker", "toy", "E1.a_s0", "--test"], env, ok=(1,)).stderr}
     finally:
         open(test_log, "w", encoding="utf-8").write(keep_log)
+        if os.path.exists(os.path.join(os.path.dirname(rec_a0), "test.json")):
+            os.remove(os.path.join(os.path.dirname(rec_a0), "test.json"))
+    assert all("used once" in said for said in twice.values()), twice
     assert "is a holdout split" in with_row["alone"], "the row opens nothing for a process that was not handed the gate of the research core"
     assert "is a holdout split" in no_run and "GUARD CLOSED" in no_run, "the gate and the row open nothing outside a run of research test"
     for what in ("lambda", "forged", "wraps", "object"):                                                        # the row is there: only the gate is the script's own
@@ -731,7 +889,7 @@ def chain(tmp: str) -> None:
     assert "set 'test': not one of" in in_step and not any(t in in_step for t in ("TEST refused", "is a holdout split", "the holdout gate is")), in_step   # the step hands the gate over itself
     assert not os.path.exists(os.path.join(root, e1, "runs", "E1.a_s0", "test.json"))
     say("refused: an evaluation step by hand, TEST without a log row, a holdout read outside a TEST run, without the gate of the research core, with a gate of "
-        "its own, or without a row of the TEST log; with all three the evaluation step opens it")
+        "its own, or without a row of the TEST log; with all three the evaluation step opens it; a second TEST of a run (step and worker)")
     # the hook: a protected file without and with a grant
     hook = os.path.join(core, "research", "hook.py")
     ev = {"tool_name": "Edit", "tool_input": {"file_path": os.path.join(root, "problems", "toy", "problem.json")}, "cwd": root}
@@ -770,8 +928,9 @@ def chain(tmp: str) -> None:
         "no grants), allowed under a grant of a decided decision; an undecided grant is refused; with a broken gates.py or paths.py a static "
         "list decides (TEST_LOG.md refused, a source file and a file outside allowed)")
     open(os.path.join(root, e1, "runs", "README.md"), "w").write("not a run\n")
-    st = research(["status", "toy"], env).stdout
+    st = {row["run"]: row for row in json.loads(research(["status", "toy"], env).stdout)}
     assert "E1.a_s0" in st and "E4.m_s0" in st
+    assert st["E5.s_s0"]["last"].startswith("stage step 20 total 0.9"), st["E5.s_s0"]      # the log of the step's own folder (dir)
     tr = json.loads(research(["tests", "toy"], env).stdout)
     assert tr["passed"] and [t["test"] for t in tr["tests"]] == ["toy.tests.test_toy --quick", "archdraw check training/architecture.json"], tr
     drawing = os.path.join(root, "problems", "toy", "training", "architecture.svg")
@@ -830,24 +989,38 @@ def chain(tmp: str) -> None:
         "its hash, checked as a whole first and each run again; another decision, a list by hand and an unreadable champions.json refuse")
     # a step of one GPU on a machine that shows two is bound to the device of its slot; a step of two GPUs sees what the machine shows
     e7 = json.loads(research(["new", "toy", "device", "the device of a slot"], env).stdout)["folder"]
-    write_card(root, e7, {"id": "E7", "title": "device", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0], "arms": {"d": {}},
-                          "steps": ["one", "all"]})
+    write_card(root, e7, {"id": "E7", "title": "device", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0],
+                          "arms": {"d": {"set": {"gpu_mb": {"one": 2}}}}, "steps": ["one", "all"]})
     research(["start", "toy", "E7"], dict(env, CUDA_VISIBLE_DEVICES="5,6"))
     assert wait(root, e7, ["E7.d_s0"], seconds=120) == {"E7.d_s0": "ok"}, run_trace(tmp, root, e7, "E7.d_s0")
     steps = json.load(open(os.path.join(root, e7, "runs", "E7.d_s0", "run.json"), encoding="utf-8"))["steps"]
     seen = {name: open(os.path.join(runs, "E7.d_s0", f"{name}.txt")).read() for name in ("one", "all")}
     assert seen == {"one": "5", "all": "5,6"} and steps["one"]["gpu_device"] == "5" and "gpu_device" not in steps["all"], (seen, steps)
     assert "gpu_free_mb" in steps["one"] and "gpu_free_mb" not in steps["all"], steps       # the step with gpu_mb asked for the memory (null: no nvidia-smi)
+    assert steps["one"]["gpu_need_mb"] == 2 and "gpu_need_mb" not in steps["all"], steps    # the arm's need, not the 1 of problem.json
+    given = json.load(open(os.path.join(runs, "E7.d_s0", "config.json"), encoding="utf-8"))
+    assert "gpu_mb" not in given and "name" in given, given                                  # the core's key: the steps do not get it
     say("a GPU step on a machine with two devices: one GPU sees the device of its slot, two see all")
     # a KEEP (the card's rule script says so): a verdict.json whose gain was edited is refused, the verdict as judged is adopted
     e8 = json.loads(research(["new", "toy", "kept", "a rule that keeps"], env).stdout)["folder"]
     with open(os.path.join(root, e8, "judge.py"), "w", encoding="utf-8") as f:
         f.write('print(\'{"verdict": "KEEP", "reason": "the selftest rule keeps"}\')\n')
     write_card(root, e8, {"id": "E8", "title": "kept", "question": "q", "hypothesis": "h", "prediction": 0.1, "control": "c", "seeds": [0],
-                          "arms": {"c": {"from": "E1.c"}, "a": {"set": {**quick, "steps": 300, "width": 12}}}, "rule": {"script": "judge.py"}})
+                          "arms": {"c": {"from": "E1.c"}, "a": {"set": {**quick, "steps": 300, "width": 12}}}, "rule": {"script": "judge.py", "boot": 250}})
     wait(root, e8, json.loads(research(["start", "toy", "E8"], env).stdout)["started"])
-    v8 = json.loads(research(["judge", "toy", "E8", "--write", "--boot", "250"], env).stdout)
+    # the control comes from E1 (`from`) with a record of before the engine's hash was kept: compared without it, with a warning, not INVALID
+    c_rec = os.path.join(root, e1, "runs", "E1.c_s0", "result.json")
+    keep_c = open(c_rec, encoding="utf-8").read()
+    older = json.loads(keep_c)
+    older["evaluation"].pop("engine")
+    older["identity"]["engine"] = "an older hash of every engine file"
+    json.dump(older, open(c_rec, "w", encoding="utf-8"))
+    try:
+        v8 = json.loads(research(["judge", "toy", "E8", "--write"], env).stdout)
+    finally:
+        open(c_rec, "w", encoding="utf-8").write(keep_c)
     assert v8["arms"]["a"]["verdict"] == "KEEP" and v8["boot"] == 250, v8
+    assert any(w.startswith("evaluation engine not compared: the records of E1.c_s0 hold none") for w in v8["arms"]["a"]["warnings"]), v8["arms"]["a"]
     assert v8["arms"]["a"]["standard"]["verdict"] != "KEEP", v8      # one seed: the standard rule itself never keeps (the card's script did)
     verdict_json = os.path.join(root, e8, "verdict.json")
     judged = open(verdict_json, encoding="utf-8").read()
@@ -858,6 +1031,8 @@ def chain(tmp: str) -> None:
     open(verdict_json, "w", encoding="utf-8").write(judged)
     assert json.loads(research(["adopt", "toy", "E8", "a", "--decision", "D1"], env).stdout)["champion"] == "E8.a"
     say("adopt: a KEEP is judged again first; an edited verdict.json is refused, the verdict as judged is adopted")
+    installed(tmp, root, env, quick)
+    wrong_way(tmp, root, env, quick)
     new_problem(tmp, root, env, quick)
     push_check(tmp, root, env)
 
@@ -878,6 +1053,12 @@ def foreign_code(tmp: str, root: str, env: dict, snap: str, rec_a0: str) -> None
                     dict(as_step, PYTHONPATH=os.pathsep.join([ahead, module_path(code, "toy")])), ok=(1,)).stderr
         assert said in leaked and named in leaked and open(rec_a0, "rb").read() == record, (ahead, leaked)
     assert sorted(glob.glob(os.path.join(run_a0, "eval", "**"), recursive=True)) == stored, "a refusal before the evaluation stores nothing"
+    # before a step of the problem the worker asks where the packages resolve for it (snapcheck.py): the snapshot alone passes, another tree
+    # ahead of it is named
+    where = [sys.executable, "-P", os.path.join(core, "research", "snapcheck.py"), code, "toy"]
+    assert sh(where, toy_code, dict(as_step, PYTHONPATH=module_path(code, "toy"))).stdout.strip() == "[]"
+    ahead = sh(where, toy_code, dict(as_step, PYTHONPATH=os.pathsep.join([core, module_path(code, "toy")])), ok=(1,)).stdout
+    assert f"research: {os.path.join(core, 'research', '__init__.py')}" in ahead and f"Evaluation: {os.path.join(core, 'Evaluation')}" in ahead, ahead
     # a module that only the working tree has is not importable from a step: not on the step's module path, and not with the working tree's
     # roots behind it either (a package is bound to one folder); ahead of it, it would be - the probe sees a leak when there is one
     only = os.path.join(root, "problems", "toy", "net", "model", "only_in_work.py")
@@ -912,6 +1093,51 @@ def foreign_code(tmp: str, root: str, env: dict, snap: str, rec_a0: str) -> None
     say("another tree ahead of the snapshot's: the evaluation step refuses before it stores anything and writes no record; a module that only the "
         "working tree has is not importable from a step; `research py`: the problem's module path, no run; an Evaluation by hand finds the "
         "project's adapter and refuses one from outside the project")
+
+
+def installed(tmp: str, root: str, env: dict, quick: dict) -> None:
+    """a step whose interpreter finds the core of the working tree ahead of the snapshot's (here: a .pth file of the user's site, as an
+    install leaves one) fails before it starts, with the place named"""
+    userbase = os.path.join(tmp, "userbase")
+    site_dir = sh([sys.executable, "-c", "import site; print(site.getusersitepackages() if site.ENABLE_USER_SITE else '')"], tmp,
+                  dict(env, PYTHONUSERBASE=userbase)).stdout.strip()
+    assert site_dir, "this interpreter reads no user site, so the test cannot plant an install"
+    os.makedirs(site_dir)
+    with open(os.path.join(site_dir, "ahead.pth"), "w", encoding="utf-8") as f:
+        f.write(f"import sys; sys.path.insert(0, {os.path.join(root, 'autoresearch')!r})\n")
+    e9 = json.loads(research(["new", "toy", "installed", "an install ahead of the snapshot"], env).stdout)["folder"]
+    write_card(root, e9, {"id": "E9", "title": "installed", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0], "arms": {"m": {"set": quick}}})
+    research(["start", "toy", "E9"], dict(env, PYTHONUSERBASE=userbase))
+    assert wait(root, e9, ["E9.m_s0"], seconds=120) == {"E9.m_s0": "failed"}, run_trace(tmp, root, e9, "E9.m_s0")
+    first = json.load(open(os.path.join(root, e9, "runs", "E9.m_s0", "run.json"), encoding="utf-8"))["steps"]["prepare"]
+    assert first["status"] == "failed" and "outside its snapshot" in first["why"] and os.path.join(root, "autoresearch", "research") in first["why"], first
+    say("a step whose interpreter would import the core from outside the snapshot (an install's .pth) fails before it starts")
+
+
+def wrong_way(tmp: str, root: str, env: dict, quick: dict) -> None:
+    """a snapshot whose problem.json reads the score the wrong way round (lower is better for an IoU): its evaluation step writes no record,
+    and its comparison of stored runs is INVALID"""
+    git = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)                            # noqa: E731
+    pj = os.path.join(root, "problems", "toy", "problem.json")
+    keep = open(pj, encoding="utf-8").read()
+    json.dump(dict(json.loads(keep), score=dict(json.loads(keep)["score"], better="lower")), open(pj, "w", encoding="utf-8"), indent=1)
+    git("commit", "-qm", "the score read the wrong way round", "--", pj)
+    try:
+        e10, e11 = (json.loads(research(["new", "toy", slug, slug], env).stdout)["folder"] for slug in ("reread", "rescored"))
+        write_card(root, e10, {"id": "E10", "title": "reread", "question": "q", "hypothesis": "h", "prediction": 0.0, "control": "c", "seeds": [0],
+                               "arms": {"c": {"from": "E1.c"}, "a": {"from": "E1.a"}}})
+        write_card(root, e11, {"id": "E11", "title": "rescored", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0], "arms": {"m": {"set": quick}}})
+        research(["start", "toy", "E10"], env)
+        started = json.loads(research(["start", "toy", "E11"], env).stdout)["started"]
+    finally:
+        open(pj, "w", encoding="utf-8").write(keep)
+        git("commit", "-qm", "the score read the right way again", "--", pj)
+    assert wait(root, e11, started, seconds=300) == {"E11.m_s0": "failed"}, run_trace(tmp, root, e11, "E11.m_s0")
+    log = open(os.path.join(tmp, "runs", "toy", "E11.m_s0", "evaluate.log"), encoding="utf-8").read()
+    assert "score.better is 'lower', but the metric says seg.iou is better when high" in log and not os.path.exists(os.path.join(root, e11, "runs", "E11.m_s0", "result.json")), log[-1500:]
+    v10 = json.loads(research(["judge", "toy", "E10"], env).stdout)
+    assert v10["arms"]["a"]["verdict"] == "INVALID" and "score.better is 'lower'" in v10["arms"]["a"]["reason"], v10["arms"]["a"]
+    say("problem.json reads the score the wrong way round: the evaluation step writes no record, the judge calls the comparison INVALID")
 
 
 def push_check(tmp: str, root: str, env: dict) -> None:

@@ -25,8 +25,36 @@ def _runs(problem: str, target: str) -> List[str]:
     return sorted(d for d in os.listdir(folder) if RUN_ID.match(d)) if os.path.isdir(folder) else []
 
 
+def _step_dirs(problem: str, commit: str, cache: Dict[str, Dict[str, str]]) -> Dict[str, str]:
+    """step -> its folder in the run folder (problem.json "dir") as the run's snapshot says"""
+    if commit not in cache:
+        try:
+            p = launch.load_problem(problem, at=commit or None)
+        except ResearchError:
+            p = {"steps": {}}
+        cache[commit] = {n: s.get("dir", "") for n, s in p["steps"].items() if isinstance(s, dict)}
+    return cache[commit]
+
+
+def last_row(problem: str, rid: str, run: Dict[str, Any], cache: Dict[str, Dict[str, str]]) -> str:
+    """the last row of the log.jsonl of the step that runs, else of the last step that ran and wrote one (in the step's own folder)"""
+    steps = run.get("steps", {})
+    ran = [n for n, s in steps.items() if s.get("status") not in (None, "pending")]
+    dirs = _step_dirs(problem, run.get("commit", ""), cache)
+    for name in [n for n in ran if steps[n].get("status") == "running"] + ran[::-1]:
+        try:
+            with open(os.path.join(run_dir(problem, rid), dirs.get(name, ""), "log.jsonl"), encoding="utf-8") as f:
+                lines = [ln for ln in f.read().splitlines() if ln.strip()]
+            row = json.loads(lines[-1]) if lines else {}
+        except (OSError, ValueError, ResearchError):
+            continue
+        if isinstance(row, dict):
+            return f"{name} step {row.get('step')} " + " ".join(f"{k} {v:.4g}" for k, v in row.items() if k != "step" and isinstance(v, (int, float)))[:120]
+    return ""
+
+
 def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
-    rows = []
+    rows, dirs = [], {}
     base = os.path.join(problem_dir(problem), "experiments")
     exps = [target.split(".")[0]] if target else sorted({d.split("_")[0] for d in os.listdir(base) if re.match(r"^E\d+(_|$)", d)} if os.path.isdir(base) else [])
     for exp in exps:
@@ -35,21 +63,14 @@ def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
                 run = read_json(os.path.join(record_dir(problem, rid), "run.json"))
             except (OSError, ValueError):
                 continue
-            beat, last = "", ""
+            beat = ""
             try:
                 t, _, what = open(os.path.join(run_dir(problem, rid), "heartbeat"), encoding="utf-8").read().partition(" ")
                 beat = f"{time.time() - float(t):.0f} s ago ({what.strip()})"
             except (OSError, ValueError, ResearchError):
                 pass
-            try:
-                with open(os.path.join(run_dir(problem, rid), "log.jsonl"), encoding="utf-8") as f:
-                    lines = [ln for ln in f.read().splitlines() if ln.strip()]
-                row = json.loads(lines[-1]) if lines else {}
-                last = f"step {row.get('step')} " + " ".join(f"{k} {v:.4g}" for k, v in row.items() if k not in ("step",) and isinstance(v, (int, float)))[:120]
-            except (OSError, ValueError, ResearchError):
-                pass
             steps = " ".join(f"{k}:{v.get('status')}" for k, v in run.get("steps", {}).items())
-            rows.append({"run": rid, "status": run.get("status"), "steps": steps, "heartbeat": beat, "last": last})
+            rows.append({"run": rid, "status": run.get("status"), "steps": steps, "heartbeat": beat, "last": last_row(problem, rid, run, dirs)})
     return rows
 
 
@@ -157,7 +178,10 @@ def build() -> argparse.ArgumentParser:
     s = sub.add_parser("judge", help="the verdict by the snapshot's rule")
     s.add_argument("problem"), s.add_argument("experiment")
     s.add_argument("--write", action="store_true", help="write verdict.json and the ledger and commit the records")
-    s.add_argument("--no-commit", action="store_true"), s.add_argument("--boot", type=int, default=2000)
+    s.add_argument("--no-commit", action="store_true")
+    s.add_argument("--rule-changed", default="", metavar="WHY",
+                   help="judge with today's rule although the snapshot's differs (by hand, with --decision: both go into the verdict)")
+    s.add_argument("--decision", default="", help="the decided decision that allows --rule-changed")
     s = sub.add_parser("adopt", help="a KEEP arm becomes the champion (the owner's decision)")
     s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm"), s.add_argument("--decision", required=True)
     s.add_argument("--by-hand", default=""), s.add_argument("--tolerance", type=float, default=None, help="default: problem.json evaluate.anchor_tolerance"), s.add_argument("--no-commit", action="store_true")
@@ -221,7 +245,7 @@ def run(a: argparse.Namespace) -> Any:
     if v == "resume":
         return {"resumed": resume(a.problem, a.target, a.failed)}
     if v == "judge":
-        res = judge.judge(a.problem, a.experiment, a.boot)
+        res = judge.judge(a.problem, a.experiment, a.rule_changed, a.decision)
         if a.write and res["verdict"] == "DONE":
             res["records_commit"] = judge.write(a.problem, a.experiment, res, commit=not a.no_commit)
         return res

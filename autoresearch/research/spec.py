@@ -19,18 +19,22 @@ PROBLEM_KEYS = {
     "data": (str, False), "first_experiment": (int, False), "test_steps": (list, False), "pythonpath": (list, False), "tests": (list, False),
     "note": (str, False),
 }
+# data: read by no code (a note of the file that names the problem's data); kept because lane_center's problem.json and its snapshots carry it
 # test_steps: the steps a TEST evaluation of a finished run runs (default ["evaluate"]; a problem that predicts in a step of its own names it too)
 # tests: the problem's own tests, "<problem>.<folders>.<module> [args]" (`research tests`: each with the problem's interpreter and module path,
 # started with -P -m); a problem that is no package yet names "script.py [args]" relative to its folder, and "pythonpath" for its flat imports
 CONFIG_KEYS = ("name", "seed", "out_root")                 # every base config has them: the run's name, its seed and where it writes
+CORE_SETTINGS = ("gpu_mb",)                                  # config keys only the core reads: a base config may list them, arms may set them, no step sees them
 STEP_KEYS = {"run": ((list, str), True), "gpus": (int, False), "gpu_mb": (int, False), "dir": (str, False), "note": (str, False)}
 # dir: the step's own folder inside the run folder, where it writes log.jsonl (the kill rules) and reads CONTROL (default "": the run folder)
 SCORE_KEYS = {"metric": (str, True), "better": (str, True), "band": ((int, float), True)}
 EVALUATE_KEYS = {"split": (str, True), "metrics": (list, True), "device": (str, False), "frames": (str, False), "anchor_tolerance": ((int, float), False)}
 # frames: which frames of the split are scored (an Evaluation frame spec such as "spread:1000:val"; default: the whole split);
 # anchor_tolerance: how far an evaluation repeated with the same weights may differ (0 = bit for bit; a GPU that is not deterministic needs more)
-GUARD_KEYS = {"metric": (str, True), "better": (str, False), "min": ((int, float), False), "max": ((int, float), False),
-              "max_drop": ((int, float), False)}
+GUARD_KEYS = {"metric": (str, True), "min": ((int, float), False), "max": ((int, float), False), "max_drop": ((int, float), False)}
+# a guard has no direction of its own: max_drop is "worse" in the direction of its metric (Metric.direction)
+DIRECTION = {"higher": "high", "lower": "low"}             # problem.json score.better -> a metric's direction
+RULE_SPEC = ("DIRECTION", "direction_error", "min_effect")  # what of this file is part of the judge's rule (judge.RULE): frozen with a snapshot
 
 CARD_KEYS = {
     "id": (str, True), "title": (str, True), "question": (str, True), "hypothesis": (str, True), "prediction": ((int, float), False),
@@ -85,10 +89,13 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "", packaged: bool = Fa
         if name not in p["steps"]:
             errs.append(f"problem.json default_steps: no step {name!r}")
     errs += _check(p["score"], SCORE_KEYS, "problem.json score")
-    if p["score"].get("better") not in ("higher", "lower"):
+    if p["score"].get("better") not in DIRECTION:
         errs.append("problem.json score.better: 'higher' or 'lower'")
     errs += _check(p["evaluate"], EVALUATE_KEYS, "problem.json evaluate")
     for i, g in enumerate(p.get("guards", [])):
+        if isinstance(g, dict) and "better" in g:
+            errs.append(f"problem.json guards[{i}]: no 'better': a guard is worse in the direction of its metric (the metric says it), remove the key")
+            g = {k: v for k, v in g.items() if k != "better"}
         errs += _check(g, GUARD_KEYS, f"problem.json guards[{i}]")
         if isinstance(g, dict) and sum(k in g for k in ("min", "max", "max_drop")) != 1:
             errs.append(f"problem.json guards[{i}]: exactly one of min, max, max_drop")
@@ -100,6 +107,33 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "", packaged: bool = Fa
         if not (module or first.endswith(".py")) or first.startswith(("/", "..")):
             errs.append(f"problem.json tests: a module of the problem ({p['name']}.<folders>.<module>) or a script relative to its folder, and its "
                         f"arguments, got {t!r}")
+    return errs
+
+
+def step_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    """the config as a run's steps get it: without the keys that only the core reads"""
+    return {k: v for k, v in config.items() if k not in CORE_SETTINGS}
+
+
+def gpu_need(config: Dict[str, Any], name: str, step: Dict[str, Any]) -> int:
+    """the MiB of GPU memory a run's step asks for: the run's config (`gpu_mb.<step>`, which an arm may set), else the step's "gpu_mb"
+    of problem.json; 0 = none declared"""
+    own = (config.get("gpu_mb") or {}).get(name)
+    return step.get("gpu_mb", 0) if own is None else own
+
+
+def gpu_mb_errors(config: Dict[str, Any], steps: Dict[str, Any], where: str) -> List[str]:
+    """what is wrong with the key "gpu_mb" of a composed config: <GPU step of problem.json>: MiB above 0, or null"""
+    table = config.get("gpu_mb") or {}
+    if not isinstance(table, dict):
+        return [f"{where}gpu_mb: an object <step>: MiB of GPU memory"]
+    errs = []
+    for name, mb in table.items():
+        step = steps.get(name)
+        if not isinstance(step, dict) or step.get("gpus", 0) < 1:
+            errs.append(f"{where}gpu_mb.{name}: not a GPU step of problem.json")
+        elif mb is not None and (not isinstance(mb, int) or isinstance(mb, bool) or mb <= 0):
+            errs.append(f"{where}gpu_mb.{name}: MiB above 0, or null (the value of problem.json), got {mb!r}")
     return errs
 
 
@@ -142,6 +176,8 @@ def card_errors(card: Dict[str, Any], problem: Dict[str, Any], base_config: Opti
             for key in arm.get("needs", {}):
                 if key not in base_config:
                     errs.append(f"card arms.{name}.needs: {key!r} is not a setting of the base config")
+            if "from" not in arm and isinstance(arm.get("set", {}), dict):
+                errs += gpu_mb_errors(merged(base_config, arm.get("set", {})), problem.get("steps", {}), f"card arms.{name}: ")
         for key, ref in arm.get("needs", {}).items():
             if not isinstance(ref, str) or not FROM.match(ref):
                 errs.append(f"card arms.{name}.needs.{key}: E<n>.<arm> (the run of the same seed), got {ref!r}")
@@ -169,8 +205,9 @@ def _same_as_control(card: Dict[str, Any], base: Dict[str, Any]) -> List[str]:
     objects = lambda a: isinstance(a, dict) and "from" not in a and isinstance(a.get("set", {}), dict)   # noqa: E731
     if not objects(ctl):
         return []
+    runs_of = lambda a: step_config(merged(base, a.get("set", {})))                       # noqa: E731
     return [f"card arms.{n}: the same settings as the control {card['control']!r}, nothing is compared" for n, a in card["arms"].items()
-            if n != card["control"] and objects(a) and merged(base, a.get("set", {})) == merged(base, ctl.get("set", {})) and a.get("needs", {}) == ctl.get("needs", {})]
+            if n != card["control"] and objects(a) and runs_of(a) == runs_of(ctl) and a.get("needs", {}) == ctl.get("needs", {})]
 
 
 def parse_card(text: str, where: str = "experiment.md") -> Dict[str, Any]:
@@ -202,6 +239,16 @@ def frames_of(card: Dict[str, Any], problem: Dict[str, Any]) -> str:
 
 def min_effect(card: Dict[str, Any], problem: Dict[str, Any]) -> float:
     return float(card.get("rule", {}).get("min_effect", problem["score"]["band"]))
+
+
+def direction_error(problem: Dict[str, Any], better: Dict[str, str]) -> str:
+    """'' when problem.json's score.better is the direction the metric gives its score (`better` of a result: '<metric>.<key>' -> 'high' or
+    'low'), else why not: a score read the wrong way round would turn every gain into a loss"""
+    score, said = problem["score"]["metric"], problem["score"]["better"]
+    own = better.get(score)
+    if own != DIRECTION.get(said):
+        return f"problem.json score.better is {said!r}, but the metric says {score} is better when {own or 'unknown'}"
+    return ""
 
 
 def unknown_settings(settings: Dict[str, Any], base: Dict[str, Any], prefix: str = "") -> List[str]:

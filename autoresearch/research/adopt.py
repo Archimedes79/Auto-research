@@ -4,7 +4,9 @@
 2. the arm's settings become the defaults of the base config (its code is committed already: `start` refuses uncommitted code, and a new option
    enters the code default-off);
 3. the anchor test: the arm's runs (their folders must still exist) are evaluated again with the working tree's code, into a fresh folder,
-   and must give the numbers of their records (within problem.json evaluate.anchor_tolerance);
+   and must give the numbers of their records (within problem.json evaluate.anchor_tolerance). It repeats what the evaluation step does (the
+   stored weights predict again, or - a problem that predicts in a step of its own - the stored predictions are scored again; the commit
+   message says which): the new defaults of the base config are not run, a run of them is a new experiment;
 4. champions/<problem>/ records the champion (the old one stays as a comparison network); one commit of base config and champion facts.
 Unless it gets through to that commit (a failed anchor test, an error, an interrupt), the base config and the champion files are put back
 as they were.
@@ -110,20 +112,26 @@ def _champion_files(problem: str, name: str) -> List[str]:
     return [os.path.join(champions_dir(problem), "champions.json")] + [os.path.join(champions_dir(problem), name, f) for f in ("network.json", "architecture.svg")]
 
 
-def _anchor(problem: str, rids: List[str], p: Dict[str, Any], tolerance: float) -> None:
+def _anchor(problem: str, rids: List[str], tolerance: float) -> str:
+    """the anchor test of every seed -> what it checked, as the evaluation step did it: the network ran again (it predicted), or the stored
+    predictions were scored again (a problem that predicts in a step of its own)"""
     from research import upkeep
+    ran = []
     for rid in rids:
         res = upkeep.anchor(problem, rid, tolerance)
         if not res["agree"]:
-            raise ResearchError(f"the anchor test of {rid} failed with the adopted settings: {json.dumps(res['differ'], default=str)[:1500]}")
+            raise ResearchError(f"the anchor test of {rid} failed (its evaluation step repeated with the working tree's code): "
+                                f"{json.dumps(res['differ'], default=str)[:1500]}")
+        ran.append(f"{rid}: {'the stored weights predicted again and were scored' if res.get('predicted') else 'its stored predictions scored again (the network did not run)'}")
+    return f"anchor test with the working tree's evaluation, tolerance {tolerance}, the numbers of the records came out ({'; '.join(ran)})"
 
 
 def _judged_again(problem: str, exp_id: str, arm: str, stored: Dict[str, Any]) -> None:
     """verdict.json is a file like any other: before a KEEP is acted on, the verdict is computed again from the snapshot's rule and the records,
     and the arm's verdict and gain must come out as verdict.json says"""
     from research import judge
-    drawn = stored.get("boot")                                  # the bootstrap draws the verdict was written with
-    now = judge.judge(problem, exp_id, **({"boot": drawn} if isinstance(drawn, int) and drawn >= 200 else {}))
+    accepted = stored.get("rule_changed") or {}                 # a rule accepted by hand: under its decision, which must still be a decided one
+    now = judge.judge(problem, exp_id, accepted.get("reason", ""), accepted.get("decision", ""))
     was, new = (v.get("arms", {}).get(arm, {}) for v in (stored, now))
     gains = (was.get("gain"), new.get("gain"))
     same_gain = gains == (None, None) or (all(isinstance(g, (int, float)) for g in gains) and abs(gains[0] - gains[1]) <= 1e-9)
@@ -156,11 +164,16 @@ def adopt(problem: str, exp_id: str, arm: str, decision: str, by_hand: str = "",
     saved, done = _saved([cfg_path] + _champion_files(problem, f"{exp_id}.{arm}")), False
     try:
         write_json(cfg_path, spec.merged(read_json(cfg_path), card["arms"][arm].get("set", {})))  # the code is committed (start checks it): the arm's settings become the defaults
-        _anchor(problem, rids, p, tol)
-        facts = _facts(problem, exp_id, arm, card, decision, f"by hand: {by_hand}" if by_hand else "verdict KEEP")
+        checked = _anchor(problem, rids, tol) + "; the new defaults themselves were not run (a run of the base config shows them)"
+        accepted = verdict.get("rule_changed")
+        how = f"by hand: {by_hand}" if by_hand else "verdict KEEP"
+        if accepted and not by_hand:
+            how += f", judged by today's rule under {accepted.get('decision')}: {accepted.get('reason')}"
+        facts = _facts(problem, exp_id, arm, card, decision, how)
         written = _record(problem, facts, "champion")
         paths_c = sorted({rel(cfg_path)} | {rel(x) for x in written})
-        c = gitio.commit_paths(root, paths_c, f"adopt {exp_id}.{arm} ({problem}) as champion under {decision}\n\n{facts['how']}; settings of {tag} made the defaults, anchor test passed") if commit else ""
+        c = gitio.commit_paths(root, paths_c, f"adopt {exp_id}.{arm} ({problem}) as champion under {decision}\n\n{facts['how']}; the settings of {tag} "
+                                              f"written as the defaults of the base config.\n{checked}") if commit else ""
         done = True
     finally:
         if not done:                                                            # whatever stopped it before the commit: the working tree as it was

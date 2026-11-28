@@ -1,5 +1,7 @@
 """new, check, start, test: from a card to running workers.
 
+check = the card and problem.json against their schemas, a hold, the references, the rule script, the card against its snapshot; before
+the first start also the code: committed, and in the package style (pkgcheck.py).
 start = check -> the snapshot (one commit + tag <prefix>/E<n> per experiment; a later start of the same experiment reuses it and refuses a card
 that changed since) -> per run config.json and run.json in the records -> one worker process per run. Runs that exist are not started again
 (a stopped or failed run is continued with `resume`)."""
@@ -14,8 +16,8 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from research import gates, gitio, spec
-from research.paths import (CORE, ResearchError, exp_number, experiment_dir, is_package, problem_dir, read_json, record_dir, rel, repo, run_dir, run_id,
-                            runs_root, write_json)
+from research.paths import (CORE, ResearchError, child_env, core_step, exp_number, experiment_dir, is_package, module_path, problem_dir, read_json,
+                            record_dir, rel, repo, run_dir, run_id, runs_root, write_json)
 
 SNAPSHOT_PATHS = ("autoresearch", "GtGenerator", "datasets")       # besides the problem's own folder: the code a run may import
 
@@ -150,7 +152,20 @@ def check(problem: str, exp_id: str) -> Dict[str, Any]:
         if dirty:
             errors.append("the code is not committed (a run executes a commit, and an experiment's code is committed default-off before its start): "
                           + ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else ""))
+        errors += style_errors(problem, p)
     return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12]}
+
+
+def style_errors(problem: str, p: Dict[str, Any]) -> List[str]:
+    """the breaks of the package style in the problem's code (research/pkgcheck.py, static), checked by the problem's interpreter: the python
+    that runs the code parses it"""
+    r = subprocess.run(core_step(p["python"], "research.pkgcheck", problem_dir(problem)), cwd=problem_dir(problem),
+                       env=child_env(PYTHONPATH=module_path(repo(), problem)), capture_output=True, text=True)
+    try:
+        found = json.loads(r.stdout)
+    except ValueError:
+        return [f"the package style could not be checked (research/pkgcheck.py): {r.stderr.strip()[-500:]}"]
+    return [f"package style (research/pkgcheck.py): {e}" for e in found]
 
 
 def code_paths(problem: str) -> List[str]:
