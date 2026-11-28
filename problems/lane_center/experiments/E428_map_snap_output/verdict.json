@@ -1,0 +1,117 @@
+{
+ "experiment": "E428",
+ "problem": "lane_center",
+ "tag": "lane_center/E428",
+ "snapshot": "1d403e978e9484a54064c72d98f97c1c845ce449",
+ "control": "champ",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {},
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "snap": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0104 >= 0.01 and its interval [+0.0059, +0.0142] lies above 0",
+   "gain": 0.010402901519910634,
+   "interval": [
+    0.005860603738381295,
+    0.014237301204046282
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.6747575051232815,
+     "variant": 0.6851604066431921,
+     "diff": 0.010402901519910634,
+     "lo": 0.005860603738381295,
+     "hi": 0.014237301204046282,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.668172321247442,
+      "variant": 0.6794457631110138,
+      "diff": 0.01127344186357182,
+      "lo": 0.0032339535022962718,
+      "hi": 0.018136379766621493
+     },
+     "1": {
+      "control": 0.6812810912549837,
+      "variant": 0.6908199991327348,
+      "diff": 0.009538907877751135,
+      "lo": 0.0036399480767216968,
+      "hi": 0.014558195490891617
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.2509537409577019,
+      "variant": 0.24934945979141077,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8467391074067518,
+      "variant": 0.8552746407125265,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7222955145118733,
+      "variant": 0.7213915762728428,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.06369088407850881,
+      "variant": 0.06745577790662648,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 23.964357736707864,
+      "variant": 21.558512124939696,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.015,
+   "prediction_hit": true,
+   "guards_broken": []
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "ccc6dbe86305",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-11-28 17:33",
+ "control_check": {
+  "scores": {
+   "0": 0.668172321247442,
+   "1": 0.6812810912549837
+  },
+  "floor": 0.5,
+  "max_seed_spread": null,
+  "problems": []
+ },
+ "verdict": "DONE"
+}

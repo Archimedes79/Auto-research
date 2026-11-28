@@ -1,0 +1,29 @@
+{
+ "run": "E428.snap_s0",
+ "problem": "lane_center",
+ "experiment": "E428",
+ "arm": "snap",
+ "seed": 0,
+ "commit": "1d403e978e9484a54064c72d98f97c1c845ce449",
+ "tag": "lane_center/E428",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 116.1,
+   "log": "predict.log",
+   "gpu_slot": 0
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 110.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-28 17:25:19",
+ "host": "Desktop-I511600",
+ "started": "2026-11-28 17:25:40",
+ "ended": "2026-11-28 17:29:27"
+}
