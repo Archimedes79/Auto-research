@@ -52,4 +52,16 @@ VAL against `retrain`: topo F1 +0.003, junction F1 +0.01. Refuted unless junctio
 Losses: a path loss through junctions beside the token likelihood (R1: it reaches the head and B''s node head).
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdict** (`research judge`, 2026-11-28, `verdict.json`): `reach` **TIE** against `retrain`: topo F1 0.6851 -> 0.6811, -0.0041 [-0.0103,
++0.0030] (seeds -0.0025 / -0.0056); the duplicates guard broken. The prediction is **refuted**: junction F1 is not higher on both seeds
+(0.246 / 0.245 against 0.252 / 0.247). VAL 873 frames in 22 scenes; nothing adopted.
+
+- Means of the seeds, retrain -> reach: lanes found 0.721 -> 0.752 (+0.031, both seeds), junction recall 0.640 -> 0.759, precision 0.155 ->
+  0.147, F1@0.5 0.685 -> 0.694, F1@1.0 0.855 -> 0.866, heading error 9.10 -> 10.02 deg, duplicates 0.068 -> 0.102, vertices 21.56 -> 21.87.
+  Times not compared (runs shared the GPU).
+- Training (means of the last 1000 steps' logs, seeds 0 / 1): mean R of the connected pairs 0.56 / 0.57 (champion on TRAIN 0.31), of the
+  unconnected 0.037 / 0.034 (champion 0.019); head's likelihood 0.402 / 0.376 against 0.372 / 0.368.
+- Run notes: `reach_s0` was stopped once (two of these trainings side by side filled the card and ran 4x slower) and resumed at step 755, and
+  resumed once more after a GPU error; its batch order after step 755 differs from an unbroken run's.
+- Learned: the loss teaches the paths (more true lanes, higher junction recall) and spends it on duplicate branches. The close-token step
+  removes duplicates: the combination is E433, chosen after this VAL read.

@@ -46,4 +46,11 @@ VAL against `retrain`: topo F1 +0.005, junction F1 +0.01, median time +1 ms or m
 R1 / R4: the head reads the pixel maps beside its tokens; the wiring remains the attention.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdict** (`research judge`, 2026-11-28, `verdict.json`): `pix` **TIE** against `retrain`: topo F1 0.6851 -> 0.6864, +0.0012 [-0.0002,
++0.0025] (seeds +0.0019 / +0.0006); no guard broken. The prediction (+0.005) is not met; the refutation condition is not met (higher on both
+seeds), and a gain inside the band is descriptive only: not adopted. VAL 873 frames in 22 scenes.
+
+- Means of the seeds: junction F1 0.249 -> 0.251, lanes found 0.721 -> 0.724, F1@0.5 0.685 -> 0.686.
+- Cost (`cost.quiet` = 1): median 24.55 ms per frame against E428.snap's 20.03 (+4.5 ms), peak memory 95.4 -> 120.4 MB.
+- Training losses as the control's (head 0.370 / 0.367 against 0.372 / 0.368).
+- Learned: reading the pixel maps beside the tokens adds almost nothing for 4.5 ms.
