@@ -100,6 +100,9 @@ MUTANTS = [
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
     ("the recipe lacks the thinning", "(\"thin_max\", \"token_nms\",", "(\"token_nms\","),
+    ("the delivered step is lost in the model", "kept = dict(args, token_nms=args[\"deliver_nms\"]) if args.get(\"deliver_nms\") else args", "kept = args"),
+    ("the delivered step trains", "nms=args.get(\"token_nms\"), out_snap", "nms=args.get(\"token_nms\") or args.get(\"deliver_nms\"), out_snap"),
+    ("both close-token options are accepted", "    assert not (a.token_nms and a.deliver_nms),", "    assert True,"),
     ("the pyramid's lr multiplier is not passed (E393)", "dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)", "dict(params=joint.pyr_params())"),
     ("the pyramid-gradient check is skipped (E393)", "                if not (math.isfinite(n_p) and n_p > 0):\n", "                if False:\n"),
     ("the export lets the pyramid move in every arm (E393)", " and not (args.get(\"train_pyr\") and k.startswith(\"pyr.\"))]", " and not k.startswith(\"pyr.\")]"),
@@ -626,7 +629,8 @@ def runs(T, w, tmp):
     ch = dict(seed=lambda v: v + 1, head_run=lambda v: v + "x", head_sha256=lambda v: "0" * 64, b_run=lambda v: v + "x", b_sha256=lambda v: "0" * 64, train_nodes=lambda v: 1 - v, live_inputs=lambda v: 1 - v, b_weight=lambda v: v * 2,
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
-              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16)
+              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16,
+              deliver_nms=lambda v: {"along": 1.0})
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -676,6 +680,18 @@ def runs(T, w, tmp):
     assert abs(r["total"] - want) < 1e-2, ("every step's loss holds the path loss at its weight 1", r["total"], want)
     net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "st4", "model.pt"))[0]
     assert net.nms == QTH.PRESETS["dir14"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
+    # D167: --deliver-nms keeps the close-token step in the model and trains without it: the plain run's weights bit for bit, the step never called
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--token-nms", "dir14", "--deliver-nms", "dir14"])), "give one")
+    called, real_nms = [], QTH.soft_nms
+    QTH.soft_nms = lambda tk, cfg: called.append(1) or real_nms(tk, cfg)
+    try:
+        with Built(T, [w["B"]]):
+            T.train(T.parse_args(cli(w, "dn", 1, steps=len(a_["rec"]["h"]), extra=["--deliver-nms", "dir14", "--output-snap", "map"])), runs=tmp, ckpt_every=500)
+    finally:
+        QTH.soft_nms = real_nms
+    mdn = torch.load(os.path.join(tmp, "dn", "model.pt"), weights_only=False)
+    assert not called and all(torch.equal(a_[k][x], mdn[k][x]) for k in ("state", "b_state") for x in a_[k]), "delivering with the step changes the training"
+    assert mdn["args"]["token_nms"] == QTH.PRESETS["dir14"] and LN.LaneNet.from_checkpoint(os.path.join(tmp, "dn", "model.pt"))[0].nms == QTH.PRESETS["dir14"], "the model delivers with the step"
     _reach_by_hand()
     # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them
     with Built(T, [w["B"]]):

@@ -1,14 +1,15 @@
 """Trainer of E372 (stage S4 of the token champion, D113): the JOINT fine-tune of the champion token head with B' in the loop (`net/model/lane_net.LaneNet`: B''s tokens and the labels made live in every step). A run starts it through the research worker (`training/train/lane_train.py stage2`).
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
-        [--thin-max 3.0] [--token-nms dir14] [--output-snap map] [--reach-weight 1.0] [--pix 1]
+        [--thin-max 3.0] [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--reach-weight 1.0] [--pix 1]
 
 The options of the last line (all off by default): --thin-max R: in every step each frame's tokens are thinned at a spacing drawn in [0, R] m before the head
 and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels are made on the table contracted to the nodes
 with a token of their own, `lane_live_data.assigned_tables`, so a link goes on over every other node); --token-nms: the
 named directional close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto
 the pixel map (`qsnap.PRESETS`; no loss reads it); --reach-weight W: + W x the reachability loss through junctions (`reach.reach_loss`, its numbers
-logged as reach_*; the head-loss kill rules keep reading the head's loss alone); --pix 1: the head also reads the pyramid's pixel maps
+logged as reach_*; the head-loss kill rules keep reading the head's loss alone); --deliver-nms: the model delivers WITH the named close-token step (its args `token_nms`),
+the training runs without it (the champion's recipe, D167); not together with --token-nms; --pix 1: the head also reads the pyramid's pixel maps
 (`jtoken`, `qpix`; the args keep the width of B''s feat1 as `pix`); its new parts start at zero, everything else from the head run.
 
 Arms (card section 0): z = `--train-nodes 0` (B' frozen, the head's loss only), s4 = `--train-nodes 1` (B''s node head trains on the head's loss + b_weight x its own node loss `loss_qgraph.node_loss`; the head keeps the graph of its inputs: `--live-inputs 0`
@@ -63,9 +64,9 @@ from lane_center.net.model import qthin as QTH
 from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
-          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight", "pix")
+          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight", "pix", "deliver_nms")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0, output_layers=None,       # E393's / E425's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
-                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0, pix=0)
+                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0, pix=0, deliver_nms=None)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -110,7 +111,9 @@ def parse_args(argv=None):
     ap.add_argument("--output-snap", default=None, choices=sorted(QS.PRESETS), dest="output_snap", help="the model delivers its nodes moved onto the pixel map (qsnap.PRESETS); no loss reads it")
     ap.add_argument("--reach-weight", type=float, default=0.0, dest="reach_weight", help="the weight of the reachability loss through junctions (net/loss/reach.py); 0 = off")
     ap.add_argument("--pix", type=int, choices=(0, 1), default=0, help="1: the head also reads the pyramid's pixel maps (qpix); its new parts start at zero")
+    ap.add_argument("--deliver-nms", default=None, choices=sorted(QTH.PRESETS), dest="deliver_nms", help="the model delivers WITH the named close-token step (qthin.PRESETS); the training runs without it")
     a = ap.parse_args(argv)
+    assert not (a.token_nms and a.deliver_nms), "--token-nms trains with the step, --deliver-nms only delivers with it: give one"
     assert a.thin_max >= 0 and a.reach_weight >= 0, f"--thin-max {a.thin_max} --reach-weight {a.reach_weight}: not negative"
     assert a.steps > 0 and a.bs > 0 and a.lr > 0 and a.b_weight >= 0, f"--steps {a.steps} --bs {a.bs} --lr {a.lr} --b-weight {a.b_weight}"
     assert a.live_inputs or not a.train_nodes, "--live-inputs 0 with --train-nodes 1 (E372's control arm b: B''s node head on its own loss only) no longer exists (the tag v1 keeps it)"
@@ -139,7 +142,8 @@ def resolve(a, runs):
         assert s["args"].get("b_sha256") == b_sha, f"--b-state-from {a.b_state_from}: its base B' file (b_sha256 {str(s['args'].get('b_sha256'))[:12]}) is not --b-run {b_run} ({b_sha[:12]})"
         s_sha = BP.file_sha256(p)
     width = LN.load_b(_abs(b_run)).pyr.centre1.in_channels if a.pix else 0                      # --pix: the head's input is as wide as B''s feat1
-    steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None, pix=width)      # the settings the model keeps
+    steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None, pix=width,      # the settings the model keeps
+                 deliver_nms=QTH.PRESETS[a.deliver_nms] if a.deliver_nms else None)
     return dict(dict(vars(a), **steps), **(LN.JK.OUTPUT_LAYERS[a.output_layers] if a.output_layers else {}), ident=h.get("ident") or "e292_a",
                 none_weight=LN.ARCH_DEFAULTS["none_weight"] if h.get("none_weight") is None else h["none_weight"],          # (a key stored as None means the default, as `lane_net.build_head` reads it)
                 head_seed=a.head_seed if a.head_seed is not None else (h["seed"] if h.get("head_seed") is None else h["head_seed"]),
@@ -438,7 +442,8 @@ def export(run, joint, args, b_args, start):
     p = run.path("model.pt")
     same = lambda x, y: list(x) == list(y) and all(torch.equal(x[k].cpu(), y[k].cpu()) for k in x)  # noqa: E731
     try:
-        torch.save(dict(state=joint.head.state_dict(), args=args, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state()), p + ".tmp")
+        kept = dict(args, token_nms=args["deliver_nms"]) if args.get("deliver_nms") else args          # delivered with the step, trained without it
+        torch.save(dict(state=joint.head.state_dict(), args=kept, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state()), p + ".tmp")
         os.replace(p + ".tmp", p)
         back = LN.LaneNet.from_checkpoint(p)[0]
         b = back.b.state_dict()
@@ -474,8 +479,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
             + (f" + B''s pyramid ({n_par(joint.pyr_params())} parameters, {len(joint.pyr_params())} tensors, lr x {a.pyr_lr_mult}, its own clip group)" if a.train_pyr else "")
             + f"; loss: the head's (none weight {args['none_weight']})" + (f" + {a.b_weight} x B''s node loss" if tn else ", B''s node loss logged only")
             + f"; {a.steps} steps, bs {a.bs}, lr {a.lr} (cosine, 5 % warm-up, every group), clip {CLIP} per group (fit's joint clip off), head seed {args['head_seed']} (data order), B' seed {a.seed}, K {K}, label gate off")
-    if a.thin_max or a.token_nms or a.output_snap or a.reach_weight:
-        run.log(f"steps on top: thin_max {a.thin_max} m, token_nms {args['token_nms']}, output_snap {args['output_snap']}, reach_weight {a.reach_weight}")
+    if a.thin_max or a.token_nms or a.deliver_nms or a.output_snap or a.reach_weight:
+        run.log(f"steps on top: thin_max {a.thin_max} m, token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}, reach_weight {a.reach_weight}")
     hook = StepHook(run, joint)
     handle = register_optimizer_step_pre_hook(hook)
     try:
