@@ -933,6 +933,9 @@ def test_live():
         def to(self, dev):
             return self
 
+        def delivered(self, tk, out):                    # the stand-in delivers its tokens as they are (no output step)
+            return tk
+
         def tokens(self, x):
             self.chunks.append(int(x.shape[0]))
             tk = {k: torch.from_numpy(np.stack([np.array(ds.c.f[k][int(i)]) for i in x.flatten(1)[:, 0]])) for k in PR.TOKEN_KEYS}

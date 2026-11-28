@@ -653,19 +653,27 @@ def runs(T, w, tmp):
     # the thinning draws per step, the model keeps the settings (`from_checkpoint` builds them)
     from lane_center.net.model import qsnap as QS
     from lane_center.net.model import qthin as QTH
-    seen = []
-    real_thin = QTH.random_thin
+    seen, calls = [], dict(nms=0, bridge=0)
+    real_thin, real_nms, real_bridge, real_reach = QTH.random_thin, QTH.soft_nms, LLD.assigned_tables, T.LR.reach_loss
     QTH.random_thin = lambda tk, token, rmax, seed, step: seen.append((rmax, seed, step, int(tk["valid"].sum()))) or real_thin(tk, token, rmax, seed, step)
+    QTH.soft_nms = lambda tk, cfg: calls.__setitem__("nms", calls["nms"] + 1) or real_nms(tk, cfg)
+    LLD.assigned_tables = lambda tn, tables, K: calls.__setitem__("bridge", calls["bridge"] + 1) or real_bridge(tn, tables, K)
+    # a path loss of exactly 7 that carries the graph: the toy tables have no junction, so its share of the step's loss is read from the log
+    T.LR.reach_loss = lambda out, lb, tables: (out["logp"].sum() * 0.0 + 7.0, real_reach(out, lb, tables)[1])
     try:
         with Built(T, [w["B"]]):
             T.train(T.parse_args(cli(w, "st4", 1, steps=2, extra=["--thin-max", "3.0", "--token-nms", "dir14", "--output-snap", "map", "--reach-weight", "1.0"])), runs=tmp, ckpt_every=500)
     finally:
-        QTH.random_thin = real_thin
+        QTH.random_thin, QTH.soft_nms, LLD.assigned_tables, T.LR.reach_loss = real_thin, real_nms, real_bridge, real_reach
+    assert calls["bridge"] == 2 and calls["nms"] >= 2, ("the labels of every thinned step are bridged, the network runs the close-token step", calls)
     m4 = torch.load(os.path.join(tmp, "st4", "model.pt"), weights_only=False)
     assert [s[:3] for s in seen] == [(3.0, m4["args"]["head_seed"], 1), (3.0, m4["args"]["head_seed"], 2)], ("the thinning of every step", seen)
     assert all(math.isfinite(x) for x in m4["rec"]["h"]) and m4["rec"]["h"][0] != a_["rec"]["h"][0], (m4["rec"]["h"], a_["rec"]["h"])
     rows = [json.loads(x) for x in open(os.path.join(tmp, "st4", "log.jsonl"))]
     assert "reach_pos" in rows[-1] and "pairs" in rows[-1], rows[-1]
+    r, rec = rows[-1], m4["rec"]                                           # total = the mean loss of both steps, rec = the head and B' loss of each
+    want = sum(rec["h"]) / 2 + m4["args"]["b_weight"] * sum(rec["b"]) / 2 + 7.0
+    assert abs(r["total"] - want) < 1e-2, ("every step's loss holds the path loss at its weight 1", r["total"], want)
     net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "st4", "model.pt"))[0]
     assert net.nms == QTH.PRESETS["dir14"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
     _reach_by_hand()

@@ -732,7 +732,7 @@ def _t_out_snap():
         for name, args in (("on.pt", dict(output_snap=QS.OUT_DEFAULT, token_nms=dict(along=1.5, side=1.5, width=0.1, gamma=12.0, protect=1.0))), ("off.pt", {})):
             torch.save(dict(state=head.state_dict(), args=args, b_state=QG.from_args(b_args).state_dict(), b_args=b_args), os.path.join(tmp, name))
         a, b = (LN.LaneNet.from_checkpoint(os.path.join(tmp, n), K=64)[0] for n in ("on.pt", "off.pt"))
-        assert a.out_snap == QS.OUT_DEFAULT and a.nms["along"] == 1.5 and a.snap is None and b.out_snap is None and b.nms is None, "a run's args switch the steps on"
+        assert a.out_snap == QS.OUT_DEFAULT and a.nms is not None and a.nms["along"] == 1.5 and a.snap is None and b.out_snap is None and b.nms is None, "a run's args switch the steps on"
 
 
 def _t_thin():
