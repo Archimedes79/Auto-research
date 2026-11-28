@@ -68,6 +68,32 @@
  },
  "nodes": [
   {
+   "id": "qthin",
+   "label": "Close-token step\nalong the lane\n(optional, off)",
+   "kind": "alt",
+   "col": 6,
+   "row": 1,
+   "code": [
+    "net/model/qthin.py::soft_nms",
+    "net/model/qthin.py::random_thin"
+   ],
+   "note": "optional (a run's args token_nms): a token loses existence when a stronger one of its direction covers it within an ellipse along the lane; random_thin is the training augmentation of the same shape (jlive_train --thin-max); off in the champion",
+   "sub": "qthin.py"
+  },
+  {
+   "id": "qsnap",
+   "label": "Map snap of the\ndelivered nodes\n(optional, off)",
+   "kind": "alt",
+   "col": 3,
+   "row": 1,
+   "code": [
+    "net/model/qsnap.py::snap",
+    "net/model/qsnap.py::chord_blend"
+   ],
+   "note": "optional (a run's args output_snap): after the wiring each node moves softly onto the pyramid's 1 m pixel map and its direction is blended with the chords of its short links; no parameter; off in the champion",
+   "sub": "qsnap.py"
+  },
+  {
    "id": "in_sens",
    "label": "6 cameras + radar\n(nuScenes, one frame,\none radar scan)",
    "kind": "input",
@@ -439,7 +465,8 @@
    "col": 5,
    "row": 7,
    "code": [
-    "net/loss/loss_jtoken.py::jtoken_loss"
+    "net/loss/loss_jtoken.py::jtoken_loss",
+    "net/loss/reach.py::reach_loss"
    ],
    "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55)",
    "w": 2,
@@ -479,6 +506,11 @@
   }
  ],
  "edges": [
+  {"from": "tok_live", "to": "qthin", "dashed": true},
+  {"from": "qthin", "to": "embed", "dashed": true},
+  {"from": "pyr", "to": "qsnap", "dashed": true, "label": "pixel map"},
+  {"from": "wiring", "to": "qsnap", "dashed": true},
+  {"from": "qsnap", "to": "graph", "dashed": true},
   {
    "from": "in_sens",
    "to": "gcar"

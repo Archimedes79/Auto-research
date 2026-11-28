@@ -114,9 +114,9 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
             tks = [src.tokens(b["x"][c:c + bs])[1] for c in range(0, len(b["x"]), bs)]
             tk = {k: torch.cat([t[k] for t in tks]) for k in tks[0]}
             exact += same_tokens_as_cache(tk, ds, idx[n * HEAD_BS:(n + 1) * HEAD_BS])
-            tn = LLD.host_tokens(tk)
-            frames += live_records(run_head(src.head, LLD.head_inputs(tk), dev),
-                                   dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
+            out = run_head(src.head, LLD.head_inputs(tk), dev)
+            tn = LLD.host_tokens(src.delivered(tk, out))                  # the nodes as delivered (the output snap of the run, when it has one)
+            frames += live_records(out, dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
     # as the token fixture records it
     env = dict(torch=torch.__version__, cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(),
                gpu=torch.cuda.get_device_name(0) if dev == "cuda" else None)
@@ -145,7 +145,9 @@ def measure_cost(net, data, idx):
     the numbers mean)"""
     def forward(x):
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-            return net.head(LLD.head_inputs(net.tokens(x, float32=False)[1]))
+            tk = net.tokens(x, float32=False)[1]
+            out = net.head(LLD.head_inputs(tk))
+            return net.delivered(tk, out)
 
     xs = lambda i: data[int(i)]["x"][None].cuda()
     before = _quiet_sample()

@@ -1,6 +1,13 @@
 """Trainer of E372 (stage S4 of the token champion, D113): the JOINT fine-tune of the champion token head with B' in the loop (`net/model/lane_net.LaneNet`: B''s tokens and the labels made live in every step). A run starts it through the research worker (`training/train/lane_train.py stage2`).
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
+        [--thin-max 3.0] [--token-nms dir15] [--output-snap map] [--reach-weight 1.0]
+
+The options of the last line (all off by default): --thin-max R: in every step each frame's tokens are thinned at a spacing drawn in [0, R] m before the head
+and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels bridge the removed tokens); --token-nms: the
+named directional close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto
+the pixel map (`qsnap.PRESETS`; no loss reads it); --reach-weight W: + W x the reachability loss through junctions (`reach.reach_loss`, its numbers
+logged as reach_*; the head-loss kill rules keep reading the head's loss alone).
 
 Arms (card section 0): z = `--train-nodes 0` (B' frozen, the head's loss only), s4 = `--train-nodes 1` (B''s node head trains on the head's loss + b_weight x its own node loss `loss_qgraph.node_loss`; the head keeps the graph of its inputs: `--live-inputs 0`
 with `--train-nodes 1`, E372's control arm b, is refused: the tag v1 has it). `--seed` = B''s seed (the default `--b-run` runs/e292_a_s<S>, the frame order of the E365 cache; the head run must be of the same seed), `--head-seed` = the data order (default: the head run's).
@@ -48,11 +55,15 @@ from lane_center.net.model import lane_net as LN
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.loss import loss_qgraph as LQG
+from lane_center.net.loss import reach as LR
+from lane_center.net.model import qsnap as QS
+from lane_center.net.model import qthin as QTH
 from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
-          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers")
-RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0, output_layers=None)        # E393's / E425's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
+          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight")
+RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0, output_layers=None,       # E393's / E425's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
+                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -92,7 +103,12 @@ def parse_args(argv=None):
     ap.add_argument("--train-pyr", type=int, choices=(0, 1), default=0, dest="train_pyr", help="E393: 1 = B''s pyramid trains too (on the loss of the step; it has no pixel loss here); needs --train-nodes 1")
     ap.add_argument("--pyr-lr-mult", type=float, default=1.0, dest="pyr_lr_mult", help="E393: the pyramid's lr = this x the schedule's (its own AdamW group); only with --train-pyr 1")
     ap.add_argument("--output-layers", default=None, choices=sorted(LN.JK.OUTPUT_LAYERS), dest="output_layers", help="E425: the head trains WITH the named soft output layers in its forward (jtoken.OUTPUT_LAYERS: the loss is read after them) and keeps them")
+    ap.add_argument("--thin-max", type=float, default=0.0, dest="thin_max", help="training thins every frame's tokens at a spacing drawn in [0, this] m (qthin.random_thin); 0 = off")
+    ap.add_argument("--token-nms", default=None, choices=sorted(QTH.PRESETS), dest="token_nms", help="the network trains WITH the named directional close-token step in its forward (qthin.PRESETS) and keeps it")
+    ap.add_argument("--output-snap", default=None, choices=sorted(QS.PRESETS), dest="output_snap", help="the model delivers its nodes moved onto the pixel map (qsnap.PRESETS); no loss reads it")
+    ap.add_argument("--reach-weight", type=float, default=0.0, dest="reach_weight", help="the weight of the reachability loss through junctions (net/loss/reach.py); 0 = off")
     a = ap.parse_args(argv)
+    assert a.thin_max >= 0 and a.reach_weight >= 0, f"--thin-max {a.thin_max} --reach-weight {a.reach_weight}: not negative"
     assert a.steps > 0 and a.bs > 0 and a.lr > 0 and a.b_weight >= 0, f"--steps {a.steps} --bs {a.bs} --lr {a.lr} --b-weight {a.b_weight}"
     assert a.live_inputs or not a.train_nodes, "--live-inputs 0 with --train-nodes 1 (E372's control arm b: B''s node head on its own loss only) no longer exists (the tag v1 keeps it)"
     assert not a.train_pyr or a.train_nodes, "--train-pyr 1 needs --train-nodes 1 (the pyramid learns from the head's loss through the node head)"
@@ -119,7 +135,8 @@ def resolve(a, runs):
         assert "b_state" in s, f"--b-state-from {a.b_state_from}: its model.pt carries no b_state"
         assert s["args"].get("b_sha256") == b_sha, f"--b-state-from {a.b_state_from}: its base B' file (b_sha256 {str(s['args'].get('b_sha256'))[:12]}) is not --b-run {b_run} ({b_sha[:12]})"
         s_sha = BP.file_sha256(p)
-    return dict(vars(a), **(LN.JK.OUTPUT_LAYERS[a.output_layers] if a.output_layers else {}), ident=h.get("ident") or "e292_a",
+    steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None)      # the settings the model keeps
+    return dict(dict(vars(a), **steps), **(LN.JK.OUTPUT_LAYERS[a.output_layers] if a.output_layers else {}), ident=h.get("ident") or "e292_a",
                 none_weight=LN.ARCH_DEFAULTS["none_weight"] if h.get("none_weight") is None else h["none_weight"],          # (a key stored as None means the default, as `lane_net.build_head` reads it)
                 head_seed=a.head_seed if a.head_seed is not None else (h["seed"] if h.get("head_seed") is None else h["head_seed"]),
                 b_run=b_run, head_sha256=BP.file_sha256(os.path.join(runs, a.head_run, "model.pt")), b_sha256=b_sha, b_state_sha256=s_sha)
@@ -146,8 +163,8 @@ class Joint(LN.LaneNet):
     E393: cov / nact: the GT-node coverage (GT nodes with a token / GT nodes of the batch, NaN without GT) and the active cells per frame (existence above P_ACTIVE, before the top-K cut) of every step done, NaN on a skipped one) rides in the
     checkpoint as extra state, so that a resume and a roll-back keep the rules right (a checkpoint of before cov / nact: empty lists, the start window of the two kills is then the 200 steps after the resume)"""
 
-    def __init__(self, b, head, K, train_nodes, train_pyr):
-        super().__init__(b, head, K, train_nodes, train_pyr)
+    def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None):
+        super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap)
         self.rec = dict(b=[], h=[], overflow=[], cov=[], nact=[])
 
     def get_extra_state(self):
@@ -162,7 +179,7 @@ def build(args, runs):
     head = LN.build_head(args)
     head.load_state_dict(LN.load_checkpoint(os.path.join(runs, args["head_run"], "model.pt"))["state"])
     b_args = LN.load_checkpoint(os.path.join(_abs(args["b_run"]), "model.pt")).get("args") or {}
-    joint = Joint(LN.load_b(_abs(args["b_run"])), head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")))
+    joint = Joint(LN.load_b(_abs(args["b_run"])), head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"))
     if args.get("b_state_from"):
         p = os.path.join(runs, args["b_state_from"], "model.pt")
         assert BP.file_sha256(p) == args["b_state_sha256"], f"{p} changed since the run was resolved"
@@ -314,6 +331,7 @@ def make_loss(run, joint, args, hook):
     """the loss of one step (module docstring) with the kill rules and the log; the head's loss and its log lines (first loss, clock, peak memory) are `jtoken_train.make_loss`'s"""
     base = JKT.make_loss(run, none_weight=args["none_weight"])
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
+    thin, reach = args.get("thin_max") or 0.0, args.get("reach_weight") or 0.0
     b_rise = tn and w > 0                                                                       # B''s node loss is in the loss: its rise is a kill (E393 n / e: logged only)
     nodes, pyrs = joint.node_params(), joint.pyr_params()
     win, st = collections.deque(maxlen=LOG_EVERY), dict(last=None, checked=False)               # win: the label numbers of the last 100 steps of the process
@@ -328,6 +346,8 @@ def make_loss(run, joint, args, hook):
         if m.head.live_inputs != live:
             raise Kill(f"the head's live_inputs is {m.head.live_inputs}, arm {arm(tn)} needs {live}")
         no, tk = m.tokens(b["x"])
+        if thin > 0:                                                                            # the training augmentation: the head and the labels read the kept tokens
+            tk = QTH.random_thin(tk, b["token"], thin, args["head_seed"], i)
         out = m.head(LLD.head_inputs(tk))                                                       # queued before the labels
         n_act = (no["e"].detach().float().flatten(1).sigmoid() > LC.P_ACTIVE).sum(1).float().mean()     # the active cells per frame before the top-K cut (read back after the label step's sync)
         if i <= FRAMES_LOGGED:
@@ -350,6 +370,13 @@ def make_loss(run, joint, args, hook):
         if not (math.isfinite(float(loss_h)) and math.isfinite(float(loss_b))):
             raise Kill(f"step {i}: a loss is not finite (the head's {float(loss_h)}, B''s node loss {float(loss_b)})")
         loss = loss_h + w * loss_b if b_rise else loss_h                                        # (b_weight 0: B''s loss stays out of the backward, a non-finite gradient there cannot reach the step)
+        if reach > 0:                                                                           # the reachability loss through junctions, in float32
+            with torch.autocast(device_type=out["logp"].device.type, enabled=False):
+                loss_r, info_r = LR.reach_loss(out, lb)
+            if not math.isfinite(float(loss_r)):
+                raise Kill(f"step {i}: the reachability loss is not finite ({float(loss_r)})")
+            loss = loss + reach * loss_r
+            info.update(info_r)
         gb = None
         if tn and not st["checked"]:                                                            # the first step of the process: does the head's loss reach the node head (s4)?
             n_h = _norm(torch.autograd.grad(loss_h, nodes, retain_graph=True, allow_unused=True))
@@ -434,6 +461,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
             + (f" + B''s pyramid ({n_par(joint.pyr_params())} parameters, {len(joint.pyr_params())} tensors, lr x {a.pyr_lr_mult}, its own clip group)" if a.train_pyr else "")
             + f"; loss: the head's (none weight {args['none_weight']})" + (f" + {a.b_weight} x B''s node loss" if tn else ", B''s node loss logged only")
             + f"; {a.steps} steps, bs {a.bs}, lr {a.lr} (cosine, 5 % warm-up, every group), clip {CLIP} per group (fit's joint clip off), head seed {args['head_seed']} (data order), B' seed {a.seed}, K {K}, label gate off")
+    if a.thin_max or a.token_nms or a.output_snap or a.reach_weight:
+        run.log(f"steps on top: thin_max {a.thin_max} m, token_nms {args['token_nms']}, output_snap {args['output_snap']}, reach_weight {a.reach_weight}")
     hook = StepHook(run, joint)
     handle = register_optimizer_step_pre_hook(hook)
     try:

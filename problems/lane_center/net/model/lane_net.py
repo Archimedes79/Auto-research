@@ -4,6 +4,9 @@ head (`jtoken.JTokenHead`) -> the delivered graph (`lane_readout`). The trainers
 run the network here and nowhere else.
 
     net, ck = LaneNet.from_checkpoint("<run>/model.pt")        # stage 2 (state, b_state, b_args, args); stage 1 (state, args) with b_run=<its B' run>
+    # a run whose args hold token_snap (`qsnap.KEYS`) moves its tokens onto the pyramid's pixel map before the head reads them (`LaneNet.tokens`);
+    # one with output_snap (`qsnap.OUT_KEYS`) moves what it delivers, after the wiring (`LaneNet.delivered`: the head reads the tokens unmoved);
+    # one with token_nms (`qthin.NMS_KEYS`) lowers the existence of tokens that a stronger one covers along the lane, before the head (`qthin.soft_nms`)
     net = LaneNet(load_b("<runs>/e292_a_s0"), build_head(args), K=512, train_nodes=True)     # from the parts
     b = build_b(args)                                          # a new B' of a stage-0 run's args (training/train/qgraph_train.py)
     no, tk = net.tokens(x)                                     # x (B, 39, 200, 200) -> the node-stage outputs and the K tokens, graph kept
@@ -35,6 +38,8 @@ from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import lane_readout as RO
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.model import qgraph as QG
+from lane_center.net.model import qsnap as QS
+from lane_center.net.model import qthin as QTH
 
 ARCH_DEFAULTS = dict(none_weight=1.0, head_seed=None, live_inputs=False)   # what a run of before these options means (the head of the first build)
 ARCH = dict(d=64, heads=4, layers=3, ffn=128)                               # the champion's architecture (the head of the first build), a constant since D117
@@ -144,13 +149,19 @@ def pair_gate(tk, K):
 class LaneNet(nn.Module):
     """the lane network: `b` = the lane head B' (a `QGraph`), `head` = the token head (None: B' alone, e.g. for a cache build), K = the tokens per frame.
     Everything of B' is frozen except `b.nodes.*` (`train_nodes`) and, with `train_pyr`, `b.pyr.*`; the head's tensors are left as they are (module
-    docstring)"""
+    docstring). snap = the settings of the map snap of the tokens before the head (`qsnap.snap`), out_snap = of the map snap of the delivered nodes
+    after the head (`qsnap.OUT_KEYS`), nms = of the directional close-token step (`qthin.soft_nms`, after the snap), None = off"""
 
-    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False):
+    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, snap=None, out_snap=None, nms=None):
         super().__init__()
         assert train_nodes or not train_pyr, "train_pyr needs train_nodes (the pyramid's gradient reaches it through the node head)"
+        assert snap is None or sorted(snap) == sorted(QS.KEYS), snap
+        assert out_snap is None or sorted(out_snap) == sorted(QS.OUT_KEYS), out_snap
+        self.out_snap = None if out_snap is None else dict(out_snap)
+        assert nms is None or sorted(nms) == sorted(QTH.NMS_KEYS), nms
+        self.nms = None if nms is None else dict(nms)
         self.head, self.b = head, b                                       # the head first: the order of parameters() (a trainer's gradient norm sums in it)
-        self.K, self.train_pyr = K, bool(train_pyr)
+        self.K, self.train_pyr, self.snap = K, bool(train_pyr), None if snap is None else dict(snap)
         for p in self.b.parameters():
             p.requires_grad_(False)
         if train_nodes:
@@ -174,7 +185,8 @@ class LaneNet(nn.Module):
         b = load_b(b_run) if b_run else QG.from_args(ck["b_args"])
         if "b_state" in ck:
             b.load_state_dict(ck["b_state"])
-        return cls(b, head, K).to(device).eval(), ck
+        a = ck["args"]
+        return cls(b, head, K, snap=a.get("token_snap"), out_snap=a.get("output_snap"), nms=a.get("token_nms")).to(device).eval(), ck
 
     def train(self, mode=True):
         super().train(mode)
@@ -201,7 +213,25 @@ class LaneNet(nn.Module):
             with contextlib.nullcontext() if self.train_pyr else torch.no_grad():
                 P = self.b.pyr(x.to(dev).float())
             no = self.b.node_stage(P)
-            return no, live_tokens(no, self.K if K is None else K, P["feat2"] if f2 else None)
+            tk = live_tokens(no, self.K if K is None else K, P["feat2"] if f2 else None)
+            if self.snap is not None:                                       # the tokens' position and direction onto the pixel map; the features stay
+                pos, dirv = QS.snap(tk["pos"], tk["dirv"], P["centre1"], self.snap)
+                tk = dict(tk, pos=pos, dirv=dirv)
+            if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
+                with torch.autocast(device_type=dev.type, enabled=False):
+                    tk = QTH.soft_nms(tk, self.nms)
+            if self.out_snap is not None:                                   # read now (the map is at hand), used after the head (`delivered`)
+                sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
+                tk = dict(tk, snap_pos=sp, snap_dirv=sd)
+            return no, tk
+
+    def delivered(self, tk, out):
+        """the tokens as the graph delivers them: with the output snap their position and direction moved onto the pixel map, the direction blended with
+        the chords of the head's short links (`qsnap.chord_blend`); else `tk` itself. The head's wiring is not touched"""
+        if self.out_snap is None:
+            return tk
+        dirv = QS.chord_blend(tk["snap_dirv"], tk["snap_pos"], out, self.out_snap["chord"], self.out_snap["chord_mass0"])
+        return dict(tk, pos=tk["snap_pos"], dirv=dirv)
 
     def labelled(self, tk, tables, token, row, gate=True):
         """the batch of `lane_ptok_data` from the tokens of `tokens` and the GT tables: the label step, which reads the tokens back to the host (a sync) and
@@ -228,7 +258,7 @@ class LaneNet(nn.Module):
         with the head's batch size). Eval mode only: a forward in train mode advances the head's step"""
         assert not self.training, "graph() is the read-out of a network in eval mode"
         out, tk = self(x)
-        tn = LLD.host_tokens(tk)
+        tn = LLD.host_tokens(self.delivered(tk, out))
         frames = [LLD.tokens_np(tn, b) for b in range(len(x))]
         recs = RO.batch_dump(out, dict(token=[None] * len(frames), row=[-1] * len(frames), tokens_np=frames))
         return [RO.graph(t, f, t["valid"], decode) for t, f in zip(frames, recs)]

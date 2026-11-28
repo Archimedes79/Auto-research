@@ -11,6 +11,11 @@
 <rect x="32.0" y="473.0" width="784.0" height="98.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
 <rect x="32.0" y="673.0" width="1384.0" height="193.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
 <rect x="32.0" y="978.0" width="784.0" height="88.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<path d="M1324.0,159.0 C1324.0,178.0 1324.0,178.0 1324.0,197.0" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<path d="M1324.0,259.0 C1324.0,278.0 1324.0,278.0 1324.0,297.0" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<path d="M604.0,128.0 C624.0,128.0 624.0,228.0 644.0,228.0" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<path d="M844.0,328.0 C824.0,328.0 824.0,228.0 804.0,228.0" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<path d="M644.0,228.0 C624.0,228.0 624.0,378.0 604.0,378.0" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#ah)"/>
 <path d="M204.0,128.0 C224.0,128.0 224.0,128.0 244.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
 <path d="M404.0,128.0 C424.0,128.0 424.0,128.0 444.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
 <path d="M604.0,128.0 C624.0,128.0 624.0,128.0 644.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
@@ -40,6 +45,18 @@
 <path d="M1124.0,802.0 C1124.0,780.5 1124.0,780.5 1124.0,759.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
 <path d="M1324.0,802.0 C1324.0,780.5 1324.0,780.5 1324.0,759.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
 <path d="M1324.0,697.0 C1324.0,528.0 1324.0,528.0 1324.0,359.0" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<g><title>qthin: net/model/qthin.py::soft_nms; net/model/qthin.py::random_thin</title><rect x="1244" y="197.0" width="160" height="62" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="2.2"/>
+<text x="1324.0" y="211.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Close-token step</text>
+<text x="1324.0" y="226.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">along the lane</text>
+<text x="1324.0" y="241.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(optional, off)</text>
+<text x="1324.0" y="255.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qthin.py</text>
+</g>
+<g><title>qsnap: net/model/qsnap.py::snap; net/model/qsnap.py::chord_blend</title><rect x="644" y="197.0" width="160" height="62" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="2.2"/>
+<text x="724.0" y="211.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Map snap of the</text>
+<text x="724.0" y="226.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">delivered nodes</text>
+<text x="724.0" y="241.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(optional, off)</text>
+<text x="724.0" y="255.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qsnap.py</text>
+</g>
 <g><title>in_sens: </title><rect x="44" y="97.0" width="160" height="62" rx="7" fill="#fef9c3" stroke="#ca8a04" stroke-width="2.2"/>
 <text x="124.0" y="117.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">6 cameras + radar</text>
 <text x="124.0" y="132.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(nuScenes, one frame,</text>
@@ -191,7 +208,7 @@
 <text x="224.0" y="833.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">probe; the stages from a run&#x27;s config</text>
 <text x="224.0" y="847.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">trainer.py +3</text>
 </g>
-<g><title>loss: net/loss/loss_jtoken.py::jtoken_loss</title><rect x="1044" y="802.0" width="360" height="52" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<g><title>loss: net/loss/loss_jtoken.py::jtoken_loss; net/loss/reach.py::reach_loss</title><rect x="1044" y="802.0" width="360" height="52" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
 <text x="1224.0" y="818.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Token loss: per-source likelihood with the none slot</text>
 <text x="1224.0" y="833.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">+ 0.5 type CE + 0.5 L1 of the handle scales</text>
 <text x="1224.0" y="847.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::jtoken_loss</text>

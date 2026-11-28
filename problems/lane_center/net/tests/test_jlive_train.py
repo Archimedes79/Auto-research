@@ -92,7 +92,13 @@ MUTANTS = [
     ("the start state is not loaded (E393)", "        joint.b.load_state_dict(LN.load_checkpoint(p)[\"b_state\"])\n", "        pass\n"),
     ("the start run's base B' file is not checked (E393)", "        assert s[\"args\"].get(\"b_sha256\") == b_sha,", "        assert True,"),
     ("the start file is not re-checked at the build (E393)", "        assert BP.file_sha256(p) == args[\"b_state_sha256\"],", "        assert True,"),
-    ("the pyramid trains in every arm with a node head (E393)", "train_pyr=bool(args.get(\"train_pyr\")))", "train_pyr=bool(args[\"train_nodes\"]))"),
+    ("the pyramid trains in every arm with a node head (E393)", "train_pyr=bool(args.get(\"train_pyr\")),", "train_pyr=bool(args[\"train_nodes\"]),"),
+    ("the training thinning is not applied", "        if thin > 0:   ", "        if False:   "),
+    ("the training thinning draws the same in every step", "thin, args[\"head_seed\"], i)", "thin, args[\"head_seed\"], 0)"),
+    ("the reachability loss is not added", "            loss = loss + reach * loss_r\n", "            pass\n"),
+    ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
+    ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
+    ("the recipe lacks the thinning", "(\"thin_max\", \"token_nms\",", "(\"token_nms\","),
     ("the pyramid's lr multiplier is not passed (E393)", "dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)", "dict(params=joint.pyr_params())"),
     ("the pyramid-gradient check is skipped (E393)", "                if not (math.isfinite(n_p) and n_p > 0):\n", "                if False:\n"),
     ("the export lets the pyramid move in every arm (E393)", " and not (args.get(\"train_pyr\") and k.startswith(\"pyr.\"))]", " and not k.startswith(\"pyr.\")]"),
@@ -103,6 +109,42 @@ MUTANTS = [
     ("a skipped step leaves no NaN in cov / nact (E393)", "            for k in (\"b\", \"h\", \"cov\", \"nact\"):\n", "            for k in (\"b\", \"h\"):\n"),
     ("--train-pyr is accepted without a trained node head (E393)", "    assert not a.train_pyr or a.train_nodes,", "    assert True,"),
 ]
+
+
+def _reach_by_hand():
+    """`reach.reach_loss` on a hand-made frame: tokens 0 entry, 1 on the way, 2 exit A, 3 beside exit A (same node, accepted by the labels), 4 exit B
+    that the truth does not connect to the entry"""
+    import numpy as np
+    import torch
+    from lane_center.net.loss import reach as LR
+    K = 5
+    pos = torch.tensor([[[0.0, 0.0], [2.0, 0.0], [4.0, 0.0], [4.3, 0.0], [4.0, 6.0]]])
+    y = torch.zeros(1, K, K)
+    y[0, 0, 1] = y[0, 1, 2] = y[0, 1, 3] = 1
+    batch = dict(y=y, ytype=torch.tensor([[LR.ENTRY, 1, LR.EXIT, 0, LR.EXIT]]), pos=pos)
+    ent, ex, group, con = LR.truth(y[0].numpy() > 0, batch["ytype"][0].numpy(), np.ones(K, bool), pos[0].numpy(), 8)
+    assert ent.tolist() == [0] and ex.tolist() == [2, 4] and group.astype(int).tolist() == [[0, 0, 1, 1, 0], [0, 0, 0, 0, 1]] and con.tolist() == [[True, False]]
+    cand = torch.zeros(1, 2, K, K, dtype=torch.bool)
+    cand[:, 0] = ~torch.eye(K, dtype=torch.bool)
+
+    def out_of(links):
+        z = torch.full((1, 2, K, K + 1), -12.0)
+        z[..., K] = 0.0                                                      # none, unless a link says otherwise
+        for i, j, v in links:
+            z[0, 0, i, j] = v
+        z = z.requires_grad_(True)
+        lp = torch.cat([z[..., :K].masked_fill(~cand, -1e4), z[..., K:]], -1).log_softmax(-1)
+        return dict(logp=lp, cand=cand, valid=torch.ones(1, K, dtype=torch.bool)), z
+
+    good, bad = (out_of(l) for l in ([(0, 1, 9.0), (1, 2, 4.0), (1, 3, 4.0)], [(0, 1, 9.0), (1, 4, 9.0)]))
+    (lg, ig), (lb, ib) = (LR.reach_loss(o, batch) for o, _ in (good, bad))
+    assert ig["reach_hit"] > 0.95 and ig["reach_false"] < 0.01 and float(lg) < 0.1 and ib["reach_hit"] < 0.01 and ib["reach_false"] > 0.95 and float(lb) > 5.0, (ig, ib)
+    lb.backward()
+    g = bad[1].grad[0, 0]
+    assert float(g[1, 4]) > 0 and float(g[1, 2]) < 0 and float(g[1, 3]) < 0, "the loss pushes the true exit up (both of its tokens) and the false one down"
+    none = dict(batch, ytype=torch.zeros(1, K, dtype=torch.long))
+    l0, i0 = LR.reach_loss(good[0], none)
+    assert float(l0) == 0.0 and i0["exits"] == 0.0, "a frame without a junction adds nothing"
 
 
 def load_b(run, tmp):
@@ -546,7 +588,8 @@ def runs(T, w, tmp):
     T.check_start(cfg, folder)
     ch = dict(seed=lambda v: v + 1, head_run=lambda v: v + "x", head_sha256=lambda v: "0" * 64, b_run=lambda v: v + "x", b_sha256=lambda v: "0" * 64, train_nodes=lambda v: 1 - v, live_inputs=lambda v: 1 - v, b_weight=lambda v: v * 2,
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
-              b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output")
+              b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
+              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -569,6 +612,26 @@ def runs(T, w, tmp):
     assert all(math.isfinite(x) for x in m_ol["rec"]["h"]) and m_ol["rec"]["h"][0] != a_["rec"]["h"][0], ("the loss is read after the layers", m_ol["rec"]["h"], a_["rec"]["h"])
     head = LN.build_head(m_ol["args"])
     assert head.skip == layers["skip_suppress"] and head.gap == layers["close_gaps"] and head.fork == layers["fork_gate"] and head.refine == layers["refine_positions"]
+    # steps 2 - 4: the thinning, the close-token step, the output snap and the reachability loss through two steps: finite, another run than without them,
+    # the thinning draws per step, the model keeps the settings (`from_checkpoint` builds them)
+    from lane_center.net.model import qsnap as QS
+    from lane_center.net.model import qthin as QTH
+    seen = []
+    real_thin = QTH.random_thin
+    QTH.random_thin = lambda tk, token, rmax, seed, step: seen.append((rmax, seed, step, int(tk["valid"].sum()))) or real_thin(tk, token, rmax, seed, step)
+    try:
+        with Built(T, [w["B"]]):
+            T.train(T.parse_args(cli(w, "st4", 1, steps=2, extra=["--thin-max", "3.0", "--token-nms", "dir15", "--output-snap", "map", "--reach-weight", "1.0"])), runs=tmp, ckpt_every=500)
+    finally:
+        QTH.random_thin = real_thin
+    m4 = torch.load(os.path.join(tmp, "st4", "model.pt"), weights_only=False)
+    assert [s[:3] for s in seen] == [(3.0, m4["args"]["head_seed"], 1), (3.0, m4["args"]["head_seed"], 2)], ("the thinning of every step", seen)
+    assert all(math.isfinite(x) for x in m4["rec"]["h"]) and m4["rec"]["h"][0] != a_["rec"]["h"][0], (m4["rec"]["h"], a_["rec"]["h"])
+    rows = [json.loads(x) for x in open(os.path.join(tmp, "st4", "log.jsonl"))]
+    assert "reach_pos" in rows[-1] and "exits" in rows[-1], rows[-1]
+    net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "st4", "model.pt"))[0]
+    assert net.nms == QTH.PRESETS["dir15"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
+    _reach_by_hand()
 
 
 def pyr_arms(T, w, tmp):
