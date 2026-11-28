@@ -73,7 +73,7 @@ def build_head(args):
     absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer"""
     d, heads, layers, ffn = arch(args)
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
-                         pix=bool(args.get("pix")), live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])))
+                         pix=int(args.get("pix") or 0), live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])))
 
 
 def arch(args):
@@ -222,6 +222,7 @@ class LaneNet(nn.Module):
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
             if self.head is not None and self.head.pix:                     # what the head reads from the maps, at the tokens as it sees them
+                assert P["feat1"].shape[1] == self.head.pix, f"the head reads a feat1 of {self.head.pix} channels, B' has {P['feat1'].shape[1]}"
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = dict(tk, pix=QPX.token_samples(tk["pos"], tk["dirv"], P["feat1"], P["centre1"]), pmap=P["centre1"][:, :QPX.NC].float())
             if self.out_snap is not None:                                   # read now (the map is at hand), used after the head (`delivered`)

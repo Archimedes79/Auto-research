@@ -9,7 +9,7 @@ with a token of their own, `lane_live_data.assigned_tables`, so a link goes on o
 named directional close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto
 the pixel map (`qsnap.PRESETS`; no loss reads it); --reach-weight W: + W x the reachability loss through junctions (`reach.reach_loss`, its numbers
 logged as reach_*; the head-loss kill rules keep reading the head's loss alone); --pix 1: the head also reads the pyramid's pixel maps
-(`jtoken`, `qpix`); its new parts start at zero, everything else from the head run.
+(`jtoken`, `qpix`; the args keep the width of B''s feat1 as `pix`); its new parts start at zero, everything else from the head run.
 
 Arms (card section 0): z = `--train-nodes 0` (B' frozen, the head's loss only), s4 = `--train-nodes 1` (B''s node head trains on the head's loss + b_weight x its own node loss `loss_qgraph.node_loss`; the head keeps the graph of its inputs: `--live-inputs 0`
 with `--train-nodes 1`, E372's control arm b, is refused: the tag v1 has it). `--seed` = B''s seed (the default `--b-run` runs/e292_a_s<S>, the frame order of the E365 cache; the head run must be of the same seed), `--head-seed` = the data order (default: the head run's).
@@ -138,7 +138,8 @@ def resolve(a, runs):
         assert "b_state" in s, f"--b-state-from {a.b_state_from}: its model.pt carries no b_state"
         assert s["args"].get("b_sha256") == b_sha, f"--b-state-from {a.b_state_from}: its base B' file (b_sha256 {str(s['args'].get('b_sha256'))[:12]}) is not --b-run {b_run} ({b_sha[:12]})"
         s_sha = BP.file_sha256(p)
-    steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None)      # the settings the model keeps
+    width = LN.load_b(_abs(b_run)).pyr.centre1.in_channels if a.pix else 0                      # --pix: the head's input is as wide as B''s feat1
+    steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None, pix=width)      # the settings the model keeps
     return dict(dict(vars(a), **steps), **(LN.JK.OUTPUT_LAYERS[a.output_layers] if a.output_layers else {}), ident=h.get("ident") or "e292_a",
                 none_weight=LN.ARCH_DEFAULTS["none_weight"] if h.get("none_weight") is None else h["none_weight"],          # (a key stored as None means the default, as `lane_net.build_head` reads it)
                 head_seed=a.head_seed if a.head_seed is not None else (h["seed"] if h.get("head_seed") is None else h["head_seed"]),

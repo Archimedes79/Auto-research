@@ -616,7 +616,7 @@ def runs(T, w, tmp):
     ch = dict(seed=lambda v: v + 1, head_run=lambda v: v + "x", head_sha256=lambda v: "0" * 64, b_run=lambda v: v + "x", b_sha256=lambda v: "0" * 64, train_nodes=lambda v: 1 - v, live_inputs=lambda v: 1 - v, b_weight=lambda v: v * 2,
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
-              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: 1 - v)
+              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -666,7 +666,7 @@ def runs(T, w, tmp):
     new = [k for k in mp["state"] if k.startswith(("pixin.", "curve."))]
     assert new and abs(mp["rec"]["h"][0] - a_["rec"]["h"][0]) < 1e-5 and mp["rec"]["h"][1] != a_["rec"]["h"][1], (mp["rec"]["h"], a_["rec"]["h"])
     assert float(mp["state"]["pixin.2.weight"].abs().sum()) > 0 and float(mp["state"]["curve.2.weight"].abs().sum()) > 0, "the new parts train"
-    assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "px", "model.pt"))[0].head.pix, "the model builds the head with the map reads"
+    assert mp["args"]["pix"] == 16 and LN.LaneNet.from_checkpoint(os.path.join(tmp, "px", "model.pt"))[0].head.pix == 16, "the model builds the head with the map reads, as wide as its B'"
     _bridge_by_hand()
 
 

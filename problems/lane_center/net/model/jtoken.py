@@ -16,8 +16,8 @@ softmax, read by one Linear after layer 1 and after layer 3 (both readings get t
 Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m}, z^c_ij = q^c_i.k^c_j / sqrt(32) + bias^c(g_ij) + log(w_j + 1e-3)
 + b^c_j on the allowed pairs of `jtok.pair_geometry`, plus one learned none slot per class: p^c(.|i) = softmax over {allowed keys} + {none}. Two
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
-With `pix` (off in the champion) the head also reads the pyramid's pixel maps (`qpix`): `pix` (B, K, qpix.NSAMPLE), the maps around every token along its
-heading, added to x0 through an MLP; `pmap` (B, 5, N, N), the line map, read along the curve of every pair (`qpix.curve_evidence`) and added to the wiring
+With `pix` = the channels of the pyramid's feat1 (0, the champion: off) the head also reads the pixel maps (`qpix`): `pix` (B, K, qpix.nsample(pix)), the
+maps around every token along its heading, added to x0 through an MLP; `pmap` (B, 5, N, N), the line map, read along the curve of every pair (`qpix.curve_evidence`) and added to the wiring
 logits of both classes through a pair MLP. Both MLPs end in zeros at the start, so a head that starts from a stored one starts as it.
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
 `fork_gate`; `refine_positions` writes the delivered node positions `pos`. Tests: net/tests/test_jtoken.py"""
@@ -225,7 +225,7 @@ def refine_positions(pos, dirv, valid, logp, cand, pnone, cfg):
 class JTokenHead(nn.Module):
     """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4)"""
 
-    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, pix=False):
+    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, pix=0):
         super().__init__()
         for cfg, keys in ((skip, SKIP_KEYS), (gap, GAP_KEYS), (fork, FORK_KEYS), (refine, POS_KEYS)):
             assert cfg is None or sorted(cfg) == sorted(keys), (cfg, keys)
@@ -247,9 +247,9 @@ class JTokenHead(nn.Module):
         # the first Linear of (x_i, x_j, g_ij) split into three
         self.sc_i, self.sc_j, self.sc_g, self.sc_o = nn.Linear(d, 32), nn.Linear(d, 32, bias=False), nn.Linear(NG, 32, bias=False), nn.Linear(32, 2)
         self.register_buffer("step", torch.zeros((), dtype=torch.long))
-        self.pix = bool(pix)
+        self.pix = int(pix)
         if self.pix:                                                        # step 5: the reads of the pixel maps, their MLPs ending in zeros
-            self.pixin = nn.Sequential(nn.Linear(QPX.NSAMPLE, d), nn.GELU(), nn.Linear(d, d))
+            self.pixin = nn.Sequential(nn.Linear(QPX.nsample(self.pix), d), nn.GELU(), nn.Linear(d, d))
             self.curve = nn.Sequential(nn.Linear(QPX.NCURVE, 16), nn.GELU(), nn.Linear(16, 2))
             for m in (self.pixin[-1], self.curve[-1]):
                 nn.init.zeros_(m.weight)

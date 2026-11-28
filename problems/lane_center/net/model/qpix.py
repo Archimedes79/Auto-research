@@ -1,6 +1,7 @@
 """What the token head may read from the pyramid's 1 m pixel maps beside its tokens (off unless the head's args hold `pix`):
 
-token_samples: per token the maps at points 2, 4 and 6 m behind and ahead of it along its heading, and at it: the 16 channels of `feat1` and the first five
+token_samples: per token the maps at points 2, 4 and 6 m behind and ahead of it along its heading, and at it: the channels of `feat1` (the pyramid's
+width: 48 in the champion's B') and the first five
 of `centre1` as the line probability, the heading in the token's own frame and the line offset.
 curve_evidence: per ordered pair (i, j) the line map along the cubic curve that leaves i along h_i and reaches j along h_j (control points a third of the
 chord from the ends): at M points the mean and the smallest line probability and the probability-weighted agreement of the map's heading with the curve's.
@@ -13,8 +14,7 @@ import torch.nn.functional as F
 from lane_center.net.model.qsnap import unit
 
 ALONG = (-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0)          # m along the heading
-NF1, NC = 16, 5                                          # channels of feat1 read; channels of centre1 read
-NSAMPLE = len(ALONG) * (NF1 + NC)                        # centre1: p, the heading as two numbers in the token's frame, the offset
+NC = 5                                                   # channels of centre1 read: p, the heading as two numbers in the token's frame, the offset
 NCURVE, M = 3, 6                                         # numbers per pair; points per curve
 
 
@@ -25,9 +25,14 @@ def read(m, pts):
     return F.grid_sample(m.float(), grid.float(), mode="bilinear", padding_mode="zeros", align_corners=False).permute(0, 2, 3, 1)
 
 
+def nsample(nf1):
+    """the numbers per token of `token_samples` for a feat1 of nf1 channels"""
+    return len(ALONG) * (nf1 + NC)
+
+
 def token_samples(pos, dirv, feat1, centre1):
-    """pos, dirv (B, K, 2), feat1 (B, NF1, N, N), centre1 (B, >= NC, N, N) raw -> (B, K, NSAMPLE)"""
-    assert feat1.shape[1] == NF1 and centre1.shape[1] >= NC, (feat1.shape, centre1.shape)
+    """pos, dirv (B, K, 2), feat1 (B, C, N, N), centre1 (B, >= NC, N, N) raw -> (B, K, nsample(C))"""
+    assert centre1.shape[1] >= NC, centre1.shape
     pos, dirv = pos.float(), dirv.float()
     s = torch.tensor(ALONG, device=pos.device)
     pts = pos[:, :, None] + s[None, None, :, None] * dirv[:, :, None]                     # (B, K, S, 2)
@@ -36,7 +41,7 @@ def token_samples(pos, dirv, feat1, centre1):
     h = unit(c[..., 1:3])
     d = dirv[:, :, None]
     rel = torch.stack([(h * d).sum(-1), d[..., 0] * h[..., 1] - d[..., 1] * h[..., 0]], -1)
-    v = torch.cat([f, c[..., :1].sigmoid(), rel, c[..., 3:5].tanh()], -1)                  # (B, K, S, NF1 + 5)
+    v = torch.cat([f, c[..., :1].sigmoid(), rel, c[..., 3:5].tanh()], -1)                  # (B, K, S, C + NC)
     return v.flatten(2)
 
 
