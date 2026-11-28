@@ -1,0 +1,29 @@
+{
+ "run": "E433.nms_s0",
+ "problem": "lane_center",
+ "experiment": "E433",
+ "arm": "nms",
+ "seed": 0,
+ "commit": "44047ad944361575049734288279c4ea5fd64c24",
+ "tag": "lane_center/E433",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 102.0,
+   "log": "predict.log",
+   "gpu_slot": 0
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 95.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-28 21:08:38",
+ "host": "Desktop-I511600",
+ "started": "2026-11-28 21:09:01",
+ "ended": "2026-11-28 21:12:19"
+}

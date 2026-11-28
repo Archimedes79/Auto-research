@@ -1,0 +1,29 @@
+{
+ "run": "E433.reachnms_s0",
+ "problem": "lane_center",
+ "experiment": "E433",
+ "arm": "reachnms",
+ "seed": 0,
+ "commit": "44047ad944361575049734288279c4ea5fd64c24",
+ "tag": "lane_center/E433",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 97.0,
+   "log": "predict.log",
+   "gpu_slot": 0
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 101.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-28 21:12:24",
+ "host": "Desktop-I511600",
+ "started": "2026-11-28 21:12:25",
+ "ended": "2026-11-28 21:15:43"
+}
