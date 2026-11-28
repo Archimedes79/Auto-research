@@ -1,35 +1,37 @@
 """The path loss through junctions (stage 2, off unless jlive_train gets --reach-weight): from a point a few ground-truth links before a stop line the head's
-links must lead to the points a few links after every exit the truth connects it to, and to no other.
+links must reach the points a few links after every exit the truth connects it to, and no other.
 
-    loss, info = reach_loss(out, batch, hops=24, false_weight=1.0)    # out of `jtoken.JTokenHead`, batch of the live label step (y, pos, label.gt_flags)
+    loss, info = reach_loss(out, batch, tables, hops=24, false_weight=1.0)    # out of `jtoken.JTokenHead`, batch of the live label step, its GT tables
 
-Per frame, from the labels: STOP / EXIT tokens = the tokens whose ground-truth node carries the flag (the node table's `stop` / `exit`, also where the node
-is a fork or a merge). A SOURCE is a token UP label links before a STOP token (a shorter chain: its first token). A TARGET is the token DOWN label links
-after an EXIT token (a shorter chain: its last), with its group: the tokens within NEAR m of it that the labels accept beside it as a successor. So the
-junction's own fork and merge lie inside the walked paths. The truth walks the label links from a source until the first target group.
+The truth lives on the tokens that have a ground-truth node of their own (`lane_live_data.assigned_graph`: the one-to-one assignment, links contracted
+over nodes without a token). STOP / EXIT tokens = those whose node carries the flag (also where it is a fork or a merge). A SOURCE is a token UP links
+before a STOP token, a TARGET the token DOWN links after an EXIT token (a shorter chain: its end), so the junction's own fork and merge lie inside the
+paths. A pair is connected when the truth links reach the target from the source over pairs the head may link; a pair connected only over a pair outside
+the gate is left out; every other pair is unconnected.
 
-The prediction walks the head's links: Q_ij = (p_short + p_long)_ij / max(1, the row's sum), `hops` steps from each source, the mass that reaches a target
-group is absorbed there; R[u, k] = the mass of source u in target k's group, clamped below 1 - EPS.
+The prediction is the soft reach r_i = 1 - prod_j (1 - p_ij r_j) towards each target over the head's links (the pair's own class), `hops` rounds: the
+probability that some path gets there, links taken as independent, so a fork does not split it.
 
-    loss = mean over the connected pairs of -log R[u, k]  +  false_weight x mean over the unconnected pairs of -log(1 - R[u, k])
+    loss = mean over the connected pairs of -log R  +  false_weight x mean over the unconnected pairs of -log(1 - R)
 
 Frames without a source or a target add nothing. Tests: net/tests/test_jlive_train.py"""
 import numpy as np
 import torch
 
+from lane_center.net.prep import lane_live_data as LLD
+
 STOP, EXIT = 0, 1           # the columns of the node flags (`qtargets.FLAGS`)
-UP, DOWN = 2, 2             # label links before the stop line / after the exit
-NEAR = 1.5                  # m: the largest distance of a token of a target group from its target (the labels' own radius)
+UP, DOWN = 2, 2             # links before the stop line / after the exit
 EPS = 1e-4
 
 
-def steps(y, start, n):
-    """the tokens n label links from the token `start` along y (K, K) bool (backwards: pass y.T); a chain that ends earlier gives its last tokens -> (K,) bool"""
-    front = np.zeros(len(y), bool)
+def steps(a, start, n):
+    """the tokens n links from the token `start` along a (K, K) bool (backwards: pass a.T); a chain that ends earlier gives its last tokens -> (K,) bool"""
+    front = np.zeros(len(a), bool)
     front[start] = True
     seen = front.copy()
     for _ in range(n):
-        nxt = y[front].any(0) & ~seen
+        nxt = a[front].any(0) & ~seen
         if not nxt.any():
             break
         front = nxt
@@ -37,77 +39,72 @@ def steps(y, start, n):
     return front
 
 
-def truth(y, flags, valid, pos, hops, up=UP, down=DOWN):
-    """one frame, numpy: y (K, K) bool, flags (K, 8) bool, valid (K,), pos (K, 2) -> (sources (U,), targets (T,), group (T, K) bool, con (U, T) bool)"""
-    y = y & valid[:, None] & valid[None]
-    stop, ex = np.flatnonzero(flags[:, STOP] & valid), np.flatnonzero(flags[:, EXIT] & valid)
-    src = np.zeros(len(valid), bool)
-    for s in stop:
-        src |= steps(y.T, s, up)
-    tgt = np.zeros(len(valid), bool)
-    for e in ex:
-        tgt |= steps(y, e, down)
-    src, tgt = np.flatnonzero(src), np.flatnonzero(tgt)
-    group = np.zeros((len(tgt), len(valid)), bool)
-    for k, t in enumerate(tgt):
-        pred = y[:, t]
-        group[k] = y[pred].any(0) if pred.any() else False
-        group[k] &= valid & (np.linalg.norm(pos - pos[t], axis=1) < NEAR)
-        group[k, t] = True
-    absorb = group.any(0)
-    con = np.zeros((len(src), len(tgt)), bool)
-    for i, u in enumerate(src):
-        front = np.zeros(len(valid), bool)
-        front[u] = True
-        seen = front.copy()
-        for _ in range(hops):
-            nxt = y[front].any(0)
-            if not nxt.any():
-                break
-            con[i] |= (group & nxt[None]).any(1)
-            front = nxt & ~absorb & ~seen
-            seen |= front
-    return src, tgt, group, con
-
-
-def walk(q, src, absorb, hops):
-    """q (K, K) transition probabilities, src (U,) long, absorb (K,) bool -> (U, K): the mass that each source's walk puts into the absorbing tokens"""
-    v = torch.nn.functional.one_hot(src, q.shape[0]).to(q.dtype)
-    got = torch.zeros_like(v)
-    stay = (~absorb).to(q.dtype)
+def reached(a, start, hops):
+    """the tokens reachable from `start` along a in at most `hops` links -> (K,) bool"""
+    front = np.zeros(len(a), bool)
+    front[start] = True
+    seen = np.zeros(len(a), bool)
     for _ in range(hops):
-        v = v @ q
-        got = got + v * (1.0 - stay)
-        v = v * stay
-    return got
+        front = a[front].any(0) & ~seen
+        if not front.any():
+            break
+        seen |= front
+    return seen
 
 
-def reach_loss(out, batch, hops=24, false_weight=1.0):
-    """-> (the loss, a float32 scalar with the graph; info: reach_pos, reach_neg, reach_hit = the mean R of the connected pairs, reach_false = of the others,
-    pairs = the connected pairs counted)"""
+def truth(a, flags, allowed, hops, up=UP, down=DOWN):
+    """one frame, numpy: a (K, K) bool the ground-truth links between the tokens with a node of their own (`lane_live_data.assigned_graph`), flags (K, 8)
+    bool their nodes' flags, allowed (K, K) bool the pairs the head may link -> (sources (U,), targets (T,), con (U, T): connected over allowed links,
+    off (U, T): not connected at all). A pair connected only over a cut link is neither"""
+    src, tgt = np.zeros(len(a), bool), np.zeros(len(a), bool)
+    for s in np.flatnonzero(flags[:, STOP]):
+        src |= steps(a.T, s, up)
+    for e in np.flatnonzero(flags[:, EXIT]):
+        tgt |= steps(a, e, down)
+    src, tgt = np.flatnonzero(src), np.flatnonzero(tgt)
+    full = np.array([reached(a, u, hops)[tgt] for u in src], bool).reshape(len(src), len(tgt))
+    con = np.array([reached(a & allowed, u, hops)[tgt] for u in src], bool).reshape(len(src), len(tgt))
+    return src, tgt, con, ~full
+
+
+def soft_reach(p, i, j, targets, K, hops):
+    """p (E,) the link probabilities of the pairs i -> j (E,), targets (T,) -> r (K, T): r_i = 1 - prod over the links of i of (1 - p_ij r_j), r_t = 1 at the
+    target of its column, after `hops` rounds (the probability that some path reaches the target, links taken as independent)"""
+    T = len(targets)
+    one = torch.zeros(K, T, dtype=torch.bool, device=p.device)
+    one[targets, torch.arange(T, device=p.device)] = True
+    r = one.to(p.dtype)
+    for _ in range(hops):
+        miss = torch.log1p(-(p[:, None] * r[j]).clamp(max=1.0 - EPS))                            # (E, T)
+        s = torch.zeros(K, T, dtype=p.dtype, device=p.device).index_add_(0, i, miss)
+        r = torch.where(one, torch.ones_like(s), -torch.expm1(s))
+    return r
+
+
+def reach_loss(out, batch, tables, hops=24, false_weight=1.0):
+    """out of `jtoken.JTokenHead`, batch of the live label step (tokens_np), tables the frames' ground-truth tables -> (the loss, a float32 scalar with the
+    graph; info: reach_pos, reach_neg, reach_hit = the mean R of the connected pairs, reach_false = of the unconnected, pairs = the connected pairs)"""
     K = out["cand"].shape[-1]
-    p = (out["logp"].float()[..., :K].exp() * out["cand"]).sum(1)                                  # (B, K, K): i -> j, both classes
-    q = p / p.sum(-1, keepdim=True).clamp_min(1.0)
-    dev = q.device
-    y = (batch["y"] > 0).cpu().numpy()
-    flags, valid = batch["label"]["gt_flags"].cpu().numpy().astype(bool), out["valid"].cpu().numpy().astype(bool)
-    pos_np = batch["pos"].detach().float().cpu().numpy()
+    prob = (out["logp"].float()[..., :K].exp() * out["cand"]).sum(1)                               # (B, K, K): i -> j in the class of the pair
+    dev = prob.device
+    allowed = out["cand"].any(1).cpu().numpy()
     pos, neg, hit, false = [], [], [], []
-    for b in range(q.shape[0]):
-        src, tgt, group, con = truth(y[b], flags[b], valid[b], pos_np[b], hops)
+    for b in range(prob.shape[0]):
+        a, flags = LLD.assigned_graph(batch["tokens_np"][b], tables[b], K)
+        src, tgt, con, off = truth(a, flags, allowed[b], hops)
         if not len(src) or not len(tgt):
             continue
-        g = torch.from_numpy(group).to(dev)
-        got = walk(q[b], torch.from_numpy(src).to(dev), g.any(0), hops)                            # (U, K)
-        R = (got @ g.to(got.dtype).T).clamp(0.0, 1.0 - EPS)                                       # (U, T)
-        c = torch.from_numpy(con).to(dev)
+        i, j = out["cand"][b].any(0).nonzero(as_tuple=True)
+        r = soft_reach(prob[b][i, j], i, j, torch.from_numpy(tgt).to(dev), K, hops)
+        R = r[torch.from_numpy(src).to(dev)]                                                      # (U, T)
+        c, o = torch.from_numpy(con).to(dev), torch.from_numpy(off).to(dev)
         if bool(c.any()):
             pos.append(-torch.log(R[c] + 1e-8))
             hit.append(R[c].detach())
-        if bool((~c).any()):
-            neg.append(-torch.log1p(-R[~c]))
-            false.append(R[~c].detach())
-    zero = p.sum() * 0.0
+        if bool(o.any()):
+            neg.append(-torch.log1p(-R[o].clamp(max=1.0 - EPS)))
+            false.append(R[o].detach())
+    zero = prob.sum() * 0.0
     lpos = torch.cat(pos).mean() if pos else zero
     lneg = torch.cat(neg).mean() if neg else zero
     m = lambda v: float(torch.cat(v).mean()) if v else float("nan")  # noqa: E731

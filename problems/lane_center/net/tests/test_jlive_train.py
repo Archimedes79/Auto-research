@@ -113,46 +113,56 @@ MUTANTS = [
 
 
 def _reach_by_hand():
-    """`reach.reach_loss` on a hand-made frame: a straight lane of tokens 0 - 5 with a stop line at token 2 and its exit at token 3, a second exit at token 6
-    (tokens 6 - 8 beside the lane) that the truth does not connect: source 0, targets 5 and 8"""
+    """`reach.reach_loss` on a hand-made frame: a straight lane of tokens 0 - 5 (their own nodes) with a stop line at node 2 and its exit at node 3, a second
+    exit at node 6 (tokens 6 - 8 beside the lane) that the truth does not connect: source 0, targets 5 and 8"""
     import numpy as np
     import torch
     from lane_center.net.loss import reach as LR
     K = 9
-    pos = torch.tensor([[[2.0 * i, 0.0] for i in range(6)] + [[6.0, 4.0], [8.0, 4.0], [10.0, 4.0]]])
-    y = torch.zeros(1, K, K)
-    for i, j in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)):
-        y[0, i, j] = 1
-    flags = torch.zeros(1, K, 8, dtype=torch.bool)
-    flags[0, 2, LR.STOP] = flags[0, 3, LR.EXIT] = flags[0, 6, LR.EXIT] = True
-    batch = dict(y=y, pos=pos, label=dict(gt_flags=flags))
-    src, tgt, group, con = LR.truth(y[0].numpy() > 0, flags[0].numpy(), np.ones(K, bool), pos[0].numpy(), 12)
-    assert src.tolist() == [0] and tgt.tolist() == [5, 8] and group.sum(1).tolist() == [1, 1] and con.tolist() == [[True, False]], (src, tgt, con)
-    assert np.flatnonzero(LR.steps(y[0].numpy().T > 0, 2, 5)).tolist() == [0], "a chain that ends earlier gives its last token"
+    pos = np.array([[2.0 * i, 0.0] for i in range(6)] + [[6.0, 4.0], [8.0, 4.0], [10.0, 4.0]])
+    flags = np.zeros((K, 8), bool)
+    flags[2, LR.STOP] = flags[3, LR.EXIT] = flags[6, LR.EXIT] = True
+    table = TLN.toy_table(pos, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)], [False] * 7, flags)
+    tn = dict(pos=pos, dirv=np.tile([1.0, 0.0], (K, 1)), valid=np.ones(K, bool))
+    batch = dict(tokens_np=[tn])
+    a, fl = LLD.assigned_graph(tn, table, K)
+    assert np.array_equal(fl, flags) and sorted(zip(*np.nonzero(a))) == [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)]
+    src, tgt, con, off = LR.truth(a, fl, ~np.eye(K, dtype=bool), 12)
+    assert src.tolist() == [0] and tgt.tolist() == [5, 8] and con.tolist() == [[True, False]] and off.tolist() == [[False, True]], (src, tgt, con, off)
+    assert np.flatnonzero(LR.steps(a.T, 2, 5)).tolist() == [0], "a chain that ends earlier gives its end"
+    cut = ~np.eye(K, dtype=bool)
+    cut[3, 4] = False
+    _, _, con_, off_ = LR.truth(a, fl, cut, 12)
+    assert not con_.any() and off_.tolist() == [[False, True]], "a pair connected only over a cut link is neither"
+    half = dict(tn, pos=np.delete(pos, 4, 0), dirv=tn["dirv"][:8], valid=tn["valid"][:8])
+    a2, _ = LLD.assigned_graph(half, table, 8)
+    assert bool(a2[3, 4]), "a node without a token is bridged"
     cand = torch.zeros(1, 2, K, K, dtype=torch.bool)
     cand[:, 0] = ~torch.eye(K, dtype=torch.bool)
 
-    def out_of(links):
-        z = torch.full((1, 2, K, K + 1), -12.0)
+    def out_of(links, c=cand):
+        z = torch.full((1, 2, K, K + 1), -14.0)
         z[..., K] = 0.0                                                      # none, unless a link says otherwise
-        for i, j, v in links:
-            z[0, 0, i, j] = v
+        for k, i, j, v in links:
+            z[0, k, i, j] = v
         z = z.requires_grad_(True)
-        lp = torch.cat([z[..., :K].masked_fill(~cand, -1e4), z[..., K:]], -1).log_softmax(-1)
-        return dict(logp=lp, cand=cand, valid=torch.ones(1, K, dtype=torch.bool)), z
+        lp = torch.cat([z[..., :K].masked_fill(~c, -1e4), z[..., K:]], -1).log_softmax(-1)
+        return dict(logp=lp, cand=c), z
 
-    way = [(0, 1, 9.0), (1, 2, 9.0), (3, 4, 9.0), (4, 5, 9.0), (6, 7, 9.0), (7, 8, 9.0)]
-    good, bad = out_of(way + [(2, 3, 9.0)]), out_of(way + [(2, 3, 5.0), (2, 6, 9.0)])
-    (lg, ig), (lb, ib) = (LR.reach_loss(o, batch) for o, _ in (good, bad))
-    assert ig["pairs"] == 1 and ig["reach_hit"] > 0.95 and ig["reach_false"] < 0.01 and float(lg) < 0.1, ig
+    way = [(0, 0, 1, 9.0), (0, 1, 2, 9.0), (0, 3, 4, 9.0), (0, 4, 5, 9.0), (0, 6, 7, 9.0), (0, 7, 8, 9.0)]
+    good, bad = out_of(way + [(0, 2, 3, 9.0)]), out_of(way + [(0, 2, 3, 5.0), (0, 2, 6, 9.0)])
+    (lg, ig), (lb, ib) = (LR.reach_loss(o, batch, [table]) for o, _ in (good, bad))
+    assert ig["pairs"] == 1 and ig["reach_hit"] > 0.95 and ig["reach_false"] < 0.02 and float(lg) < 0.1, ig
     assert ib["reach_hit"] < 0.05 and ib["reach_false"] > 0.9 and float(lb) > 5.0, ib
     lb.backward()
     g = bad[1].grad[0, 0]
     assert float(g[2, 6]) > 0 and float(g[2, 3]) < 0 and float(g[3, 4]) < 0, "the loss lowers the wrong turn and raises the way through the junction"
-    both = out_of(way + [(2, 3, 9.0), (2, 6, 9.0)])                          # the none slot aside, the two classes of a row never add to more than 1
-    two = dict(both[0], cand=torch.cat([cand[:, :1], cand[:, :1]], 1), logp=torch.cat([both[0]["logp"][:, :1], both[0]["logp"][:, :1]], 1))
-    assert LR.reach_loss(two, batch)[1]["reach_hit"] < 0.55, "the summed classes are normalised"
-    l0, i0 = LR.reach_loss(good[0], dict(batch, label=dict(gt_flags=torch.zeros_like(flags))))
+    two = cand.clone()
+    two[0, 0, 2, 6], two[0, 1, 2, 6] = False, True                           # the wrong turn as a link of the other class: a fork that splits nothing
+    both = out_of(way + [(0, 2, 3, 9.0), (1, 2, 6, 9.0)], two)
+    i2 = LR.reach_loss(both[0], batch, [table])[1]
+    assert i2["reach_hit"] > 0.95 and i2["reach_false"] > 0.95, ("a fork keeps both branches", i2)
+    l0, i0 = LR.reach_loss(good[0], batch, [TLN.toy_table(pos, [(0, 1)], [False])])
     assert float(l0) == 0.0 and i0["pairs"] == 0.0, "a frame without a junction adds nothing"
 
 

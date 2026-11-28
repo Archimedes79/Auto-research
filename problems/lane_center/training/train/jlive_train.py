@@ -385,7 +385,7 @@ def make_loss(run, joint, args, hook):
         loss = loss_h + w * loss_b if b_rise else loss_h                                        # (b_weight 0: B''s loss stays out of the backward, a non-finite gradient there cannot reach the step)
         if reach > 0:                                                                           # the reachability loss through junctions, in float32
             with torch.autocast(device_type=out["logp"].device.type, enabled=False):
-                loss_r, info_r = LR.reach_loss(out, lb)
+                loss_r, info_r = LR.reach_loss(out, lb, b["table"])
             if not math.isfinite(float(loss_r)):
                 raise Kill(f"step {i}: the reachability loss is not finite ({float(loss_r)})")
             loss = loss + reach * loss_r
