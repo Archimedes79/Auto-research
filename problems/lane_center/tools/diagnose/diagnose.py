@@ -27,6 +27,7 @@ from matplotlib.collections import LineCollection  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Polygon  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
+from lane_center.net.prep.errors import LaneError
 
 R_STAGE = 1.5
 STAGES = ("pixel evidence", "confident node", "token", "kept node", "delivered line")
@@ -110,7 +111,8 @@ def picture(path, title, gt, own, lines):
             n = np.array([-t[1], t[0]])
             if np.abs(at).max() > 47.5 or any(np.linalg.norm(at - o) < 11 for o in placed):
                 continue
-            ax.add_patch(Polygon([at + t * 1.9, at - t * 1.1 + n * 1.4, at - t * 0.3, at - t * 1.1 - n * 1.4], closed=True, facecolor="#0b4d12", edgecolor="white", lw=0.6, zorder=5))
+            ax.add_patch(Polygon([at + t * 1.9, at - t * 1.1 + n * 1.4, at - t * 0.3, at - t * 1.1 - n * 1.4], closed=True, facecolor="#0b4d12",
+                                 edgecolor="white", lw=0.6, zorder=5))
             placed.append(at)
     ax.plot(0, 0, marker="^", color="#111827", ms=11, mec="white", zorder=8)
     ax.set_xlim(-50, 50)
@@ -146,7 +148,8 @@ def main(argv=None):
     os.makedirs(out_dir, exist_ok=True)
     frames = AD.frames_of(a.split)
     dump = pickle.load(open(os.path.join(run_dir, f"token_{a.split}_live.pkl"), "rb"))["frames"]
-    assert [f["token"] for f in dump] == [f.token for f in frames], "the dump is not of these frames"
+    if [f["token"] for f in dump] != [f.token for f in frames]:
+        raise LaneError("the dump is not of these frames")
     QE = AD._qe()
     gpu = not a.no_gpu
     if gpu:
@@ -229,7 +232,8 @@ def main(argv=None):
     p, r = np.asarray(pos_rows["p"]), np.asarray(pos_rows["r"])
     positions = dict(nodes=len(pos_rows["off"]), off_lane_cell_share=float(np.mean(pos_rows["off"])), median_distance_m=float(np.median(pos_rows["dist"])),
                      share_over_half_m=float(np.mean(np.asarray(pos_rows["dist"]) > 0.5)), offset_slope=float(np.polyfit(r, p, 1)[0]) if len(r) > 2 else None)
-    forks = dict(per_frame=fk["forks"] / len(frames), share_with_a_jump=fk["with_jump"] / max(fk["forks"], 1), jump_share_of_links=fk["jumps"] / max(fk["links"], 1),
+    forks = dict(per_frame=fk["forks"] / len(frames), share_with_a_jump=fk["with_jump"] / max(fk["forks"], 1),
+                 jump_share_of_links=fk["jumps"] / max(fk["links"], 1),
                  polylines_per_frame=fk["polylines"] / len(frames), median_polyline_m=float(np.median(fk["lengths"])) if fk["lengths"] else None)
     worst = sorted(per_frame, key=lambda x: x["covered"] * 0.5 + x["good"] * 0.5)[: a.worst]
     for n, w in enumerate(worst):
@@ -238,12 +242,14 @@ def main(argv=None):
         pred = RO.graph(t, d, v, RO.Decode(**dec))
         lines = [np.asarray(l, float)[:, :2] for l in QE.to_raw(QE.readout(pred, 0.5, 0.5)[0])["pts"] if len(l) > 1]
         own = [(np.asarray(pc["pts"], float), np.asarray(pc.get("tier", []), int) == 1) for pc in GtGenerator.load_lane(fr.token)["pieces"]]
-        picture(os.path.join(out_dir, f"worst_{n + 1}.png"), f"{a.run}, scene {w['scene']}, {str(fr.token)[:8]}: covered {w['covered']:.0%}, true length within 1 m {w['good']:.0%}",
+        picture(os.path.join(out_dir, f"worst_{n + 1}.png"),
+                f"{a.run}, scene {w['scene']}, {str(fr.token)[:8]}: covered {w['covered']:.0%}, true length within 1 m {w['good']:.0%}",
                 [np.asarray(g, float)[:, :2] for g in fr.gt["pts"] if len(g) > 1], [(q, m) for q, m in own if len(m) and m.any()], lines)
     res = json.load(open(os.path.join(run_dir, "result.json"))) if os.path.exists(os.path.join(run_dir, "result.json")) else None
     out = dict(run=a.run, split=a.split, frames=len(frames), radius_m=R_STAGE, stages=stages, positions=positions, forks=forks, worst=worst)
     json.dump(out, open(os.path.join(out_dir, "diagnose.json"), "w"), indent=1)
-    md = [f"# {a.run}: stage check on {a.split} ({len(frames)} frames)", "", "## Where the true lanes get lost (share of ground-truth points within 1.5 m of the stage)", "",
+    md = [f"# {a.run}: stage check on {a.split} ({len(frames)} frames)", "",
+          "## Where the true lanes get lost (share of ground-truth points within 1.5 m of the stage)", "",
           "| stage | all | outside intersections | inside intersections |", "|---|---|---|---|"]
     md += [f"| {s} | {v['all']:.1%} | {v['outside_intersections']:.1%} | {v['inside_intersections']:.1%} |" for s, v in stages.items()]
     md += ["", "Node targets leave intersections out by design: connectors there come from long links.", "", "## Node positions (delivered nodes)", ""]
@@ -251,7 +257,8 @@ def main(argv=None):
     md += ["", "## Forks and fragments", ""] + [f"- {k.replace('_', ' ')}: {v:.3f}" for k, v in forks.items() if isinstance(v, float)]
     md += ["", "## Worst frames", ""] + [f"![{n + 1}](worst_{n + 1}.png)" for n in range(len(worst))]
     if res:
-        md += ["", "## Scores", "", ", ".join(f"{k.split('.')[-1]} {v:.4f}" for k, v in res.get("numbers", {}).items() if k.split(".")[-1] in ("topo_F1", "F1@1.0", "lanes_found", "junction_F1", "vert100_dp"))]
+        md += ["", "## Scores", "",
+               ", ".join(f"{k.split('.')[-1]} {v:.4f}" for k, v in res.get("numbers", {}).items() if k.split(".")[-1] in ("topo_F1", "F1@1.0", "lanes_found", "junction_F1", "vert100_dp"))]
     open(os.path.join(out_dir, "summary.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
     print("written", out_dir)
     print(json.dumps(dict(stages=stages, positions=positions, forks=forks)))

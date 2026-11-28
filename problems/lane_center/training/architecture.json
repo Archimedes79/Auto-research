@@ -115,8 +115,7 @@
    "row": 0,
    "code": [
     "net/model/qnodes.py::NodeHead",
-    "net/model/qgraph.py::QGraph",
-    "net/model/qpredict.py"
+    "net/model/qgraph.py::QGraph"
    ],
    "note": "per cell: existence logit, offset, direction, 8 flag logits, section-start and long-link scores, a 64-d node token; in stage 2 the loss of the token head reaches it (D120), B' keeps its own node loss"
   },
@@ -706,6 +705,7 @@
   "net/tests/mutant.py": "helper of the textual mutants: a mutated copy stands in for its module (in a child process or in the test's own)",
   "evaluation/gpu_gate.py": "helper: wait until the GPU has room before a GPU evaluation step (D100)",
   "evaluation/pmap.py": "helper: order-keeping parallel map over a fork pool for CPU scoring",
+  "net/prep/errors.py": "helper: LaneError, the refusal of an argument, a config, a stored file or a path",
   "evaluation/tests/": "tests of the evaluation modules (problem.json tests)",
   "tools/": "pictures of graphs over BEV and camera (tools/viz); no part of the delivered path",
   "training/bflc_paths.py": "the problem's paths (its root is where the package lane_center lies), imported by every module",

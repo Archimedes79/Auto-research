@@ -16,6 +16,7 @@ import pickle
 import numpy as np
 
 from lane_center.training import bflc_paths as BP  # where code, data and runs are
+from lane_center.net.prep.errors import LaneError
 
 ROOT = BP.ROOT
 D = BP.B123
@@ -63,7 +64,8 @@ class Frames:
     rows)"""
 
     def __init__(self, split="train", ks=None):
-        assert split in SPLITS, (split, SPLITS)
+        if split not in SPLITS:
+            raise LaneError(f"split {split!r}: one of {SPLITS}")
         self.mean, self.std = norm_stats()
         if split == "train":
             self.part = "train"
@@ -93,7 +95,7 @@ def _selftest():
     try:
         Frames("oof0")
         raise SystemExit("an unknown split was accepted")
-    except AssertionError:
+    except LaneError:
         pass
     print("frames selftest ok: train and val_clean rows, normalisation, one read per file")
 

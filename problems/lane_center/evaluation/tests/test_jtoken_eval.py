@@ -42,6 +42,7 @@ from lane_center.evaluation import lane_predict as PR  # noqa: E402
 from lane_center.net.prep import lane_ptok_data as LP  # noqa: E402
 from lane_center.net.model import lane_readout as RO  # noqa: E402
 from lane_center.net.prep import lane_tokcache as LC  # noqa: E402
+from lane_center.net.prep.errors import LaneError  # noqa: E402
 from lane_center.net.tests.merged_source import must_fail  # noqa: E402
 
 torch.set_num_threads(2)
@@ -133,7 +134,8 @@ def test_keep_rule():
     assert QE.kept(pred, 0.5, 0.5)[0].all(), "the scorer keeps every node the writer wrote (e > 0.5)"
     out, tok = stub_out(K, {0: {2: 0.8}}, [0.5, 0.5, 0.5, 0.5])
     assert len(pred_of(out, tok)[0]["nodes"]["pos"]) == 0, "p_none = 0.50 exactly: no node is kept (the card's p_none < 0.5)"
-    print("keep_rule: p_none 0.49 kept (e 0.51), 0.50 and 0.90 not; a link to a dropped node is dropped; the writer never hands the scorer a node at e <= 0.5: ok")
+    print("keep_rule: p_none 0.49 kept (e 0.51), 0.50 and 0.90 not; a link to a dropped node is dropped; the writer never hands the scorer a node at "
+          "e <= 0.5: ok")
 
 
 def test_decode_fork():
@@ -199,7 +201,8 @@ def test_decode_variant():
     # delivers another graph
     f32 = np.float32
     th = dict(token="t", pnone=np.array([0.1, 0.1, 0.6, 0.1, 0.1], f32), none_cls=np.array([[0.2, 0.4, 0.1, 0.1, 0.1], [1.0] * 5], f32),
-              cand=dict(src=np.array([0, 1, 3, 3], np.int16), dst=np.array([1, 3, 2, 4], np.int16), p=np.array([0.3, 0.4, 0.5, 0.5], f32), long=np.zeros(4, bool), a=np.full(4, THIRD, f32), b=np.full(4, THIRD, f32)))
+              cand=dict(src=np.array([0, 1, 3, 3], np.int16), dst=np.array([1, 3, 2, 4], np.int16), p=np.array([0.3, 0.4, 0.5, 0.5], f32),
+                        long=np.zeros(4, bool), a=np.full(4, THIRD, f32), b=np.full(4, THIRD, f32)))
     v5 = np.ones(5, bool)
     got_th = RO.decode_variant(th, v5, link_thr=0.3, keep_thr=0.6)
     want = {(0, 1), (1, 3), (3, 4)}
@@ -229,7 +232,8 @@ def test_decode_variant():
         n_rec += len(fr_["rec"]["src"])
     assert n_rec > 0
     print(f"decode_variant: the defaults equal the record decode exactly (hand frame and {n_rec} links of a real head on 3 frames), a lower link threshold only adds links, the none gate off adds the links of sources whose none mass is above them, a higher keep "
-          "threshold adds nodes (e shifted so that the scorer keeps them), thresholds below the candidates and a dump of before the variants refused, check_record catches a record that is not the default variant; a hand frame on "
+          "threshold adds nodes (e shifted so that the scorer keeps them), thresholds below the candidates and a dump of before the variants refused, "
+          "check_record catches a record that is not the default variant; a hand frame on "
           "the thresholds (p = 0.3, p = p(none), p_none = 0.6) kills the mutants p > thr, p > p(none), p_none <= keep: ok")
 
 
@@ -259,7 +263,8 @@ def test_decode_perclass():
     short, long_ = [(0, 1, 0.35), (1, 2, 0.25), (2, 3, 0.12)], [(0, 4, 0.35), (1, 5, 0.25), (2, 5, 0.08)]
     c = short + long_
     th = dict(token="t", pnone=np.full(6, 0.1, f32), none_cls=np.zeros((2, 6), f32),
-              cand=dict(src=np.array([x[0] for x in c], np.int16), dst=np.array([x[1] for x in c], np.int16), p=np.array([x[2] for x in c], f32), long=np.array([0, 0, 0, 1, 1, 1], bool),
+              cand=dict(src=np.array([x[0] for x in c], np.int16), dst=np.array([x[1] for x in c], np.int16), p=np.array([x[2] for x in c], f32),
+                        long=np.array([0, 0, 0, 1, 1, 1], bool),
                         # gt_long: a GT-chord class lying around (1 -> 2 long by GT, 2 -> 5 short by GT)
                         a=np.full(6, THIRD, f32), b=np.full(6, THIRD, f32), gt_long=np.array([0, 1, 0, 1, 1, 0], bool)))
     v6 = np.ones(6, bool)
@@ -312,7 +317,8 @@ def test_dump_roundtrip():
     out = PR.run_head(m, sb, "cpu")
     toks = []
     for b in range(3):
-        toks.append(dict(pos=sb["pos"][b].double().numpy(), dirv=sb["dirv"][b].double().numpy(), e_p=sb["e"][b].sigmoid().double().numpy(), flags_p=sb["flags"][b].sigmoid().double().numpy(),
+        toks.append(dict(pos=sb["pos"][b].double().numpy(), dirv=sb["dirv"][b].double().numpy(), e_p=sb["e"][b].sigmoid().double().numpy(),
+                         flags_p=sb["flags"][b].sigmoid().double().numpy(),
                          s_p=sb["s"][b].sigmoid().double().numpy(), cell=np.arange(48), valid=sb["valid"][b].numpy()))
     frames = RO.batch_dump(out, dict(token=["a", "b", "c"], row=torch.arange(3), tokens_np=toks))
     rec, pr = JK.decode(out), JK.probs(out)
@@ -334,7 +340,8 @@ def test_writer_no_gt():
     out, tok = stub_out(K, {0: {1: 0.8}, 1: {2: 0.8}}, [0.1] * K)
     pred, f = pred_of(out, tok)
     assert list(inspect.signature(RO.frame_prediction).parameters) == ["tokens", "f", "decode", "keep_thr"], "the writer's inputs are the tokens and the dump frame"
-    gt_leaks = {"section": lambda nd: nd.update(section=np.arange(len(nd["pos"]))), "flags": lambda nd: nd.update(flags=np.ones_like(nd["flags"])), "pos": lambda nd: nd.update(pos=nd["pos"] + 0.7),
+    gt_leaks = {"section": lambda nd: nd.update(section=np.arange(len(nd["pos"]))), "flags": lambda nd: nd.update(flags=np.ones_like(nd["flags"])),
+                "pos": lambda nd: nd.update(pos=nd["pos"] + 0.7),
                 "extra field": lambda nd: nd.update(piece=np.zeros(len(nd["pos"]), int)), "s": lambda nd: nd.update(s=np.ones_like(nd["s"]))}
     real = LP.to_pred
     for name, leak in gt_leaks.items():
@@ -345,7 +352,8 @@ def test_writer_no_gt():
         with patched((LP, "to_pred", mutant)):
             must_fail(RO.frame_prediction, tok, f, "rec")
     gt_links = dict(src=np.array([1]), dst=np.array([0]), p=np.ones(1), long=np.zeros(1, bool), a=np.full(1, 1 / 3), b=np.full(1, 1 / 3), curves=None)
-    for name, leak in (("links replaced by GT links", lambda p_: p_.update(links=gt_links)), ("e set to 1", lambda p_: p_["nodes"].update(e=np.ones_like(p_["nodes"]["e"]))),
+    for name, leak in (("links replaced by GT links", lambda p_: p_.update(links=gt_links)),
+                       ("e set to 1", lambda p_: p_["nodes"].update(e=np.ones_like(p_["nodes"]["e"]))),
                        ("cell changed", lambda p_: p_["nodes"].update(cell=p_["nodes"]["cell"] + 1))):
         def mutant2(frame, keep, e_node, links, flags=None, leak=leak):
             p_ = real(frame, keep, e_node, links, flags)
@@ -363,7 +371,8 @@ def test_writer_no_gt():
     tok2 = dict(tok, piece=np.arange(K), gt_id=np.arange(K), gt_flags=np.ones((K, 8)))
     p2 = RO.frame_prediction(tok2, f, "rec")
     assert all(np.array_equal(pred["nodes"][k], p2["nodes"][k]) for k in pred["nodes"]) and np.array_equal(pred["links"]["src"], p2["links"]["src"])
-    print("writer_no_gt: a GT section / flag / position / s / extra field / assignment in the writer is caught by check_writer (6 mutants), links replaced by GT links / e set to 1 / a changed cell by frame_prediction (3 more); GT fields in the token dict change nothing: ok")
+    print("writer_no_gt: a GT section / flag / position / s / extra field / assignment in the writer is caught by check_writer (6 mutants), links replaced by "
+          "GT links / e set to 1 / a changed cell by frame_prediction (3 more); GT fields in the token dict change nothing: ok")
 
 
 def test_numbers():
@@ -386,10 +395,15 @@ def test_numbers():
         with patched((E.ST, "paired_draws", lambda fa, fb, d, keys: {})):
             QE.paired(jr([1, 1, 1], [0, 3, 0]), jr([1, 1, 0], [0, 3, 0]), fr2)
     assert len(draws) == 3 and draws[0] == draws[1] == draws[2], f"paired_junction and qgraph_eval.paired (bootstrap + topo) draw the same scenes, B and seed: {draws}"
-    assert abs(pj["a"] - 0.4) < 1e-12 and pj["b"] == 0.0 and abs(pj["diff"] - 0.4) < 1e-12 and (pj["lo"], pj["hi"]) == (0.0, 1.0) and 0.7 < pj["p_a_better"] < 0.8, pj    # draws: {0,0} +1, {1,1} 0, mixed +0.4
+    # draws: {0,0} +1, {1,1} 0, mixed +0.4
+    assert abs(pj["a"] - 0.4) < 1e-12 and pj["b"] == 0.0 and abs(pj["diff"] - 0.4) < 1e-12 and (pj["lo"], pj["hi"]) == (0.0, 1.0) and 0.7 < pj["p_a_better"] < 0.8, pj
     assert all(v["diff"] == v["lo"] == v["hi"] == 0.0 for v in E.paired_junction(jr([1, 1, 1], [0, 3, 0]), jr([1, 1, 1], [0, 3, 0]), fr2).values())
     assert E.parse_cell("0.2,0.05,0.6,off") == (0.2, 0.05, 0.6, False) and E.parse_args(["score", "--run", "h", "--seed", "0"]).ref_cell is None
-    must_fail(E.parse_args, ["score", "--run", "h", "--seed", "0", "--link-thr", "0.2", "--ref-cell", "0.2,0.2,0.6,maybe"])
+    try:
+        E.parse_args(["score", "--run", "h", "--seed", "0", "--link-thr", "0.2", "--ref-cell", "0.2,0.2,0.6,maybe"])
+        raise RuntimeError("accepted although it must be refused (the none gate 'maybe')")
+    except SystemExit as e:
+        assert e.code == 2, e
     # a reference cell needs a variant (refused before anything is read)
     must_fail(E.score, E.parse_args(["score", "--run", "h", "--seed", "0", "--ref-cell", "0.2,0.2,0.6,off"]))
     # gpu_free: quiet = little memory used and no compute process on the GPU but this one and its parents
@@ -412,7 +426,8 @@ def test_numbers():
         fid = DU.file_id(os.path.join(d, "f.bin"))
         assert fid["sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" and fid["mtime"].endswith("UTC"), fid
     print("numbers: the samples, the paired junction F1 on a hand case "
-          "(pooled counts 0.4, interval 0 .. 1; a = b gives 0; the draws (scenes, B, seed) of qgraph_eval.paired), --ref-cell parsed and refused without a variant, gpu_free without this process and its parents, stamped result files, "
+          "(pooled counts 0.4, interval 0 .. 1; a = b gives 0; the draws (scenes, B, seed) of qgraph_eval.paired), --ref-cell parsed and refused without a "
+          "variant, gpu_free without this process and its parents, stamped result files, "
           "the dump identity: ok")
 
 
@@ -478,9 +493,13 @@ def test_sweep():
         toks = [DU.open_cache("val", 0)[i]["tokens_np"] for i in range(3)]
         d, planted = _plant_pnone(os.path.join(runs, "h", "token_val_n3.pkl"), toks)
         sw = ["sweep", "--run", "h", "--seed", "0"]
-        gone = (["ensemble", "--runs", "h,g", "--seed", "0"], ["anatomy", "--run", "h", "--seed", "0"], ["live-diff", "--run", "h", "--seed", "0", "--against", "g"], ["check-layer1", "--seed", "0"],
-                ["score", "--run", "h", "--seed", "0", "--argmax"], ["dump", "--run", "h", "--seed", "0", "--drop", "0.17"], ["score", "--run", "h", "--seed", "0", "--drop-seed", "1"])     # the diagnostics of closed cards (tag v1)
-        for bad in (sw + ["--max", "3"], sw + ["--split", "val", "--grid", "default"], ["ctl", "--seed", "0", "--ident", "e292_a"], ["fixture", "--seed", "0", "--split", "val"], ["check-parity", "--run", "h", "--seed", "0"]) + gone:
+        gone = (["ensemble", "--runs", "h,g", "--seed", "0"], ["anatomy", "--run", "h", "--seed", "0"],
+                ["live-diff", "--run", "h", "--seed", "0", "--against", "g"], ["check-layer1", "--seed", "0"],
+                # the diagnostics of closed cards (tag v1)
+                ["score", "--run", "h", "--seed", "0", "--argmax"], ["dump", "--run", "h", "--seed", "0", "--drop", "0.17"],
+                ["score", "--run", "h", "--seed", "0", "--drop-seed", "1"])
+        for bad in (sw + ["--max", "3"], sw + ["--split", "val", "--grid", "default"], ["ctl", "--seed", "0", "--ident", "e292_a"],
+                    ["fixture", "--seed", "0", "--split", "val"], ["check-parity", "--run", "h", "--seed", "0"]) + gone:
             # --split is required; the 24-cell grid and the commands ctl / fixture / check-parity are gone (D117; argparse exits)
             try:
                 E.parse_args(bad)
@@ -496,7 +515,8 @@ def test_sweep():
         pcell = {(r["link_thr"], r["link_thr_long"], r["keep_thr"]): r for r in prow}
         assert os.path.basename(pp) == "h_token_sweep_perclass_n3.json" and pc["grid"] == "perclass" and list(pcell) == [x[:3] for x in grid] and not any(r["none_gate"] or r["record"] for r in prow), list(pcell)
         assert (pc["every"], pc["max"]) == (1, 3) and "drop" not in pc and pc["dump"]["sha256"] and "steps" in pc and all(r["frames"] == 3 for r in prow), pc.keys()
-        assert all(list(r) == ["link_thr", "link_thr_long", "keep_thr", "none_gate", "record", "frames", "kept_nodes_per_frame", "links_per_frame", *E.SWEEP_KEYS, *E.JUNCTION_KEYS, "junction_points_per_frame", "long_links_per_frame",
+        assert all(list(r) == ["link_thr", "link_thr_long", "keep_thr", "none_gate", "record", "frames", "kept_nodes_per_frame", "links_per_frame",
+                               *E.SWEEP_KEYS, *E.JUNCTION_KEYS, "junction_points_per_frame", "long_links_per_frame",
                                "node_link_long_P", "node_link_long_R"] for r in prow), "the per-class table keeps its rows and keys"
         assert all(np.isfinite(r[k]) for r in prow for k in E.JUNCTION_KEYS + ("junction_points_per_frame", "long_links_per_frame")), "the junction numbers and the long links of every row"
         # --jobs 3: the same table, the same order (forked cells; jobs 1 is the call above)
@@ -561,7 +581,8 @@ def test_every():
         c = E.score(E.parse_args(["score", "--run", "h", "--seed", "0", "--every", "3", "--max", "3"]), runs, out)
         assert sorted(os.listdir(out)) == ["h_token_card_rec_every3_n3.json"], os.listdir(out)
         fr = QE.val_frames()
-        want = E.score_preds([RO.frame_prediction(t, f, "rec") for t, f in zip(toks, d["frames"])], [fr[i] for i in (0, 3, 6)], log=lambda *a, **k: None)["graph"]
+        want = E.score_preds([RO.frame_prediction(t, f, "rec") for t, f in zip(toks, d["frames"])], [fr[i] for i in (0, 3, 6)], log=lambda *a,
+                             **k: None)["graph"]
         assert c["frames"] == 3 and all(abs(c["metrics"][k] - want[k]) < 1e-12 for k in E.KEYS), "the card scores frames 0, 3, 6"
         # the record cell and the cell of the variant card below
         with patched((E, "SWEEP_GRIDS", dict(perclass=[(0.3, 0.3, 0.5, True), (0.1, 0.1, 0.6, False)]))):
@@ -569,7 +590,8 @@ def test_every():
         assert os.path.exists(os.path.join(out, "h_token_sweep_perclass_every3_n3.json")) and tab["frames"] == 3 and len(tab["rows"]) == 2
         rec = next(r for r in tab["rows"] if r["record"])
         assert abs(rec["topo_F1"] - want["topo_F1"]) < 1e-12, "the record cell of the sweep is the record card on the same frames"
-        v = E.score(E.parse_args(["score", "--run", "h", "--seed", "0", "--every", "3", "--max", "3", "--link-thr", "0.1", "--keep-thr", "0.6", "--no-none-gate"]), runs, out)
+        v = E.score(E.parse_args(["score", "--run", "h", "--seed", "0", "--every", "3", "--max", "3", "--link-thr", "0.1", "--keep-thr", "0.6",
+                                  "--no-none-gate"]), runs, out)
         row = next(r for r in tab["rows"] if not r["record"])
         assert all(abs(v["metrics"][k] - row[k]) < 1e-12 for k in E.SWEEP_KEYS), "a variant card equals its sweep cell"
         assert all(abs(v["info"]["record"][k] - want[k]) < 1e-12 for k in E.KEYS) and "topo_F1" in v["info"]["paired_vs_record"] and v["info"]["record_vs_stored_card"]["topo_F1"] == 0.0, "the record beside the variant"
@@ -588,9 +610,13 @@ def test_every():
         assert all(abs(pvr[k]["diff"] - (w["metrics"][k] - d0["graph"][k])) < 1e-12 and np.isfinite(pvr[k]["lo"]) and np.isfinite(pvr[k]["hi"]) for k in ("topo_F1", "junction_F1")), pvr
         # long = short: the name of the card v, never overwritten
         must_fail(E.score, E.parse_args(pv[:9] + ["--link-thr", "0.1", "--link-thr-long", "0.1", "--keep-thr", "0.6", "--no-none-gate"]), runs, out)
-    print("every: the TRAIN sample every third = 291 frames; dump --every 3 --max 3 takes VAL frames 0, 3, 6 (file token_val_every3_n3.pkl, meta every / idx / tokens, never overwritten), score and sweep read it back (names ..._every3_n3), the card and the sweep's record cell equal a direct scoring of frames 0, 3, 6, "
-          "a variant card equals its sweep cell and carries the record of the same dump (paired, against the stored record card); a per-class card (_ltl0.05) equals a direct scoring of the per-class decode and "
-          "carries its reference cell (planted p_none; a cell that differs in every field = a direct scoring of its decode) with the paired topo / junction F1 (diff = card - reference); a long threshold equal to the short one is the card of before: ok")
+    print("every: the TRAIN sample every third = 291 frames; dump --every 3 --max 3 takes VAL frames 0, 3, 6 (file token_val_every3_n3.pkl, meta every / idx / "
+          "tokens, never overwritten), score and sweep read it back (names ..._every3_n3), the card and the sweep's record cell equal a direct scoring of "
+          "frames 0, 3, 6, "
+          "a variant card equals its sweep cell and carries the record of the same dump (paired, against the stored record card); a per-class card (_ltl0.05) "
+          "equals a direct scoring of the per-class decode and "
+          "carries its reference cell (planted p_none; a cell that differs in every field = a direct scoring of its decode) with the paired topo / junction F1 "
+          "(diff = card - reference); a long threshold equal to the short one is the card of before: ok")
 
 
 def test_score_max():
@@ -622,7 +648,7 @@ def test_score_max():
         pickle.dump(d, open(os.path.join(runs, "h", "token_val_n3.pkl"), "wb"))
         try:
             E.score(E.parse_args(["score", "--run", "h", "--seed", "0", "--max", "3"]), runs, out)
-        except AssertionError as e:
+        except LaneError as e:
             assert "not the dump of this read-out" in str(e), e
         else:
             raise RuntimeError("a dump of another run was scored")
@@ -634,7 +660,8 @@ def test_score_max():
         d["meta"].update(drop=0.0)
         pickle.dump(d, open(os.path.join(runs, "h", "token_val_n3.pkl"), "wb"))
         assert E.score(E.parse_args(["score", "--run", "h", "--seed", "0", "--max", "3"]), runs, out)["metrics"] == c["metrics"], "a stored dump that names --drop 0 reads as before"
-    print("score_max: dump --max 3, score --max 3: the card in the out folder; a dump of another run and a dump made with --drop are refused, a stored dump with drop 0 reads: ok")
+    print("score_max: dump --max 3, score --max 3: the card in the out folder; a dump of another run and a dump made with --drop are refused, a stored dump "
+          "with drop 0 reads: ok")
 
 
 def test_graphs():
@@ -665,8 +692,10 @@ def test_graphs():
         assert sorted(r0) == ["gt", "k", "man_pts", "n_man", "row", "scene", "sys", "token"] and sorted(r0["sys"]) == ["S1", "S1_v"] and sorted(r0["gt"][0]) == ["kinds", "pts", "tier", "vis"] and r0["gt"][0]["tier"].dtype == np.int8
         ds = DU.open_cache("val", 0)
         d = pickle.load(open(os.path.join(runs, "h", "token_val_n3.pkl"), "rb"))
-        want = E.score_preds([RO.frame_prediction(ds[i]["tokens_np"], f, "rec") for i, f in enumerate(d["frames"])], frames, log=lambda *x, **k: None)["graph"]["topo_F1"]
-        want_v = E.score_preds([RO.frame_prediction(ds[i]["tokens_np"], RO.decode_variant(f, ds[i]["tokens_np"]["valid"], 0.1, 0.6, False, 0.05), "rec", 0.6) for i, f in enumerate(d["frames"])], frames, log=lambda *x, **k: None)["graph"]["topo_F1"]
+        want = E.score_preds([RO.frame_prediction(ds[i]["tokens_np"], f, "rec") for i, f in enumerate(d["frames"])], frames, log=lambda *x,
+                             **k: None)["graph"]["topo_F1"]
+        want_v = E.score_preds([RO.frame_prediction(ds[i]["tokens_np"], RO.decode_variant(f, ds[i]["tokens_np"]["valid"], 0.1, 0.6, False, 0.05), "rec",
+                                                    0.6) for i, f in enumerate(d["frames"])], frames, log=lambda *x, **k: None)["graph"]["topo_F1"]
         assert abs(tab["sys"]["S1"]["pooled_topo_F1"] - want) < 1e-12 and len(tab["sys"]["S1"]["topo_F1"]) == 3 and tab["sys"]["S1_v"]["decode"] == "rec_lt0.1_ltl0.05_kt0.6_nng", tab["sys"]["S1"]
         assert abs(tab["sys"]["S1_v"]["pooled_topo_F1"] - want_v) < 1e-12, "the variant's graphs are the per-class decode"
         swapped = dict(doc, frames=[doc["frames"][1], doc["frames"][0], doc["frames"][2]])
@@ -786,7 +815,8 @@ def test_choose_cell():
     the window T - 0.005; the highest junction F1 in it; a tie in junction F1 to the cell nearest the reference (short first); equal distances to the higher
     threshold; no eligible cell: the reference cell; two tables: the mean row by row; 6 textual mutants. `choose-cell`: the table of a run folder, the json name
     (one run, two runs, another reference), never overwritten (a stored choice is recomputed and printed; another cell refused), a default-grid table refused"""
-    base = {(0.3, 0.2, 0.6): (0.660, 0.25, 0.70, 0.04), (0.2, 0.2, 0.6): (0.668, 0.26, 0.70, 0.05), (0.1, 0.05, 0.7): (0.700, 0.30, 0.70, 0.06), (0.3, 0.05, 0.5): (0.690, 0.30, 0.68, 0.01),
+    base = {(0.3, 0.2, 0.6): (0.660, 0.25, 0.70, 0.04), (0.2, 0.2, 0.6): (0.668, 0.26, 0.70, 0.05), (0.1, 0.05, 0.7): (0.700, 0.30, 0.70, 0.06),
+            (0.3, 0.05, 0.5): (0.690, 0.30, 0.68, 0.01),
             (0.3, 0.1, 0.6): (0.6645, 0.26, 0.70, 0.03), (0.1, 0.3, 0.6): (0.662, 0.40, 0.70, 0.01)}
     # T 0.668 (0.2, 0.2, 0.6: dup 0.05 eligible); (0.1, 0.05, 0.7) dup 0.06, (0.3, 0.05, 0.5) lanes 0.68 < 0.69 not; (0.1, 0.3, 0.6) under the window
     a_ = _cell_rows(base)
@@ -795,7 +825,8 @@ def test_choose_cell():
     c_ = _cell_rows({(0.3, 0.2, 0.5): (0.60, 0.3, 0.70, 0.0), (0.3, 0.2, 0.25): (0.70, 0.3, 0.70, 0.0), (0.3, 0.2, 0.75): (0.70, 0.3, 0.70, 0.0)})
     # the second seed: (0.3, 0.1, 0.6) lower, the mean 0.65725 under the window
     d_ = _cell_rows({**base, (0.3, 0.1, 0.6): (0.650, 0.26, 0.70, 0.03)})
-    cases = [(([a_],), (0.3, 0.1, 0.6, False)), (([b_],), (0.2, 0.3, 0.6, False)), (([c_], (0.3, 0.2, 0.5, False)), (0.3, 0.2, 0.75, False)), (([a_, d_],), (0.2, 0.2, 0.6, False)),
+    cases = [(([a_],), (0.3, 0.1, 0.6, False)), (([b_],), (0.2, 0.3, 0.6, False)), (([c_], (0.3, 0.2, 0.5, False)), (0.3, 0.2, 0.75, False)),
+             (([a_, d_],), (0.2, 0.2, 0.6, False)),
              (([_cell_rows({k: v[:3] + (0.06,) for k, v in base.items()})],), E.D115)]
     got = [E.pick_cell(*x)["cell"] for x, _ in cases]
     assert got == [w for _, w in cases], got
@@ -805,8 +836,10 @@ def test_choose_cell():
     must_fail(E.pick_cell, [a_, b_])                                                         # other cells
     must_fail(E.pick_cell, [a_], (0.3, 0.3, 0.6, False))                                     # the reference cell is not in the table
     mut = {"dup_frac < 0.05": ('r["dup_frac"] <= CHOOSE_DUP', 'r["dup_frac"] < CHOOSE_DUP'), "no window": ("T - CHOOSE_WINDOW)", "T)"),
-           "ties long before short": ("abs(c[0] - ref[0]), abs(c[1] - ref[1])", "abs(c[1] - ref[1]), abs(c[0] - ref[0])"), "no lanes bound": (' and r["lanes_found"] >= rows[ref]["lanes_found"] - CHOOSE_LANES', ""),
-           "no junction key": ('-rows[c]["junction_F1"], ', ""), "the lower thresholds on a tie": ("-c[0], -c[1], -c[2]", "c[0], c[1], c[2]"), "the first table only": ("sum(t[c][k] for t in cells) / len(cells)", "cells[0][c][k]")}
+           "ties long before short": ("abs(c[0] - ref[0]), abs(c[1] - ref[1])", "abs(c[1] - ref[1]), abs(c[0] - ref[0])"),
+           "no lanes bound": (' and r["lanes_found"] >= rows[ref]["lanes_found"] - CHOOSE_LANES', ""),
+           "no junction key": ('-rows[c]["junction_F1"], ', ""), "the lower thresholds on a tie": ("-c[0], -c[1], -c[2]", "c[0], c[1], c[2]"),
+           "the first table only": ("sum(t[c][k] for t in cells) / len(cells)", "cells[0][c][k]")}
     for name, (old, new) in mut.items():
         fn = _mutant(E.pick_cell, old, new)
         assert [fn(*x)["cell"] for x, _ in cases] != [w for _, w in cases], name
@@ -817,7 +850,8 @@ def test_choose_cell():
         # a table without the per-class grid
         E.write_json(os.path.join(runs, "x", "token_sweep_perclass_train_every3.json"), dict(split="train", every=3, rows=a_))
         cc = lambda *x: E.choose_cell(E.parse_args(["choose-cell", "--runs", *x]), runs)  # noqa: E731
-        assert [cc("h")["cell"], cc("h,g")["cell"], cc("h", "--ref-cell", "0.3,0.05,0.5,off")["cell"]] == ["0.3,0.1,0.6,off", "0.2,0.2,0.6,off", "0.3,0.05,0.5,off"]      # the reference (0.3, 0.05, 0.5): lanes bound 0.67, its own topo F1 0.690 = T
+        # the reference (0.3, 0.05, 0.5): lanes bound 0.67, its own topo F1 0.690 = T
+        assert [cc("h")["cell"], cc("h,g")["cell"], cc("h", "--ref-cell", "0.3,0.05,0.5,off")["cell"]] == ["0.3,0.1,0.6,off", "0.2,0.2,0.6,off", "0.3,0.05,0.5,off"]
         names = sorted(os.listdir(os.path.join(runs, "h")))
         assert names == ["token_cell_perclass_train_every3.json", "token_cell_perclass_train_every3_mean_g.json",
                          "token_cell_perclass_train_every3_ref0.3_0.05_0.5_off.json", "token_sweep_perclass_train_every3.json"], names
@@ -848,10 +882,10 @@ def mutated(fn, old, new):
 
 
 def refused_with(fn, why, *a):
-    """fn(*a) must fail an assertion whose message holds `why`"""
+    """fn(*a) must fail an assertion or refuse its input (`LaneError`) with a message that holds `why`"""
     try:
         fn(*a)
-    except AssertionError as e:
+    except (AssertionError, LaneError) as e:
         assert why in str(e), (why, str(e))
         return
     raise RuntimeError(f"accepted although it must be refused ({why})")
@@ -901,7 +935,8 @@ def test_live():
         t = {q: v.clone() for q, v in live_tk.items()}
         t[k].view(-1)[1] = ~t[k].view(-1)[1] if k == "valid" else t[k].view(-1)[1] + 1
         assert PR.same_tokens_as_cache(t, fake, np.array([0])) == [False], k
-    for bad, why in ((["score", "--run", "h", "--seed", "0", "--ref-run", "h", "--ref-cache"], "give --live and --ref-run"), (["score", "--run", "h", "--seed", "0", "--live", "--ref-cache"], "give --live and --ref-run")):
+    for bad, why in ((["score", "--run", "h", "--seed", "0", "--ref-run", "h", "--ref-cache"], "give --live and --ref-run"),
+                     (["score", "--run", "h", "--seed", "0", "--live", "--ref-cache"], "give --live and --ref-run")):
         refused_with(E.score, why, E.parse_args(bad))                                                        # refused before anything is read
     for bad, why in ((["--bs", "4"], "give --live"), (["--live", "--bs", "0"], "a batch of at least 1")):
         refused_with(PR.dump, why, E.parse_args(["dump", "--run", "h", "--seed", "0", "--cpu"] + bad))
@@ -1041,7 +1076,7 @@ def test_live():
             try:
                 cm = E.score(E.parse_args(["score", "--run", "j", "--live"] + base_args), runs, os.path.join(tmp, "out_m"))
                 assert any(cm["metrics"][k] != own[k] for k in E.KEYS), "mutant survived: the cache's tokens give the same numbers"
-            except AssertionError as e:
+            except (AssertionError, LaneError) as e:
                 assert "mutant survived" not in str(e), e
         with patched((E, "SWEEP_GRIDS", grid1)):
             swj = json.load(open(E.sweep(E.parse_args(["sweep", "--run", "j", "--split", "val", "--grid", "perclass", "--live"] + base_args), runs, out)))
@@ -1109,7 +1144,8 @@ def test_live():
                                      ("c3", start, {}, "ran the node head of the start run s0"),
                                      ("c4", nodes_on, dict(b_state_sha256="0" * 64), "not the start run's file"),
                                      ("p2", nodes_on, dict(train_pyr=1), "ran the pyramid of the start run s0"),
-                                     ("p3", dict(nodes_on, **{pk: nodes_on[pk] + 0.01, ok_: nodes_on[ok_] + 0.01}), dict(train_pyr=1), "outside its node head and pyramid are not those of the start run s0")):
+                                     ("p3", dict(nodes_on, **{pk: nodes_on[pk] + 0.01, ok_: nodes_on[ok_] + 0.01}), dict(train_pyr=1),
+                                      "outside its node head and pyramid are not those of the start run s0")):
             joint(runs, name, sd, **dict(st_args, **extra))
             dump_live(runs, name, 1.0)
             refused(name, why)
@@ -1126,12 +1162,16 @@ def test_live():
           f"(two head batches, chunks 4 4 2) = the cache dump's records, tokens_exact, tokens_np = the cache's; the frame-order guard (its mutant accepts shuffled frames); score / sweep --live = the cache read-outs "
           f"with the live meta (topo F1 {c1['metrics']['topo_F1']:.4f}), the parity read with diff 0; the joint run (pos + 1 m, reversed, chunks 2 1): tokens_exact 0, scored on its own tokens (topo F1 {cj['metrics']['topo_F1']:.4f}; "
           f"the cache-token mutant caught), the sweep = a rebuild from its records, refused against a run of another B' batch, paired with one of the same; a z run with "
-          "a base b_state accepted; refused: a joint run on the cache path (dump, score, graphs), a fall-back to runs/e292_a_s0 (live_source mutant), a node head that did not move, a moved pyramid, another b_sha256, a frozen "
-          "run with a trained head, the cache dump under the live name; E393 (--b-state-from): the start run's b_state is the proof base (c and p accepted although the start's pyramid is not the B' file's), refused: a c run whose "
-          "pyramid moved, a node head of the start, another start file, a p run whose pyramid did not move, a p run with a tensor outside node head and pyramid moved: ok")
+          "a base b_state accepted; refused: a joint run on the cache path (dump, score, graphs), a fall-back to runs/e292_a_s0 (live_source mutant), a node "
+          "head that did not move, a moved pyramid, another b_sha256, a frozen "
+          "run with a trained head, the cache dump under the live name; E393 (--b-state-from): the start run's b_state is the proof base (c and p accepted "
+          "although the start's pyramid is not the B' file's), refused: a c run whose "
+          "pyramid moved, a node head of the start, another start file, a p run whose pyramid did not move, a p run with a tensor outside node head and "
+          "pyramid moved: ok")
 
 
-TESTS = [test_keep_rule, test_decode_fork, test_decode_variant, test_decode_perclass, test_dump_roundtrip, test_writer_no_gt, test_numbers, test_timing, test_sweep, test_every, test_score_max,
+TESTS = [test_keep_rule, test_decode_fork, test_decode_variant, test_decode_perclass, test_dump_roundtrip, test_writer_no_gt, test_numbers, test_timing,
+         test_sweep, test_every, test_score_max,
          test_graphs, test_ref_run, test_choose_cell, test_live]
 
 if __name__ == "__main__":

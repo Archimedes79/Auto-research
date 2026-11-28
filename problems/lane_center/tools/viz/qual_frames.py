@@ -25,6 +25,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
+from lane_center.net.prep.errors import LaneError
 
 BOX = 48.0                                                                       # half width of a BEV panel, m
 NEAR, FAR = 1.0, 2.0                                                             # the colour bands of a delivered point (m from the GT)
@@ -134,9 +135,11 @@ def render(spec, data, systems, table, out_dir):
         if j:
             a.set_yticklabels([])
     fig.text(0.5, 0.987, spec.get("title", spec["name"]), fontsize=10, weight="bold", ha="center", va="top")
-    fig.text(0.5, 0.958, f"VAL scene {rec['scene']} ({sc.get('name', '?')}: {sc.get('description', '')[:80]}), frame token {str(rec['token'])[:8]}, row {rec.get('row', k)}",
+    fig.text(0.5, 0.958,
+             f"VAL scene {rec['scene']} ({sc.get('name', '?')}: {sc.get('description', '')[:80]}), frame token {str(rec['token'])[:8]}, row {rec.get('row', k)}",
              fontsize=8, ha="center", va="top", color="#333333")
-    fig.text(0.035, 0.012, f"GT grey (arrows = travel direction), pale yellow band = own lane; delivered points green <= {NEAR:g} m, orange <= {FAR:g} m, red > {FAR:g} m "
+    fig.text(0.035, 0.012,
+             f"GT grey (arrows = travel direction), pale yellow band = own lane; delivered points green <= {NEAR:g} m, orange <= {FAR:g} m, red > {FAR:g} m "
              f"from GT; blue = GT not covered within {FAR:g} m.", fontsize=6.5, color="#444444")
     os.makedirs(out_dir, exist_ok=True)
     p = os.path.join(out_dir, spec["name"] + ".png")
@@ -150,7 +153,8 @@ def parse_systems(s):
     for part in s.split(","):
         key, _, label = part.partition("=")
         out.append((key.strip(), (label or key).strip()))
-    assert 1 <= len(out) <= 4, "--systems: 1 to 4 key=label pairs"
+    if not (1 <= len(out) <= 4):
+        raise LaneError("--systems: 1 to 4 key=label pairs")
     return out
 
 
@@ -171,7 +175,8 @@ def selftest():
         pickle.dump(data, open(fp, "wb"))
         json.dump([{"name": "u", "k": 0, "title": "cli"}], open(sp, "w"))
         assert main(["--frames", fp, "--spec", sp, "--systems", "a=A,b=B", "--out", td]) == [os.path.join(td, "u.png")]
-    print("qual_frames selftest ok: colour bands, system parsing, one picture through render and one through the command line (no camera tile without the dataset)")
+    print("qual_frames selftest ok: colour bands, system parsing, one picture through render and one through the command line (no camera tile without "
+          "the dataset)")
 
 
 def main(argv=None):
@@ -185,7 +190,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.selftest:
         return selftest()
-    assert a.frames and a.spec and a.systems and a.out, "--frames, --spec, --systems and --out are needed (or --selftest)"
+    if not (a.frames and a.spec and a.systems and a.out):
+        raise LaneError("--frames, --spec, --systems and --out are needed (or --selftest)")
     data = pickle.load(open(a.frames, "rb"))
     table = json.load(open(a.table)) if a.table else {}
     out = [render(s, data, parse_systems(a.systems), table, a.out) for s in json.load(open(a.spec))]

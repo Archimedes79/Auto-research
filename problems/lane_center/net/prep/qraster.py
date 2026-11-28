@@ -269,7 +269,8 @@ def _selftest():
     assert p.dtype == t.dtype == np.float32 and len(p) == 41 + 4 + 0 and np.allclose(np.linalg.norm(t, axis=1), 1) and np.allclose(t[:41], [0, 1]), (len(p),)
     # empty and degenerate graphs
     e = pixel_targets(dict(lines=dict(lane_divider=[line((1.0, 1.0))], road_divider=[], boundary=[]), pieces=[], events=[],
-                           areas=dict(road=[dict(exterior=np.zeros((2, 2)), holes=[], area=0.0), dict(exterior=sq(0, 0, 0, 0), holes=[], area=0.0)], intersection=[])))
+                           areas=dict(road=[dict(exterior=np.zeros((2, 2)), holes=[], area=0.0), dict(exterior=sq(0, 0, 0, 0), holes=[], area=0.0)],
+                                      intersection=[])))
     assert not e["lines_mask"].any() and (e["lines_dist"] == 2.0).all() and not e["events1"].any() and not e["road2"].any() and e["g05"].shape == (0, 2)
     print("qraster selftest ok")
 

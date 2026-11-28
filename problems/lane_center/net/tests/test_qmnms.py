@@ -77,7 +77,8 @@ def main():
         assert torch.isfinite(oz).all() and torch.isfinite(lz.grad).all() and float(lz.grad[0, 0, 1]) > 0.0, (v, oz, lz.grad)
         # e is tiny: logit(e x decay) = z + log(decay), decay = exp(-o^2 / sigma)
         assert v > -14.0 or abs(float(oz[0, 0, 1]) - (v - (1.0 - 1e-4 / 1.75) ** 2 / 0.1)) < 1e-3, (v, float(oz[0, 0, 1]))
-    print("test_qmnms ok: the layer equals the numpy reference on the nodes above the threshold; the gradient reaches the weaker node and both positions, none is dead at the extremes")
+    print("test_qmnms ok: the layer equals the numpy reference on the nodes above the threshold; the gradient reaches the weaker node and both positions, none "
+          "is dead at the extremes")
 
 
 if __name__ == "__main__":

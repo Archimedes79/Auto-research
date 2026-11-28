@@ -18,6 +18,7 @@ import torch
 from lane_center.training import bflc_paths as BP
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.model import lane_readout as RO
+from lane_center.net.prep.errors import LaneError
 
 NSAMPLE = 873                                                               # frames of a TRAIN read-out
 
@@ -91,28 +92,37 @@ def check_b(meta, ck, kw, runs=BP.RUNS):
     the parity read) ran the node head of the start (and its `b_state` when it has one). The start = `base_b`'s state, or (E393: a run started with args b_state_from) the b_state of that run under `runs` (its model.pt the file
     of args b_state_sha256). E393 train_pyr: the pyramid (`pyr.*`) ran moved from the start, every tensor outside the node head and the pyramid as at the start"""
     got, path = meta["b_source"], os.path.join(BP.resolve(base_b(kw)), "model.pt")
-    assert "b_sha256" not in ck["args"] or ck["args"]["b_sha256"] == file_id(path)["sha256"], f"{base_b(kw)}/model.pt is not the B' the run started from (args b_sha256)"
+    if "b_sha256" in ck["args"] and ck["args"]["b_sha256"] != file_id(path)["sha256"]:
+        raise LaneError(f"{base_b(kw)}/model.pt is not the B' the run started from (args b_sha256)")
     frm = ck["args"].get("b_state_from")
     if frm:
         sp = os.path.join(runs, frm, "model.pt")
-        assert file_id(sp)["sha256"] == ck["args"].get("b_state_sha256"), f"{sp} is not the start run's file the run started from (args b_state_sha256)"
+        if file_id(sp)["sha256"] != ck["args"].get("b_state_sha256"):
+            raise LaneError(f"{sp} is not the start run's file the run started from (args b_state_sha256)")
         start_sd, start_name = torch.load(sp, map_location="cpu", weights_only=False)["b_state"], f"the start run {frm}"
     else:
         start_sd, start_name = torch.load(path, map_location="cpu")["state"], base_b(kw)
     base = b_shas(start_sd)
     if "b_state" in ck:
-        assert {k: got[k] for k in B_SHAS} == b_shas(ck["b_state"]), "the live dump did not run the run's own B' (b_state)"
+        if {k: got[k] for k in B_SHAS} != b_shas(ck["b_state"]):
+            raise LaneError("the live dump did not run the run's own B' (b_state)")
     if ck["args"].get("train_pyr"):
-        assert "b_state" in ck, "a run that trained B''s pyramid carries no b_state"
+        if "b_state" not in ck:
+            raise LaneError("a run that trained B''s pyramid carries no b_state")
         rest = lambda sd: state_sha({k: v for k, v in sd.items() if not k.startswith(("nodes.", "pyr."))})  # noqa: E731
-        assert rest(ck["b_state"]) == rest(start_sd), f"the tensors of B' outside its node head and pyramid are not those of {start_name}"
-        assert state_sha(ck["b_state"], "pyr.") != state_sha(start_sd, "pyr."), f"a run that trained B''s pyramid ran the pyramid of {start_name}"
+        if rest(ck["b_state"]) != rest(start_sd):
+            raise LaneError(f"the tensors of B' outside its node head and pyramid are not those of {start_name}")
+        if state_sha(ck["b_state"], "pyr.") == state_sha(start_sd, "pyr."):
+            raise LaneError(f"a run that trained B''s pyramid ran the pyramid of {start_name}")
     else:
-        assert got["sha_frozen"] == base["sha_frozen"], f"the tensors of B' outside its node head are not those of {start_name}"
+        if got["sha_frozen"] != base["sha_frozen"]:
+            raise LaneError(f"the tensors of B' outside its node head are not those of {start_name}")
     if ck["args"].get("train_nodes"):
-        assert "b_state" in ck and got["sha_nodes"] != base["sha_nodes"], f"a run that trained B''s node head ran the node head of {start_name} (or carries no b_state)"
+        if not ("b_state" in ck and got["sha_nodes"] != base["sha_nodes"]):
+            raise LaneError(f"a run that trained B''s node head ran the node head of {start_name} (or carries no b_state)")
     else:
-        assert got["sha_nodes"] == base["sha_nodes"], f"a run with B''s node head frozen did not run the node head of {start_name}"
+        if got["sha_nodes"] != base["sha_nodes"]:
+            raise LaneError(f"a run with B''s node head frozen did not run the node head of {start_name}")
 
 
 def read_dump(a, runs, n_max):
@@ -120,7 +130,8 @@ def read_dump(a, runs, n_max):
     A live dump (`a.live`, its meta live) brings its own tokens (`tokens_np` of every record); the cache gives only the frames"""
     ck = torch.load(os.path.join(runs, a.run, "model.pt"), map_location="cpu", weights_only=False)
     args = ck["args"]
-    assert args["seed"] == a.seed, f"--seed {a.seed} does not match the run (seed {args['seed']})"
+    if args["seed"] != a.seed:
+        raise LaneError(f"--seed {a.seed} does not match the run (seed {args['seed']})")
     live = bool(live_sfx(a))
     path = dump_path(a, runs, n_max)
     d = pickle.load(open(path, "rb"))
@@ -128,14 +139,19 @@ def read_dump(a, runs, n_max):
     kw = cache_kw(args)
     ds = open_cache(a.split, kw["seed"], kw["ident"])
     idx = sample(len(ds), a.split, a.every)[: n_max or None]
-    assert not meta.get("drop"), f"{path} was made with --drop {meta.get('drop')}: the degraded read-out no longer exists (the tag v1 keeps it)"
-    assert meta["run"] == a.run and meta.get("model", "model.pt") == "model.pt" and meta.get("every", 1) == a.every and meta["idx"] == idx.tolist() and [f["token"] for f in fr] == [ds.tokens[i] for i in idx] \
-        and bool(meta.get("live")) == live, "the dump is not the dump of this read-out (run, model, frames, live)"
-    assert live or not joint_run(ck), "a joint run is read only with --live"
+    if meta.get("drop"):
+        raise LaneError(f"{path} was made with --drop {meta.get('drop')}: the degraded read-out no longer exists (the tag v1 keeps it)")
+    if not (meta["run"] == a.run and meta.get("model", "model.pt") == "model.pt" and meta.get("every", 1) == a.every and meta["idx"] == idx.tolist() and [f["token"] for f in fr] == [ds.tokens[i] for i in idx]
+            and bool(meta.get("live")) == live):
+        raise LaneError("the dump is not the dump of this read-out (run, model, frames, live)")
+    if not live and joint_run(ck):
+        raise LaneError("a joint run is read only with --live")
     if live:
         check_b(meta, ck, kw, runs)
     toks = [f["tokens_np"] for f in fr] if live else [ds[int(i)]["tokens_np"] for i in idx]          # live: the tokens this run's B' made for its head (the cache's are another B''s or another device's)
-    assert all(np.array_equal(f["cell"], t["cell"]) for f, t in zip(fr, toks)), "the dump's cells are not its tokens_np's" if live else "the dump's tokens are not the cache's (a stale dump or cache)"
+    if not all(np.array_equal(f["cell"], t["cell"]) for f, t in zip(fr, toks)):
+        raise LaneError("the dump's cells are not its tokens_np's" if live else "the dump's tokens are not the cache's (a stale dump or cache)")
     valid = [np.asarray(t["valid"], bool) for t in toks]                                             # the tokens the head saw
-    assert all(np.array_equal(v & (f["pnone"] < np.float32(RO.KEEP_THR)), f["keep"]) for v, f in zip(valid, fr)), "the valid tokens rebuilt from the cache are not the ones the dump's kept nodes came from"
+    if not all(np.array_equal(v & (f["pnone"] < np.float32(RO.KEEP_THR)), f["keep"]) for v, f in zip(valid, fr)):
+        raise LaneError("the valid tokens rebuilt from the cache are not the ones the dump's kept nodes came from")
     return dict(ck=ck, args=args, kw=kw, ds=ds, idx=idx, meta=meta, fr=fr, toks=toks, valid=valid, path=path, live=live)

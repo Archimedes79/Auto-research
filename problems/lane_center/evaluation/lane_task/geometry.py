@@ -140,18 +140,6 @@ class LaneGraph:
             return len(ids)
         return int(sum(len(simplify(p, tol)) for p in self.lines if len(p) >= 2))
 
-    def turning_deg(self, ds: float = 1.0) -> float:
-        """total absolute change of heading along all polylines in degrees (curviness)"""
-        tot = 0.0
-        for p in self.lines:
-            q = resample(p, ds)
-            if len(q) < 3:
-                continue
-            d = np.diff(q, axis=0)
-            a = np.unwrap(np.arctan2(d[:, 1], d[:, 0]))
-            tot += float(np.abs(np.diff(a)).sum())
-        return float(np.degrees(tot))
-
     def point_graph(self, ds: float = 1.0, link: float = 0.0):
         """(xy (N, 2), edges (M, 2) int) of the graph resampled every `ds`: consecutive points of a polyline are linked (both ways if
         not directed), end -> start of `edges`, and, when `link` > 0, ends / starts closer than `link` metres (the undirected

@@ -16,8 +16,10 @@ ROOT = adapter.ROOT
 PKG = os.path.basename(ROOT)                                       # lane_center: a module is <PKG>.<folders>.<module>
 NOT_SCORED = {
     f"{PKG}.training.bflc_paths": "where code, data and runs are: no number",
-    f"{PKG}.net.model.jtoken": "the token head: `lane_readout.batch_dump` reads its `probs` / `decode` when the predict step WRITES a dump; reading and decoding a stored dump calls neither",
-    f"{PKG}.net.prep.lane_tok_data": "the GT tables of the token cache build and of the label step (`lane_tokcache.label_frame`, `build`): a stored dump is decoded without them",
+    f"{PKG}.net.model.jtoken": "the token head: `lane_readout.batch_dump` reads its `probs` / `decode` when the predict step WRITES a dump; reading and "
+                               "decoding a stored dump calls neither",
+    f"{PKG}.net.prep.lane_tok_data": "the GT tables of the token cache build and of the label step (`lane_tokcache.label_frame`, `build`): a stored dump is "
+                                     "decoded without them",
     f"{PKG}.net.model.jtok": "the pair gate of the token cache build's command line (`lane_tokcache.py build`)",
     f"{PKG}.net.model.lane_net": "the network of the token cache build's command line (`lane_tokcache.py build`)",
 }

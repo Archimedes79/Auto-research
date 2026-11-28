@@ -188,8 +188,10 @@ def test_likelihood():
     assert float(z_g[0, 1, 2]) > 0 and float(z_g[0, 3, 4]) > 0, "the candidate of an empty source must be pushed down (positive gradient on its logit)"
     assert float(zn_g[0, 2].abs()) == 0.0 and float(z_g[0, 0, 1]) < 0 and float(z_g[0, 0, 3]) < 0, "masked source / the GT candidates of a source with G(i) go up (negative gradient), also 0 -> 3 with ylong against its chord"
     assert float(z_g[~out["cand"][0]].abs().max()) == 0.0, "a logit outside the gate gets gradient"
-    print("likelihood: the loss by hand on two frames (three GT successors incl. one with ylong against the token chord, empty G -> none, GT link outside the gate -> none, masked sources, padding, a frame without a long "
-          "source, the per-frame normalisation), mutants (no none slot, swapped direction, no gate, global mean, no valid mask) fail, the none slot trains the empty sources and pushes their candidates down: ok")
+    print("likelihood: the loss by hand on two frames (three GT successors incl. one with ylong against the token chord, empty G -> none, GT link outside the "
+          "gate -> none, masked sources, padding, a frame without a long "
+          "source, the per-frame normalisation), mutants (no none slot, swapped direction, no gate, global mean, no valid mask) fail, the none slot trains the "
+          "empty sources and pushes their candidates down: ok")
 
 
 def test_none_weight():
@@ -219,8 +221,10 @@ def test_none_weight():
         o1 = _with_logp(dict(out, z=out["z"].detach().clone().requires_grad_(), zn=out["zn"].detach().clone().requires_grad_()))
         LJK.jtoken_loss(o1, b)[0].backward()
         assert torch.equal(o2["z"].grad[0, 0, 0], o1["z"].grad[0, 0, 0]) and not torch.equal(o2["zn"].grad[0, 0, 1], o1["zn"].grad[0, 0, 1]), "frame 1 source 0 has a GT successor (short): untouched; source 1 (long class: empty) moves"
-    print("none_weight: the loss by hand with W = 0.5 on the two hand frames (empty-G sources x W in both classes, the none class of the CE x W, normalised by the sum of the weights), W = 1 = the loss of before, "
-          "mutants (the weight on the non-empty sources too, no weight on the none sources, the CE divided by the token count) fail, a source with a GT successor is untouched: ok")
+    print("none_weight: the loss by hand with W = 0.5 on the two hand frames (empty-G sources x W in both classes, the none class of the CE x W, normalised by "
+          "the sum of the weights), W = 1 = the loss of before, "
+          "mutants (the weight on the non-empty sources too, no weight on the none sources, the CE divided by the token count) fail, a source with a GT "
+          "successor is untouched: ok")
 
 
 def _skip_brute(q, hops):
@@ -284,10 +288,12 @@ def test_skip_suppress():
     with torch.no_grad():
         o0, o1 = plain(b), sk(b)
     assert torch.equal(o0["types"], o1["types"]) and not torch.equal(o0["logp"], o1["logp"])
-    assert torch.allclose(o1["logp"], JK.skip_suppress(o0["logp"], o0["cand"], o0["types"].softmax(-1)[..., 0], o0["chord"], cfg)), "the head applies the layer to its final wiring"
+    assert torch.allclose(o1["logp"],
+                          JK.skip_suppress(o0["logp"], o0["cand"], o0["types"].softmax(-1)[..., 0], o0["chord"], cfg)), "the head applies the layer to its final wiring"
     assert LN.build_head(dict(skip_suppress=cfg)).skip == cfg and LN.build_head({}).skip is None
     must_fail(JK.JTokenHead, skip=dict(sigma=0.03))
-    print("skip_suppress: chain with a jump (only the jump damped, mass to none, gradient flows, a dropped node covers nothing), brute-force walks on a random graph, head off = bit for bit, same state keys, build_head: ok")
+    print("skip_suppress: chain with a jump (only the jump damped, mass to none, gradient flows, a dropped node covers nothing), brute-force walks on a random "
+          "graph, head off = bit for bit, same state keys, build_head: ok")
 
 
 def _gap_brute(p, cand, pnone, chord, cfg):
@@ -428,10 +434,14 @@ def test_close_gaps():
     pnone = o0["types"].softmax(-1)[..., 0]
     assert torch.equal(o0["types"], o1["types"])
     assert torch.allclose(o1["logp"], JK.close_gaps(o0["logp"], o0["cand"], pnone, o0["chord"], cfg)), "the head applies the layer to its final wiring"
-    assert torch.allclose(o2["logp"], JK.close_gaps(JK.skip_suppress(o0["logp"], o0["cand"], pnone, o0["chord"], both.skip), o0["cand"], pnone, o0["chord"], cfg)), "the skip layer first, then the gaps"
+    assert torch.allclose(o2["logp"],
+                          JK.close_gaps(JK.skip_suppress(o0["logp"], o0["cand"], pnone, o0["chord"], both.skip), o0["cand"], pnone, o0["chord"],
+                                        cfg)), "the skip layer first, then the gaps"
     assert LN.build_head(dict(close_gaps=cfg)).gap == cfg and LN.build_head({}).gap is None
     must_fail(JK.JTokenHead, gap=dict(lo=0.05))
-    print("close_gaps: a gap between an open end and an open start is closed (best candidate only; not below the lower threshold, not at a source with a successor, not over a dropped node), rows stay distributions, never falls with the pair's own probability, brute force on a random graph, head off = bit for bit, skip then gaps, build_head: ok")
+    print("close_gaps: a gap between an open end and an open start is closed (best candidate only; not below the lower threshold, not at a source with a "
+          "successor, not over a dropped node), rows stay distributions, never falls with the pair's own probability, brute force on a random graph, head off "
+          "= bit for bit, skip then gaps, build_head: ok")
 
 
 def _fork_brute(p, cand, pt, chord, cfg):
@@ -509,7 +519,8 @@ def test_fork_gate():
     assert torch.allclose(o1["logp"], JK.fork_gate(o0["logp"], o0["cand"], o0["types"].softmax(-1), o0["chord"], cfg)) and "pos" not in o1, "the head applies the layer to its final wiring"
     assert LN.build_head(dict(fork_gate=cfg)).fork == cfg and LN.build_head({}).fork is None
     must_fail(JK.JTokenHead, fork=dict(tau=0.05))
-    print("fork_gate: a second successor only at a fork (mass to none), one successor untouched, rows stay distributions, never falls with the pair's own probability, gradient to the fork probability, brute force on a random graph, head, build_head: ok")
+    print("fork_gate: a second successor only at a fork (mass to none), one successor untouched, rows stay distributions, never falls with the pair's own "
+          "probability, gradient to the fork probability, brute force on a random graph, head, build_head: ok")
 
 
 def test_refine_positions():
@@ -571,7 +582,8 @@ def test_refine_positions():
     assert "pos" not in RO.batch_dump(o0, dict(token=["a", "b"], row=[0, 1], tokens_np=toks))[0], "a head without the layer writes the records of before"
     assert LN.build_head(dict(refine_positions=cfg)).refine == cfg and LN.build_head({}).refine is None
     must_fail(JK.JTokenHead, refine=dict(gain=1.2))
-    print("refine_positions: straight lanes and arcs stay, a zig-zag shrinks, only delivered short links move nodes, the offset scaled inside its cell, gradients, head / dump / graph carry the refined positions: ok")
+    print("refine_positions: straight lanes and arcs stay, a zig-zag shrinks, only delivered short links move nodes, the offset scaled inside its cell, "
+          "gradients, head / dump / graph carry the refined positions: ok")
 
 
 def test_wiring_logp():
@@ -596,7 +608,8 @@ def _decode_out(p_none4):
     cand = torch.zeros(1, 2, K, K, dtype=torch.bool)
     P = torch.zeros(1, 2, K, K + 1)
     P[..., K] = 1.0
-    for c, i, row in ((0, 0, {1: .36, 2: .34}), (0, 1, {2: .27, 3: .26, 4: .25}), (0, 2, {3: .31}), (0, 3, {4: .55}), (0, 4, {5: .9}), (0, 5, {3: .9}), (1, 0, {4: .6})):
+    for c, i, row in ((0, 0, {1: .36, 2: .34}), (0, 1, {2: .27, 3: .26, 4: .25}), (0, 2, {3: .31}), (0, 3, {4: .55}), (0, 4, {5: .9}), (0, 5, {3: .9}),
+                      (1, 0, {4: .6})):
         for j, v in row.items():
             cand[0, c, i, j], P[0, c, i, j] = True, v
         P[0, c, i, K] = 1.0 - sum(row.values())
@@ -628,7 +641,8 @@ def test_decode():
         must_fail(holds, mut == exp)
     pr = JK.probs(a)
     assert abs(float(pr["p"][0, 0, 2]) - 0.34) < 1e-6 and abs(float(pr["pnone"][0, 0, 2]) - 0.30) < 1e-6 and bool(pr["keep"][0, 4]) and not bool(pr["keep"][0, 5]) and not bool(JK.probs(bk)["keep"][0, 4])
-    print("decode: p >= 0.3 and p >= p(none), both ends kept (p_none < 0.5, 0.5 itself dropped), forks keep both branches, a padded source / destination never forms a link; "
+    print("decode: p >= 0.3 and p >= p(none), both ends kept (p_none < 0.5, 0.5 itself dropped), forks keep both branches, a padded source / destination never "
+          "forms a link; "
           "mutants (thr 0.2, no end rule, no valid mask) differ: ok")
 
 
@@ -763,7 +777,8 @@ def test_writer_free():
         else:
             raise RuntimeError("the mutant read a GT key without being caught")
         assert not torch.equal(leaky(poison), m(clean)["types"])
-    print("writer_free: the forward runs on a batch without y / ylong / yscale / ytype / gt_* and ignores them when present; a forward that reads one is caught: ok")
+    print("writer_free: the forward runs on a batch without y / ylong / yscale / ytype / gt_* and ignores them when present; a forward that reads one "
+          "is caught: ok")
 
 
 def test_overfit():
@@ -853,7 +868,8 @@ def test_trainer():
             JKT.train(JKT.parse_args(["--name", "t_def", "--steps", "2", "--bs", "2", "--workers", "0"]), runs=runs, ckpt_every=3)
         # the default: the one cache of the lane head of the seed
         assert seen == dict(split="train", seed=0, bs=2, workers=0, ident="e292_a"), seen
-    print("trainer: smoke on synthetic batches (20 steps, kill at 12, resume from the checkpoint of step 10, the step buffer = 20), run-directory files, loss parts logged, another recipe (lr / ident / none weight) refused, "
+    print("trainer: smoke on synthetic batches (20 steps, kill at 12, resume from the checkpoint of step 10, the step buffer = 20), run-directory files, loss "
+          "parts logged, another recipe (lr / ident / none weight) refused, "
           "no loader import; a non-smoke run through a fake loader (ident passed, (None, batches) unpacked): ok")
 
 
@@ -915,7 +931,8 @@ def test_arch_options():
                     assert f"'{k}'" in str(e) and f"the tag {tag[k]} keeps them" in str(e), e
                 else:
                     raise RuntimeError(f"a run with the removed option {extra} was accepted")
-    print("arch_options: defaults = the old head (127131 parameters, 20 smoke steps reproduce the recorded loss 2.8015905 and the weights, also with --none-weight 1), the architecture is the constant (64, 4, 3, 128); "
+    print("arch_options: defaults = the old head (127131 parameters, 20 smoke steps reproduce the recorded loss 2.8015905 and the weights, also with "
+          "--none-weight 1), the architecture is the constant (64, 4, 3, 128); "
           f"an old config resumes with the defaults and another recipe is refused; a stored run's removed options ({', '.join(off)}) at their off value resume and load, another value is refused with its name and tag: ok")
 
 
@@ -1009,12 +1026,14 @@ def test_live_inputs():
     line = "b = {k: batch[k] if self.live_inputs else _const(batch[k]) for k in INPUTS}"
     before = _mutant((line, "b = {k: _const(batch[k]) for k in INPUTS}"))
     g = _live_ok(JK, before)
-    mutants = {"the detach kept under live_inputs": [("batch[k] if self.live_inputs", "batch[k].detach() if self.live_inputs")], "the option ignored": [("self.live_inputs = live_inputs", "self.live_inputs = False")],
+    mutants = {"the detach kept under live_inputs": [("batch[k] if self.live_inputs", "batch[k].detach() if self.live_inputs")],
+               "the option ignored": [("self.live_inputs = live_inputs", "self.live_inputs = False")],
                "the detach dropped under the default": [("else _const(batch[k])", "else batch[k]")]}
     for edits in mutants.values():
         must_fail(_live_ok, _mutant(*edits), before)
     fd = _live_fd_ok(_mutant(double=True))
-    fd_mutants = {"the geometry path cut": [("JT.pair_geometry(pos, dirv, valid, e=w_in)", "JT.pair_geometry(pos.detach(), dirv.detach(), valid, e=w_in.detach())")],
+    fd_mutants = {"the geometry path cut": [("JT.pair_geometry(pos, dirv, valid, e=w_in)",
+                                             "JT.pair_geometry(pos.detach(), dirv.detach(), valid, e=w_in.detach())")],
                   "the key weight of layers 2 - 3 cut before the switch": [("x = layer(x, g, lw(w1 if learned else w_in), valid)", "x = layer(x, g, lw(w1 if learned else w_in.detach()), valid)")]}
     for edits in fd_mutants.values():
         must_fail(_live_fd_ok, _mutant(*edits, double=True))
@@ -1036,7 +1055,8 @@ def test_head_seed():
     with tempfile.TemporaryDirectory(dir=SCRATCH) as runs:
         base = ["--smoke", "--bs", "2", "--workers", "0"]
         step0, real_bh = {}, LN.build_head
-        for name, extra in (("s0", ["--seed", "0"]), ("s0h0", ["--seed", "0", "--head-seed", "0"]), ("s0h2", ["--seed", "0", "--head-seed", "2"]), ("s2", ["--seed", "2"])):
+        for name, extra in (("s0", ["--seed", "0"]), ("s0h0", ["--seed", "0", "--head-seed", "0"]), ("s0h2", ["--seed", "0", "--head-seed", "2"]),
+                            ("s2", ["--seed", "2"])):
             def built(args, name=name):                                                                       # the trainer's step-0 head
                 m = real_bh(args)
                 step0[name] = {k: v.clone() for k, v in m.state_dict().items()}
@@ -1148,7 +1168,8 @@ def _twin_step():
         return real_loss(out, batch, **k)
     with tempfile.TemporaryDirectory(dir=SCRATCH) as runs:
         patched(LN, "build_head", rec, patched, LJK, "jtoken_loss", first_batch, JKT.train,
-                JKT.parse_args(["--name", "twin", "--seed", "0", "--head-seed", "2", "--ident", "e292_a", "--steps", "1", "--bs", "8", "--workers", "0", "--none-weight", "0.25"]), runs, 500)
+                JKT.parse_args(["--name", "twin", "--seed", "0", "--head-seed", "2", "--ident", "e292_a", "--steps", "1", "--bs", "8", "--workers", "0",
+                                "--none-weight", "0.25"]), runs, 500)
         log = open(os.path.join(runs, "twin", "train.log"), encoding="utf-8").read()
     JKT.T.seed_all(2)
     init = real_bh(torch.load(os.path.join(e373, "model.pt"), map_location="cpu", weights_only=False)["args"]).state_dict()
@@ -1156,7 +1177,8 @@ def _twin_step():
     first = next(iter(LP.loader("train", 0, 8, 0, ident="e292_a")[1]))
     assert list(built[-1]) == list(init) and all(torch.equal(v, init[k]) for k, v in built[-1].items()), "the head's init is not E373's"
     assert tokens[0] == list(first["token"]), "the first batch is not the first of E373's order"
-    mine, theirs = (float(re.search(r"first loss of this process: ([0-9.]+)", t).group(1)) for t in (log, open(os.path.join(e373, "train.log"), encoding="utf-8").read()))
+    mine, theirs = (float(re.search(r"first loss of this process: ([0-9.]+)", t).group(1))
+                    for t in (log, open(os.path.join(e373, "train.log"), encoding="utf-8").read()))
     assert abs(mine - theirs) < 2e-3, (mine, theirs)
     return f"one step on the real cache: E373's rebuilt init, the first batch of its order, first loss {mine:.4f} against E373's logged {theirs:.4f}"
 
@@ -1203,7 +1225,8 @@ def test_champion():
           f"the champion recipe: first loss {got[0]:.6f}, last {got[1]:.6f}, the log row and the weights as recorded; {_twin_step()}: ok")
 
 
-TESTS = [test_likelihood, test_none_weight, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp, test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
+TESTS = [test_likelihood, test_none_weight, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
+         test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
          test_live_inputs, test_head_seed, test_champion]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]

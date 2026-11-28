@@ -1,4 +1,4 @@
-"""What a textual mutant is made from, since D152 split a model module from its losses (net/loss/loss_<module>.py): the text of both as ONE module.
+"""What a textual mutant is made from when a model module has its losses apart (net/loss/loss_<module>.py): the text of both as ONE module.
     from lane_center.net.tests.merged_source import merged
     src = merged(path_of_the_model_module)          # the text of the module alone when it has no loss module
 The model's imports of its loss module are dropped (the names are defined in the merged text) and so are the loss module's imports of the model; the
@@ -7,15 +7,17 @@ import ast
 import os
 import tempfile
 
+from lane_center.net.prep.errors import LaneError
+
 # the package of the model and loss modules: they import each other as NET.model.<m> / NET.loss.loss_<m>
 NET = "lane_center.net"
 
 
 def must_fail(fn, *a, **k):
-    """a mutation check: fn must fail its assertion"""
+    """a mutation check: fn must fail its assertion or refuse its input (`LaneError`)"""
     try:
         fn(*a, **k)
-    except AssertionError:
+    except (AssertionError, LaneError):
         return
     raise RuntimeError(f"{getattr(fn, '__name__', fn)} passed with the mutated input")
 
@@ -71,7 +73,8 @@ def _selftest():
             with open(os.path.join(tmp, folder, file), "w", encoding="utf-8") as fh:
                 fh.write(text)
         must_fail(merged, os.path.join(tmp, "model", "x.py"))
-    print("merged_source selftest ok: every model with a loss module reads as one module, no definition twice; an import of the other half as a module is refused")
+    print("merged_source selftest ok: every model with a loss module reads as one module, no definition twice; an import of the other half as a "
+          "module is refused")
 
 
 if __name__ == "__main__":

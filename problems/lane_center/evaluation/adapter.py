@@ -202,7 +202,8 @@ EVALUATOR_FILES = [os.path.join(ROOT, *f.split("/")) for f in (
     "evaluation/adapter.py", "evaluation/lane_cost.py", "evaluation/lane_dump.py", "evaluation/qgraph_eval.py", "evaluation/lane_suite.py",
     "evaluation/sparse_lanes/bootstrap.py", "evaluation/sparse_lanes/graph_eval.py", "evaluation/sparse_lanes/sparse_metrics.py", "evaluation/sparse_lanes/topo_metrics.py",
     "evaluation/lane_task/geometry.py", "evaluation/lane_task/raster.py", "evaluation/lane_task/measures.py",
-    "net/model/lane_readout.py", "net/model/qformat.py", "net/prep/lane_ptok_data.py", "net/prep/lane_tokcache.py", "net/prep/polylines.py", "net/prep/qtargets.py")]
+    "net/model/lane_readout.py", "net/model/qformat.py", "net/prep/errors.py", "net/prep/lane_ptok_data.py", "net/prep/lane_tokcache.py", "net/prep/polylines.py",
+    "net/prep/qtargets.py")]
 
 
 def evaluator_now():

@@ -14,7 +14,6 @@ the caller (the preprocessing does not import the model). A frame with more targ
 Tests: net/tests/test_lane_net.py"""
 import json
 import os
-import re
 import time
 
 import numpy as np
@@ -96,7 +95,7 @@ def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a")
 
 
 class LabelOverflow(RuntimeError):
-    """a frame whose live tokens have more target pairs than `lane_tokcache.PMAX` (4096: the cache's own maximum is 646 on TRAIN, 536 on VAL, but tokens that move under the head's loss may grow near-duplicates): `label_frame` asserts, this names it. `.token` = the
+    """a frame whose live tokens have more target pairs than `lane_tokcache.PMAX` (4096: the cache's own maximum is 646 on TRAIN, 536 on VAL, but tokens that move under the head's loss may grow near-duplicates): `label_frame` raises `PairOverflow`, this names the frame. `.token` = the
     frame, `.pairs` = its pair count. The trainer decides: skip the step and count it, abort after N"""
 
     def __init__(self, token, pairs):
@@ -124,11 +123,8 @@ def label_batch(tk, tables, token, row, K, allowed=None):
     for b in range(len(tables)):
         try:
             lab = LC.label_frame({k: tn[k][b] for k in ("pos", "dirv", "valid", "e_p")}, tables[b], K=K, allowed=None if allowed is None else allowed[b])
-        except AssertionError as e:
-            m = re.match(r"(\d+) target pairs exceed PMAX", str(e))
-            if m is None:
-                raise
-            raise LabelOverflow(token[b], int(m.group(1))) from e
+        except LC.PairOverflow as e:
+            raise LabelOverflow(token[b], e.pairs) from e
         y, _, ys = LP.densify(lab["ypair"], lab["ypair_long"], lab["ypair_scale"], K)
         tnp = tokens_np(tn, b)
         items.append(dict(valid=tn["valid"][b], ytype=lab["gt_type"].astype(np.int64), y=y, ylong=LP.chord_long(y, tnp["pos"]), yscale=ys,

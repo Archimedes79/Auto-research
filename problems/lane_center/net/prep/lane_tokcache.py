@@ -37,6 +37,7 @@ import numpy as np
 import torch
 
 from lane_center.training import bflc_paths as BP  # where code, data and runs are
+from lane_center.net.prep.errors import LaneError
 import GtGenerator  # the ground truth: its public interface only
 
 VERSION = "v1"
@@ -53,7 +54,7 @@ PMAX = 4096                                                                     
 # ----------------------------------------------------------------------------------------------------------- pure parts (selftest)
 def select_tokens(no, f2_map, K):
     """node-stage outputs `no` (the dict of `QGraph.node_stage`, a batch) and the 2 m pyramid map `f2_map` (B, C, 50, 50) or None -> dict of tensors (B, K, ...) of the fields in the module docstring; the probabilities are made on the
-    whole maps first and gathered afterwards, exactly as `qpredict.predict_from_out` does, so that they are the same numbers"""
+    whole maps first and gathered afterwards (the numbers of the whole-map sigmoid)"""
     e = no["e"].float().flatten(1)
     order = torch.argsort(e, dim=1, descending=True, stable=True)[:, :K]                                     # equal logits keep their cell order: the lower flat cell first
 
@@ -102,9 +103,18 @@ def types_of(flags):
     return t
 
 
+class PairOverflow(RuntimeError):
+    """a frame has more target pairs than PMAX (`label_frame`); `.pairs` = its pair count"""
+
+    def __init__(self, pairs):
+        super().__init__(f"{pairs} target pairs exceed PMAX {PMAX}")
+        self.pairs = pairs
+
+
 def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST):
     """the labels of one frame. tk: numpy dict of the tokens in rank order (pos, dirv, valid, e_p; T >= K rows), table: the GT table of `lane_tok_data` (pos, dirv, flags, sstart, src, dst, long, conn, scale, cell, piece),
-    allowed: (K, K) bool, the gate of `jtok.pair_geometry` on the first K tokens (None: all False) -> dict of the label fields (module docstring); the coverage statistics use the first ks[j] of the T given tokens"""
+    allowed: (K, K) bool, the gate of `jtok.pair_geometry` on the first K tokens (None: all False) -> dict of the label fields (module docstring); the coverage statistics use the first ks[j] of the T given tokens.
+    A frame with more than PMAX target pairs raises `PairOverflow`"""
     from lane_center.net.prep.lane_tok_data import sub_table
     T = len(tk["pos"])
     K = T if K is None else K
@@ -147,7 +157,8 @@ def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST)
             plong[(i, int(j))], pscale[(i, int(j))], pgate[(i, int(j))] = lg, sc, g_
         reach += int(ok)
     n = len(plong)
-    assert n <= PMAX, f"{n} target pairs exceed PMAX {PMAX}"
+    if n > PMAX:
+        raise PairOverflow(n)
     yp = -np.ones((PMAX, 2), np.int16)
     yl, yg = np.zeros(PMAX, bool), np.zeros(PMAX, bool)
     ys = np.full((PMAX, 2), np.nan, np.float32)
@@ -167,7 +178,8 @@ def compare_caches(a, b, n=None):
     """two cache directories of the same run and frames (e.g. a full build and a `--limit N` build): the first n frames equal in EVERY field, bit for bit -> (ok, dict field -> number of frames that differ)"""
     ca, cb = TokCache(a), TokCache(b)
     n = min(len(ca), len(cb)) if n is None else n
-    assert ca.rows[:n] == cb.rows[:n] and ca.tokens[:n] == cb.tokens[:n] and set(ca.f) == set(cb.f), "not the same frames or fields"
+    if not (ca.rows[:n] == cb.rows[:n] and ca.tokens[:n] == cb.tokens[:n] and set(ca.f) == set(cb.f)):
+        raise LaneError(f"{a} and {b} do not hold the same first {n} frames or the same fields")
     diff = {}
     for k in ca.f:
         x, y = np.asarray(ca.f[k][:n]), np.asarray(cb.f[k][:n])
@@ -233,7 +245,8 @@ class TokCache:
 def cache_name(run_name, K, sig):
     """`runs/e365_cache/b<id>_<S>_K<K>_<GT signature>_<version>` of a run folder name like e292_a_s0 (id e292_a, S 0)"""
     ident, _, seed = run_name.rpartition("_s")
-    assert ident and seed.isdigit(), f"run name {run_name!r} is not <id>_s<seed>"
+    if not (ident and seed.isdigit()):
+        raise LaneError(f"run name {run_name!r} is not <id>_s<seed>")
     return f"b{ident}_{seed}_K{K}_{sig}_{VERSION}"
 
 
@@ -284,12 +297,14 @@ def build(a, load_net, pair_geometry):
     prog = os.path.join(out, "progress.json")
     done = json.load(open(prog))["done"] if os.path.exists(prog) else 0
     fresh = not os.path.exists(os.path.join(out, "meta.json"))
-    assert (done % bs == 0 or done == n_all) and done <= n_all, f"progress {done} is not a multiple of {bs} within {n_all}"
+    if not ((done % bs == 0 or done == n_all) and done <= n_all):
+        raise LaneError(f"progress {done} is not a multiple of {bs} within {n_all}")
     if not fresh:                                                                                          # a resume (or a call on a finished cache) continues the SAME build: run checkpoint, budget, features, label code, GT
         meta = json.load(open(os.path.join(out, "meta.json")))
         want = dict(run_sha=_sha(os.path.join(run, "model.pt")), K=a.K, f2=bool(a.f2), version=VERSION, lane_gt=sig, split=split, r=R_NEAR, cos=COS_NEAR, table_version=LT.TABLE_VERSION)
         diff = {k: (meta.get(k), v) for k, v in want.items() if meta.get(k) != v}
-        assert not diff, f"{out} was started with other settings (stored, now): {diff}"
+        if diff:
+            raise LaneError(f"{out} was started with other settings (stored, now): {diff}")
         if done == n_all:                                                                                  # finished: only after the check above (a changed checkpoint under the same name is refused, not accepted)
             print(f"cache {out} is finished ({n_all} frames)")
             return out
@@ -595,6 +610,7 @@ if __name__ == "__main__":
         print(json.dumps(rep_, indent=1))
         if a.write:
             c_ = TokCache(_abs(a.cache))
-            assert c_.done == len(c_), f"{a.cache} is not finished ({c_.done} of {len(c_)} frames): the manifest is the finished marker of `cache_dir`, it is not written"
+            if c_.done != len(c_):
+                raise LaneError(f"{a.cache} is not finished ({c_.done} of {len(c_)} frames): the manifest is the finished marker of `cache_dir`, it is not written")
             p_ = os.path.join(_abs(a.cache), "manifest.json")
             _atomic_json(p_, dict(json.load(open(p_)) if os.path.exists(p_) else json.load(open(os.path.join(_abs(a.cache), "meta.json"))), numbers=rep_))

@@ -43,12 +43,13 @@ from lane_center.net.prep import lane_gt_data as LD
 from lane_center.training import bflc_paths as BP
 from lane_center.training import trainer as T
 from lane_center.training.train import qgates as QGt
+from lane_center.net.prep.errors import LaneError
 
 STEPS = {1: 4000, 2: 3000, 3: 6000, 4: 5000, 5: 2000, 6: 1500, 7: 2000, 9: 1000}
 LR = {1: 1e-3, 2: 1e-3, 3: 1e-3, 4: 1e-3, 5: 5e-4, 6: 1e-3, 7: 2e-4, 9: 2e-4}
 CKPT_EVERY = {1: 400}                                                       # the other phases: 500
 GATE_EXIT = 3                                                               # the exit code of a failed gate
-# what makes the weights (the gates may change on a resume, as E273 did)
+# what makes the weights (the gates may change on a resume)
 RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke")
 
 
@@ -61,18 +62,23 @@ def parse_args(argv=None):
     ap.add_argument("--bs", type=int, default=4)
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--width", type=int, default=48)
-    ap.add_argument("--head", default=None, help="the E271 grid head (model.pt) the pyramid starts from and the gates of phases 2 and 3 compare with (default runs/e271_a_s<seed>/model.pt)")
+    ap.add_argument("--head", default=None,
+                    help="the E271 grid head (model.pt) the pyramid starts from and the gates of phases 2 and 3 compare with (default "
+                         "runs/e271_a_s<seed>/model.pt)")
     ap.add_argument("--resume-from", default=None, dest="resume_from", help="a model.pt of an earlier part to start from (its tensors whose shapes fit)")
     ap.add_argument("--soft-nms-mnms", type=float, nargs=2, default=None, dest="soft_nms_mnms", metavar=("RADIUS", "SIGMA"),
                     help="the Matrix-NMS layer after the node head (E292)")
-    ap.add_argument("--gate-phases", type=int, nargs="*", default=None, dest="gate_phases", help="only a failed gate of these phases stops the stage (default: every phase; an empty list: none)")
+    ap.add_argument("--gate-phases", type=int, nargs="*", default=None, dest="gate_phases",
+                    help="only a failed gate of these phases stops the stage (default: every phase; an empty list: none)")
     ap.add_argument("--gate-node-prec", type=float, default=None, dest="gate_node_prec", help="the node gate also needs this node precision within 2 m")
     ap.add_argument("--gate-node-rec", type=float, default=None, dest="gate_node_rec", help="the node gate also needs this node recall within 2 m")
     ap.add_argument("--smoke", action="store_true", help="20 steps per phase, 8 VAL frames, gates only reported")
     a = ap.parse_args(argv)
     a.steps = [20] * len(a.phases) if a.smoke else (a.steps or [STEPS[k] for k in a.phases])
-    assert len(a.steps) == len(a.phases) and len(set(a.phases)) == len(a.phases), f"--steps {a.steps}: one value per phase of --phases {a.phases}, each phase once"
-    assert set(a.phases) <= set(STEPS) and (a.phases == [1] or 1 not in a.phases), f"--phases {a.phases}: of {sorted(STEPS)}; phase 1 (the E271 grid head, another network) alone"
+    if not (len(a.steps) == len(a.phases) and len(set(a.phases)) == len(a.phases)):
+        raise LaneError(f"--steps {a.steps}: one value per phase of --phases {a.phases}, each phase once")
+    if not (set(a.phases) <= set(STEPS) and (a.phases == [1] or 1 not in a.phases)):
+        raise LaneError(f"--phases {a.phases}: of {sorted(STEPS)}; phase 1 (the E271 grid head, another network) alone")
     a.head = a.head or f"runs/e271_a_s{a.seed}/model.pt"
     a.soft_nms = ["mnms"] + [float(v) for v in a.soft_nms_mnms] if a.soft_nms_mnms else None
     return a
@@ -124,7 +130,8 @@ def check_start(args, folder):
     p = os.path.join(folder, "recipe.json")
     if os.path.exists(p):
         old = json.load(open(p, encoding="utf-8"))
-        assert old == {k: args[k] for k in RECIPE}, f"{folder} holds another recipe ({old}): use another --name"
+        if old != {k: args[k] for k in RECIPE}:
+            raise LaneError(f"{folder} holds another recipe ({old}): use another --name")
 
 
 def build(a):
@@ -215,9 +222,11 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
                 # the simulated maps of the phase: a function of (seed, phase, step, frame)
                 ds.map_seed = a.seed * 10 + k
             dl = (GD.loader(ds, workers=workers, batches=order) if k == 1 else
-                  torch.utils.data.DataLoader(ds, batch_sampler=order, num_workers=workers, collate_fn=LD.collate, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None))
+                  torch.utils.data.DataLoader(ds, batch_sampler=order, num_workers=workers, collate_fn=LD.collate, persistent_workers=workers > 0,
+                                              prefetch_factor=2 if workers > 0 else None))
             run.log(f"phase {k}: {sk} steps from step {start}, lr {LR[k]}, batch {a.bs}, trainable {sum(p.numel() for p in ps) / 1e6:.3f} M, seed {a.seed}")
-            T.fit(model, phase_loss(k, dev), run, steps=sk, loader=dl, lr=LR[k], ckpt_every=CKPT_EVERY.get(k, 500), seed=a.seed, args=args, params=ps, device=dev,
+            T.fit(model, phase_loss(k, dev), run, steps=sk, loader=dl, lr=LR[k], ckpt_every=CKPT_EVERY.get(k, 500), seed=a.seed, args=args, params=ps,
+                  device=dev,
                   config=dict(design="qgraph", phase=k, width=a.width), control_dir=step.dir)
             res = gate(k, run.log)
             run.status(gate=res)
@@ -234,7 +243,8 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
 
 def main(argv=None, runs=T.RUNS, step_dir=None):
     a = parse_args(argv)
-    assert a.smoke or torch.cuda.is_available(), "no GPU visible: stage 0 trains on the GPU (bf16); only --smoke may run on the CPU"
+    if not (a.smoke or torch.cuda.is_available()):
+        raise LaneError("no GPU visible: stage 0 trains on the GPU (bf16); only --smoke may run on the CPU")
     return train(a, runs, step_dir)
 
 

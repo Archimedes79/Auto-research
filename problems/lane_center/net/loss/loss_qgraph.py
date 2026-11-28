@@ -60,7 +60,8 @@ def node_loss(no, batch):
     l_o = ((no["off"].float() - off_t).abs().sum(1) * m).sum() / npos
     dr = QN.unit(no["dir_raw"].float())
     l_d = ((1 - (dr * batch["dirv"].to(dev).float()).sum(1)) * m).sum() / npos
-    l_s = (F.binary_cross_entropy_with_logits(no["s"].float(), batch["sstart"].to(dev).float(), reduction="none", pos_weight=torch.tensor(3.0, device=dev)) * m).sum() / npos
+    l_s = (F.binary_cross_entropy_with_logits(no["s"].float(), batch["sstart"].to(dev).float(), reduction="none",
+                                              pos_weight=torch.tensor(3.0, device=dev)) * m).sum() / npos
     l_u = sum((F.binary_cross_entropy_with_logits(no[k].float(), batch[k].to(dev).float(), reduction="none", pos_weight=torch.tensor(8.0, device=dev)) * m).sum() / npos for k in ("uout", "uin"))
     info.update(e=float(l_e), flags=float(l_f), off=float(l_o), dir=float(l_d), s=float(l_s), u=float(l_u))
     return l_e + 0.5 * l_f + l_o + 0.5 * l_d + 0.5 * l_s + 2.0 * l_u, info

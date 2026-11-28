@@ -47,7 +47,8 @@ def main():
         b = SM.card(P, gts)
         print(f"{name:12s} F1@1.0 {b['F1@1.0']:.3f}  J {b['J']:.3f}  Sp {b['Sp']:.3f}  S {b['S']:.3f}  vert100 {b['vert100']:.1f}")
         assert name != "perfect" or b["F1@1.0"] == 1.0, f"the ground truth against itself must score F1 1: {b['F1@1.0']}"
-    print("vert100_dp on the ground-truth graphs (project oracle 14.3 on 100 TEST frames):", round(SM.vert100_dp(gts, 0.3), 2), "| unique end points:", round(SM.vert100_dp(gts, 0.3, unique_ends=True), 2))
+    print("vert100_dp on the ground-truth graphs (project oracle 14.3 on 100 TEST frames):", round(SM.vert100_dp(gts, 0.3), 2), "| unique end points:",
+          round(SM.vert100_dp(gts, 0.3, unique_ends=True), 2))
     pv = [dict(pts=[np.array([[0.0, 0], [10, 0], [20, 0]])], edges=[], nodes=None)]
     print("straight 20 m line, dp vertices per 100 m:", round(SM.vert100_dp(pv, 0.3), 2), "(2 end points -> 10.0)")
     print("sparse_lanes selftest passed")

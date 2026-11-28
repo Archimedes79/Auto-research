@@ -458,7 +458,8 @@ def layout(cams):
     ly = y0 + 2 * row_h - 14
     lay = dict(size=(W, H), bev=rects, legend=(x0 + 24, ly, 3 * col_w - 24, H - ly - 6))
     if cams:
-        lay["cams"] = {"CAM_FRONT": (0, 44, 640, 360), "CAM_FRONT_LEFT": (0, 408, 320, 180), "CAM_FRONT_RIGHT": (320, 408, 320, 180), "CAM_BACK_LEFT": (0, 592, 320, 180),
+        lay["cams"] = {"CAM_FRONT": (0, 44, 640, 360), "CAM_FRONT_LEFT": (0, 408, 320, 180), "CAM_FRONT_RIGHT": (320, 408, 320, 180),
+                       "CAM_BACK_LEFT": (0, 592, 320, 180),
                        "CAM_BACK_RIGHT": (320, 592, 320, 180), "CAM_BACK": (0, 776, 320, 180)}
     return lay
 
@@ -591,7 +592,9 @@ def draw_legend(ax):
     ax.plot([0.62, 0.64], [0.32, 0.32], color="#7a1fa2", lw=1.4, ls="--", transform=ax.transAxes), ax.text(0.645, 0.32, "long link", fontsize=7, va="center", transform=ax.transAxes)
     ax.scatter([0.73], [0.32], marker="D", s=18, c="k", transform=ax.transAxes), ax.text(0.742, 0.32, "section changes", fontsize=7, va="center",
                                                                                          transform=ax.transAxes)
-    ax.text(0.01, 0.08, "ids: left the GT pieces (colour = hash of the piece id, as in the cameras); right the delivered nodes in the expected colour sum_j P(j | node) colour_j, dustbin grey.  "
+    ax.text(0.01, 0.08,
+            "ids: left the GT pieces (colour = hash of the piece id, as in the cameras); right the delivered nodes in the expected colour sum_j P(j | node) "
+            "colour_j, dustbin grey.  "
             "junctions (GT split / merge): faint dotted circles.  1 m and 0.5 m cells: tolerance of one cell.", fontsize=6.5, transform=ax.transAxes)
 
 
@@ -613,7 +616,8 @@ def render_frame(token, pred, out_png, cams=True, g=None, note="", log=print):
             x, y, _, h = lay["cams"][c]
             fig.figimage(tiles[c], xo=x, yo=H - y - h, origin="upper", zorder=0)
     B = lay["bev"]
-    ctx = dict(n_nodes=len(d["nodes"]["pos"]), n_links=len(d["links"]["src"]), n_long=int(d["links"]["long"].sum()), gt_nodes=len(nt["pos"]), gt_links=len(nt["src"]),
+    ctx = dict(n_nodes=len(d["nodes"]["pos"]), n_links=len(d["links"]["src"]), n_long=int(d["links"]["long"].sum()), gt_nodes=len(nt["pos"]),
+               gt_links=len(nt["src"]),
                false_n=int(cmp["false_n"].sum()), missed_n=int(cmp["missed_n"].sum()), false_l=int(cmp["false_l"].sum()), missed_l=int(cmp["missed_l"].sum()))
     img, (pc, rc) = centre_panel(gt, pr, d, cmp, nt)
     _show(_axes(fig, B["centre"], lay["size"], f"1 m centre cells ({'maps' if pr is not None else 'node cells'}): P {_f(pc, 2)} R {_f(rc, 2)}"), img)
@@ -627,7 +631,8 @@ def render_frame(token, pred, out_png, cams=True, g=None, note="", log=print):
     fi = frame_info(token)
     where = f"{fi[1]} (VAL {fi[0]}) frame {fi[2] + 1}/{fi[3]}" if fi else g.get("location", "")
     fig.text(8 / W, 1 - 20 / H, f"{token}   {where}   {g.get('location', '')}   GT lane signature {g.get('signature', '?')}   {note}", fontsize=10, va="center")
-    fig.text(8 / W, 1 - 38 / H, "   ".join(f"{k} {_f(sn.get(key))}" for k, key in (("node F1", "node_F1"), ("F1@1.0", "F1@1.0"), ("topo F1", "topo_F1"), ("junction F1", "junction_F1"),
+    fig.text(8 / W, 1 - 38 / H,
+             "   ".join(f"{k} {_f(sn.get(key))}" for k, key in (("node F1", "node_F1"), ("F1@1.0", "F1@1.0"), ("topo F1", "topo_F1"), ("junction F1", "junction_F1"),
                                                                                    ("lane_acc", "lane_acc"))) + "   [qgraph_eval]", fontsize=10, va="center", family="monospace")
     fig.canvas.draw()
     arr = np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()
@@ -666,14 +671,17 @@ def _synthetic():
     C = QT._piece("C", np.stack([22 * s ** 2, 30 * s], 1), kind="connector", pred=["A"], end_open=True, inter=True)
     ev = [dict(type="window", io="in", pos=[0.0, -48.0], **{"in": [], "out": ["A"]}, dirs_in=[], dirs_out=[[0, 1]], partial=False),
           dict(type="split", pos=[0.0, 0.0], **{"in": ["A"], "out": ["B", "C"]}, dirs_in=[[0, 1]], dirs_out=[[0, 1], [0, 1]], partial=False),
-          dict(type="stop", pos=[0.0, 0.0], on="A", s=48.0, n_succ=2, **{"in": ["A"], "out": ["B", "C"]}, dirs_in=[[0, 1]], dirs_out=[[0, 1], [0, 1]], partial=False),
+          dict(type="stop", pos=[0.0, 0.0], on="A", s=48.0, n_succ=2, **{"in": ["A"], "out": ["B", "C"]}, dirs_in=[[0, 1]], dirs_out=[[0, 1], [0, 1]],
+               partial=False),
           dict(type="window", io="out", pos=[0.0, 30.0], **{"in": ["B"], "out": []}, dirs_in=[[0, 1]], dirs_out=[], partial=False),
           dict(type="window", io="out", pos=[22.0, 30.0], **{"in": ["C"], "out": []}, dirs_in=[[0, 1]], dirs_out=[], partial=False)]
     line = lambda x: dict(pts=np.stack([np.full(201, x), np.linspace(-50, 50, 201)], 1).astype(np.float32), start_open=True, end_open=True, corners=[])
     sq = lambda x0, y0, x1, y1: np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], float)
-    return dict(pieces=[A, B, C, D], events=ev, lines=dict(lane_divider=[line(-1.75)], road_divider=[], boundary=[line(-5.0), line(5.0)]), location="synthetic", sample="synthetic",
+    return dict(pieces=[A, B, C, D], events=ev, lines=dict(lane_divider=[line(-1.75)], road_divider=[], boundary=[line(-5.0), line(5.0)]), location="synthetic",
+                sample="synthetic",
                 areas=dict(road=[dict(id=None, exterior=sq(-6, -50, 6, 50), holes=[], area=0.0), dict(id=None, exterior=sq(0, 0, 40, 34), holes=[], area=0.0)],
-                           intersection=[dict(id=None, exterior=sq(-6, -6, 30, 34), holes=[], area=0.0)]), signature="selftest", roads=[], half=50.0, frame="lane")
+                           intersection=[dict(id=None, exterior=sq(-6, -6, 30, 34), holes=[], area=0.0)]), signature="selftest", roads=[], half=50.0,
+                           frame="lane")
 
 
 def _selftest():
@@ -718,7 +726,8 @@ def _selftest():
     _CACHE["infos"], _CACHE["frames"] = {}, {}
     empty = dict(pred, nodes=dict(pred["nodes"], e=np.zeros(len(pred["nodes"]["e"]))))
     out, logs = tempfile.mkdtemp(), []
-    for kind, pr, cams in (("oracle", pred, False), ("degraded", bad, False), ("no_maps_no_assign", dict(pred, maps=None, assign=None), False), ("empty", empty, False), ("cams", pred, True)):
+    for kind, pr, cams in (("oracle", pred, False), ("degraded", bad, False), ("no_maps_no_assign", dict(pred, maps=None, assign=None), False),
+                           ("empty", empty, False), ("cams", pred, True)):
         lay = layout(cams)
         arr = render_frame("synthetic", pr, os.path.join(out, kind + ".png"), cams=cams, g=g, log=logs.append)
         assert arr.shape == (lay["size"][1], lay["size"][0], 3) and os.path.getsize(os.path.join(out, kind + ".png")) > 5000, kind

@@ -145,8 +145,10 @@ def _selftest():
         tan.append(torch.tensor([0.0, 1.0]).expand(T1, 2))
         frac.append(torch.linspace(0, 1, T1))
         pidx.append(torch.full((T1,), k))
-    mp = dict(map_pos=torch.cat(pos)[None].repeat(B, 1, 1), map_tan=torch.cat(tan)[None].repeat(B, 1, 1), map_frac=torch.cat(frac)[None].repeat(B, 1), map_pidx=torch.cat(pidx)[None].repeat(B, 1),
-              map_pfeat=torch.randn(B, K, 12), map_adj=torch.zeros(B, 5, K, K, dtype=torch.bool), kmask=torch.ones(B, K, dtype=torch.bool), tmask=torch.ones(B, T, dtype=torch.bool),
+    mp = dict(map_pos=torch.cat(pos)[None].repeat(B, 1, 1), map_tan=torch.cat(tan)[None].repeat(B, 1, 1), map_frac=torch.cat(frac)[None].repeat(B, 1),
+              map_pidx=torch.cat(pidx)[None].repeat(B, 1),
+              map_pfeat=torch.randn(B, K, 12), map_adj=torch.zeros(B, 5, K, K, dtype=torch.bool), kmask=torch.ones(B, K, dtype=torch.bool),
+              tmask=torch.ones(B, T, dtype=torch.bool),
               map_road=torch.tensor([[0, 0, 1]] * B))
     mp["map_adj"][:, 2, 0, 1] = True
     mp["map_adj"][:, 3, 1, 0] = True

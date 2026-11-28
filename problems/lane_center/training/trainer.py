@@ -130,11 +130,14 @@ def _endless(loader):
             n += 1
             yield batch
         if n == 0:
-            raise ValueError("the data loader gave no batch (a generator or iterator can be read once: pass something re-iterable, e.g. a DataLoader or a list)")
+            raise ValueError("the data loader gave no batch (a generator or iterator can be read once: pass something re-iterable, e.g. a "
+                             "DataLoader or a list)")
 
 
-def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1e-4, betas=(0.9, 0.98), eps=1e-6, warmup=0.05, sched="onecycle", amp="bf16", clip=3.0,
-        ckpt_every=500, resume=True, eval_fn=None, eval_every=0, guard=True, guard_ratio=1.2, max_rollbacks=6, log_every=100, seed=0, device="cuda", args=None, params=None, max_bad=20, probe=False, probe_depth=1, config=None,
+def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1e-4, betas=(0.9, 0.98), eps=1e-6, warmup=0.05, sched="onecycle", amp="bf16",
+        clip=3.0,
+        ckpt_every=500, resume=True, eval_fn=None, eval_every=0, guard=True, guard_ratio=1.2, max_rollbacks=6, log_every=100, seed=0, device="cuda", args=None,
+        params=None, max_bad=20, probe=False, probe_depth=1, config=None,
         control_dir=None):
     """control_dir: the folder whose CONTROL stops the fit (default the run's own, cleared at the start); a trainer of several fits in one process (stage 0: one
     per phase) passes the folder of its step, which it clears once itself at its start (`control.clear_stale`), so that a stop request between two fits is not
@@ -237,7 +240,8 @@ def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1
             if updated and (step % log_every == 0 or step == steps):                 # the last step is always logged: a short run (a smoke) has a row
                 cur = float(np.mean(hist[-log_every:]))
                 run.log(f"step {step}/{steps} loss {cur:.4f} lr {opt.param_groups[0]['lr']:.2e} {(time.time() - t0) / max(step, 1):.3f} s/step " + " ".join(f"{k} {v:.3f}" for k, v in (info or {}).items()))
-                row = dict(step=step, t=time.time(), total=cur, lr=opt.param_groups[0]["lr"], grad_norm=gn_last, s_per_step=(time.time() - t0) / max(step - step0, 1),
+                row = dict(step=step, t=time.time(), total=cur, lr=opt.param_groups[0]["lr"], grad_norm=gn_last,
+                           s_per_step=(time.time() - t0) / max(step - step0, 1),
                            gpu_gb=(torch.cuda.max_memory_allocated() / 1e9 if torch.cuda.is_available() and device == "cuda" else 0.0))
                 row.update({k: float(v) for k, v in (info or {}).items() if isinstance(v, (int, float)) or hasattr(v, "item")})
                 row.update(prow)
@@ -273,7 +277,8 @@ def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1
             run.log(f"WARNING: {n_skip} of {steps} steps ({share:.0%}) were skipped as non-finite; the run is finished but look at its curve")
         save_ckpt()
         torch.save(dict(state=model.state_dict(), args=args, steps=steps), run.path("model.pt"))
-        run.status(state="done", step=step, seconds=round(time.time() - t0, 1), final_loss=float(np.mean(hist[-log_every:])) if hist else None, skipped=n_skip, rollbacks=n_roll,
+        run.status(state="done", step=step, seconds=round(time.time() - t0, 1), final_loss=float(np.mean(hist[-log_every:])) if hist else None, skipped=n_skip,
+                   rollbacks=n_roll,
                    updates=len(hist), skipped_share=round(share, 4))
         run.mark_done()
         run.log("done", step)

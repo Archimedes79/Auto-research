@@ -24,8 +24,8 @@ from lane_center.net.model.pyramid import PyramidHead
 STAGES = ("pyr", "nodes", "links", "sections", "assign")
 PHASE_TRAIN = {2: ("pyr",), 3: ("nodes",), 4: ("links",), 5: ("nodes_s",), 6: ("menc", "asg"), 7: ("pyr", "nodes", "links", "menc", "asg")}
 PHASE_FROZEN = {2: (), 3: ("pyr",), 4: ("pyr", "nodes"), 5: ("pyr", "links"), 6: ("pyr", "nodes", "links"), 7: ()}
-# E292: phase 9 is the joint phase 7 without the pixel stage: nodes, links, map encoder and assigner train together on a FROZEN pyramid (the fine-tune of B's
-# final checkpoint, so E312's maps and pair head stay valid)
+# E292: phase 9 is the joint phase 7 without the pixel stage: nodes, links, map encoder and assigner train together on a FROZEN pyramid (a fine-tune of B's
+# final checkpoint that leaves its pixel maps as they are)
 PHASE_TRAIN[9] = ("nodes", "links", "menc", "asg")
 PHASE_FROZEN[9] = ("pyr",)
 # Options of the lane head that no longer exist (the tag v1 keeps their code): the value the args of a stored run must hold (or nothing). The loss
@@ -97,7 +97,8 @@ class QGraph(torch.nn.Module):
         out["M"], out["Pb"] = M, Pb
         if stage_i < 4:
             return out
-        mp = dict(map_pos=batch["map_pos"].to(dev), map_tan=batch["map_tan"].to(dev), map_frac=batch["map_frac"].to(dev), map_pidx=batch["map_pidx"].to(dev), map_pfeat=batch["map_pfeat"].to(dev),
+        mp = dict(map_pos=batch["map_pos"].to(dev), map_tan=batch["map_tan"].to(dev), map_frac=batch["map_frac"].to(dev), map_pidx=batch["map_pidx"].to(dev),
+                  map_pfeat=batch["map_pfeat"].to(dev),
                   map_adj=batch["map_adj"].to(dev), kmask=batch["kmask"].to(dev), tmask=batch["tmask"].to(dev), map_road=batch["map_road"].to(dev))
         with torch.autocast(device_type="cuda", enabled=False):
             enc = self.menc(mp["map_pos"], mp["map_tan"], mp["map_frac"], mp["map_pidx"], mp["map_pfeat"], mp["map_adj"], mp["kmask"], mp["tmask"])

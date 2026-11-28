@@ -2,7 +2,7 @@
 processes on a loaded host, numbers identical).
 
     from lane_center.evaluation.pmap import pmap
-    rows = pmap(lambda cell: score(cell), cells, jobs=3)        # jobs <= 1: a plain loop in this process (the code path of before)
+    rows = pmap(lambda cell: score(cell), cells, jobs=3)        # jobs <= 1: a plain loop in this process
 
 `fn` may be a closure over big data (the dump, the frames): the pool is forked after `fn` and the items are put into module globals, so nothing but the index
 goes to a worker and only the result comes back (it must be picklable).

@@ -42,6 +42,7 @@ from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.model import lane_readout as RO
 from lane_center.evaluation import qgraph_eval as QE
 from lane_center.evaluation.pmap import pmap
+from lane_center.net.prep.errors import LaneError
 
 ROOT = BP.ROOT
 # the shared scene bootstrap (autoresearch/Evaluation/stats.py) that `qgraph_eval.paired` draws with
@@ -71,7 +72,8 @@ def commit():
     if h:
         return h
     try:
-        return subprocess.run(["git", "-c", "safe.directory=*", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=30).stdout.strip() + "+?"
+        return subprocess.run(["git", "-c", "safe.directory=*", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                              timeout=30).stdout.strip() + "+?"
     except Exception:  # noqa: BLE001
         return "no-git"
 
@@ -79,9 +81,11 @@ def commit():
 def make_card(name, n_frames, metrics, readout, **info):
     ok = {k: float(v) for k, v in metrics.items() if v == v and math.isfinite(v)}
     return dict(schema=1, name=name, split="val", frames=n_frames, seed=info.get("seed", 0),
-                protocol=dict(scorer="qgraph_eval.readout -> graph_counts -> graph_numbers against the old graph GT (graph_gt_val.pkl)", reference="val, the frames of qgraph_eval.val_frames",
+                protocol=dict(scorer="qgraph_eval.readout -> graph_counts -> graph_numbers against the old graph GT (graph_gt_val.pkl)",
+                              reference="val, the frames of qgraph_eval.val_frames",
                               readout=readout + (" (of record: no GT section ids)" if readout == "sec0" else " (GT piece ids as sections)")),
-                metrics=ok, commit=commit(), date=time.strftime("%Y-%m-%d %H:%M"), info=dict(info, lane_gt_signature=GtGenerator.lane_signature(), nan_metrics=sorted(k for k in metrics if k not in ok)))
+                metrics=ok, commit=commit(), date=time.strftime("%Y-%m-%d %H:%M"),
+                info=dict(info, lane_gt_signature=GtGenerator.lane_signature(), nan_metrics=sorted(k for k in metrics if k not in ok)))
 
 
 def write_json(path, obj):
@@ -122,7 +126,8 @@ def frames_of(split, ds):
         scene = np.load(f"{QE.LS.B123}/poses_train.npz")["scene"]
         gt = _train_graph_gt()
         fr = [QE.Frame(k, int(r), tokens[r], int(scene[r]), gt[r]) for k, r in enumerate(ds.rows)]
-    assert [f.token for f in fr] == list(ds.tokens), "the scorer's frames are not the frames of the cache, in order"
+    if [f.token for f in fr] != list(ds.tokens):
+        raise LaneError("the scorer's frames are not the frames of the cache, in order")
     return fr
 
 
@@ -168,7 +173,8 @@ def show(tag, m):
 
 def write_card(path, name, res, n_frames, split="val", **info):
     """a card of one scored arm: the graph numbers + the node numbers (`node_`), never overwritten"""
-    assert not os.path.exists(path), f"a stored card is never overwritten: {path}"
+    if os.path.exists(path):
+        raise LaneError(f"a stored card is never overwritten: {path}")
     metrics = dict(res["graph"], **{f"node_{k}": v for k, v in res["nodes"].items()})
     card = make_card(name, n_frames, metrics, "sec0", lane_missing=res["lane_missing"], **info)
     card["split"] = split
@@ -193,9 +199,10 @@ def variant_suffix(a):
 
 
 def parse_cell(s):
-    """--ref-cell '<short>,<long>,<keep>,<on|off>' -> (link thr, long link thr, keep thr, none gate)"""
+    """--ref-cell '<short>,<long>,<keep>,<on|off>' -> (link thr, long link thr, keep thr, none gate); an argparse type (a refusal ends the command line)"""
     lt, ltl, kt, gate = s.split(",")
-    assert gate in ("on", "off"), f"--ref-cell {s}: the none gate is on or off"
+    if gate not in ("on", "off"):
+        raise argparse.ArgumentTypeError(f"--ref-cell {s}: the none gate is on or off")
     return float(lt), float(ltl), float(kt), gate == "on"
 
 
@@ -215,11 +222,14 @@ def same_tokens(r, rr):
     """two read-outs (`read_dump`) hold the same frames in the same order; two cache read-outs also per frame the same tokens (cells) and the same valid tokens
     (one cache: a paired comparison of their heads). A live read-out on either side (each B' makes its own tokens) is paired by frame only; two live read-outs
     must have run B' at the same batch on the same device (meta bs_b, device)"""
-    assert r["idx"].tolist() == rr["idx"].tolist() and [f["token"] for f in r["fr"]] == [f["token"] for f in rr["fr"]], "the reference run's dump holds other frames"
+    if not (r["idx"].tolist() == rr["idx"].tolist() and [f["token"] for f in r["fr"]] == [f["token"] for f in rr["fr"]]):
+        raise LaneError("the reference run's dump holds other frames")
     if not (r.get("live") or rr.get("live")):
-        assert all(np.array_equal(x["cell"], y["cell"]) and np.array_equal(u, w) for x, y, u, w in zip(r["fr"], rr["fr"], r["valid"], rr["valid"])), "the reference run's dump holds other tokens (another cache)"
+        if not all(np.array_equal(x["cell"], y["cell"]) and np.array_equal(u, w) for x, y, u, w in zip(r["fr"], rr["fr"], r["valid"], rr["valid"])):
+            raise LaneError("the reference run's dump holds other tokens (another cache)")
     elif r.get("live") and rr.get("live"):
-        assert all(r["meta"][k] == rr["meta"][k] for k in ("bs_b", "device")), f"two live dumps of another B' batch or device: {[(r['meta'][k], rr['meta'][k]) for k in ('bs_b', 'device')]}"
+        if not all(r["meta"][k] == rr["meta"][k] for k in ("bs_b", "device")):
+            raise LaneError(f"two live dumps of another B' batch or device: {[(r['meta'][k], rr['meta'][k]) for k in ('bs_b', 'device')]}")
 
 
 def read_ref(a, r, runs, n_max):
@@ -280,10 +290,13 @@ def score(a, runs=RUNS, out_dir=None):
     another cell]. --live: the live dump (`dump --live`) with its own tokens (`check_b` first), the names carry _live, the card info the dump's PR.LIVE_META;
     --ref-run then reads R2's live dump paired by frame, or with --ref-cache R2's CACHE dump (the parity read; the name ends in _vs_<R2>_cache[_rc<cell>])"""
     n_max = a.max
-    assert a.ref_run or a.ref_run_cell is None, "--ref-run-cell is the cell of --ref-run"
-    assert not a.ref_cache or (a.live and a.ref_run), "--ref-cache reads --ref-run's cache dump against this live read-out: give --live and --ref-run"
+    if a.ref_run_cell is not None and not a.ref_run:
+        raise LaneError("--ref-run-cell is the cell of --ref-run")
+    if a.ref_cache and not (a.live and a.ref_run):
+        raise LaneError("--ref-cache reads --ref-run's cache dump against this live read-out: give --live and --ref-run")
     vsfx = variant_suffix(a)
-    assert vsfx or a.ref_cell is None, "--ref-cell is compared with a decode variant: give --link-thr / --link-thr-long / --keep-thr / --no-none-gate"
+    if a.ref_cell is not None and not vsfx:
+        raise LaneError("--ref-cell is compared with a decode variant: give --link-thr / --link-thr-long / --keep-thr / --no-none-gate")
     out_dir = (out_dir or os.path.join(SCRATCH, "out")) if n_max else None
     sfx = card_sfx(a)
     nsfx = f"_n{n_max}" if n_max else ""
@@ -291,7 +304,8 @@ def score(a, runs=RUNS, out_dir=None):
     rsfx = f"_vs_{a.ref_run}" + ("_cache" if a.ref_cache else "") + (cell_sfx(rc) if rc else "") if a.ref_run else ""
     card_path = lambda v, x="": os.path.join(out_dir, f"{a.run}_token_card_rec{v}{sfx}{nsfx}{x}.json") if n_max else os.path.join(runs, a.run, f"token_card_rec{v}{sfx}{x}.json")  # noqa: E731
     path = card_path(vsfx, rsfx)
-    assert not os.path.exists(path), f"a stored card is never overwritten: {path}"
+    if os.path.exists(path):
+        raise LaneError(f"a stored card is never overwritten: {path}")
     r = read_dump(a, runs, n_max)
     rr = read_ref(a, r, runs, n_max) if a.ref_run else None
     ck, kw, ds, frames = r["ck"], r["kw"], r["ds"], r["frames"]
@@ -309,11 +323,13 @@ def score(a, runs=RUNS, out_dir=None):
     if rr is not None:
         res_ref = score_cell(rr, rc, frames, log=quiet) if rc else score_dump(rr, a, frames, log=quiet)
         show(f"  ref {a.ref_run}{cell_sfx(rc) if rc else ''}", res_ref["graph"])
-        extra["ref_run"] = dict(run=a.ref_run, model="model.pt", dump=DU.file_id(rr["path"]), cell=dict(zip(("link_thr", "link_thr_long", "keep_thr", "none_gate"), rc)) if rc else "the decode of this card",
+        extra["ref_run"] = dict(run=a.ref_run, model="model.pt", dump=DU.file_id(rr["path"]),
+                                cell=dict(zip(("link_thr", "link_thr_long", "keep_thr", "none_gate"), rc)) if rc else "the decode of this card",
                                 **{k: res_ref["graph"][k] for k in KEYS + ("junction_P", "junction_R")}, **live_meta(rr))
         extra["paired_vs_ref_run"] = dict(QE.paired(res["rec"], res_ref["rec"], frames), **paired_junction(res["rec"], res_ref["rec"], frames))
     if vsfx:
-        extra["decode_variant"] = dict(link_thr=a.link_thr, **({} if long_thr(a) == a.link_thr else dict(link_thr_long=long_thr(a))), keep_thr=a.keep_thr, none_gate=not a.no_none_gate, scales="the head's (dump candidates a, b)",
+        extra["decode_variant"] = dict(link_thr=a.link_thr, **({} if long_thr(a) == a.link_thr else dict(link_thr_long=long_thr(a))), keep_thr=a.keep_thr,
+                                       none_gate=not a.no_none_gate, scales="the head's (dump candidates a, b)",
                                        e_written=f"min(1 - p_none + {a.keep_thr} - 0.5, 1): only the scorer's e >= 0.5 is meant; a later read-out must not rank nodes by it")
         rec0 = score_preds([RO.frame_prediction(t, f, "rec") for t, f in zip(r["toks"], r["fr"])], frames, log=quiet)
         extra["paired_vs_record"] = QE.paired(res["rec"], rec0["rec"], frames)
@@ -328,7 +344,8 @@ def score(a, runs=RUNS, out_dir=None):
                                      **{k: res0["graph"][k] for k in KEYS + ("junction_P", "junction_R")})
             extra["paired_vs_ref_cell"] = dict(QE.paired(res["rec"], res0["rec"], frames), **paired_junction(res["rec"], res0["rec"], frames))
     rule = "the variant of `decode_variant`" if vsfx else "rec: p >= 0.3 and p >= p(none), both ends kept (p_none < 0.5)"
-    return write_card(path, f"{a.run}_token_rec{vsfx}{sfx}{nsfx}{rsfx}", res, len(frames), a.split, run=a.run, model="model.pt", seed=a.seed, decode="rec", steps=ck.get("steps"), head_params=params,
+    return write_card(path, f"{a.run}_token_rec{vsfx}{sfx}{nsfx}{rsfx}", res, len(frames), a.split, run=a.run, model="model.pt", seed=a.seed, decode="rec",
+                      steps=ck.get("steps"), head_params=params,
                       K=ds.K, ident=kw["ident"], decode_rule=rule, **live_meta(r), **extra)
 
 
@@ -349,7 +366,8 @@ def sweep(a, runs=RUNS, out_dir=None):
     sfx = "_perclass" + card_sfx(a)
     path = os.path.join((out_dir or os.path.join(SCRATCH, "out")) if n_max else os.path.join(runs, a.run),
                         f"{a.run + '_' if n_max else ''}token_sweep{sfx}{f'_n{n_max}' if n_max else ''}.json")
-    assert not os.path.exists(path), f"a stored table is never overwritten: {path}"
+    if os.path.exists(path):
+        raise LaneError(f"a stored table is never overwritten: {path}")
     r = read_dump(a, runs, n_max)
     RO.check_record(r["fr"], r["valid"])
 
@@ -357,9 +375,12 @@ def sweep(a, runs=RUNS, out_dir=None):
         lt, ltl, kt, gate = cell
         fr = [RO.decode_variant(f, v, lt, kt, gate, ltl) for f, v in zip(r["fr"], r["valid"])]
         res = score_preds([RO.frame_prediction(t, f, "rec", kt) for t, f in zip(r["toks"], fr)], r["frames"], log=lambda *x, **k: None)
-        row = dict(link_thr=lt, link_thr_long=ltl, keep_thr=kt, none_gate=gate, record=(lt, ltl, kt, gate) == (RO.LINK_THR, RO.LINK_THR, RO.KEEP_THR, True), frames=len(fr),
-                   kept_nodes_per_frame=float(np.mean([f["keep"].sum() for f in fr])), links_per_frame=float(np.mean([len(f["rec"]["src"]) for f in fr])), **{k: res["graph"][k] for k in SWEEP_KEYS})
-        row.update({k: res["graph"][k] for k in JUNCTION_KEYS}, junction_points_per_frame=float(np.mean([c["lane"]["junc"][0] for c in res["rec"]["graph"]])), long_links_per_frame=float(np.mean([f["rec"]["long"].sum() for f in fr])),
+        row = dict(link_thr=lt, link_thr_long=ltl, keep_thr=kt, none_gate=gate, record=(lt, ltl, kt, gate) == (RO.LINK_THR, RO.LINK_THR, RO.KEEP_THR, True),
+                   frames=len(fr),
+                   kept_nodes_per_frame=float(np.mean([f["keep"].sum() for f in fr])), links_per_frame=float(np.mean([len(f["rec"]["src"]) for f in fr])),
+                   **{k: res["graph"][k] for k in SWEEP_KEYS})
+        row.update({k: res["graph"][k] for k in JUNCTION_KEYS}, junction_points_per_frame=float(np.mean([c["lane"]["junc"][0] for c in res["rec"]["graph"]])),
+                   long_links_per_frame=float(np.mean([f["rec"]["long"].sum() for f in fr])),
                    **{f"node_link_long_{k}": res["nodes"].get(f"link_long_{k}") for k in ("P", "R")})
         print(f"link {lt:<5g} long {ltl:<5g} keep {kt:<4g} gate {'on ' if gate else 'off'}  " + "  ".join(f"{k} {row[k]:.4f}" for k in SWEEP_KEYS + JUNCTION_KEYS)
               # the progress line of the cell (with --jobs N the lines of different cells interleave; the table is in grid order)
@@ -368,8 +389,12 @@ def sweep(a, runs=RUNS, out_dir=None):
 
     # --jobs N: the cells are independent, N forked processes, the same numbers in the same order
     rows = pmap(cell_row, SWEEP_GRIDS[a.grid], getattr(a, "jobs", 1))
-    write_json(path, _jsonable(dict(run=a.run, model="model.pt", seed=a.seed, split=a.split, every=a.every, max=a.max, steps=r["ck"].get("steps"), dump=DU.file_id(r["path"]), frames=len(r["frames"]), rows=rows, K=r["ds"].K,
-                                       grid="perclass", **live_meta(r), note="decode variants of one dump (`decode_variant`, the head's scales); e written = min(1 - p_none + keep_thr - 0.5, 1): a later read-out must not rank nodes by it")))
+    write_json(path,
+               _jsonable(dict(run=a.run, model="model.pt", seed=a.seed, split=a.split, every=a.every, max=a.max, steps=r["ck"].get("steps"),
+                              dump=DU.file_id(r["path"]), frames=len(r["frames"]), rows=rows, K=r["ds"].K,
+                                       grid="perclass", **live_meta(r),
+                                       note="decode variants of one dump (`decode_variant`, the head's scales); e written = min(1 - p_none + keep_thr - 0.5, "
+                                            "1): a later read-out must not rank nodes by it")))
     print(f"written {os.path.relpath(path, ROOT)}")
     return path
 
@@ -386,13 +411,14 @@ def table_cell(row):
 
 
 def pick_cell(tables, ref=D115):
-    """E375's cell rule as pinned in E377 / E378 (promoted from temp/e377/choose377.py and temp/e378/choose378.py): tables = the rows of one or two sweep tables
+    """E375's cell rule as pinned in E377 / E378: tables = the rows of one or two sweep tables
     of the same cells, averaged row by row; eligible = mean dup_frac <= CHOOSE_DUP and mean lanes found >= the mean at the reference cell - CHOOSE_LANES; T =
     the highest mean topo F1 of the eligible cells; the window = the eligible cells with topo F1 >= T - CHOOSE_WINDOW; the chosen cell = the highest mean
     junction F1 of the window, ties by |short - ref short|, |long - ref long|, |keep - ref keep|, then the higher thresholds; no eligible cell: the reference
     cell -> dict(cell, rows, eligible, T, window)"""
     cells = [{table_cell(r): r for r in t} for t in tables]
-    assert all(c.keys() == cells[0].keys() and len(c) == len(t) for c, t in zip(cells, tables)) and ref in cells[0], "the tables hold other cells (or a cell twice, or not the reference cell)"
+    if not (all(c.keys() == cells[0].keys() and len(c) == len(t) for c, t in zip(cells, tables)) and ref in cells[0]):
+        raise LaneError("the tables hold other cells (or a cell twice, or not the reference cell)")
     rows = {c: {k: sum(t[c][k] for t in cells) / len(cells) for k in CHOOSE_KEYS} for c in cells[0]}
     ok = [c for c, r in rows.items() if r["dup_frac"] <= CHOOSE_DUP and r["lanes_found"] >= rows[ref]["lanes_found"] - CHOOSE_LANES]
     if not ok:
@@ -414,20 +440,25 @@ def choose_cell(a, runs=RUNS):
     runs/R1/token_cell_perclass[_<split>][_every<N>][_mean_<R2>][_ref<cell>].json (the reference only when not D115; --out-dir D: <D>/R1_token_cell_..json).
     Never overwritten: a stored choice is recomputed, must be the same cell, and is printed"""
     rs = [r.strip() for r in a.runs.split(",")]
-    assert 1 <= len(rs) <= 2 and all(rs) and len(set(rs)) == len(rs), f"--runs {a.runs}: one run or two different runs"
+    if not (1 <= len(rs) <= 2 and all(rs) and len(set(rs)) == len(rs)):
+        raise LaneError(f"--runs {a.runs}: one run or two different runs")
     ref = a.ref_cell or D115
     paths = [os.path.join(runs, r, f"token_sweep_perclass{card_sfx(a)}.json") for r in rs]
     tabs = [json.load(open(p)) for p in paths]
-    assert all(t.get("grid") == "perclass" and t["split"] == a.split and t.get("every", 1) == a.every for t in tabs), "per-class sweep tables of this split and sample"
+    if not all(t.get("grid") == "perclass" and t["split"] == a.split and t.get("every", 1) == a.every for t in tabs):
+        raise LaneError(f"the tables are not per-class sweep tables of the split {a.split} at --every {a.every}")
     got = pick_cell([t["rows"] for t in tabs], ref)
     name = f"token_cell_perclass{card_sfx(a)}{f'_mean_{rs[1]}' if len(rs) == 2 else ''}{'' if ref == D115 else '_ref' + cell_sfx(ref)[3:]}.json"
     path = os.path.join(a.out_dir, f"{rs[0]}_{name}") if a.out_dir else os.path.join(runs, rs[0], name)
     num = lambda c: {k: got["rows"][c][k] for k in CHOOSE_KEYS}  # noqa: E731
-    doc = dict(runs=rs, tables={r: DU.file_id(p) for r, p in zip(rs, paths)}, ref_cell=cell_str(ref), cell=cell_str(got["cell"]), numbers=num(got["cell"]), ref_numbers=num(ref), eligible=len(got["eligible"]), cells=len(got["rows"]),
-               T=got["T"], window=[dict(cell=cell_str(c), **num(c)) for c in got["window"]], rule=f"eligible: dup_frac <= {CHOOSE_DUP} and lanes found >= the reference cell's - {CHOOSE_LANES} (the mean of the tables row by row); "
+    doc = dict(runs=rs, tables={r: DU.file_id(p) for r, p in zip(rs, paths)}, ref_cell=cell_str(ref), cell=cell_str(got["cell"]), numbers=num(got["cell"]),
+               ref_numbers=num(ref), eligible=len(got["eligible"]), cells=len(got["rows"]),
+               T=got["T"], window=[dict(cell=cell_str(c), **num(c)) for c in got["window"]],
+               rule=f"eligible: dup_frac <= {CHOOSE_DUP} and lanes found >= the reference cell's - {CHOOSE_LANES} (the mean of the tables row by row); "
                f"T = the highest topo F1; window topo F1 >= T - {CHOOSE_WINDOW}; the highest junction F1; ties by |short - ref|, |long - ref|, |keep - ref|, then the higher thresholds; no eligible cell: the reference cell")
     if os.path.exists(path):
-        assert json.load(open(path))["cell"] == doc["cell"], f"{path} holds another cell than the tables give now: never overwritten"
+        if json.load(open(path))["cell"] != doc["cell"]:
+            raise LaneError(f"{path} holds another cell than the tables give now: never overwritten")
         print(f"stored {os.path.relpath(path, ROOT)}")
     else:
         write_json(path, _jsonable(doc))
@@ -450,7 +481,8 @@ def frame_record(f):
     g = f.lane()
     mans = JM.maneuvers(g, QENDS.cluster)
     return dict(k=f.k, token=f.token, row=f.row, scene=f.scene,
-                gt=[dict(pts=np.asarray(p["pts"], np.float32), tier=np.asarray(p.get("tier", np.zeros(len(p["pts"]))), np.int8), vis=np.asarray(p.get("vis", np.ones(len(p["pts"]))), bool),
+                gt=[dict(pts=np.asarray(p["pts"], np.float32), tier=np.asarray(p.get("tier", np.zeros(len(p["pts"]))), np.int8),
+                         vis=np.asarray(p.get("vis", np.ones(len(p["pts"]))), bool),
                          kinds=[(s["kind"], int(s["i0"]), int(s["i1"])) for s in p["segments"]]) for p in g["pieces"] if len(p["pts"]) > 1],
                 n_man=len(mans), man_pts=[np.asarray(x[2], np.float32) for x in mans], sys={}), mans
 
@@ -465,11 +497,14 @@ def sys_record(raw, mans, f):
 
 def check_graphs(doc, frames):
     """a graphs file holds the VAL frames in order (k, token, row, scene) and in every system record only the delivered fields (`SYS_KEYS`): no GT field"""
-    assert [(r["k"], r["token"], r["row"], r["scene"]) for r in doc["frames"]] == [(f.k, f.token, f.row, f.scene) for f in frames], "the frames are not the VAL frames in order"
+    if [(r["k"], r["token"], r["row"], r["scene"]) for r in doc["frames"]] != [(f.k, f.token, f.row, f.scene) for f in frames]:
+        raise LaneError("the frames are not the VAL frames in order")
     for r in doc["frames"]:
         for name, s in r["sys"].items():
-            assert tuple(sorted(s)) == tuple(sorted(SYS_KEYS)), f"frame {r['k']}, system {name}: fields {sorted(s)} are not {sorted(SYS_KEYS)}"
-            assert all(isinstance(p, np.ndarray) and p.dtype == np.float32 and p.ndim == 2 for p in s["lines"]), f"frame {r['k']}, system {name}: lines"
+            if tuple(sorted(s)) != tuple(sorted(SYS_KEYS)):
+                raise LaneError(f"frame {r['k']}, system {name}: fields {sorted(s)} are not {sorted(SYS_KEYS)}")
+            if not all(isinstance(p, np.ndarray) and p.dtype == np.float32 and p.ndim == 2 for p in s["lines"]):
+                raise LaneError(f"frame {r['k']}, system {name}: the lines are not 2-d float32 arrays")
 
 
 def graphs(a, runs=RUNS):
@@ -490,8 +525,10 @@ def graphs(a, runs=RUNS):
     tab = json.load(open(table_path)) if os.path.exists(table_path) else None
     if doc is not None:
         check_graphs(doc, frames)
-        assert a.name not in doc["frames"][0]["sys"], f"{out_path} already holds the system {a.name}: never overwritten"
-    assert tab is None or tab["tokens"] == [f.token for f in frames], f"{table_path}: other frames"
+        if a.name in doc["frames"][0]["sys"]:
+            raise LaneError(f"{out_path} already holds the system {a.name}: never overwritten")
+    if tab is not None and tab["tokens"] != [f.token for f in frames]:
+        raise LaneError(f"{table_path}: other frames")
     fr = r["fr"]
     if vsfx:
         RO.check_record(fr, r["valid"])
@@ -526,7 +563,8 @@ def graphs(a, runs=RUNS):
     check_graphs(doc, frames)
     per = [TM.pooled([x]) for x in topo]
     tab = tab or dict(tokens=[f.token for f in frames], rows=[f.row for f in frames], scenes=[f.scene for f in frames], sys={})
-    tab["sys"][a.name] = dict(run=a.run, model="model.pt", seed=a.seed, decode="rec" + vsfx, dump=DU.file_id(r["path"]), pooled_topo_F1=pooled, card_topo_F1=ref,
+    tab["sys"][a.name] = dict(run=a.run, model="model.pt", seed=a.seed, decode="rec" + vsfx, dump=DU.file_id(r["path"]), pooled_topo_F1=pooled,
+                              card_topo_F1=ref,
                               topo_F1=[x["topo_F1"] for x in per], topo_P=[x["topo_P"] for x in per], topo_R=[x["topo_R"] for x in per])
     # the table first, the pickle last
     files = ((table_path, lambda fh: fh.write(json.dumps(_jsonable(tab)).encode())), (out_path, lambda fh: pickle.dump(doc, fh)))
@@ -563,7 +601,8 @@ def timing(a, runs=RUNS):
     kw = DU.cache_kw(args)
     ds = DU.open_cache("val", kw["seed"], kw["ident"])
     K = a.K or ds.K
-    assert K <= ds.K, f"--K {K} is above the K of the cache ({ds.K})"
+    if K > ds.K:
+        raise LaneError(f"--K {K} is above the K of the cache ({ds.K})")
     gmacs = head_macs(m, K)                                                            # on the CPU, before the head moves
     m = m.to(dev)
     load0, gpu0 = JTG.load1(), (None if a.cpu else JTG.gpu_state())
@@ -595,8 +634,10 @@ def timing(a, runs=RUNS):
         time.sleep(2.5)
     load1, gpu1 = JTG.load1(), (None if a.cpu else JTG.gpu_state())
     quiet, line = JTG.quiet_verdict(load0, load1, dict(util_max=0.0) if a.cpu else gpu0, dict(util_max=0.0) if a.cpu else gpu1)
-    res = dict(run=a.run, device=dev, K=K, frames=a.frames, repeats=a.repeats, params=JK.count_params(m), gmacs_head=gmacs, host=line, quiet=bool(quiet), usable_for_gcost=bool(quiet and dev == "cuda"), gpu_rule=why, bf16=dev == "cuda", b_dtype="bf16 autocast" if dev == "cuda" else "float32",
-               median_ms={k: float(np.median(v)) for k, v in ms.items() if v}, p90_ms={k: float(np.percentile(v, 90)) for k, v in ms.items() if v}, macs_note=MACS_NOTE)
+    res = dict(run=a.run, device=dev, K=K, frames=a.frames, repeats=a.repeats, params=JK.count_params(m), gmacs_head=gmacs, host=line, quiet=bool(quiet),
+               usable_for_gcost=bool(quiet and dev == "cuda"), gpu_rule=why, bf16=dev == "cuda", b_dtype="bf16 autocast" if dev == "cuda" else "float32",
+               median_ms={k: float(np.median(v)) for k, v in ms.items() if v}, p90_ms={k: float(np.percentile(v, 90)) for k, v in ms.items() if v},
+               macs_note=MACS_NOTE)
     if net is not None:
         # the path of the tokens: pyramid + node head (the link, map and assign heads of the checkpoint are not on it)
         res["params_bprime"] = JK.count_params(net.b.pyr) + JK.count_params(net.b.nodes)
@@ -615,29 +656,46 @@ def parse_args(argv=None):
         s.add_argument("--run", required=True)
         s.add_argument("--seed", type=int, required=True)
         s.add_argument("--split", choices=("val", "train"), **({"required": True} if name == "sweep" else {"default": "val"}))
-        s.add_argument("--every", type=int, default=1, help="every N-th frame of the split's sample (TRAIN: 873 evenly spaced frames; every 3 = 291); the file names carry _every<N>; score and sweep read the dump with the same value")
-        s.add_argument("--live", action="store_true", help="the LIVE tokens of B' (dump: B' runs with the head; score / sweep: the live dump with its own tokens); the file names carry _live")
+        s.add_argument("--every", type=int, default=1,
+                       help="every N-th frame of the split's sample (TRAIN: 873 evenly spaced frames; every 3 = 291); the file names carry _every<N>; score "
+                            "and sweep read the dump with the same value")
+        s.add_argument("--live", action="store_true",
+                       help="the LIVE tokens of B' (dump: B' runs with the head; score / sweep: the live dump with its own tokens); the file names carry _live")
         if name == "dump":
             s.add_argument("--cpu", action="store_true", help="tests only: dump on the CPU")
             s.add_argument("--max", type=int, default=0, help="only the first N frames (a test of the pipeline; `score --max N` reads it)")
-            s.add_argument("--bs", type=int, default=None, help=f"--live: the batch of B' (default {PR.LIVE_BS}, the cache build's: the GPU parity holds at bs 4 only; the head runs at {PR.HEAD_BS} as the cache dump); in the dump's meta")
+            s.add_argument("--bs", type=int, default=None,
+                           help=f"--live: the batch of B' (default {PR.LIVE_BS}, the cache build's: the GPU parity holds at bs 4 only; the head runs at {PR.HEAD_BS} as the cache dump); in the dump's meta")
         else:
             s.add_argument("--max", type=int, default=0, help="score the dump of `dump --max N` (cards to temp/e365/out/)")
         if name == "score":
-            s.add_argument("--link-thr", type=float, default=RO.LINK_THR, help="a decode variant: every candidate with p >= T is a link (>= 0.05; the decode of record: 0.3)")
-            s.add_argument("--link-thr-long", type=float, default=None, help="a decode variant: the threshold of the long class (token chord > 8 m; >= 0.05; default: --link-thr); the names carry _ltl<T_L> when it differs")
+            s.add_argument("--link-thr", type=float, default=RO.LINK_THR,
+                           help="a decode variant: every candidate with p >= T is a link (>= 0.05; the decode of record: 0.3)")
+            s.add_argument("--link-thr-long", type=float, default=None,
+                           help="a decode variant: the threshold of the long class (token chord > 8 m; >= 0.05; default: --link-thr); the names carry "
+                                "_ltl<T_L> when it differs")
             s.add_argument("--keep-thr", type=float, default=RO.KEEP_THR, help="a decode variant: a node is kept at p_none < K (record: 0.5)")
             s.add_argument("--no-none-gate", action="store_true", help="a decode variant: no p >= p(none) condition on a link")
-            s.add_argument("--ref-cell", type=parse_cell, default=None, help="with a variant: S,L,K,on|off = a reference cell (link short, link long, keep, none gate) scored on the same dump; the card gets its numbers and the paired interval")
-            s.add_argument("--ref-run", default=None, help="another run's dump of the same read-out (its model.pt, the same cache) scored at the same decode: its numbers and the paired interval this run - it; the card's name ends in _vs_<run>")
-            s.add_argument("--ref-run-cell", type=parse_cell, default=None, help="S,L,K,on|off: --ref-run read at this cell instead of this read-out's decode; the name gets _rc<cell> when it is not the card's own cell")
-            s.add_argument("--ref-cache", action="store_true", help="with --live: --ref-run's CACHE dump instead of its live dump (the parity read); the name ends in _vs_<run>_cache")
+            s.add_argument("--ref-cell", type=parse_cell, default=None,
+                           help="with a variant: S,L,K,on|off = a reference cell (link short, link long, keep, none gate) scored on the same dump; the card "
+                                "gets its numbers and the paired interval")
+            s.add_argument("--ref-run", default=None,
+                           help="another run's dump of the same read-out (its model.pt, the same cache) scored at the same decode: its numbers and the paired "
+                                "interval this run - it; the card's name ends in _vs_<run>")
+            s.add_argument("--ref-run-cell", type=parse_cell, default=None,
+                           help="S,L,K,on|off: --ref-run read at this cell instead of this read-out's decode; the name gets _rc<cell> when it is not the "
+                                "card's own cell")
+            s.add_argument("--ref-cache", action="store_true",
+                           help="with --live: --ref-run's CACHE dump instead of its live dump (the parity read); the name ends in _vs_<run>_cache")
         if name == "sweep":
             s.add_argument("--grid", default="perclass", choices=tuple(SWEEP_GRIDS),
                            help="perclass (E375, the only grid): link short x link long x keep, none gate off (36 cells)")
-            s.add_argument("--jobs", type=int, default=1, help="N forked processes score the cells (the same numbers in the same order; about 2.5x at 3); default 1 = the loop of before")
+            s.add_argument("--jobs", type=int, default=1,
+                           help="N forked processes score the cells (the same numbers in the same order; about 2.5x at 3); default 1 = a plain loop in "
+                                "this process")
     s = sub.add_parser("choose-cell")
-    s.add_argument("--runs", required=True, help="R1[,R2]: one run (its own per-class table) or the two runs of a recipe (the mean of the two tables); the json goes to runs/R1/")
+    s.add_argument("--runs", required=True,
+                   help="R1[,R2]: one run (its own per-class table) or the two runs of a recipe (the mean of the two tables); the json goes to runs/R1/")
     s.add_argument("--ref-cell", type=parse_cell, default=None,
                    help="S,L,K,on|off: the reference cell (default D115 0.3,0.2,0.6,off): the lanes-found bound, the tie-break and the fall-back")
     s.add_argument("--split", choices=("val", "train"), default="train")
@@ -662,7 +720,8 @@ def parse_args(argv=None):
     s.add_argument("--repeats", type=int, default=5)
     s.add_argument("--cpu", action="store_true")
     a = ap.parse_args(argv)
-    assert getattr(a, "every", 1) >= 1, f"--every {a.every}: at least 1"
+    if getattr(a, "every", 1) < 1:
+        raise LaneError(f"--every {a.every}: at least 1")
     return a
 
 

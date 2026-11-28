@@ -80,7 +80,8 @@ def make_map(g, mode="exact", rng=None, token=None):
         lane_count = pc["lane_count"] + (rng.choice([-1, 1]) if (p_cnt > 0 and rng.rand() < p_cnt) else 0)
         kind = np.zeros(3)
         kind[KINDS.index(pc["kind"]) if pc["kind"] in KINDS else 0] = 1
-        pfeat.append(np.concatenate([kind, [max(lane_count, 1) / 4.0, pc["lane_index"] / 4.0, len(pc["succ"]) / 3.0, len(pc["pred"]) / 3.0, pc["length"] / 100.0,
+        pfeat.append(np.concatenate([kind,
+                                     [max(lane_count, 1) / 4.0, pc["lane_index"] / 4.0, len(pc["succ"]) / 3.0, len(pc["pred"]) / 3.0, pc["length"] / 100.0,
                                            float(pc["start_open"]), float(pc["end_open"]), 0.0, 0.0]]))
         road.append(roads.index(str(pc["road"])))
     K = len(keep)
@@ -93,7 +94,8 @@ def make_map(g, mode="exact", rng=None, token=None):
                     adj[r, kmap[i], idx[o]] = True
     cat = lambda a, dt: (np.concatenate(a).astype(dt) if a else np.zeros((0,) + ((2,) if a is pos or a is tan else ()), dt))  # noqa: E731
     return dict(pos=cat(pos, np.float32).reshape(-1, 2), tan=cat(tan, np.float32).reshape(-1, 2), frac=cat(frac, np.float32), pidx=cat(pidx, np.int64),
-                K=K, ids=[pieces[i]["piece"] for i in keep], part_ids=[pieces[i]["id"] for i in keep], road=np.array(road, np.int64), pfeat=np.array(pfeat, np.float32).reshape(K, 12),
+                K=K, ids=[pieces[i]["piece"] for i in keep], part_ids=[pieces[i]["id"] for i in keep], road=np.array(road, np.int64),
+                pfeat=np.array(pfeat, np.float32).reshape(K, 12),
                 adj=adj, dropped=dropped, shift=shift, yaw=yaw, n_roads=len(roads), roads=roads)
 
 

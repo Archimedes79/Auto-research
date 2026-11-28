@@ -18,6 +18,7 @@ import GtGenerator  # the ground truth: its public interface only
 from lane_center.training import bflc_paths as BP
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.prep import qtargets as QT
+from lane_center.net.prep.errors import LaneError
 
 TOKEN_FIELDS = ("tok", "pos", "dirv", "e", "e_raw", "s", "uout", "uin", "flags", "valid")
 CACHE_K = 512                 # the tokens per frame of the cache that every run reads: the champion's (a finished cache of another K changes nothing)
@@ -54,10 +55,12 @@ def densify(ypair, ylong, yscale, K):
 
 class PTokData(torch.utils.data.Dataset):
     def __init__(self, split="train", seed=0, ident="e292_a", K=CACHE_K, dir=None):
-        assert split in ("train", "val"), split
+        if split not in ("train", "val"):
+            raise LaneError(f"split {split!r}: the token cache holds train and val")
         self.dir = dir or cache_dir(split, seed, ident, K)
         self.c = LC.TokCache(self.dir)
-        assert self.c.done == len(self.c), f"{self.dir} is not finished ({self.c.done} of {len(self.c)} frames)"
+        if self.c.done != len(self.c):
+            raise LaneError(f"{self.dir} is not finished ({self.c.done} of {len(self.c)} frames)")
         self.K = self.c.K
         self.rows, self.tokens = self.c.rows, self.c.tokens
 
