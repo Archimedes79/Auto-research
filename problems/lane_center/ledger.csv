@@ -35,9 +35,9 @@ E429,E429.retrain_s0,retrain,0,ok,graph.topo_F1,0.679446,control,,94c38c591483,2
 E429,E429.retrain_s1,retrain,1,ok,graph.topo_F1,0.69082,control,,94c38c591483,2026-11-28 17:40:00,2026-11-28 18:32:19,d2dfebb49c91 / 5a92e34113f3,yes
 E429,E429.thin_s0,thin,0,ok,graph.topo_F1,0.673806,TIE,"gain -0.0089 lies inside the band 0.01 (interval [-0.0141, -0.0033])",94c38c591483,2026-11-28 17:40:00,2026-11-28 18:42:44,d2dfebb49c91 / 5a92e34113f3,yes
 E429,E429.thin_s1,thin,1,ok,graph.topo_F1,0.678672,TIE,"gain -0.0089 lies inside the band 0.01 (interval [-0.0141, -0.0033])",94c38c591483,2026-11-28 17:40:00,2026-11-28 18:31:40,d2dfebb49c91 / 5a92e34113f3,yes
-E430,E430.nms_s0,nms,0,ok,graph.topo_F1,0.700721,,,dce0dc9420e9,2026-11-28 17:54:57,2026-11-28 18:37:00,d2dfebb49c91 / 5a92e34113f3,yes
-E430,E430.nms_s1,nms,1,ok,graph.topo_F1,0.70383,,,dce0dc9420e9,2026-11-28 17:54:57,2026-11-28 18:39:48,d2dfebb49c91 / 5a92e34113f3,yes
-E430,E430.thinnms_s0,thinnms,0,running,,,,,dce0dc9420e9,2026-11-28 18:43:13,,,
-E430,E430.thinnms_s1,thinnms,1,running,,,,,dce0dc9420e9,2026-11-28 18:43:13,,,
-E431,E431.reach_s0,reach,0,running,,,,,dd7c63ed62fb,2026-11-28 18:35:12,,,
-E431,E431.reach_s1,reach,1,running,,,,,dd7c63ed62fb,2026-11-28 18:35:12,,,
+E430,E430.nms_s0,nms,0,ok,graph.topo_F1,0.700721,KEEP,"gain +0.0171 >= 0.01 and its interval [+0.0126, +0.0227] lies above 0",dce0dc9420e9,2026-11-28 17:54:57,2026-11-28 18:37:00,d2dfebb49c91 / 5a92e34113f3,yes
+E430,E430.nms_s1,nms,1,ok,graph.topo_F1,0.70383,KEEP,"gain +0.0171 >= 0.01 and its interval [+0.0126, +0.0227] lies above 0",dce0dc9420e9,2026-11-28 17:54:57,2026-11-28 18:39:48,d2dfebb49c91 / 5a92e34113f3,yes
+E430,E430.thinnms_s0,thinnms,0,ok,graph.topo_F1,0.695483,TIE,"not adopted: gain +0.0104 >= 0.01 and its interval [+0.0037, +0.0184] lies above 0, but a guard broke: graph.dup_frac worse by 0.0246 > 0.01",dce0dc9420e9,2026-11-28 18:43:13,2026-11-28 19:23:46,d2dfebb49c91 / 5a92e34113f3,yes
+E430,E430.thinnms_s1,thinnms,1,ok,graph.topo_F1,0.695724,TIE,"not adopted: gain +0.0104 >= 0.01 and its interval [+0.0037, +0.0184] lies above 0, but a guard broke: graph.dup_frac worse by 0.0246 > 0.01",dce0dc9420e9,2026-11-28 18:43:13,2026-11-28 19:20:56,d2dfebb49c91 / 5a92e34113f3,yes
+E431,E431.reach_s0,reach,0,running,,,,,dd7c63ed62fb,2026-11-28 18:35:12,2026-11-28 19:15:12,,
+E431,E431.reach_s1,reach,1,ok,graph.topo_F1,0.685184,,,dd7c63ed62fb,2026-11-28 18:35:12,2026-11-28 19:40:08,d2dfebb49c91 / 5a92e34113f3,yes
