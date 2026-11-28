@@ -115,6 +115,22 @@ def tokens_np(tn, b):
                 cell=tn["cell"][b].astype(np.int64), valid=tn["valid"][b].copy())
 
 
+def assigned_tables(tn, tables, K):
+    """for a thinned token set (`jlive_train --thin-max`): every GT table contracted to the nodes that have a token of their own (`lane_tokcache`'s one-to-one
+    assignment of the first K tokens), so that a link through any other node goes on to the next one that has one (`lane_tok_data.sub_table`). Without
+    this a node within reach of a token assigned elsewhere counts as covered, its link has no source and the token before it learns a false end. tn = the
+    host tokens of the batch (`host_tokens`) -> the list of tables"""
+    from lane_center.net.prep import lane_tok_data as LT
+    out = []
+    for b, t in enumerate(tables):
+        near, d = LC.near_matrix(tn["pos"][b], tn["dirv"][b], tn["valid"][b], t["pos"], t["dirv"])
+        gt, _ = LC.assign_greedy(near[:K], d[:K], K)
+        has = np.zeros(len(t["pos"]), bool)
+        has[gt[gt >= 0]] = True
+        out.append(LT.sub_table(t, has))
+    return out
+
+
 def label_batch(tk, tables, token, row, K, allowed=None):
     """the label side of a live batch from the DETACHED tokens `tk` (numpy: `label_frame`, `densify`) and the GT tables of the frames -> (the dict `lane_ptok_data.collate` makes of the items: valid, ytype, y, ylong, yscale, gt_out, token, row, tokens_np, label;
     the label dicts of `lane_tokcache.label_frame`; the seconds of the per-frame CPU loop). `allowed` = the pair gate (B, K, K) bool of the tokens (`lane_net.pair_gate`) or None; it only feeds statistics (`ypair_gate`, `n_reach` of the label

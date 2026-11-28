@@ -4,7 +4,8 @@
         [--thin-max 3.0] [--token-nms dir14] [--output-snap map] [--reach-weight 1.0]
 
 The options of the last line (all off by default): --thin-max R: in every step each frame's tokens are thinned at a spacing drawn in [0, R] m before the head
-and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels bridge the removed tokens); --token-nms: the
+and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels are made on the table contracted to the nodes
+with a token of their own, `lane_live_data.assigned_tables`, so a link goes on over every other node); --token-nms: the
 named directional close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto
 the pixel map (`qsnap.PRESETS`; no loss reads it); --reach-weight W: + W x the reachability loss through junctions (`reach.reach_loss`, its numbers
 logged as reach_*; the head-loss kill rules keep reading the head's loss alone).
@@ -353,7 +354,13 @@ def make_loss(run, joint, args, hook):
         if i <= FRAMES_LOGGED:
             run.log(f"step {i} frames {list(b['token'])}")
         try:
-            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False)
+            tables = b["table"]
+            if thin > 0:                                                                        # thinned tokens: a link goes on to the next node with a token of its own
+                tables = LLD.assigned_tables(LLD.host_tokens(tk), b["table"], m.K)
+            lb = m.labelled(tk, tables, b["token"], b["row"], gate=False)
+            if thin > 0:                                                                        # the coverage of the record stays that of the whole table
+                for lab, t in zip(lb["lab"], b["table"]):
+                    lab["n_gt"] = len(t["pos"])
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))

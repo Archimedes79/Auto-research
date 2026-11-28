@@ -93,7 +93,8 @@ MUTANTS = [
     ("the start run's base B' file is not checked (E393)", "        assert s[\"args\"].get(\"b_sha256\") == b_sha,", "        assert True,"),
     ("the start file is not re-checked at the build (E393)", "        assert BP.file_sha256(p) == args[\"b_state_sha256\"],", "        assert True,"),
     ("the pyramid trains in every arm with a node head (E393)", "train_pyr=bool(args.get(\"train_pyr\")),", "train_pyr=bool(args[\"train_nodes\"]),"),
-    ("the training thinning is not applied", "        if thin > 0:   ", "        if False:   "),
+    ("the training thinning is not applied", "            tk = QTH.random_thin(tk, b[\"token\"], thin, args[\"head_seed\"], i)\n", "            pass\n"),
+    ("the thinned labels are not bridged", "                tables = LLD.assigned_tables(LLD.host_tokens(tk), b[\"table\"], m.K)", "                tables = b[\"table\"]"),
     ("the training thinning draws the same in every step", "thin, args[\"head_seed\"], i)", "thin, args[\"head_seed\"], 0)"),
     ("the reachability loss is not added", "            loss = loss + reach * loss_r\n", "            pass\n"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
@@ -112,18 +113,22 @@ MUTANTS = [
 
 
 def _reach_by_hand():
-    """`reach.reach_loss` on a hand-made frame: tokens 0 entry, 1 on the way, 2 exit A, 3 beside exit A (same node, accepted by the labels), 4 exit B
-    that the truth does not connect to the entry"""
+    """`reach.reach_loss` on a hand-made frame: a straight lane of tokens 0 - 5 with a stop line at token 2 and its exit at token 3, a second exit at token 6
+    (tokens 6 - 8 beside the lane) that the truth does not connect: source 0, targets 5 and 8"""
     import numpy as np
     import torch
     from lane_center.net.loss import reach as LR
-    K = 5
-    pos = torch.tensor([[[0.0, 0.0], [2.0, 0.0], [4.0, 0.0], [4.3, 0.0], [4.0, 6.0]]])
+    K = 9
+    pos = torch.tensor([[[2.0 * i, 0.0] for i in range(6)] + [[6.0, 4.0], [8.0, 4.0], [10.0, 4.0]]])
     y = torch.zeros(1, K, K)
-    y[0, 0, 1] = y[0, 1, 2] = y[0, 1, 3] = 1
-    batch = dict(y=y, ytype=torch.tensor([[LR.ENTRY, 1, LR.EXIT, 0, LR.EXIT]]), pos=pos)
-    ent, ex, group, con = LR.truth(y[0].numpy() > 0, batch["ytype"][0].numpy(), np.ones(K, bool), pos[0].numpy(), 8)
-    assert ent.tolist() == [0] and ex.tolist() == [2, 4] and group.astype(int).tolist() == [[0, 0, 1, 1, 0], [0, 0, 0, 0, 1]] and con.tolist() == [[True, False]]
+    for i, j in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)):
+        y[0, i, j] = 1
+    flags = torch.zeros(1, K, 8, dtype=torch.bool)
+    flags[0, 2, LR.STOP] = flags[0, 3, LR.EXIT] = flags[0, 6, LR.EXIT] = True
+    batch = dict(y=y, pos=pos, label=dict(gt_flags=flags))
+    src, tgt, group, con = LR.truth(y[0].numpy() > 0, flags[0].numpy(), np.ones(K, bool), pos[0].numpy(), 12)
+    assert src.tolist() == [0] and tgt.tolist() == [5, 8] and group.sum(1).tolist() == [1, 1] and con.tolist() == [[True, False]], (src, tgt, con)
+    assert np.flatnonzero(LR.steps(y[0].numpy().T > 0, 2, 5)).tolist() == [0], "a chain that ends earlier gives its last token"
     cand = torch.zeros(1, 2, K, K, dtype=torch.bool)
     cand[:, 0] = ~torch.eye(K, dtype=torch.bool)
 
@@ -136,15 +141,37 @@ def _reach_by_hand():
         lp = torch.cat([z[..., :K].masked_fill(~cand, -1e4), z[..., K:]], -1).log_softmax(-1)
         return dict(logp=lp, cand=cand, valid=torch.ones(1, K, dtype=torch.bool)), z
 
-    good, bad = (out_of(l) for l in ([(0, 1, 9.0), (1, 2, 4.0), (1, 3, 4.0)], [(0, 1, 9.0), (1, 4, 9.0)]))
+    way = [(0, 1, 9.0), (1, 2, 9.0), (3, 4, 9.0), (4, 5, 9.0), (6, 7, 9.0), (7, 8, 9.0)]
+    good, bad = out_of(way + [(2, 3, 9.0)]), out_of(way + [(2, 3, 5.0), (2, 6, 9.0)])
     (lg, ig), (lb, ib) = (LR.reach_loss(o, batch) for o, _ in (good, bad))
-    assert ig["reach_hit"] > 0.95 and ig["reach_false"] < 0.01 and float(lg) < 0.1 and ib["reach_hit"] < 0.01 and ib["reach_false"] > 0.95 and float(lb) > 5.0, (ig, ib)
+    assert ig["pairs"] == 1 and ig["reach_hit"] > 0.95 and ig["reach_false"] < 0.01 and float(lg) < 0.1, ig
+    assert ib["reach_hit"] < 0.05 and ib["reach_false"] > 0.9 and float(lb) > 5.0, ib
     lb.backward()
     g = bad[1].grad[0, 0]
-    assert float(g[1, 4]) > 0 and float(g[1, 2]) < 0 and float(g[1, 3]) < 0, "the loss pushes the true exit up (both of its tokens) and the false one down"
-    none = dict(batch, ytype=torch.zeros(1, K, dtype=torch.long))
-    l0, i0 = LR.reach_loss(good[0], none)
-    assert float(l0) == 0.0 and i0["exits"] == 0.0, "a frame without a junction adds nothing"
+    assert float(g[2, 6]) > 0 and float(g[2, 3]) < 0 and float(g[3, 4]) < 0, "the loss lowers the wrong turn and raises the way through the junction"
+    both = out_of(way + [(2, 3, 9.0), (2, 6, 9.0)])                          # the none slot aside, the two classes of a row never add to more than 1
+    two = dict(both[0], cand=torch.cat([cand[:, :1], cand[:, :1]], 1), logp=torch.cat([both[0]["logp"][:, :1], both[0]["logp"][:, :1]], 1))
+    assert LR.reach_loss(two, batch)[1]["reach_hit"] < 0.55, "the summed classes are normalised"
+    l0, i0 = LR.reach_loss(good[0], dict(batch, label=dict(gt_flags=torch.zeros_like(flags))))
+    assert float(l0) == 0.0 and i0["pairs"] == 0.0, "a frame without a junction adds nothing"
+
+
+def _bridge_by_hand():
+    """`lane_live_data.assigned_tables`: a chain of four nodes 2 m apart; token 0 between the first two (assigned the first), token 1 at the third. The
+    plain labels give token 0 no successor (the second node is within its reach, but it has no token of its own); contracted, token 0 leads to token 1"""
+    import numpy as np
+    import torch
+    K = 3
+    pos = torch.tensor([[[0.9, 0.0], [4.0, 0.0], [20.0, 0.0]]])
+    tk = dict(pos=pos, dirv=torch.tensor([[[1.0, 0.0]] * 3]), valid=torch.tensor([[True, True, False]]), e_p=torch.tensor([[0.9, 0.8, 0.0]]), cell=torch.zeros(1, 3, dtype=torch.int16),
+              flags_p=torch.zeros(1, 3, 8), s_p=torch.zeros(1, 3))
+    table = TLN.toy_table([[0.0, 0.0], [2.0, 0.0], [4.0, 0.0], [6.0, 0.0]], [(0, 1), (1, 2), (2, 3)], [False, False, False])
+    plain = LLD.label_batch(tk, [table], ["a"], [0], K)[0]
+    assert not bool(plain["y"][0, 0].any()), "the case no longer shows the false end"
+    sub = LLD.assigned_tables(LLD.host_tokens(tk), [table], K)
+    assert sub[0]["pos"][:, 0].tolist() == [0.0, 4.0] and len(sub[0]["src"]) == 1, sub
+    got = LLD.label_batch(tk, sub, ["a"], [0], K)[0]
+    assert np.flatnonzero(got["y"][0, 0].numpy()).tolist() == [1] and not bool(got["y"][0, 1].any()), got["y"]
 
 
 def load_b(run, tmp):
@@ -628,10 +655,11 @@ def runs(T, w, tmp):
     assert [s[:3] for s in seen] == [(3.0, m4["args"]["head_seed"], 1), (3.0, m4["args"]["head_seed"], 2)], ("the thinning of every step", seen)
     assert all(math.isfinite(x) for x in m4["rec"]["h"]) and m4["rec"]["h"][0] != a_["rec"]["h"][0], (m4["rec"]["h"], a_["rec"]["h"])
     rows = [json.loads(x) for x in open(os.path.join(tmp, "st4", "log.jsonl"))]
-    assert "reach_pos" in rows[-1] and "exits" in rows[-1], rows[-1]
+    assert "reach_pos" in rows[-1] and "pairs" in rows[-1], rows[-1]
     net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "st4", "model.pt"))[0]
     assert net.nms == QTH.PRESETS["dir14"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
     _reach_by_hand()
+    _bridge_by_hand()
 
 
 def pyr_arms(T, w, tmp):
