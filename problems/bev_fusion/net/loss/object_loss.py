@@ -21,7 +21,7 @@ def gaussian_radius(h, w, min_overlap=0.1):
 
 def build_targets(boxes_batch, grid, groups=GROUPS, max_obj=64, min_radius=2):
     """boxes_batch: list (B) of lists of box dicts -> dict of target tensors (hm, ind, mask, group, off, size, rot,
-    rad, vel, is_box, dir). `mask` is the box's `loss_w` (default 1); when any box carries `vel_known` (LossConfig.hygiene_2026_11_02) the dict also
+    rad, vel, is_box, dir). `mask` is the box's `loss_w` (default 1); when any box carries `vel_known` (BEVLoss's boxes do) the dict also
     has `known` (1 where the velocity of the object is known). The per-box fields are made for a whole frame at once in numpy and handed over with one
     torch.from_numpy per field (the version before made a torch.tensor per field per box: 3.6 x slower); the Gaussian windows of a frame are
     exponentiated in ONE torch.exp call, and torch.exp stays: numpy's exp differs from it in the last bit for ~40 % of the values, so the heatmaps keep
@@ -98,8 +98,7 @@ def build_targets(boxes_batch, grid, groups=GROUPS, max_obj=64, min_radius=2):
 
 def focal_loss(logits, target, weight=None):
     """CenterNet focal loss (alpha 2, beta 4), normalised by the number of peaks. weight (B, 1, X, Y) or None: a per-cell weight
-    (LossConfig.hygiene_2026_11_02); the sums are then weighted and
-    the normaliser is the weighted number of peaks. None = the plain loss, bit for bit."""
+    (BEVLoss: w_obj); the sums are then weighted and the normaliser is the weighted number of peaks. None = the plain loss, bit for bit."""
     p = torch.sigmoid(logits).clamp(1e-4, 1 - 1e-4)
     pos = target.eq(1).float()
     neg = 1 - pos
@@ -122,11 +121,10 @@ def head_loss(out, t, w_vel=0.2, w_dir=0.2, w_mov=1.0, cell_w=None):
     loss min(L1(r, t), L1(r, -t)) and 'dir' the BCE of the direction class (weight w_dir, SECOND's 0.2). With out['mov']
     (ObjectHead(moving=True)): 'mov' the BCE of moving (|vel| > MOVING_SPEED) at every centre (weight w_mov), and 'vel'
     the L1 on the moving centres only (a hurdle model: the static ones no longer pull the regression to 0).
-    LossConfig.hygiene_2026_11_02 (all three absent = the plain loss, bit for bit): cell_w (B, 1, X, Y) weights the focal loss per cell; t["mask"] may hold a
-    weight per object (build_targets: the
-    `loss_w` of a box dict), which then weights every regression term; t["known"] (1 where the velocity of the object is known) takes the objects of unknown
-    velocity out of the moving / static
-    BCE and of the velocity L1 (their velocity target is 0, which would read as "static")."""
+    The weights (BEVLoss gives all three; all three absent = the plain loss, bit for bit): cell_w (B, 1, X, Y) weights the focal loss per cell; t["mask"] may
+    hold a weight per object (build_targets: the `loss_w` of a box dict), which then weights every regression term; t["known"] (1 where the velocity of the
+    object is known) takes the objects of unknown velocity out of the moving / static BCE and of the velocity L1 (their velocity target is 0, which would read
+    as "static")."""
     dev = out["hm"].device
     t = {k: v.to(dev) for k, v in t.items()}
     m = t["mask"].unsqueeze(-1)

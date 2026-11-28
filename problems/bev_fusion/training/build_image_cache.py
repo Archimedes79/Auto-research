@@ -7,6 +7,7 @@ import sys
 import numpy as np
 import torch
 
+from bev_fusion.net import chain
 from bev_fusion.net.prep import image_cache as IC
 
 
@@ -28,7 +29,7 @@ def _cli(argv):
     # the builders need the plain datasets: no cache to read (the one they build, the teachers' features), no student to feed
     cfg.lane_images = cfg.feature_cache = cfg.feature_cache2 = ""
     from bev_fusion.training import train as T
-    dss = T.make_datasets(cfg)
+    dss = T.make_datasets(cfg, chain.model_config(cfg))
     root, older = cfg_root(a.config), a.cmd.endswith("older")
     if a.cmd.startswith("build"):
         print("written / checked" + (" the older frames of" if older else ""), IC.build_cache(dss, root, a.workers, older=older), "samples")
@@ -39,11 +40,13 @@ def _cli(argv):
             ref = torch.tensor(ds._image_uint8(sd)).permute(2, 0, 1).float()
             got = IC.load_image(IC.older_root(root) if older else root, sd["token"]).float()
             errs.append((got - ref).abs().mean().item())
-    print(f"{'older-frame ' if older else ''}cache vs dataset image, mean abs error per pixel (0..255) over {len(errs)} val frames: mean {np.mean(errs):.2f}, max {np.max(errs):.2f}")
+    print(f"{'older-frame ' if older else ''}cache vs dataset image, mean abs error per pixel (0..255) over {len(errs)} val frames: mean {np.mean(errs):.2f}, "
+          f"max {np.max(errs):.2f}")
     assert np.max(errs) < 3.0, "the cache does not match the dataset's image"
     scenes = set(cfg.train_scenes) | set(cfg.val_scenes)
     missing = IC.older_missing_scenes(root, cfg.n_cam, cfg.cam_stride, scenes) if older else IC.key_missing_scenes(root, scenes)
-    assert not missing, f"BUILT.json has no finished build of {IC.older_key(cfg.n_cam, cfg.cam_stride) if older else IC.KEY} for {len(missing)} scene(s) of the config, e.g. {missing[:3]}"
+    key = IC.older_key(cfg.n_cam, cfg.cam_stride) if older else IC.KEY
+    assert not missing, f"BUILT.json has no finished build of {key} for {len(missing)} scene(s) of the config, e.g. {missing[:3]}"
     print(f"BUILT.json covers all {len(scenes)} scenes of the config")
 
 

@@ -44,10 +44,12 @@ import torchvision
 
 from bev_fusion.net.model.bevfusion_camera import bevfusion_ida, frustum_pixels
 from bev_fusion.net.model.camera_encoder import IMG_MEAN, IMG_STD, nuscenes_front_ida
+from bev_fusion.net.netpath import at_site
 
 N_DEPTH, N_CTX, IMG_HW = 118, 80, (256, 704)
 HW8 = (32, 88)                                         # the cache size of H8 (feature_cache.FEAT_HW_OF); H16 is 16 x 44
-WEIGHTS = {"efficientvit_b1": "models/pretrained/imagenet/efficientvit_b1_r256_in1k/model.safetensors",
+# below the site (netpath.at_site)"efficientvit_b1": "models/pretrained/imagenet/efficientvit_b1_r256_in1k/model.safetensors",
+WEIGHTS = {
            "resnet18": "models/pretrained/imagenet/resnet18-f37072fd.pth"}
 
 
@@ -59,7 +61,7 @@ class ResNetFeatures(nn.Module):
         super().__init__()
         r = torchvision.models.resnet18(weights=None)
         if pretrained:                                 # third-party file: tensors only
-            r.load_state_dict(torch.load(WEIGHTS["resnet18"], map_location="cpu", weights_only=True))
+            r.load_state_dict(torch.load(at_site(WEIGHTS["resnet18"]), map_location="cpu", weights_only=True))
         self.conv1, self.bn1, self.relu, self.maxpool = r.conv1, r.bn1, r.relu, r.maxpool
         self.layer1, self.layer2, self.layer3, self.layer4 = r.layer1, r.layer2, r.layer3, r.layer4
 
@@ -74,7 +76,7 @@ def make_backbone(name, pretrained=True):
     """(module returning the four feature maps of strides 4 / 8 / 16 / 32, their channels)"""
     if name == "efficientvit_b1":
         import timm
-        kw = dict(pretrained_cfg_overlay=dict(file=WEIGHTS[name])) if pretrained else {}     # a local file: no hub access
+        kw = dict(pretrained_cfg_overlay=dict(file=at_site(WEIGHTS[name]))) if pretrained else {}     # a local file: no hub access
         net = timm.create_model("efficientvit_b1.r256_in1k", pretrained=pretrained, features_only=True, **kw)
         return net, tuple(net.feature_info.channels())
     if name == "resnet18":
@@ -150,9 +152,8 @@ class StudentEncoder(nn.Module):
         return out
 
     def forward(self, img):
-        # t22 stage B: 9 key frames of a micro-batch (batch 3 x clips of 3, the graph kept over the clip) held the backbone activations of every frame at once:
-        # peak 16.3 GB on the 12 GB card
-        # (smoke run 2026-11-05, 56 s per step from GPU-memory paging). The encoder is then recomputed in the backward and only its four output maps (2.7 MB per
+        # In the chain, 9 key frames of a micro-batch (batch 3 x clips of 3, the graph kept over the clip) held the backbone activations of every frame at
+        # once: peak 16.3 GB on the 12 GB card (56 s per step from GPU-memory paging). The encoder is then recomputed in the backward and only its four output maps (2.7 MB per
         # frame) stay. Every backward that reaches a frame recomputes it (with seq_bptt a clip of 3 runs the encoder 3 + 1 + 2 + 3 = 9 times, not 6). Only with
         # BatchNorm held in eval mode (keep_bn_eval): a train-mode
         # BatchNorm would count its statistics twice; the backbone has no dropout, so the recomputation is the same function.
@@ -165,8 +166,7 @@ class StudentEncoder(nn.Module):
     # ---- training
     def keep_bn_eval(self, flag=True):
         """flag: every BatchNorm of the encoder stays in eval mode (its running statistics are fixed, its scale and shift still train) whatever .train() of the
-        model around it asks:
-        stage B fine-tunes on the few key frames of a micro-batch, which would drag the statistics the distillation fitted"""
+        model around it asks: the chain fine-tunes it on the few key frames of a micro-batch, which would drag the statistics the distillation fitted"""
         self._bn_eval = flag
         return self.train(self.training)
 
@@ -179,7 +179,8 @@ class StudentEncoder(nn.Module):
         return self
 
     def lr_groups(self, lr, backbone_mult=0.1, prefix=""):
-        """trainkit's `Config.lr_groups` for this encoder (`prefix` = its name inside a bigger model): the backbone at backbone_mult x lr, FPN and heads at lr"""
+        """trainkit's `Config.lr_groups` for this encoder (`prefix` = its name inside a bigger model): the backbone at backbone_mult x lr, FPN and heads at
+        lr"""
         return {prefix + "backbone": {"lr": lr * backbone_mult}}
 
 
@@ -193,11 +194,10 @@ def newest_checkpoint(path):
 
 def load_trained(model, path, ck=None):
     """`model` takes the weights of a trained student: the EMA tensors (the weights the validation of the run saw) and the integer buffers of the checkpoint
-    `path` names (a file or a run folder:
-    its newest one), strictly: a tensor the checkpoint lacks, one it has too many or of another shape is an error. ck = the checkpoint already read. -> the
-    checkpoint dict"""
+    `path` names (a file or a run folder: its newest one; a relative path is below the site), strictly: a tensor the checkpoint lacks, one it has too many or
+    of another shape is an error. ck = the checkpoint already read. -> the checkpoint dict"""
     from trainkit.checkpoint import warm_start     # the engine's strict loader (autoresearch/trainkit)
-    file = newest_checkpoint(path)
+    file = newest_checkpoint(at_site(path))
     if file is None:
         raise FileNotFoundError(f"{path}: no checkpoint (a ckpt_*.pt file or a run folder with one)")
     ck = ck if ck is not None else torch.load(file, map_location="cpu", weights_only=False)

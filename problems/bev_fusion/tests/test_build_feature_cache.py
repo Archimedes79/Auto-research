@@ -2,7 +2,6 @@
 
     python -P -m bev_fusion.tests.test_build_feature_cache      (from the problem folder, with its module path)
 """
-import os
 import time
 
 import torch
@@ -16,7 +15,6 @@ from bev_fusion.net.prep.nuscenes_dataset import FrontRadarDataset, collate
 
 def _selftest():
     import tempfile
-    os.chdir(netpath.SITE)                                       # the data folder: the default weights are named relative to it
     from bev_fusion.net.model.model import BEVFusionModel
     torch.manual_seed(0)
     root_nusc = netpath.nuscenes_root(mini=True)

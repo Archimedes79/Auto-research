@@ -123,14 +123,3 @@ class LiftPD(nn.Module):
         """(X, Y) mask of the cells this camera observes (camera_visibility with this lift's heights)."""
         return camera_visibility(self.grid, self.z_levels.detach(), self.depth_centres, K, T_cam_car, image_hw, ida,
                                  self.oversample, self.slice_height)
-
-
-# ----------------------------------------------------------------------------------------------- self-test
-def _front_camera(dtype=torch.float64, x0=0.0):
-    """A synthetic front camera: 1.5 m high, looking along +x, f = 633 px on an 800 x 448 image (half resolution)."""
-    K = torch.tensor([[633.0, 0, 399.5], [0, 633.0, 223.5], [0, 0, 1]], dtype=dtype)
-    R = torch.tensor([[0.0, -1, 0], [0, 0, -1], [1, 0, 0]], dtype=dtype)                # car -> cam axes
-    t = -R @ torch.tensor([x0, 0.0, 1.5], dtype=dtype)
-    T = torch.eye(4, dtype=dtype)
-    T[:3, :3], T[:3, 3] = R, t
-    return K, T, (448, 800)

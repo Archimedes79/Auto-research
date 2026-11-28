@@ -57,13 +57,13 @@ class LossConfig:
     dist_w_far: float = 0.25
     dist_max: float = DIST_MAX
     centrelines: bool = False          # the 0.5 m centre-line rows of the layer table (mask + direction); off by default, no stored config sets it
-    # plan 2026-11-03: the centre-line row at the 1 m level (layers.py): presence + distance field + direction, targets pooled from the 0.5 m GT (pool_targets);
+    # the centre-line row at the 1 m level (layers.py): presence + distance field + direction, targets pooled from the 0.5 m GT (pool_targets);
     # the model's sem_1m output (ModelConfig.centreline_1m must agree). Off = every stored run is reproduced
     centreline_1m: bool = False
     w_direction: float = 0.5
     dense_objects: bool = True         # decision (2): footprint coverage in the semantic head
     w_obj_vel: float = 0.2             # object_head.head_loss velocity weight
-    w_obj_mov: float = 1.0             # its moving / static BCE weight (only with model.object_moving, t11)
+    w_obj_mov: float = 1.0             # its moving / static BCE weight (only with model.object_moving)
     max_obj: int = 128
     motion_min_speed: float = 1.0
     motion_w_background: float = 0.1
@@ -72,14 +72,11 @@ class LossConfig:
     # decision (3): the proxy target, used when the GT dict carries it. NO GT layer carries it (GtGenerator writes none), so its branch never runs and the radar
     # aux head has one untrained channel; false removes the channel and changes the head layout and the init (open_findings #4: at the next baseline)
     radar_stationary: bool = True
-    # lead 2026-11-02, off = every stored run is reproduced bit for bit. On: (#3) the object head and the motion loss apply w_obj as a WEIGHT (w_interpolated,
-    # w_unknown, ... reach the focal loss per cell, the regression terms per object and the motion L1 per cell; they only decided keep / ignore before), (#2) an
-    # object of unknown velocity (meta vel_known False) trains neither the moving / static logit nor the velocity, (#1) batches.batch_ego raises on a dt other
-    # than +-0.5 s (it silently used the 0.5 s gap), the motion loss leaves the cells of a box of unknown velocity (flow_weight 0) out. The weights are
-    # RELATIVE: every normaliser clamps at 1, so a batch whose objects are all down-weighted equally is not down-weighted; at dt 0 w_obj is 0 or 1 (fractional
-    # only at the ignore edges), the weights act at dt +-0.5 s (w_unknown) and on interpolated labels (w_interpolated); `objhead.*`, `group.objects` and the val
-    # total are not comparable between a flag-on and a flag-off arm.
-    hygiene_2026_11_02: bool = False
+    # The object and motion terms (once the option hygiene_2026_11_02, now always; net/chain.py REMOVED): the object head and the motion loss apply w_obj as a
+    # WEIGHT (w_interpolated, w_unknown, ... reach the focal loss per cell, the regression terms per object and the motion L1 per cell), an object of unknown
+    # velocity (meta vel_known False) trains neither the moving / static logit nor the velocity, and the motion loss leaves the cells of a box of unknown
+    # velocity (flow_weight 0) out. The weights are RELATIVE: every normaliser clamps at 1, so a batch whose objects are all down-weighted equally is not
+    # down-weighted; at dt 0 w_obj is 0 or 1 (fractional only at the ignore edges), the weights act at dt +-0.5 s (w_unknown) and on interpolated labels.
     # time, decision (5)
     dt_weights: tuple = ((0.0, 1.0), (0.5, 0.5), (1.0, 0.25))       # (|dt| nominal, w), nearest |dt| is used
     warmup_hold: float = 0.2           # dt = 0 only for this fraction of the steps
@@ -97,15 +94,10 @@ def _t(a, device):
     return torch.as_tensor(np.asarray(a, dtype=np.float32), device=device)
 
 
-def _stack(gts, key, device):
-    """(B, 1, X, Y) for (X, Y) layers, (B, K, X, Y) for (K, X, Y) layers."""
-    x = torch.stack([_t(g[key], device) for g in gts])
-    return x.unsqueeze(1) if x.dim() == 3 else x
-
-
 def _stack_many(gts, keys, device):
-    """{key: (B, 1 or K, X, Y)} as `_stack`, bit for bit, for all keys at once: the layers of all samples are stacked on the HOST, joined along the
-    channel axis and moved with ONE copy; the result is sliced back into views. (A copy per layer per sample was ~1300 of the step's copies.)"""
+    """{key: (B, 1, X, Y) for an (X, Y) layer, (B, K, X, Y) for a (K, X, Y) layer} for all keys at once: the layers of all samples are stacked on the HOST,
+    joined along the channel axis and moved with ONE copy; the result is sliced back into views. (A copy per layer per sample was ~1300 of the step's
+    copies.)"""
     keys = list(dict.fromkeys(keys))
     parts = []
     for k in keys:
@@ -133,7 +125,7 @@ def build_layer_targets(gts, cfg=None, mass=None, dt=0.0, device="cpu"):
     rows = layer_table(cfg.centrelines, True, cfg.centreline_1m)          # the objects are always read: the aux heads' targets
     has_stat = cfg.radar_stationary and all("radar_stationary" in g for g in gts)       # hook: another session builds it
     # GtGenerator: 1 where the velocity is known, 0 on the cells of a box of unknown velocity (velocity 0 there)
-    has_flow = cfg.hygiene_2026_11_02 and all("flow_weight" in g for g in gts)
+    has_flow = all("flow_weight" in g for g in gts)
     has_ign = all("ignore" in g for g in gts)
     S = _stack_many(gts, source_keys(rows) + ["velocity", "instance", "camera", "occluded", "radar", "undefined"]
                     + (["radar_stationary"] if has_stat else []) + (["flow_weight"] if has_flow else []) + (["ignore"] if has_ign else []), device)
@@ -273,13 +265,12 @@ def map_terms(logits, T, spec, weights, cfg):
     return terms, groups
 
 
-def object_head_terms(out, boxes_batch, w_obj, grid, groups=NUSC_GROUPS, w_vel=0.2, max_obj=128, w_mov=1.0, hygiene=False):
-    """Stage 1 via object_head.head_loss. A box is supervised if it is observed (gt_bev meta 'observed': any lidar /
+def object_head_terms(out, boxes_batch, w_obj, grid, groups=NUSC_GROUPS, w_vel=0.2, max_obj=128, w_mov=1.0):
+    """Stage 1 via object_head.head_loss. A box is supervised if it is observed (GT meta 'observed': any lidar /
     radar point) and its centre cell has w_obj > 0; the others are ignored (neither positive nor negative: their peak
-    region and every cell of w_obj = 0 get a constant logit, so no loss gradient). Returns (head_loss dict, targets).
-    hygiene (LossConfig.hygiene_2026_11_02): w_obj is also the WEIGHT of the supervised ones (the focal loss per cell, every regression term per object by its
-    centre cell) and an object of
-    unknown velocity (vel_known False) trains neither the moving / static logit nor the velocity."""
+    region and every cell of w_obj = 0 get a constant logit, so no loss gradient). w_obj is also the WEIGHT of the supervised ones (the focal loss per cell,
+    every regression term per object by its centre cell), and an object of unknown velocity (vel_known False) trains neither the moving / static logit nor the
+    velocity. Returns (head_loss dict, targets)."""
     X, Y = w_obj.shape[-2:]
     # ONE device-to-host read per call (float(w_obj[...]) per box was one GPU sync per box: ~270 per step)
     w_host = w_obj[:, 0].detach().cpu()
@@ -296,8 +287,7 @@ def object_head_terms(out, boxes_batch, w_obj, grid, groups=NUSC_GROUPS, w_vel=0
                 continue
             wv = float(w_host[b, ix, iy])
             # the weight of this object and whether its velocity is known travel with the target box
-            if hygiene:
-                hb = dict(hb, loss_w=wv, vel_known=bool(bx.get("vel_known", True)))
+            hb = dict(hb, loss_w=wv, vel_known=bool(bx.get("vel_known", True)))
             (k if bx.get("observed", True) and wv > 0 else d).append(hb)
         keep.append(k)
         drop.append(d)
@@ -307,27 +297,26 @@ def object_head_terms(out, boxes_batch, w_obj, grid, groups=NUSC_GROUPS, w_vel=0
     if any(drop):
         ign = ign | ((build_targets(drop, grid, groups, max_obj)["hm"].to(dev) > 0) & (t["hm"].to(dev) == 0))
     hm = torch.where(ign, torch.full_like(out["hm"], -1e4), out["hm"])
-    return head_loss(dict(out, hm=hm), t, w_vel, w_mov=w_mov, cell_w=w_obj if hygiene else None), t
+    return head_loss(dict(out, hm=hm), t, w_vel, w_mov=w_mov, cell_w=w_obj), t
 
 
 def motion_term(v_hat, T, cfg):
-    """motion_loss on the cells where objects / velocity are supervised (w_obj > 0), normalised by their counts. LossConfig.hygiene_2026_11_02: the cells of a
-    box of unknown velocity (flow_weight 0, GT velocity 0) are out of it, as the evaluation leaves them out, and w_obj weights the rest (it is 0 or 1 at dt 0
-    but at the ignore edges: the weight acts at dt +-0.5 s)."""
+    """motion_loss on the cells where objects / velocity are supervised (w_obj > 0), normalised by their counts: the cells of a box of unknown velocity
+    (flow_weight 0, GT velocity 0) are out of it, as the evaluation leaves them out, and w_obj weights the rest (it is 0 or 1 at dt 0 but at the ignore edges:
+    the weight acts at dt +-0.5 s)."""
     valid = T["w_obj"][:, 0] > 0
-    if cfg.hygiene_2026_11_02 and "flow_weight" in T:
+    if "flow_weight" in T:
         valid = valid & (T["flow_weight"][:, 0] > 0)
 
     def sel(x):
         return x.permute(0, 2, 3, 1)[valid].t().reshape(1, x.shape[1], -1, 1)
-    return motion_loss(sel(v_hat), sel(T["velocity"]), sel(T["obj_cells"]), cfg.motion_min_speed,
-                           cfg.motion_w_background, weight=sel(T["w_obj"]) if cfg.hygiene_2026_11_02 else None)
+    return motion_loss(sel(v_hat), sel(T["velocity"]), sel(T["obj_cells"]), cfg.motion_min_speed, cfg.motion_w_background, weight=sel(T["w_obj"]))
 
 
 # ------------------------------------------------------------------------------------------------ time, task groups
 def dt_weight(dt, step_frac=1.0, cfg=None):
     """w(dt) of the nearest nominal |dt|, times the warm-up ramp for dt != 0 (0 for step_frac < hold, then linear). A |dt| with no
-    listed weight within 0.1 s is refused: `[[0, 1]]` alone used to give dt = +-0.5 the weight 1 of dt = 0 (review 2026-10-31 pass 2)."""
+    listed weight within 0.1 s is refused: `[[0, 1]]` alone used to give dt = +-0.5 the weight 1 of dt = 0."""
     cfg = cfg or LossConfig()
     near, w = min(cfg.dt_weights, key=lambda kv: abs(abs(float(dt)) - kv[0]))
     if abs(abs(float(dt)) - near) > 0.1:
@@ -410,14 +399,13 @@ class BEVLoss(nn.Module):
                 add(k, v)
         tt = None
         if "obj" in p:
-            lo, tt = object_head_terms(p["obj"], T["boxes"], T["w_obj"], self.grid, self.groups, cfg.w_obj_vel,
-                                       cfg.max_obj, cfg.w_obj_mov, hygiene=cfg.hygiene_2026_11_02)
+            lo, tt = object_head_terms(p["obj"], T["boxes"], T["w_obj"], self.grid, self.groups, cfg.w_obj_vel, cfg.max_obj, cfg.w_obj_mov)
             terms.update(("objhead." + k, v) for k, v in lo.items())
             add("objects", lo["total"])
         if "v_hat" in p and abs(float(dt)) < 1e-6:
             terms["motion"] = motion_term(p["v_hat"], T, cfg)
             lv = [motion_term(v, T, cfg) for v in (p.get("v_levels") or {}).values()]
-            for i, t in enumerate(lv):                           # t15: the motion block's coarser levels (deep supervision, as in t12)
+            for i, t in enumerate(lv):                           # the motion block's coarser levels (deep supervision)
                 terms[f"motion_l{i}"] = t
             add("motion", (terms["motion"] + sum(lv)) / (1 + len(lv)))   # the mean over the levels: the group keeps the weight of one head
         if "cam_aux" in p:

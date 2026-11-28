@@ -19,9 +19,7 @@ def _principal_axis(xs, ys):
 
 def _selftest():
     import copy
-    import os
     from bev_fusion.net import netpath
-    os.chdir(netpath.SITE)                                       # the data folder: the default weights are named relative to it
     from bev_fusion.net.loss.losses import BEVLoss, sample_targets
     from bev_fusion.net.model.model import BEVFusionModel, ModelConfig
     from bev_fusion.net.prep.nuscenes_dataset import FrontRadarDataset, collate

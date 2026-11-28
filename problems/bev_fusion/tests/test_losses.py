@@ -221,9 +221,12 @@ def _selftest():
     p2 = {dt: {k: ({kk: torch.cat([vv, vv], 2) for kk, vv in v.items()} if isinstance(v, dict) else
                    torch.cat([v, v], 2) if v.dim() == 4 else torch.cat([v, v], 1)) for k, v in q.items()}
           for dt, q in p1.items()}
+    # the terms are means: with every cell and object weight 0 or 1 (no w_unknown, no w_interpolated) a doubled map changes none of them; a fractional
+    # object weight would not cancel, because a normaliser of weights clamps at 1 (a lone object of weight 0.5 counts half, two of them count one)
+    unit = replace(cfg, w_unknown=1.0, w_interpolated=1.0)
     with torch.no_grad():
-        r1 = BEVLoss(cfg, grid)(p1, gz, 1.0)
-        r2 = BEVLoss(cfg, grid2)(p2, {dt: [doubled(gz[dt][0])] for dt in gz}, 1.0)
+        r1 = BEVLoss(unit, grid)(p1, gz, 1.0)
+        r2 = BEVLoss(unit, grid2)(p2, {dt: [doubled(gz[dt][0])] for dt in gz}, 1.0)
     assert set(r1) == set(r2)
     worst = max(abs(float(r1[k]) - float(r2[k])) / max(1.0, abs(float(r1[k]))) for k in r1)
     assert worst < 1e-4, [(k, float(r1[k]), float(r2[k])) for k in r1 if abs(float(r1[k]) - float(r2[k])) > 1e-4]

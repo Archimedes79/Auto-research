@@ -28,7 +28,8 @@ class FreeSource(A.BEVSource):
     """the BEV Source without the ground truth: the same frames in the same order with the same dataset keys, `load` gives the network input only"""
 
     def __init__(self, built):
-        super().__init__(built.cfg, built.ds, workers=built.workers, control=built.control, split=built.split, evaluator=built.evaluator, set_hash=built.set_hash)
+        super().__init__(built.cfg, built.ds, workers=built.workers, control=built.control, split=built.split, evaluator=built.evaluator,
+                         set_hash=built.set_hash)
         getattr(self.ds, "dataset", self.ds).with_gt = False          # before any worker forks: the items are made without `gt`
         self._bev_subject = getattr(built, "_bev_subject", None)       # the Subject build() made travels with its Source (bev_eval.subject hands it out)
 
@@ -85,7 +86,7 @@ class FreeSubject(Subject):
         batch = sample.inputs
         try:
             with torch.no_grad():
-                res, _ = chain.forward(b.model, batch, self.dts, b.device, b.cfg, strict=b.loss.cfg.hygiene_2026_11_02, **b.carried())
+                res, _ = chain.forward(b.model, batch, self.dts, b.device, b.cfg, **b.carried())
                 b.state, b.prev = res["state"], batch
                 outputs = A.outputs_of(b.model, res)
                 arrays = A.read_taps(b, res, batch, names)

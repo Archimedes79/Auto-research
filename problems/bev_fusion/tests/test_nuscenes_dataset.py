@@ -56,7 +56,7 @@ def _selftest_gt_identity(ds):
         assert ds.gt_signature() == f"{ds.grid.res}_{ds.gt_ss}_5t0re", ds.gt_signature()
     finally:
         ds.gt.signature, ds.gt.store_signature = code, store
-    cache = os.path.join(netpath.SITE, "data", "cache", "gt")
+    cache = os.path.join(netpath.site(), "data", "cache", "gt")
     assert os.path.isdir(cache), f"the GT cache {cache} is missing (README: what the tests need beside the code)"
     names = [n for n in os.listdir(cache) if n.endswith(".npz")]
     mine = [n for n in names if n.endswith(f"_{sig}.npz")]

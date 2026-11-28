@@ -18,6 +18,8 @@ Tests: tests/test_bevfusion_camera.py
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+from bev_fusion.net.netpath import at_site
 from bev_fusion.net.prep.geometry import DEPTHS  # noqa: F401
 from bev_fusion.net.prep.images import bevfusion_ida  # noqa: F401
 
@@ -232,7 +234,7 @@ class BEVFusionImageSide(nn.Module):
     forward = image_features
 
     def load_pretrained(self, path=CKPT):
-        sd = torch.load(path, map_location="cpu", weights_only=True)["state_dict"]
+        sd = torch.load(at_site(path), map_location="cpu", weights_only=True)["state_dict"]         # a relative path is below the site
         take = {}
         for k, v in sd.items():
             for src, dst in (("encoders.camera.backbone.", "backbone."), ("encoders.camera.neck.", "neck."),

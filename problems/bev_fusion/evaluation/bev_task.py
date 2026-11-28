@@ -260,6 +260,7 @@ class BEVTask(Task):
     def __init__(self, grid, spec, groups: Sequence[str], depth_centres=None, z_levels: Sequence[float] = ()):
         self.grid, self.spec, self.groups = grid, spec, list(groups)
         self.depth_centres, self.z_levels = depth_centres, tuple(z_levels)
+        self._pts_table = []                                                  # the annotation table once read: [table or None] (`_pts`)
 
     def metrics(self) -> List[Metric]:
         ms: List[Metric] = [BevSegMetric(self.grid, self.spec), BevDetMetric(self.groups, "det", "dets")]
@@ -270,28 +271,30 @@ class BEVTask(Task):
         # hand does not
         if getattr(self, "fusion", False):
             from bev_fusion.evaluation.bev_fusion_area import BevCoverageMetric, BevFusionDetMetric
-            ms += [BevFusionDetMetric(self.groups, "detf"), BevFusionDetMetric(self.groups, "detfp", include_partial=True), BevCoverageMetric(self.groups, self._pts())]
+            ms += [BevFusionDetMetric(self.groups, "detf"), BevFusionDetMetric(self.groups, "detfp", include_partial=True),
+                   BevCoverageMetric(self.groups, self._pts())]
         if getattr(self, "velocity", False):                                  # field / box-centre velocity per cell set (bev_velocity.py), off by default
             from bev_fusion.evaluation.bev_velocity import BevVelocityMetric
             ms.append(BevVelocityMetric(self.grid, self.groups))
         ms.append(BevLossMetric())
         return ms
 
-    _PTS = []
-
     def _pts(self):
-        """token -> (lidar, radar points) of the annotation table (loaded once); None when it was not built or cannot be read: the radar classes of `cov` are
-        then left out, and that is said on the console"""
-        if not self._PTS:
-            from bev_fusion.evaluation.bev_annotation_pts import OUT, load
+        """token -> (lidar, radar points) of the annotation table (loaded once per Task); None when it was not built or cannot be read: the radar classes of
+        `cov` are then left out, and that is said on the console"""
+        if not self._pts_table:
+            from bev_fusion.evaluation.bev_annotation_pts import TABLE, load
+            from bev_fusion.net.netpath import at_site
+            path = at_site(TABLE)
             try:
-                self._PTS.append(load() if os.path.exists(OUT) else None)
+                self._pts_table.append(load(path) if os.path.exists(path) else None)
             except Exception as ex:                                           # a damaged table must not stop an evaluation
                 print(f"WARNING: annotation table unreadable ({type(ex).__name__}: {ex})", flush=True)
-                self._PTS.append(None)
-            if self._PTS[0] is None:
-                print(f"WARNING: no annotation table ({OUT}): `cov` leaves out the radar classes (cam_radar, cam_only, radar_only, neither); build it with `python -P -m bev_fusion.evaluation.bev_annotation_pts build`", flush=True)
-        return self._PTS[0]
+                self._pts_table.append(None)
+            if self._pts_table[0] is None:
+                print(f"WARNING: no annotation table ({path}): `cov` leaves out the radar classes (cam_radar, cam_only, radar_only, neither); build it with "
+                      "`python -P -m bev_fusion.evaluation.bev_annotation_pts build`", flush=True)
+        return self._pts_table[0]
 
     def views(self) -> Dict[str, View]:
         stages = StagesView(self)

@@ -62,7 +62,8 @@ def class_colors(c) -> Dict[str, tuple]:
 
 ERR = {"drivable_area": class_colors(COLORS["drivable_area"]), "vehicle": class_colors(COLORS["vehicle"]),
        "lane_divider": class_colors(LINE_COLORS["lane_divider"]), "centreline": class_colors(LINE_RGB["centreline"])}
-ERR_LEGEND = [("right (the class colour, as in the ground truth)", ERR["drivable_area"]["tp"]), ("false: predicted, not in the ground truth (class colour + green)", ERR["drivable_area"]["fp"]),
+ERR_LEGEND = [("right (the class colour, as in the ground truth)", ERR["drivable_area"]["tp"]),
+              ("false: predicted, not in the ground truth (class colour + green)", ERR["drivable_area"]["fp"]),
               ("missed: ground truth, not predicted (class colour + blue)", ERR["drivable_area"]["fn"]), ("not evaluated", SKIP_DARK)]
 
 
@@ -383,7 +384,9 @@ def centreline_panels(grid, g, o, valid, step: int = 4, length: float = 2.0) -> 
         for vec, color in ((gd[:, ix, iy], LINE_RGB["centreline"]), (pd[:, ix, iy] / max(float(np.hypot(*pd[:, ix, iy])), 1e-6), DET_COLOR)):
             arrows.append(Shape("arrow", (y0, x0, y0 + length * vec[1], x0 + length * vec[0]), color, "-", 1.0))
     return [bev(grid, "rgb", "25 " + _caption(counts, "centre-line head, 1 m (+-1 m)"), err),
-            bev(grid, "rgb", f"26 centre-line direction on the GT cells: GT cyan, predicted amber (mean error {ang.mean() if len(ang) else float('nan'):.1f} deg, {len(ang)} cells)",
+            bev(grid, "rgb",
+                f"26 centre-line direction on the GT cells: GT cyan, predicted amber (mean error {ang.mean() if len(ang) else float('nan'):.1f} deg, "
+                f"{len(ang)} cells)",
                 prob[..., None] * np.asarray((0.45, 0.45, 0.45), np.float32), arrows)]
 
 
@@ -409,8 +412,10 @@ class BevView(View):
         try:
             gts, shares = gt_with_shares(g, self.t.groups)
             shapes, c = error_box_shapes(o["dets"], gts, shares, fusion_area(g))
-        except Exception:                                             # noqa: BLE001  (a GT without the fusion layers, an odd box: the picture must not cost the evaluation its cards)
-            return box_shapes(gt_boxes(g, self.t.groups), GT_OVERLAY, "--", 0.7) + box_shapes([d for d in o["dets"] if d.get("score", 1.0) >= 0.3], DET_COLOR), None
+        # a GT without the fusion layers, an odd box: the picture must not cost the evaluation its cards
+        except Exception:                                             # noqa: BLE001
+            dets = [d for d in o["dets"] if d.get("score", 1.0) >= 0.3]
+            return box_shapes(gt_boxes(g, self.t.groups), GT_OVERLAY, "--", 0.7) + box_shapes(dets, DET_COLOR), None
         if past and dt == 0.0 and -0.5 in sample.reference:
             try:
                 shapes = past_box_shapes(gt_boxes(sample.reference[-0.5], self.t.groups), sample.reference[-0.5]["meta"], g["meta"]) + shapes
@@ -447,7 +452,8 @@ class OverviewView(BevView):
                            note="paint and lines must meet; boxes on the vehicles") if cam is not None
                      else Panel("text", "front camera", "not available"))
         panels = [cam_panel,
-                  bev(grid, "rgb", "ground truth (areas, lines, vehicles)", composite(gt_prob, gt_dist, observed=observed_area(g0)), box_shapes(gtb, GT_BOX_COLOR, observed=observed_area(g0))),
+                  bev(grid, "rgb", "ground truth (areas, lines, vehicles)", composite(gt_prob, gt_dist, observed=observed_area(g0)),
+                      box_shapes(gtb, GT_BOX_COLOR, observed=observed_area(g0))),
                   bev(grid, "rgb", f"prediction: {box_caption(bx)}; faded = 0.5 s ago",
                       composite(o["prob"], o["dist"], observed=observed_area(g0)), bshapes),
                   bev(grid, "rgb", _caption(error_counts(P, G, m["fov"]), "drivable area (cells)"), e_drv),
@@ -486,8 +492,10 @@ class OutputsView(BevView):
         stat_gt = {n: (a if n not in OBJECT_LAYERS else np.where(gs, a, 0.0)) for n, a in gt_prob.items()}
         obs = observed_area(g0)
         heat = self._heat_panels(grid, o0, g0, gt_prob, gt_dist, m, vel, gvel)
-        return [bev(grid, "rgb", "25 moving objects, ground truth (velocity above 0.5 m/s, known velocity)", np.where(gm[..., None], np.asarray(MOVING_RED, np.float32), np.asarray(BG, np.float32))),
-                bev(grid, "rgb", _caption(error_counts(pm, gm, valid), "26 moving objects, system (red right, + green false, + blue missed)"), _layer_err(pm, gm, valid, MOVING_RED)),
+        return [bev(grid, "rgb", "25 moving objects, ground truth (velocity above 0.5 m/s, known velocity)",
+                    np.where(gm[..., None], np.asarray(MOVING_RED, np.float32), np.asarray(BG, np.float32))),
+                bev(grid, "rgb", _caption(error_counts(pm, gm, valid), "26 moving objects, system (red right, + green false, + blue missed)"),
+                    _layer_err(pm, gm, valid, MOVING_RED)),
                 bev(grid, "rgb", "27 stationary world, ground truth (areas, lines, standing objects)", composite(stat_gt, gt_dist, observed=obs)),
                 bev(grid, "rgb", "28 stationary world, system", composite(stat_pred, o0["dist"], observed=obs))] + heat
 
@@ -500,10 +508,13 @@ class OutputsView(BevView):
             if name in o0["prob"] and name in gt_prob:
                 lm = bce_map(o0["prob"][name], gt_prob[name])
                 v_ = m["fov"] if name == "drivable_area" else m["obj_fov"]
-                heat.append(bev(grid, "rgb", f"{title}: loss per cell (BCE) as a heat over the GT (yellow, white = high); mean on the evaluated cells ({'camera cells' if name == 'drivable_area' else 'object cells'}) "
-                                f"{float(lm[v_].mean()) if v_.any() else float('nan'):.3f}", loss_overlay(composite(gt_prob, gt_dist, observed=obs), np.where(v_, lm, 0.0))))
+                heat.append(bev(grid, "rgb",
+                                f"{title}: loss per cell (BCE) as a heat over the GT (yellow, white = high); mean on the evaluated cells "
+                                f"({'camera cells' if name == 'drivable_area' else 'object cells'}) {float(lm[v_].mean()) if v_.any() else float('nan'):.3f}",
+                                loss_overlay(composite(gt_prob, gt_dist, observed=obs), np.where(v_, lm, 0.0))))
         if vel is not None:
-            objs = np.any([np.asarray(gt_prob[n]) > 0.5 for n in OBJECT_LAYERS if n in gt_prob], axis=0) if any(n in gt_prob for n in OBJECT_LAYERS) else np.zeros(known.shape, bool)
+            present = [np.asarray(gt_prob[n]) > 0.5 for n in OBJECT_LAYERS if n in gt_prob]
+            objs = np.any(present, axis=0) if present else np.zeros(known.shape, bool)
             lv = np.hypot(vel[0] - gvel[0], vel[1] - gvel[1]) * (objs & known)
             heat.append(bev(grid, "rgb", "31 velocity error on the object cells of known velocity (|v_pred - v_GT|, white = 4 m/s) as a heat over the GT",
                             loss_overlay(composite(gt_prob, gt_dist, observed=obs), lv, vmax=4.0)))
@@ -521,11 +532,14 @@ class OutputsView(BevView):
         bs0, bx0 = self.pred_boxes(sample, o0, 0.0, past=True)
         P, G = o0["prob"]["drivable_area"] > 0.5, np.asarray(g0["drivable_area"], np.float32) > 0.5
         pv, gv = o0["prob"]["vehicle"] > 0.5, np.asarray(g0["vehicle"], np.float32) > 0.5
-        panels = [bev(grid, "rgb", "13 ground truth, dt 0 (areas, lines, vehicles)", composite(gt_prob, gt_dist, observed=observed_area(g0)), box_shapes(gtb, GT_BOX_COLOR, observed=observed_area(g0))),
+        panels = [bev(grid, "rgb", "13 ground truth, dt 0 (areas, lines, vehicles)", composite(gt_prob, gt_dist, observed=observed_area(g0)),
+                      box_shapes(gtb, GT_BOX_COLOR, observed=observed_area(g0))),
                   bev(grid, "rgb", f"14 prediction, dt 0: {box_caption(bx0)}",
                       composite(o0["prob"], o0["dist"], observed=observed_area(g0)), bs0),
-                  bev(grid, "rgb", "15 drivable area: class colour = right, green tint = false, blue tint = missed, dark grey = not seen by the camera", _err(P, G, m["fov"], "drivable_area")),
-                  bev(grid, "rgb", "16 vehicle footprint: same convention (class colour right, green tint false, blue tint missed)", _err(pv, gv, m["obj_fov"], "vehicle"))]
+                  bev(grid, "rgb", "15 drivable area: class colour = right, green tint = false, blue tint = missed, dark grey = not seen by the camera",
+                      _err(P, G, m["fov"], "drivable_area")),
+                  bev(grid, "rgb", "16 vehicle footprint: same convention (class colour right, green tint false, blue tint missed)",
+                      _err(pv, gv, m["obj_fov"], "vehicle"))]
         for dt in (0.5, -0.5):
             if dt not in pred.outputs["dt"]:
                 panels.append(Panel("text", f"dt {dt:+.1f}", "not decoded"))
@@ -549,17 +563,21 @@ class OutputsView(BevView):
         vmax = max(2.0, float(np.percentile(gsp[veh], 99)) if gsp is not None and veh.any() else 2.0)
         wheel = "hue = direction of travel (red ahead, green to the left, cyan behind, violet to the right), brightness = speed"
         if gsp is not None:
-            panels.append(bev(grid, "rgb", f"21 GT velocity of the vehicle cells: {wheel} (full colour = {vmax:.1f} m/s)", speed_dir_rgb(np.where(veh, 1.0, 0.0) * gvel, vmax),
+            panels.append(bev(grid, "rgb", f"21 GT velocity of the vehicle cells: {wheel} (full colour = {vmax:.1f} m/s)",
+                              speed_dir_rgb(np.where(veh, 1.0, 0.0) * gvel, vmax),
                               box_shapes(gtb, "0.55", "--", 0.7)))
         if vel is not None:
             sp = np.hypot(vel[0], vel[1])
-            panels.append(bev(grid, "rgb", "22 predicted velocity on the same cells (same scale and colours)", speed_dir_rgb(np.where(veh, 1.0, 0.0) * vel, vmax),
+            panels.append(bev(grid, "rgb", "22 predicted velocity on the same cells (same scale and colours)",
+                              speed_dir_rgb(np.where(veh, 1.0, 0.0) * vel, vmax),
                               box_shapes(gtb, "0.55", "--", 0.7)))
-            panels.append(bev(grid, "rgb", f"23 predicted velocity everywhere (full colour = {vmax:.1f} m/s, the same scale as 21 / 22; the predicted maximum is {sp.max():.1f} m/s; the static world should stay black)", speed_dir_rgb(vel, vmax),
+            panels.append(bev(grid, "rgb",
+                              f"23 predicted velocity everywhere (full colour = {vmax:.1f} m/s, the same scale as 21 / 22; the predicted maximum is "
+                              f"{sp.max():.1f} m/s; the static world should stay black)", speed_dir_rgb(vel, vmax),
                               box_shapes(gtb, "0.55", "--", 0.7)))
             txt = ("no vehicle cells" if gsp is None or not veh.any() else
-                   f"vehicle cells: GT speed mean {gsp[veh].mean():.2f}, predicted mean {sp[veh].mean():.2f} m/s,\n"
-                   f"correlation {np.corrcoef(gsp[veh], sp[veh])[0, 1] if gsp[veh].std() > 0 and sp[veh].std() > 0 else float('nan'):.2f}")
+                   f"vehicle cells: GT speed mean {gsp[veh].mean():.2f}, predicted mean {sp[veh].mean():.2f} m/s,\ncorrelation "
+                   f"{np.corrcoef(gsp[veh], sp[veh])[0, 1] if gsp[veh].std() > 0 and sp[veh].std() > 0 else float('nan'):.2f}")
             panels.append(Panel("text", "24 speed on vehicle cells: predicted against GT", txt))
         if gvel is not None:
             panels += self.layer_panels(grid, o0, g0, gt_prob, gt_dist, m, vel, gvel)
@@ -602,7 +620,9 @@ class StagesView(BevView):
                                 colorbar=True, origin="upper", note="the road is sure, sky and object edges are uncertain"))
         rad = batch["radar"]
         pts = [radar_points({k: v.numpy() for k, v in rad.items()})]
-        panels.append(bev(grid, "rgb", f"4 radar detections of the window ({len(rad['x'])}): colour = direction of the Doppler (cool = approaching, warm = receding), opacity = strength (RCS)",
+        panels.append(bev(grid, "rgb",
+                          f"4 radar detections of the window ({len(rad['x'])}): colour = direction of the Doppler (cool = approaching, warm = receding), "
+                          f"opacity = strength (RCS)",
                           np.zeros((2, 2, 3)), pts + boxes, note="moving cars carry a Doppler colour that differs from their surroundings"))
 
         def emap(name, title, note=""):
@@ -667,7 +687,8 @@ class DashboardView(BevView):
             panels.append(bev(grid, "rgb", "trunk output (feature PCA as RGB)", pca_rgb(np.asarray(tp["trunk"])), boxes))
         gt_prob = {n: np.asarray(g0[k[n][2]], np.float32) for n in o0["prob"]}
         gt_dist = {n: np.asarray(g0[n + "_dist"], np.float32) for n in o0["dist"]}
-        panels.append(bev(grid, "rgb", "ground truth now", composite(gt_prob, gt_dist, observed=observed_area(g0)), box_shapes(gtb, GT_BOX_COLOR, observed=observed_area(g0))))
+        panels.append(bev(grid, "rgb", "ground truth now", composite(gt_prob, gt_dist, observed=observed_area(g0)),
+                          box_shapes(gtb, GT_BOX_COLOR, observed=observed_area(g0))))
         bsn, bxn = self.pred_boxes(sample, o0, 0.0, past=True)
         panels.append(bev(grid, "rgb", f"prediction now: {box_caption(bxn)}; faded = 0.5 s ago",
                           composite(o0["prob"], o0["dist"], observed=observed_area(g0)), bsn))
@@ -678,7 +699,8 @@ class DashboardView(BevView):
                 panels.append(bev(grid, "rgb", f"prediction at dt {dt:+.1f} s: {box_caption(bxd)}",
                                   composite(od["prob"], od["dist"], observed=observed_area(sample.reference[dt])), bsd))
         if o0.get("vhat") is not None:
-            panels.append(bev(grid, "rgb", "predicted velocity: hue = direction, brightness = speed (full colour = 10 m/s)", speed_dir_rgb(o0["vhat"], 10.0), boxes))
+            panels.append(bev(grid, "rgb", "predicted velocity: hue = direction, brightness = speed (full colour = 10 m/s)", speed_dir_rgb(o0["vhat"], 10.0),
+                              boxes))
         return Page(title="BEV dashboard", panels=panels, ncols=5, panel_size=(4.2, 3.9))
 
 

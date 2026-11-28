@@ -20,8 +20,9 @@ INPUTS = {
     "v": (True, "(B,) ego speed at the keyframe, m/s"),
     "omega": (True, "(B,) ego yaw rate at the keyframe, rad/s"),
     "radar": (True, "dict of (N,) tensors: detections of 0.5 s of sweeps of all radars compensated to now, with 'b' = the sample index"),
-    "radar_seq": (False, "radar_per_frame (t25): list of F radar dicts as 'radar', one per camera frame at THAT frame's camera time in that frame's ego frame (0 = now = 'radar'); "
-                         "read with ModelConfig.radar_per_frame, otherwise ignored"),
+    "radar_seq": (False,
+                  "list of F radar dicts as 'radar', one per camera frame at THAT frame's camera time in that frame's ego frame (0 = now = 'radar'); "
+                  "read with ModelConfig.radar_per_frame, otherwise ignored"),
     "img": (False, "(B, F, 3, H, W) images for the live camera heads; the cached chain carries a (B, F, 1) placeholder and reads prob / ctx"),
     "cam_vec": (False, "(B, F, 27) camera vector of the DualBEV depth net; live camera heads only"),
     "prob": (False, "(B, F, D, h, w) cached depth probabilities of the frozen image heads (camera_features dualbev / dual)"),
@@ -30,15 +31,19 @@ INPUTS = {
     "prob2": (False, "(B, F, D2, h2, w2) cached BEVFusion depth (camera_features dual)"),
     "ctx2": (False, "(B, F, 80, h2, w2) cached BEVFusion context (camera_features dual)"),
     "ida2": (False, "crop / resize of the BEVFusion features (camera_features dual)"),
-    "lane_img": (False, "(B, 3, H, W) uint8 image of the current frame for the lane add-on; it also feeds the camera student (ModelConfig.camera_student, t22), which REQUIRES it: "
-                        "the contract cannot see the config, so the cached model raises a KeyError naming TrainConfig.lane_images when it is missing"),
-    "lane_img_old": (False, "(B, F-1, 3, H, W) uint8 images of the OLDER frames of the window (frames 1 .. F-1, <lane_images>/sweeps); only with ModelConfig.student_frames 'all' (t26), which REQUIRES it for "
-                            "F > 1: the cached model raises a KeyError naming the sweeps cache when it is missing"),
-    "img_jitter": (False, "dict from augment.draw_jitter (u (4, B), strength, noise_seed): the photometric jitter of the camera student's input of this call (TrainConfig.img_jitter, training only; "
-                          "the cached model applies it in training mode and ignores it otherwise)"),
+    "lane_img": (False,
+                 "(B, 3, H, W) uint8 image of the current frame for the lane add-on; it also feeds the camera student (ModelConfig.camera_student), which "
+                 "REQUIRES it: the contract cannot see the config, so the cached model raises a KeyError naming TrainConfig.lane_images when it is missing"),
+    "lane_img_old": (False,
+                     "(B, F-1, 3, H, W) uint8 images of the OLDER frames of the window (frames 1 .. F-1, <lane_images>/sweeps); only with "
+                     "ModelConfig.student_frames 'all', which REQUIRES it for F > 1: the cached model raises a KeyError naming the sweeps cache when it is "
+                     "missing"),
+    "img_jitter": (False,
+                   "dict from augment.draw_jitter (u (4, B), strength, noise_seed): the photometric jitter of the camera student's input of this call "
+                   "(TrainConfig.img_jitter, training only; the cached model applies it in training mode and ignores it otherwise)"),
     "flip": (False, "(B,) bool: samples mirrored by the augmentation (y -> -y); the camera BEV is mirrored after the camera slot"),
-    "gap_steps": (False, "list (B) of {'prev': steps, 'next': steps}: the ego steps (dt, v, omega) from now to the neighbouring keyframes "
-                         "(python floats, from the poses; dt < 0 backwards): the true gap and ego motion for decoding dt = +-0.5 s and the memory step between calls"),
+    "gap_steps": (False, "list (B) of {'prev': steps, 'next': steps}: the ego steps (dt, v, omega) from now to the neighbouring keyframes (python floats, from "
+                         "the poses; dt < 0 backwards): the true gap and ego motion for decoding dt = +-0.5 s and the memory step between calls"),
     "radar_poses": (False, "(B, 5, 4, 4) sensor -> vehicle matrices of the five radars (the rig calibration; precompute.py makes vis_radar from it)"),
     "vis_cam": (False, "(B, 1, X, Y) cells the current camera frame observes (precompute.py; made from K, T, crop and grid when absent)"),
     "vis_radar": (False, "(B, 1, X, Y) cells the radar rig can see, the fans (precompute.py; D36)"),
@@ -59,7 +64,8 @@ OUTPUTS_PER_DT = {
     "obj": "dict of object head maps: hm (B, G, X, Y) logits, off, size, rot, rad, vel (+ dir, mov)",
     "mass": "(B, 1, X, Y) splat mass of the time mover at dt",
 }
-OPTIONAL_PER_DT = {"v_hat": "velocity field at dt = 0", "v_levels": "motion block (t15): the coarser levels' fields at dt = 0, dict l0, l1, ... (coarse to fine) of (B, 2, X, Y)",
+OPTIONAL_PER_DT = {"v_hat": "velocity field at dt = 0",
+                   "v_levels": "motion block: the coarser levels' fields at dt = 0, dict l0, l1, ... (coarse to fine) of (B, 2, X, Y)",
                    "cam_aux": "camera aux head (training)", "radar_aux": "radar aux head (training)",
                    "sem_1m": "centreline_1m option (D48): the 1 m centre-line head, logits (B, C, X/2, Y/2), channels from losses.layer_spec_1m"}
 OUTPUTS = {"out": "{dt: per-dt dict}", "state": "{'cam': ..., 'rad': ...} temporal states for the next call",
@@ -98,7 +104,7 @@ def check_inputs(batch, dts=(0.0,), state=None, step=None, ego=None, raise_on=Fa
         for k in ("v", "omega", "flip", "radar_poses"):
             if k in batch and batch[k].shape[0] != B:
                 errs.append(f"{k}: {batch[k].shape[0]} samples != B = {B}")
-        if "lane_img_old" in batch and tuple(batch["lane_img_old"].shape[:2]) != (B, Fn - 1):       # t26 student_frames 'all': one image per older frame
+        if "lane_img_old" in batch and tuple(batch["lane_img_old"].shape[:2]) != (B, Fn - 1):       # student_frames 'all': one image per older frame
             errs.append(f"lane_img_old: leading shape {tuple(batch['lane_img_old'].shape[:2])} != (B, F - 1) = {(B, Fn - 1)}")
         if "radar_poses" in batch and tuple(batch["radar_poses"].shape[1:]) != (5, 4, 4):
             errs.append(f"radar_poses: shape {tuple(batch['radar_poses'].shape)} != (B, 5, 4, 4)")

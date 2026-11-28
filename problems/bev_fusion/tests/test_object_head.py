@@ -6,7 +6,8 @@ import math
 
 import torch
 
-from bev_fusion.net.model.object_head import DIR_OFFSET, ObjectHead, decode, direction_class
+from bev_fusion.net.model.extract import boxes_from_maps
+from bev_fusion.net.model.object_head import DIR_OFFSET, GROUPS, ObjectHead
 
 
 def targets_as_output(t, grid, direction=False):
@@ -39,7 +40,7 @@ def _selftest():
     t = build_targets(boxes, grid)
     assert t["hm"].max() == 1.0 and int(t["mask"].sum()) == 4
     # 1 perfect maps decode back to exactly the GT boxes
-    dec = decode(targets_as_output(t, grid), grid, from_probabilities=True, threshold=0.99)
+    dec = boxes_from_maps(targets_as_output(t, grid), grid, GROUPS, threshold=0.99, from_probabilities=True)
     for gt_list, d_list in zip(boxes, dec):
         assert len(d_list) == len(gt_list)
         for gb in gt_list:
@@ -65,11 +66,12 @@ def _selftest():
     # 4 direction head (axis + front / back class): perfect maps decode to the GT yaw, also with the axis vector
     #   flipped (the class decides the half); the axis loss is sign-free; the class flips at DIR_OFFSET; gradients reach
     #   rot and dir
-    assert direction_class(0.0) == 1.0 and direction_class(math.pi) == 0.0 and direction_class(-math.pi / 2) == 0.0
-    assert direction_class(DIR_OFFSET + 1e-6) == 1.0 and direction_class(DIR_OFFSET - 1e-6) == 0.0
+    yaws = (0.0, math.pi, -math.pi / 2, DIR_OFFSET + 1e-6, DIR_OFFSET - 1e-6)           # the direction target of build_targets: class 1 in [off, off + pi)
+    cars = [[{"group": "car", "cx": 10.0 + 5 * i, "cy": 0.0, "length": 4.5, "width": 1.8, "yaw": y, "vx": 0.0, "vy": 0.0} for i, y in enumerate(yaws)]]
+    assert build_targets(cars, grid)["dir"][0, :len(yaws), 0].tolist() == [1.0, 0.0, 0.0, 1.0, 0.0]
     po = targets_as_output(t, grid, direction=True)
     for flip in (1.0, -1.0):
-        dec = decode(dict(po, rot=flip * po["rot"]), grid, from_probabilities=True, threshold=0.99)
+        dec = boxes_from_maps(dict(po, rot=flip * po["rot"]), grid, GROUPS, threshold=0.99, from_probabilities=True)
         for gt_list, d_list in zip(boxes, dec):
             for gb in gt_list:
                 if "yaw" in gb:

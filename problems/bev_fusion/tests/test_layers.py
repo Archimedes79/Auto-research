@@ -138,7 +138,7 @@ class OldBEVLoss(L.BEVLoss):
                 add(k, v)
         tt = None
         if "obj" in p:
-            lo, tt = L.object_head_terms(p["obj"], T["boxes"], T["w_obj"], self.grid, self.groups, cfg.w_obj_vel, cfg.max_obj, cfg.w_obj_mov, hygiene=cfg.hygiene_2026_11_02)
+            lo, tt = L.object_head_terms(p["obj"], T["boxes"], T["w_obj"], self.grid, self.groups, cfg.w_obj_vel, cfg.max_obj, cfg.w_obj_mov)
             terms.update(("objhead." + k, v) for k, v in lo.items())
             add("objects", lo["total"])
         if "v_hat" in p and abs(float(dt)) < 1e-6:

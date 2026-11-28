@@ -95,7 +95,8 @@ def build(src_root, out_root, dataroot, version, device="cpu", batch=8, keyframe
     fmap = filemap(dataroot, version, [t for ts in src.values() for t in ts], filemap_path)
     if dry_run:
         n = sum(1 for ts in src.values() for t in ts if t in fmap and (fmap[t][1] or not keyframes_only))
-        print(f"dry run: {n} frames in {len(src)} scenes, {n * (N_PROB + N_CTX) * FEAT_HW[0] * FEAT_HW[1] * 2 / 1e9:.1f} GB of float16, {len(fmap)} of the source tokens found in sample_data.json")
+        print(f"dry run: {n} frames in {len(src)} scenes, {n * (N_PROB + N_CTX) * FEAT_HW[0] * FEAT_HW[1] * 2 / 1e9:.1f} GB of float16, {len(fmap)} of the "
+              f"source tokens found in sample_data.json")
         return None
     model = BEVFusionImageSide().eval()
     rep = model.load_pretrained()

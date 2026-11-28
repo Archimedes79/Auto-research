@@ -144,13 +144,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check((d0["train"], d0["val"], d0["split"]) == (None, None, None) and d0["note"] == "no config.json: scene lists unknown" and d0["gt"] == {"signature": None, "version": None},
           "split.json of a run without config.json: nulls and a note, not a refusal")
     check(raises(lambda: S.write_split_json(os.path.join(tmp, "none"), os.path.join(tmp, "results", "none")), "no run folder"), "split.json of a run folder that does not exist is refused")
-real = os.path.join(netpath.SITE, "runs", "t20_base_s0")
+real = os.path.join(netpath.site(), "runs", "t20_base_s0")
 if os.path.isdir(real):
     m = S.manifest(real)
     check(m["run"] == "t20_base_s0" and m["split"]["name"] == "large" and (m["split"]["train"]["n"], m["split"]["val"]["n"]) == (428, 82),
           f"the real run t20_base_s0: split large 428 / 82 ({m['split']['name']}, {m['split']['train']['n']} / {m['split']['val']['n']})")
 else:
-    print(f"SKIP the real run t20_base_s0: not in {os.path.join(netpath.SITE, 'runs')}")
+    print(f"SKIP the real run t20_base_s0: not in {os.path.join(netpath.site(), 'runs')}")
 
 print(f"{len(fails)} failed" if fails else "test_splits passed")
 sys.exit(1 if fails else 0)

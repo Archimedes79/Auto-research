@@ -195,8 +195,9 @@ class FrontRadarDataset(torch.utils.data.Dataset):
             else "_x%g_%g_y%g_%g" % (g.x_min, g.x_max, g.y_min, g.y_max)
         return f"{g.res}{ext}_{self.gt_ss}_{self.gt.store_signature()}"
 
-    def _gt(self, token):
-        # the generator's store key is part of the name: GT cached for another GT version is never reused
+    def ground_truth(self, token):
+        """the GT dict of the keyframe `token` (GtGenerator's training sample: the layers before, at and after it), from the GT cache when it holds it (else
+        made and written there); the generator's store key is part of the cache name, so GT cached for another GT version is never reused"""
         path = os.path.join(self.cache_dir, f"{token}_{self.gt_signature()}.npz") if self.cache_dir else None
         if path and os.path.exists(path):
             try:
@@ -235,7 +236,7 @@ class FrontRadarDataset(torch.utils.data.Dataset):
         if self.radar_per_frame:                       # the same radar set at every frame's own camera time (frame 0 = the set above)
             item["radar_seq"] = [radar] + [self._radar(sample, self.nusc.get("sample_data", f["token"])) for f in frames[1:]]
         if self.with_gt:
-            item["gt"] = self._gt(token)
+            item["gt"] = self.ground_truth(token)
         return item
 
 

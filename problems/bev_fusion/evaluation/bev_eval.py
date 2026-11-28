@@ -30,9 +30,11 @@ def _abs(net: str) -> str:
     return os.path.abspath(net)
 
 
+# the code that makes a prediction: the output decoding of both paths, the frame loop (memory carry / reset) and the taps; part of the identity of the
+# predictions, so an edit of any of them predicts again
 _PREDICTION_FILES = (os.path.join(ROOT, "evaluation", "bev_adapter.py"), os.path.join(ROOT, "evaluation", "bev_free.py"),
-                     os.path.join(ROOT, "..", "..", "autoresearch", "Evaluation", "netrunner.py"), os.path.join(ROOT, "..", "..", "autoresearch", "Evaluation", "torch_taps.py"))       # the code that makes a prediction: the output
-# decoding of both paths, the frame loop (memory carry / reset) and the taps; part of the identity of the predictions, so an edit of any of them predicts again
+                     os.path.join(ROOT, "..", "..", "autoresearch", "Evaluation", "netrunner.py"),
+                     os.path.join(ROOT, "..", "..", "autoresearch", "Evaluation", "torch_taps.py"))
 _NET_FOLDERS = tuple(os.path.join(ROOT, d) for d in ("net", "net/prep", "net/model", "net/loss"))      # the network's code: the other part of that identity
 
 
@@ -74,8 +76,8 @@ def identity(net: str) -> Dict[str, Any]:
         raise FileNotFoundError(f"no checkpoint (ckpt_*.pt) in {net}")
     last = ckpts[-1]
     adapter = hashlib.sha1("".join(_file_hash(p) for p in _PREDICTION_FILES).encode()).hexdigest()[:12]
-    return {"run": os.path.basename(os.path.normpath(net)), "checkpoint": os.path.basename(last), "sha1": _file_hash(last), "config": _file_hash(os.path.join(net, "config.json")),
-            "code": "live code " + _tree_hash(*_NET_FOLDERS), "adapter": adapter}
+    return {"run": os.path.basename(os.path.normpath(net)), "checkpoint": os.path.basename(last), "sha1": _file_hash(last),
+            "config": _file_hash(os.path.join(net, "config.json")), "code": "live code " + _tree_hash(*_NET_FOLDERS), "adapter": adapter}
 
 
 def source(net: str, of: str, workers: int = 2, control: str = ""):
@@ -134,11 +136,10 @@ METRICS = ("maps", "boxes")
 
 def _task_only(run: str, curves: bool = False, fusion: bool = True, velocity: bool = False):
     """the Task of a run without loading its checkpoint (the metric definitions only)"""
-    from bev_fusion.net import chain, netpath
+    from bev_fusion.net import chain
     from bev_fusion.evaluation import bev_adapter as B
     from bev_fusion.evaluation.bev_task import BEVTask
     run = os.path.abspath(run)
-    os.chdir(netpath.SITE)                                              # the data folder: the model's default weights are named relative to it
     model, _, _ = chain.build(chain.read_config(os.path.join(run, "config.json")))
     t = BEVTask(model.grid, B.task_spec(model), [g for g, _ in B.NUSC_GROUPS])
     t.curves, t.fusion, t.velocity = curves, fusion, velocity
@@ -165,8 +166,7 @@ def task(net: str, metrics=METRICS):
 def reference(src, ref):
     """the ground truth of a frame without its inputs: what a stored prediction is scored against (the dataset's own GT cache, then the training's per-side
     targets)"""
-    gts = _A().sample_targets([src.ds._gt(ref.key)])
-    return {dt: gts[dt][0] for dt in gts}
+    return _A().reference(src, ref.key)
 
 
 def time(net: str, n: int = 30) -> Dict[str, Any]:

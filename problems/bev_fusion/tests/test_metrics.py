@@ -3,10 +3,24 @@
     python -P -m bev_fusion.tests.test_metrics      (from the problem folder, with its module path)
 """
 import math
+import re
 
 import numpy as np
 
-from bev_fusion.evaluation.metrics import DIST_THRESHOLDS, DetMeter, SegMeter, TOLERANCES, TP_THRESHOLD, bin_label, cell_bins, flatten, format_table, gt_boxes_from_meta, in_front, ms_per_frame, range_bin, report, tp_errors, unflatten
+from bev_fusion.evaluation.metrics import (DIST_THRESHOLDS, DetMeter, SegMeter, TOLERANCES, TP_THRESHOLD, bin_label, cell_bins, flatten, gt_boxes_from_meta,
+                                           in_front, ms_per_frame, range_bin, report, tp_errors)
+
+
+def unflatten(flat):
+    """inverse of flatten: 'dt+0.50' parts become float keys again (the round trip shows that the flat keys keep everything)"""
+    out = {}
+    for key, v in flat.items():
+        parts = [float(p[2:]) if re.match(r"^dt[+-]\d+\.\d+$", p) else p for p in key.split("/")]
+        node = out
+        for p in parts[:-1]:
+            node = node.setdefault(p, {})
+        node[parts[-1]] = v
+    return out
 
 
 def _selftest():
@@ -244,10 +258,7 @@ def _selftest():
     lat = ms_per_frame(conv, x, n=10, warmup=2)
     assert lat["median"] > 0 and lat["n"] == 10
     flat = report(seg=sm, det=dm, ms={"conv": lat})
-    table = format_table({k: v for k, v in flat.items() if "/dt+0.00/" in k and "/all/" in k or k.startswith("ms/")},
-                         columns=["iou@0", "iou@0.5", "iou@1", "ap@1", "ap_all@1", "ate", "ase", "aoe", "ave",
-                                  "median", "n_gt"])
-    print(table)
+    assert flat["ms/conv/n"] == 10 and set(flat) >= set(flatten({"seg": sm.result()})), "the report holds every number of the meters and the latency"
     print(f"metrics selftest ok: range bins of cells and boxes, IoU perfect 1 / 1-cell shift {iou_shift:.3f} at 0 m "
           f"and 1 at 0.5 / 1 m, tolerance disc against a brute-force count (diagonal and 2-cell shifts), mean errors of a missed class = 1.0, "
           f"mask, known / unknown split, line zero-crossing F1 (perfect 1, shift 0 / 1, field "

@@ -26,9 +26,9 @@ numbers) and is keyed by the prediction time offset dt (seconds; dt = 0 is the c
   The velocity error of the same matches split into moving and static GT boxes (MOVING_SPEED), next to the error of always saying 0 m/s:
   DetMeter.frame_velocity / reduce_velocity (scope: all boxes of the class, no range bins), because most vehicles stand and the plain AVE hides it.
 - latency: ms_per_frame (warm-up, CUDA synchronize, median over N, batch 1); only valid on an idle GPU.
-- report: one flat dict "task/dt+0.00/name/.../metric" (flatten / unflatten round trip) and a printable table.
-Box dicts as net/model/object_head.py decode(): group, score, cx, cy (m, ego frame), length, width, yaw or radius, vx,
-vy; gt_boxes_from_meta() converts net/prep/gt_bev.py meta["boxes"].
+- report: one flat dict "task/dt+0.00/name/.../metric" (flatten).
+Box dicts as net/model/extract.py boxes_from_maps() gives them: group, score, cx, cy (m, ego frame), length, width, yaw or radius, vx,
+vy; gt_boxes_from_meta() converts the GT meta["boxes"] (GtGenerator's training sample).
 The comparison itself (cell counts and tolerant counts, matching, the errors of a matched pair, average precision) is not here but in
 autoresearch/Evaluation/comparison/ (maps.py, boxes.py; read its README.md): this file adds what is specific to the BEV system (range bins,
 field of view, circles for pedestrians, dt keys, the known / unknown split, the lines) and calls that core. `match`, `ap_nuscenes`,
@@ -42,7 +42,6 @@ core's BoxMetric); until 2026-11-02 such a class was left out of the mean (a mis
 Tests: tests/test_metrics.py
 """
 import math
-import re
 import time
 
 import numpy as np
@@ -112,9 +111,6 @@ def line_cells(dist, res):
 
 def dt_key(dt):
     return "dt%+.2f" % dt
-
-
-_DT = re.compile(r"^dt[+-]\d+\.\d+$")
 
 
 # ------------------------------------------------------------------------------------------------ segmentation
@@ -207,7 +203,7 @@ class SegMeter:
 
 # ------------------------------------------------------------------------------------------------ detection
 def gt_boxes_from_meta(boxes, circle_groups=CIRCLE_GROUPS, observed_only=True):
-    """net/prep/gt_bev.py meta['boxes'] -> box dicts (size = [w, l, h]); circle groups get radius max(l, w) / 2.
+    """the GT meta['boxes'] (GtGenerator's training sample) -> box dicts (size = [w, l, h]); circle groups get radius max(l, w) / 2.
     observed_only: drop boxes without any lidar / radar point (meta 'observed' == False), as the nuScenes detection
     evaluation does; the training labels ignore them too (review 2026-10-26)."""
     out = []
@@ -402,18 +398,6 @@ def flatten(d, prefix=""):
     return out
 
 
-def unflatten(flat):
-    """inverse of flatten: 'dt+0.50' parts become float keys again."""
-    out = {}
-    for key, v in flat.items():
-        parts = [float(p[2:]) if _DT.match(p) else p for p in key.split("/")]
-        node = out
-        for p in parts[:-1]:
-            node = node.setdefault(p, {})
-        node[parts[-1]] = v
-    return out
-
-
 def report(seg=None, det=None, ms=None):
     """flat dict of everything: seg/<dt>/<layer>/<subset>/<bin>/<metric>, det/<dt>/<class>/<bin>/<metric>,
     ms/<name>/<median|p90|mean|n>. seg, det: SegMeter / DetMeter or their result(); ms: {name: ms_per_frame(...)}."""
@@ -425,27 +409,3 @@ def report(seg=None, det=None, ms=None):
     if ms is not None:
         nested["ms"] = ms
     return flatten(nested)
-
-
-def format_table(flat, columns=None, digits=3):
-    """printable table: one row per key prefix (everything but the metric), one column per metric; a new header
-    whenever the metric set changes. columns: optional list of metric names to show."""
-    rows = {}
-    for key, v in flat.items():
-        pre, metric = key.rsplit("/", 1)
-        if columns is None or metric in columns:
-            rows.setdefault(pre, {})[metric] = v
-    width = max([len(p) for p in rows] + [4])
-    lines, header = [], None
-
-    def fmt(v):
-        if isinstance(v, (int, np.integer)):
-            return "%9d" % v
-        return "%9s" % "-" if v != v else "%9.*f" % (digits, v)
-    for pre, r in rows.items():
-        cols = list(r)
-        if cols != header:
-            header = cols
-            lines.append(" " * width + " | " + " ".join("%9s" % c[:9] for c in cols))
-        lines.append(pre.ljust(width) + " | " + " ".join(fmt(r[c]) for c in cols))
-    return "\n".join(lines)

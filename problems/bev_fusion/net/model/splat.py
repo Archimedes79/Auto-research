@@ -80,16 +80,6 @@ def chain_positions(p, steps, v_obj=None):
     return pos
 
 
-def ego_speed_yawrate(T_src, T_tgt, dt):
-    """Ego speed v and yaw rate omega between two ego poses (4x4, ego -> world; batch (B, 4, 4) or single) over dt,
-    consistent with splat_positions: omega = heading change / dt, v = forward displacement in the source frame / dt.
-    A vehicle reports v and omega directly (wheel speed, yaw-rate sensor); nuScenes gives poses, hence this helper."""
-    rel = torch.linalg.inv(T_src) @ T_tgt                       # target ego pose in the source ego frame
-    dth = torch.atan2(rel[..., 1, 0], rel[..., 0, 0])
-    dt = torch.as_tensor(dt, dtype=rel.dtype, device=rel.device)
-    return rel[..., 0, 3] / dt, dth / dt
-
-
 class VelocityHead(nn.Module):
     """f_theta: per-cell MLP as 1x1 convs, feature (B, C, ...) -> object velocity (B, 2, ...) in m/s, source axes.
 

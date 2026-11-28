@@ -4,8 +4,8 @@ Evaluation`).
 Without option (CPU, seconds, no data): the adapter contract (what `api.load_adapter` returns: bev_eval defines `defaults.REQUIRED` itself, the defaults of
 `Evaluation/defaults.py` add name / out / network / resolve, bev_eval's own identity wins), and the command line lists its methods. The interface itself is
 tested on a toy project by `python -m Evaluation.selftest`.
-With --real [RUN] (a finished run with a checkpoint made after D76, in the site's run root `netpath.SITE/runs`, default runs/E27.t21_s0; D81: older runs are not
-run any more; CPU, 4 frames,
+With --real [RUN] (a finished run with a checkpoint made after D76, in the site's run root `netpath.site()/runs`, default runs/E27.t21_s0; D81: older runs are
+not run any more; CPU, 4 frames,
 about 5 minutes; skips with a message without a checkpoint): the proof that the interface changes no number. On a copy of the run folder (config, GT identity,
 the checkpoint linked):
   1  `Evaluation.run(RUN, "frames:scene-0106/3:val")` = the engine's own run of the same objects (`bev_adapter.build`, `quant.run(scenes, max_frames=4,
@@ -60,14 +60,16 @@ def quick():
     from bev_fusion.net import netpath
     # derived data is read from the site, not from the problem folder
     from bev_fusion.evaluation import bev_annotation_pts
-    assert bev_annotation_pts.OUT == os.path.join(netpath.SITE, "data", "cache", "annotation_pts.npz"), bev_annotation_pts.OUT
+    table = netpath.at_site(bev_annotation_pts.TABLE)
+    assert table == os.path.join(netpath.site(), "data", "cache", "annotation_pts.npz"), table
     # counts read from sample_annotation.json by hand: (lidar, radar); the first token ends in "00"
-    if os.path.exists(bev_annotation_pts.OUT):
+    if os.path.exists(table):
         pts = bev_annotation_pts.load()
-        for tok, want in (("30f65d58c9c34488991774bec0ff0500", (3, 1)), ("5bb38a1b262649debccfd4fc00c1c600", (11, 1)), ("c28b310e5a3f4f258f1ef52e0f3c3700", (1, 2))):
+        for tok, want in (("30f65d58c9c34488991774bec0ff0500", (3, 1)), ("5bb38a1b262649debccfd4fc00c1c600", (11, 1)),
+                          ("c28b310e5a3f4f258f1ef52e0f3c3700", (1, 2))):
             assert pts(tok) == want, (tok, pts(tok), want)
     else:
-        print(f"SKIP the annotation table's known counts: no {bev_annotation_pts.OUT}")
+        print(f"SKIP the annotation table's known counts: no {table}")
     ev_ = Evaluation(project=ROOT)
     cfg = json.load(open(os.path.join(ROOT, "evaluation", "evaluation.json")))
     assert cfg == {"adapter": bev_eval.__name__} and bev_eval.__name__ == "bev_fusion.evaluation.bev_eval", cfg     # the adapter by its package name
@@ -115,7 +117,8 @@ def quick():
         saved_env = {k: os.environ.pop(k, None) for k in ("RESEARCH_RUNS", "RESEARCH_EVAL_OUT")}
         os.environ["RESEARCH_RUNS"] = tmp
         try:
-            assert ad.resolve(run) == ad.resolve("fake_run") == os.path.abspath(run) and ad.network("fake_run") == run, (ad.resolve("fake_run"), ad.network("fake_run"))
+            assert ad.resolve(run) == ad.resolve("fake_run") == os.path.abspath(run) and ad.network("fake_run") == run, \
+                (ad.resolve("fake_run"), ad.network("fake_run"))
             assert ad.name(run) == "fake_run" and ad.out(run) == os.path.join(run, "eval"), (ad.name(run), ad.out(run))
             try:
                 ev_.net_identity(ev_.resolve("no_such_run_anywhere"))
@@ -163,7 +166,8 @@ def quick():
         raise AssertionError("an unknown metric was accepted")
     except ValueError as e:
         assert "unknown metrics" in str(e)
-    out = subprocess.run([sys.executable, "-m", "Evaluation", "methods"], cwd=os.path.join(ROOT, "..", "..", "autoresearch"), capture_output=True, text=True, timeout=120)
+    out = subprocess.run([sys.executable, "-m", "Evaluation", "methods"], cwd=os.path.join(ROOT, "..", "..", "autoresearch"), capture_output=True, text=True,
+                         timeout=120)
     assert out.returncode == 0 and "Evaluation.run(" in out.stdout and "Evaluation.report(" in out.stdout, out.stderr[-300:]
     print(f"quick: bev_eval has the adapter contract, sets {len(s)}, the command line lists its methods")
 
@@ -178,7 +182,7 @@ def available_gb():
 
 def real(run, scene, index):
     from bev_fusion.net import netpath
-    src_run = os.path.join(netpath.SITE, run)                                           # the site holds the link runs -> the problem's run root
+    src_run = os.path.join(netpath.site(), run)                                           # the site holds the link runs -> the problem's run root
     if not glob.glob(os.path.join(src_run, "ckpt_*.pt")):
         print(f"SKIP real check: {src_run} has no checkpoint here")
         return False
@@ -235,8 +239,10 @@ def real(run, scene, index):
         q2, q3 = ev.show_numbers(r["id"])["numbers"], ev.show_numbers(r3["id"])["numbers"]
         shared = [k for k in q2 if k in q3]
         assert any("detf" in k for k in q2), "the fusion-area numbers are in the default scoring (D31)"
-        assert shared and all(abs(q2[k] - q3[k]) <= 1e-12 * max(1.0, abs(q2[k])) or (q2[k] != q2[k] and q3[k] != q3[k]) for k in shared) and len(q3) > len(q2), "curves added, the rest unchanged"
-        print(f"  2 ok: the stored predictions were reused; the curve numbers added: {len(q3) - len(q2)} more, {len(shared)} shared numbers equal (the fusion-area numbers are in both)")
+        assert shared and all(abs(q2[k] - q3[k]) <= 1e-12 * max(1.0, abs(q2[k])) or (q2[k] != q2[k] and q3[k] != q3[k]) for k in shared) \
+            and len(q3) > len(q2), "curves added, the rest unchanged"
+        print(f"  2 ok: the stored predictions were reused; the curve numbers added: {len(q3) - len(q2)} more, {len(shared)} shared numbers equal (the "
+              f"fusion-area numbers are in both)")
         # 3 check, list
         chk = ev.check(net, frames, workers=0)
         assert chk["ok"] and chk["frames_stored"] == 1 and chk["frames_to_run"] == 0 and chk["network_runs"] is False and chk["id"] == r["id"], chk

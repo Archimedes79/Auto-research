@@ -6,11 +6,11 @@ counts (it stores only `observed` = lidar OR radar). The counts are fields of th
 
     python -P -m bev_fusion.evaluation.bev_annotation_pts build
         reads <NUSC_ROOT>/v1.0-trainval/sample_annotation.json in chunks (about 600 MB: minutes, I/O bound) -> <site>/data/cache/annotation_pts.npz (a few tens
-        of MB; the site = net/netpath.SITE)
+        of MB; the site = net/netpath.site())
     from bev_fusion.evaluation.bev_annotation_pts import load; pts = load(); pts("<annotation token>") -> (lidar, radar) or None
 
-NUSC_ROOT defaults to the view of the raw data the rest of the code reads (net/netpath.nuscenes_root). `num_radar_pts` counts the points of ALL five radars of the keyframe
-sweep inside the box, so a box can have 0 although a radar looked at it (small or far objects, pedestrians: no return)."""
+NUSC_ROOT defaults to the view of the raw data the rest of the code reads (net/netpath.nuscenes_root). `num_radar_pts` counts the points of ALL five radars of
+the keyframe sweep inside the box, so a box can have 0 although a radar looked at it (small or far objects, pedestrians: no return)."""
 from __future__ import annotations
 
 import os
@@ -20,10 +20,9 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from bev_fusion.net import netpath
 
-OUT = os.path.join(netpath.SITE, "data", "cache", "annotation_pts.npz")
+TABLE = "data/cache/annotation_pts.npz"                                         # below the site (netpath.at_site)
 PAT = re.compile(r'"token": "([0-9a-f]{32})".{0,2500}?"num_lidar_pts": (\d+),\s*"num_radar_pts": (\d+)', re.S)
 
 
@@ -31,8 +30,8 @@ def source_path(version: str = "v1.0-trainval") -> str:
     return os.path.join(os.environ.get("NUSC_ROOT") or netpath.nuscenes_root(), version, "sample_annotation.json")
 
 
-def build(path: Optional[str] = None, out: str = OUT) -> int:
-    path = path or source_path()
+def build(path: Optional[str] = None, out: Optional[str] = None) -> int:
+    path, out = path or source_path(), out or netpath.at_site(TABLE)
     found = {}
     with open(path, "r", encoding="utf-8") as fh:
         tail = ""
@@ -55,8 +54,8 @@ def build(path: Optional[str] = None, out: str = OUT) -> int:
     return len(keys)
 
 
-def load(path: str = OUT):
-    d = np.load(path)
+def load(path: Optional[str] = None):
+    d = np.load(path or netpath.at_site(TABLE))
     raw, lid, rad = d["tokens"], d["lidar"], d["radar"]
     # (numpy's S16 comparison strips trailing zero bytes: tokens ending in "00" would not be found)
     by = np.frombuffer(raw.tobytes(), np.uint8).reshape(-1, 16)

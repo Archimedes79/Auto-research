@@ -7,7 +7,25 @@ import math
 import torch
 
 from bev_fusion.net.model import radar_bev as rb
-from bev_fusion.net.model.radar_encoder import DR_SCALE, Grid, RadarEncoder, decode_slots, n_channels, rasterize_delta_slots
+from bev_fusion.net.model.radar_encoder import DR_SCALE, K_SLOTS, Grid, RadarEncoder, n_channels, rasterize_delta_slots, unpack
+
+
+def decode_slots(state, grid=None, K=K_SLOTS, v_max=rb.V_MAX, harmonics=rb.HARMONICS):
+    """Inverse of rasterize_delta_slots for the K exact slots: the detections they hold (b, x, y, r, psi, vr, rcs, dt) and the
+    remainder (cells with more than K detections: b, ix, iy, n = count - K, mean fields). vr is exact for |vr| < v_max."""
+    grid = grid or Grid()
+    u = unpack(state, grid, K, v_max, harmonics)
+    valid = u["valid"] > 0.5
+    b = torch.arange(state.shape[0], device=state.device)[:, None, None, None].expand_as(valid)
+    det = {"b": b[:, :K][valid[:, :K]]}
+    for k in ("x", "y", "r", "psi", "vr", "rcs", "dt"):
+        det[k] = u[k][:, :K][valid[:, :K]]
+    rv = valid[:, K]
+    bi, ix, iy = torch.nonzero(rv, as_tuple=True)
+    rem = {"b": bi, "ix": ix, "iy": iy, "n": state[:, 0][rv] - K}
+    for k in ("x", "y", "r", "psi", "vr", "rcs", "dt"):
+        rem[k] = u[k][:, K][rv]
+    return det, rem
 
 
 def _synthetic(n, B, grid, g, cells=None):

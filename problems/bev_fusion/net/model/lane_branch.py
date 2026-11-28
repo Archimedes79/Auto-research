@@ -38,6 +38,7 @@ import torchvision
 
 from bev_fusion.net.model.camera_encoder import IMG_MEAN, IMG_STD
 from bev_fusion.net.model.lift_pd import LiftPD
+from bev_fusion.net.netpath import at_site
 
 DUALBEV_CKPT = "models/pretrained/dualbev-r50-cbgs.pth"
 
@@ -54,11 +55,11 @@ class Res4Features(nn.Module):
         super().__init__()
         r = torchvision.models.resnet50(weights=None)
         self.conv1, self.bn1, self.relu, self.maxpool, self.layer1 = r.conv1, r.bn1, r.relu, r.maxpool, r.layer1
-        if path:
+        if path:                                   # a relative path is below the site
             try:                                   # third-party file: tensors only; mmap keeps RAM low
-                ck = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+                ck = torch.load(at_site(path), map_location="cpu", weights_only=True, mmap=True)
             except RuntimeError:
-                ck = torch.load(path, map_location="cpu", weights_only=True)
+                ck = torch.load(at_site(path), map_location="cpu", weights_only=True)
             sd = ck.get("state_dict", ck)
             pre = "img_backbone."
             take = {k[len(pre):]: v for k, v in sd.items()

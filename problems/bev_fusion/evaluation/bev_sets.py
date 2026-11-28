@@ -47,7 +47,8 @@ def parse(name: str):
     if name == "test" or (dot and part == "test" and re.fullmatch(r"[a-z0-9_]+", split)) or (dot and part in PARTS and split == "test"):
         raise ValueError(f"set {name!r}: the TEST split is not offered (no BEV TEST evaluation is built yet)")
     if not (dot and part in PARTS and name_ok(split)):
-        raise ValueError(f"set {name!r}: val | train (the run's own lists) or <split>.<part> with part train | val, e.g. small.val (`evaluation/bev_sets.py --list`)")
+        raise ValueError(f"set {name!r}: val | train (the run's own lists) or <split>.<part> with part train | val, e.g. small.val (`evaluation/bev_sets.py "
+                         f"--list`)")
     return split, part
 
 
@@ -80,7 +81,8 @@ def names(splits_dir: str = None) -> list:
     for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if f.endswith(".json"):
             if not name_ok(f[:-5]):
-                raise ValueError(f"{os.path.join(folder, f)}: a split cannot be named {f[:-5]!r} (lower-case letters, digits, _; not val, train, test; not starting with warm or ctl)")
+                raise ValueError(f"{os.path.join(folder, f)}: a split cannot be named {f[:-5]!r} (lower-case letters, digits, _; not val, train, test; not "
+                                 f"starting with warm or ctl)")
             S.load(f[:-5], *([splits_dir] if splits_dir else []))          # a broken file raises here, with its name
             out += [f"{f[:-5]}.{p}" for p in PARTS]
     return out

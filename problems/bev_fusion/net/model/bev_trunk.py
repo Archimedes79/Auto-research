@@ -16,6 +16,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from bev_fusion.net.netpath import at_site
+
 
 class BasicBlock(nn.Module):
     """BEVDet / mmdet BasicBlock (keys conv1, bn1, conv2, bn2, downsample as a plain 3x3 stride-2 conv with bias)."""
@@ -124,8 +126,8 @@ class BEVTrunk(nn.Module):
 
     def load_pretrained(self, path):
         """Load img_bev_encoder_backbone. / img_bev_encoder_neck. from a DualBEV checkpoint (width 1);
-        returns the report (loaded, missing, unexpected, shape mismatches), as camera_encoder.load_pretrained."""
-        sd = torch.load(path, map_location="cpu", weights_only=True)
+        returns the report (loaded, missing, unexpected, shape mismatches), as camera_encoder.load_pretrained. A relative path is below the site."""
+        sd = torch.load(at_site(path), map_location="cpu", weights_only=True)
         sd = sd.get("state_dict", sd)
         mine = self.state_dict()
         take, mism, unexp = {}, [], []

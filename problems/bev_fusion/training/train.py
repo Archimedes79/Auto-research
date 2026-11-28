@@ -2,7 +2,7 @@
 checkpoints and resume, the stop protocol, the log files are the engine's).
 
     python -P -m bev_fusion.training.train <config.json>      fields of TrainConfig; unknown keys are an error. Works in the problem's data folder
-                                                              (net/netpath.SITE): the config names its caches and weights relative to it
+                                                              (net/netpath.site()): the config names its caches and weights relative to it
 
 What is here: the config of a run (the network's fields of net/chain.py ChainConfig plus the trainer's), the data loaders, one training step = a clip of
 consecutive keyframes through `chain.forward_loss` with the model state carried from keyframe to keyframe (`run_clip`), the validation under the EMA weights,
@@ -41,8 +41,8 @@ from trainkit.util import detach_tree, prepare_run_dir, resolve_device, seed_all
 # a resume may change these on top of the engine's (paths, workers, the cadence of logging and saving, the switches that only look); every other difference
 # is refused. The top-level options that left the code are among them: a checkpoint written before names them, today's config cannot (a removed option of
 # `model` / `loss` stays in its dict, chain.drop_removed, so the dicts of such a run still compare equal)
-RESUME_FREE = Config.RESUME_FREE + ("data_root", "feature_cache", "gt_cache", "feature_cache2", "radar_cache", "lane_images", "workers", "eval_batches", "grad_diag_every",
-                                    "probe", "pin_memory", "prefetch_factor", "profile_steps") + tuple(REMOVED[""])
+RESUME_FREE = Config.RESUME_FREE + ("data_root", "feature_cache", "gt_cache", "feature_cache2", "radar_cache", "lane_images", "workers", "eval_batches",
+                                    "grad_diag_every", "probe", "pin_memory", "prefetch_factor", "profile_steps") + tuple(REMOVED[""])
 # switches a checkpoint from before them lacks: turning one on in the middle of a run changes the numbers (a freeze plan, the speed flags, the split clip,
 # the lr groups)
 RESUME_SWITCHES = ("train_only", "freeze", "cudnn_benchmark", "tf32", "grad_clip_split", "lr_groups", "student_anchor", "img_jitter")
@@ -166,7 +166,7 @@ def _unpack(kf, L):
 
 # single terms logged (train and val) next to the groups:
 LOGGED_TERMS = ("objhead.vel@+0.0", "objhead.mov@+0.0", "motion@+0.0", "radar_aux", "radar_kept", "student_anchor")
-                                                                             # the velocity terms (t11), hidden in group.objects / motion
+                                                                             # the velocity terms, hidden in group.objects / motion
 
 
 def run_clip(model, loss, clip, step_frac, device, cfg, diag=False, train_terms=True, backward=False, augment=False, scaler=None, step=0, micro=0):
@@ -368,7 +368,7 @@ def train(cfg, eval_fn=None, datasets=None):
     clip_groups(model, cfg.grad_clip_split)                     # a typo in a prefix fails here, in seconds, not after the data are built
     if cfg.lr_groups:
         lr_group_params(model, cfg.lr_groups)                   # the same for lr_groups (prefix, overlap, values)
-    train_ds, val_ds = datasets or make_datasets(cfg)
+    train_ds, val_ds = datasets or make_datasets(cfg, model.cfg)
     check_grids(model, train_ds, val_ds)
     record_gt(out_dir, (train_ds, val_ds))                      # the GT is not pinned by the code snapshot: record which one is used
     if cfg.seq_len > 1:                                         # clips of consecutive keyframes, the memory carried through
@@ -396,5 +396,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     cfg_ = read_config(os.path.abspath(sys.argv[1]))
-    os.chdir(netpath.SITE)                                      # the data folder: the config names its files relative to it
+    os.chdir(netpath.site())                                    # the data folder: the config names its files relative to it
     train(cfg_)
