@@ -29,6 +29,7 @@ def main(problem: str, rid: str, tolerance: float = 0.0) -> int:
         done = ev.run(run_dir(problem, rid), rec["evaluation"].get("frames", rec["split"]), metrics=tuple(rec["evaluation"]["metrics"]), device=p["evaluate"].get("device", "cuda"),
                       workers=0, progress=0)
         now = ev.show_numbers(done["id"])["numbers"]
+        predicted = done.get("frames_predicted", 0)                # 0: the evaluation step re-scored stored predictions, the network did not run
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     then = rec["numbers"]
@@ -39,7 +40,7 @@ def main(problem: str, rid: str, tolerance: float = 0.0) -> int:
         return abs(a - b) > tolerance
 
     diff = {k: (then.get(k), now.get(k)) for k in sorted(set(then) | set(now)) if k not in then or k not in now or differs(then[k], now[k])}
-    print(json.dumps({"run": rid, "agree": not diff, "differ": diff, "tolerance": tolerance}, default=str))
+    print(json.dumps({"run": rid, "agree": not diff, "differ": diff, "tolerance": tolerance, "predicted": predicted}, default=str))
     return 0 if not diff else 1
 
 

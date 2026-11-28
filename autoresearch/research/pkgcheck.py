@@ -1,5 +1,6 @@
-"""The style of a problem that is a package, checked: `check(problem_dir)` lists what breaks it ([] = clean). A problem's own layering test
-calls it and adds its layer table (`imports` gives the edges) and the check of what is loaded (`identity_errors`). Standard library only.
+"""The style of a problem that is a package, checked: `check(problem_dir)` lists what breaks it ([] = clean). `research check` and `start`
+run it (`python -P -m research.pkgcheck <problem folder>` with the problem's interpreter: the violations as json); a problem's own layering
+test calls it too and adds its layer table (`imports` gives the edges) and the check of what is loaded (`identity_errors`). Standard library only.
 
 P1 packages      every folder from a module up to the problem folder holds an __init__.py, and it is empty; problem.json has no
                  "pythonpath"; a step is `{python} -P -m <problem>.<module> ...`, a test `<problem>.<module> [args]`
@@ -9,8 +10,8 @@ P2 one name      a module of the problem is imported absolutely, as <problem>.<f
                  (a snapshot holds only its own problem). "A module of the problem" is decided by its tree: a name whose whole dotted
                  path ends a module of the tree is one, whatever else is called so (the standard library, an installed package)
 P3 no path work  no sys.path (under any alias, `os.sys.path`), site.addsitedir, runpy.run_path, spec_from_file_location,
-                 SourceFileLoader, imp or a package's __path__; no environment name "PYTHONPATH" or "BFLC_ROOT" (as a key, a keyword
-                 or `NAME=`; a text that only mentions it passes); no os.chdir at import time. A line that must (the path of a foreign
+                 SourceFileLoader, imp or a package's __path__; no environment name "PYTHONPATH" (as a key, a keyword or `NAME=`;
+                 a text that only mentions it passes); no os.chdir at import time. A line that must (the path of a foreign
                  clone, a helper that runs a mutated copy) carries the comment `# path work: <why>`
 
 Why: a regular package is bound to ONE folder, so a second root on the module path (an install, the working tree behind a snapshot) can
@@ -29,7 +30,7 @@ SKIP = ("experiments", "literature")                            # folders of the
 SCRATCH = ("__pycache__", "temp", "_to_delete")                 # never code, at any depth
 MARK = "# path work:"                                           # on a line, with the reason: this line may work on the module path
 LOADERS = ("addsitedir", "spec_from_file_location", "SourceFileLoader", "__path__")
-ENV_NAMES = ("PYTHONPATH", "BFLC_ROOT")
+ENV_NAMES = ("PYTHONPATH",)
 WHY = "a module of the problem is imported as {name}.<folders>.<module>"
 
 
@@ -212,3 +213,7 @@ def identity_errors(problem_dir: str, skip: Sequence[str] = SKIP) -> List[str]:
         elif named and not inside and file != os.devnull:
             errs.append(f"{mod_name} is loaded from {file}, outside {here}")
     return errs + [f"{file} is loaded as {' and '.join(sorted(names.values()))}" for file, names in sorted(loaded.items()) if len(names) > 1]
+
+
+if __name__ == "__main__":
+    print(json.dumps(check(sys.argv[1])))

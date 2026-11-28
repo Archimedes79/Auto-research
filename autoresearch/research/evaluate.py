@@ -3,9 +3,12 @@ the network of the run folder on the evaluation split through `Evaluation` (pred
 result.json - or test.json for a run of `research test` - with the numbers, the numbers per scene, the identities and where the counts are.
 
 Only a worker writes these records: without RESEARCH_RECORD (a call by hand) the step refuses; a diagnostic uses `python -m Evaluation`.
-A run of `research test` hands `Evaluation` the TEST gate here (`gates.test_refusal`); in every other process a holdout split stays closed."""
+A run of `research test` hands `Evaluation` the TEST gate here (`gates.test_refusal`); in every other process a holdout split stays closed,
+and a run's test.json is written once. The record says what scored it: besides ground truth and evaluator the engine's files that shape a
+number (`engine`, ENGINE), torch / CUDA (`runtime`) and the scene list when the source names one (`scenes_hash`); the judge compares them."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -15,20 +18,7 @@ from typing import Any, Dict, List
 
 from research import gates, spec
 from research.paths import ResearchError, read_json, write_json
-
-SHARED = ("Evaluation", "trainkit", "research", "GtGenerator")     # the packages a run imports besides its problem's own
-
-
-def outside_snapshot(code: str, problem: str) -> List[str]:
-    """the files of the loaded modules of the problem's package and the shared packages that do not lie below `code`, the run's snapshot
-    (hard rule 3: a module path that reaches another tree, or an install, would score with code that no commit holds)"""
-    root = os.path.realpath(code) + os.sep
-    out = []
-    for name, mod in sorted(sys.modules.items()):
-        if name.split(".")[0] in SHARED + (problem,):
-            files = [mod.__file__] if getattr(mod, "__file__", None) else list(getattr(mod, "__path__", []))     # a namespace package: its folders
-            out += [f for f in files if not os.path.realpath(f).startswith(root)]
-    return out
+from research.snapcheck import outside_snapshot
 
 
 def refuse_foreign(code: str, problem: str) -> None:
@@ -59,11 +49,55 @@ def snapshot_card(project: str, rec: str) -> Dict[str, Any]:
         return spec.parse_card(f.read(), path)
 
 
+def runtime() -> Dict[str, Any]:
+    """the torch of the problem's interpreter and the CUDA it was built for ({} without torch): another one may give other float results"""
+    try:
+        import torch
+    except ImportError:
+        return {}
+    return {"torch": torch.__version__, "cuda": torch.version.cuda}
+
+
+# the files of the Evaluation engine that shape a number (the run of the network, the frames, the stores, the counting, the statistics, the
+# comparison cores), and those that do not: every .py of the engine outside tests/ is in one of the two (the selftest checks it)
+ENGINE = ("api.py", "contracts.py", "defaults.py", "netrunner.py", "project.py", "quantitative.py", "results.py", "runner.py", "sampling.py",
+          "stats.py", "store.py", "suite.py", "torch_taps.py", "comparison/__init__.py", "comparison/boxes.py", "comparison/maps.py",
+          "comparison/metrics.py")
+NOT_ENGINE = {"__init__.py": "names only", "__main__.py": "the command line", "cli.py": "the command line", "minimal.py": "a template adapter",
+              "qualitative.py": "pictures", "render/__init__.py": "pictures", "render/figure.py": "pictures", "render/report.py": "pictures",
+              "render/taps.py": "pictures", "selftest.py": "a test", "selftest_comparison.py": "a test", "comparison/mutation_check.py": "a test"}
+
+
+def engine_hash(engine_dir: str) -> str:
+    """16 hex of the ENGINE files (path and content): an edit of a test, a picture or the command line leaves it"""
+    h = hashlib.sha256()
+    for f in ENGINE:
+        with open(os.path.join(engine_dir, *f.split("/")), "rb") as fh:
+            h.update(f.encode() + b"\0" + hashlib.sha256(fh.read()).digest())
+    return h.hexdigest()[:16]
+
+
+def scored_with(ev: Any, done: Dict[str, Any]) -> Dict[str, Any]:
+    """what besides ground truth and evaluator shaped the numbers: the engine's files that shape a number, torch / CUDA, the scene list the
+    source names"""
+    import Evaluation
+    scenes = ev.stored_counts(done["id"]).manifest.get("source", {}).get("scenes_hash")
+    return {"engine": engine_hash(os.path.dirname(os.path.abspath(Evaluation.__file__))), "runtime": runtime(), **({"scenes_hash": scenes} if scenes else {})}
+
+
+def refuse_second_test(path: str) -> None:
+    if os.path.exists(path):
+        raise ResearchError(f"{path} exists: a run's TEST is used once")
+
+
 def main(problem: str, rid: str, test: bool = False) -> int:
     rec, out, project = os.environ.get("RESEARCH_RECORD", ""), os.environ.get("RESEARCH_RUN_DIR", ""), os.getcwd()
     code = os.environ.get("RESEARCH_CODE", "")
     if not rec or os.environ.get("RESEARCH_RUN") != rid or not out or not code:
         raise ResearchError("the evaluation step writes records and runs only inside a worker; by hand use `python -m Evaluation`")
+    record = os.path.join(rec, "test.json" if test else "result.json")
+    if test:
+        refuse_second_test(record)
     p = read_json(os.path.join(project, "problem.json"))
     card = snapshot_card(project, rec)
     if test:
@@ -92,6 +126,9 @@ def main(problem: str, rid: str, test: bool = False) -> int:
     score = p["score"]["metric"]
     if score not in nums["numbers"]:
         raise ResearchError(f"the score {score} is not among the numbers of the evaluation ({sorted(nums['numbers'])})")
+    wrong_way = spec.direction_error(p, nums["better"])
+    if wrong_way:
+        raise ResearchError(wrong_way)
     ident = ev.net_identity(out)
     result = {
         "run": rid, "split": split, "frames": nums["n_frames"], "scenes": len(per_scene),
@@ -99,11 +136,14 @@ def main(problem: str, rid: str, test: bool = False) -> int:
         "numbers": nums["numbers"], "better": nums["better"],
         "per_scene": {sc: row.get(score) for sc, row in sorted(per_scene.items())} if isinstance(per_scene, dict) else {},
         "evaluation": {"id": done["id"], "results": done.get("results"), "frames": frames, "metrics": list(e["metrics"]), "gt": done.get("gt"),
-                       "gt_signature": done.get("gt_signature"), "evaluator": done.get("evaluator"), "warnings": nums.get("warnings", []) + done.get("warnings", [])},
+                       "gt_signature": done.get("gt_signature"), "evaluator": done.get("evaluator"), **scored_with(ev, done),
+                       "warnings": nums.get("warnings", []) + done.get("warnings", [])},
         "identity": {"commit": os.environ.get("RESEARCH_COMMIT", ""), **ident},
         "cost": ev.get_cost(done["id"]).get("predict"), "seconds": round(time.time() - t0, 1), "date": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
-    write_json(os.path.join(rec, "test.json" if test else "result.json"), result)
+    if test:
+        refuse_second_test(record)                             # again: a TEST evaluation of the same run that ended in the meantime
+    write_json(record, result)
     print(json.dumps({"run": rid, "split": split, score: result["score"]["value"], "frames": result["frames"]}))
     return 0
 

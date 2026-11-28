@@ -217,13 +217,17 @@ def render_md(md, text, find, out_dir, st, demote=1):
     return html.replace(PENDING, '<span class="pend">PENDING</span>')
 
 
+DRAWN = re.compile(r"<(?:\w+:)?(?:path|rect|circle|ellipse|line|polyline|polygon|text|image|use)\b")      # an element that puts something on the page
+
+
 def drawings(folder, spec):
-    """the architecture drawings of a report: the `svg` parts of its sections (path relative to parts/) that exist, are not empty and are not the scaffold's placeholder.
-    Every report holds at least one (the owner, 2026-11-25: "always add an architecture drawing into the reports"); `build --strict` refuses without it"""
+    """the architecture drawings of a report: the `svg` parts of its sections (path relative to parts/) that exist, draw something (an empty
+    `<svg/>` does not) and are not the scaffold's placeholder. Every report holds at least one (the owner, 2026-11-25: "always add an
+    architecture drawing into the reports"); `build` warns without it, `build --strict` refuses"""
     out = []
     for s in spec.get("sections", []):
         svg = read_part(folder, spec, s["svg"]) if s.get("svg") else ""
-        if svg.strip() and PLACEHOLDER_SVG not in svg:
+        if DRAWN.search(svg) and PLACEHOLDER_SVG not in svg:
             out.append(s["svg"])
     return out
 
@@ -292,7 +296,8 @@ def build(folder, out=None, strict=False):
         print("  placeholder without a value:", n)
     drawn = drawings(folder, spec)
     if not drawn:
-        print("  no architecture drawing: give a section an `svg` part (a file in parts/, the path relative to parts/) that shows the current system, not the scaffold's placeholder")
+        print("  warning: no architecture drawing: give a section an `svg` part (a file in parts/, the path relative to parts/) that draws the current system "
+              "(not the scaffold's placeholder, not an empty svg)")
     if strict and (n_pend or missing or unknown_all or not drawn):
         sys.exit(1)
     return out
@@ -454,6 +459,8 @@ def selftest():
         except SystemExit:
             pass
         assert drawings(rep, spec) == [], "the scaffold's placeholder svg is no drawing"
+        open(os.path.join(rep, "parts", "02_system.svg"), "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="9"><g/></svg>\n')
+        assert drawings(rep, spec) == [], "an svg that draws nothing is no drawing"
         open(os.path.join(rep, "parts", "02_system.svg"), "w").write('<svg xmlns="http://www.w3.org/2000/svg"><rect width="9" height="9"/></svg>\n')
         assert drawings(rep, spec) == ["02_system.svg"], "a real svg part is the drawing"
         flat = dict(spec, sections=[s for s in spec["sections"] if not s.get("svg")])

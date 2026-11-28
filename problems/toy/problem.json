@@ -5,17 +5,18 @@
  "config": "training/configs/base.json",
  "steps": {
   "prepare": {"run": ["{python}", "-P", "-m", "toy.gt.generate", "make", "--config", "{config}"], "note": "the raw shards and the ground truth: written once, checked against the manifest"},
-  "train": {"run": ["{python}", "-P", "-m", "toy.training.train", "{config}"]},
+  "train": {"run": ["{python}", "-P", "-m", "toy.training.train", "{config}"], "gpus": 0, "dir": "",
+            "note": "the CPU: no GPU slot (a GPU step names gpus, and gpu_mb: the MiB of GPU memory it waits for); dir: its log.jsonl and CONTROL in the run folder itself"},
   "evaluate": {"run": "evaluate"}
  },
  "default_steps": ["prepare", "train", "evaluate"],
+ "test_steps": ["evaluate"],
  "score": {"metric": "seg.iou", "better": "higher", "band": 0.01},
- "guards": [{"metric": "seg.precision", "min": 0.5}],
+ "guards": [{"metric": "seg.precision", "min": 0.5}, {"metric": "seg.recall", "max_drop": 0.05}],
  "control_floor": {"seg.iou": 0.3},
- "evaluate": {"split": "val", "metrics": ["seg"], "device": "cpu"},
+ "evaluate": {"split": "val", "frames": "val", "metrics": ["seg"], "device": "cpu", "anchor_tolerance": 0},
  "holdout": ["test"],
  "protected": ["problem.json", "TEST_LOG.md", "dataset/manifest.json", "evaluation/"],
- "data": "dataset/manifest.json",
  "tests": ["toy.tests.test_toy --quick"],
  "note": "the reference problem: a disc in noise, small enough for the CPU; the chain test of the research system"
 }

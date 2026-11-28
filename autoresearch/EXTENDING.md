@@ -16,8 +16,9 @@ The folder name is lower-case letters, digits and `_`, starting with a letter. I
 import each other absolutely (`from <name>.net.model.net import DiscNet`), every code folder holds an empty `__init__.py`, nothing edits
 `sys.path`, and steps and tests start as modules (`{python} -P -m <name>.<module>`). The module path is the roots `research` gives a
 process (`problems/`, `autoresearch/`, the repository; for a run those of its snapshot): nothing is installed, and by hand
-`python3 -m research py <name> ...` is python with that path. `research tests <name>` checks the style (`research/pkgcheck.py`, called by
-the toy's test). Change:
+`python3 -m research py <name> ...` is python with that path. `research check` and `start` refuse a break of the style
+(`research/pkgcheck.py`; the toy's test calls it too). A nuScenes problem that needs a rig of its own in the ground-truth generator: a new
+rig of the GT generator ([`../GtGenerator/README.md`](../GtGenerator/README.md), "Extending it"). Change:
 
 | file | what |
 |---|---|
@@ -41,7 +42,8 @@ python3 -m research start <name> E1
 - Write it as counts per frame that add up, and numbers reduced from the summed counts: `Evaluation/EXTENSIONS.md`, section 3.
 - In the adapter: return it from `task` (only the metrics asked for, so a stored run's anchor still agrees), name it in `METRICS`, add its
   file to the evaluator hash (the files that shape a number).
-- For runs: name it in `problem.json` `evaluate.metrics`; a score or guard is `<metric>.<number>`. `problem.json` and, in many problems,
+- For runs: name it in `problem.json` `evaluate.metrics`; a score or guard is `<metric>.<number>`. Which way is better is the metric's own
+  (`direction`): `score.better` must say the same, a guard names none. `problem.json` and, in many problems,
   `evaluation/` are protected: a grant.
 - A new file in the problem needs a box (or a `not_drawn` row) in `training/architecture.json`, then `archdraw.py render` (`research tests`
   checks the drawing).
@@ -57,8 +59,8 @@ An entry in `problem.json` `steps`:
 ```json
 "stats": {"run": ["{python}", "-P", "-m", "<name>.training.stats", "{config}"], "gpus": 1, "dir": "stats"}
 ```
-- A step is a module of the problem's package, started with `-P -m` (a problem that is no package yet names a script path).
-- The words may name `{python} {config} {run_dir} {data} {runs} {seed} {split}`. `gpus` above 0 waits for a GPU slot; `gpu_mb` (optional, with
+- A step is a module of the problem's package, started with `-P -m`.
+- The words may name `{python} {config} {run_dir} {data} {runs} {seed} {split}`. `gpus` above 0 waits for that many GPU slots; `gpu_mb` (optional, with
   `gpus`) is the MiB of GPU memory the step needs: it then also waits until that much is free; `dir` (optional) is
   the step's own folder in the run folder. `"run": "evaluate"` is the core's evaluation step.
 - It runs when `default_steps` or a card's `steps` name it; a TEST evaluation runs `test_steps`.

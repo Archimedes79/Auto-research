@@ -19,6 +19,7 @@ PROBLEM_KEYS = {
     "data": (str, False), "first_experiment": (int, False), "test_steps": (list, False), "pythonpath": (list, False), "tests": (list, False),
     "note": (str, False),
 }
+# data: read by no code (a note of the file that names the problem's data); kept because lane_center's problem.json and its snapshots carry it
 # test_steps: the steps a TEST evaluation of a finished run runs (default ["evaluate"]; a problem that predicts in a step of its own names it too)
 # tests: the problem's own tests, "<problem>.<folders>.<module> [args]" (`research tests`: each with the problem's interpreter and module path,
 # started with -P -m); a problem that is no package yet names "script.py [args]" relative to its folder, and "pythonpath" for its flat imports
@@ -29,8 +30,10 @@ SCORE_KEYS = {"metric": (str, True), "better": (str, True), "band": ((int, float
 EVALUATE_KEYS = {"split": (str, True), "metrics": (list, True), "device": (str, False), "frames": (str, False), "anchor_tolerance": ((int, float), False)}
 # frames: which frames of the split are scored (an Evaluation frame spec such as "spread:1000:val"; default: the whole split);
 # anchor_tolerance: how far an evaluation repeated with the same weights may differ (0 = bit for bit; a GPU that is not deterministic needs more)
-GUARD_KEYS = {"metric": (str, True), "better": (str, False), "min": ((int, float), False), "max": ((int, float), False),
-              "max_drop": ((int, float), False)}
+GUARD_KEYS = {"metric": (str, True), "min": ((int, float), False), "max": ((int, float), False), "max_drop": ((int, float), False)}
+# a guard has no direction of its own: max_drop is "worse" in the direction of its metric (Metric.direction)
+DIRECTION = {"higher": "high", "lower": "low"}             # problem.json score.better -> a metric's direction
+RULE_SPEC = ("DIRECTION", "direction_error", "min_effect")  # what of this file is part of the judge's rule (judge.RULE): frozen with a snapshot
 
 CARD_KEYS = {
     "id": (str, True), "title": (str, True), "question": (str, True), "hypothesis": (str, True), "prediction": ((int, float), False),
@@ -85,10 +88,13 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "", packaged: bool = Fa
         if name not in p["steps"]:
             errs.append(f"problem.json default_steps: no step {name!r}")
     errs += _check(p["score"], SCORE_KEYS, "problem.json score")
-    if p["score"].get("better") not in ("higher", "lower"):
+    if p["score"].get("better") not in DIRECTION:
         errs.append("problem.json score.better: 'higher' or 'lower'")
     errs += _check(p["evaluate"], EVALUATE_KEYS, "problem.json evaluate")
     for i, g in enumerate(p.get("guards", [])):
+        if isinstance(g, dict) and "better" in g:
+            errs.append(f"problem.json guards[{i}]: no 'better': a guard is worse in the direction of its metric (the metric says it), remove the key")
+            g = {k: v for k, v in g.items() if k != "better"}
         errs += _check(g, GUARD_KEYS, f"problem.json guards[{i}]")
         if isinstance(g, dict) and sum(k in g for k in ("min", "max", "max_drop")) != 1:
             errs.append(f"problem.json guards[{i}]: exactly one of min, max, max_drop")
@@ -202,6 +208,16 @@ def frames_of(card: Dict[str, Any], problem: Dict[str, Any]) -> str:
 
 def min_effect(card: Dict[str, Any], problem: Dict[str, Any]) -> float:
     return float(card.get("rule", {}).get("min_effect", problem["score"]["band"]))
+
+
+def direction_error(problem: Dict[str, Any], better: Dict[str, str]) -> str:
+    """'' when problem.json's score.better is the direction the metric gives its score (`better` of a result: '<metric>.<key>' -> 'high' or
+    'low'), else why not: a score read the wrong way round would turn every gain into a loss"""
+    score, said = problem["score"]["metric"], problem["score"]["better"]
+    own = better.get(score)
+    if own != DIRECTION.get(said):
+        return f"problem.json score.better is {said!r}, but the metric says {score} is better when {own or 'unknown'}"
+    return ""
 
 
 def unknown_settings(settings: Dict[str, Any], base: Dict[str, Any], prefix: str = "") -> List[str]:
