@@ -55,4 +55,15 @@ beside the top-K. An earlier hard token cut before the head (E399, arm `thin`) w
 directional, protecting forks and decaying softly into the cut.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdicts** (`research judge`, 2026-11-28, `verdict.json`), against `snap` (topo F1 0.6851): `nms` **KEEP**, topo F1 +0.0171 [+0.0126,
++0.0227] (seeds +0.0213 / +0.0130), no guard broken; `thinnms` **TIE**, +0.0104 [+0.0037, +0.0184], the duplicates guard broken; `thin`
+(E429) TIE, -0.0089. VAL 873 frames in 22 scenes; nothing adopted.
+
+- Means of the seeds, snap -> nms: junction F1 0.249 -> 0.323 (precision 0.155 -> 0.223, recall 0.640 -> 0.586), vertices per 100 m 21.56 ->
+  17.45, duplicates 0.068 -> 0.062, lanes found 0.7214 -> 0.7139, F1@0.5 0.685 -> 0.682, heading 9.10 -> 8.99 deg.
+- snap -> thinnms: lanes found 0.7214 -> 0.7330, junction F1 0.272 (recall 0.682), duplicates 0.092, vertices 19.96.
+- Predictions: `nms` met on all three; `thinnms` keeps more lanes than predicted, its junction gain (+0.022) is far below +0.07. Neither
+  refutation condition is met.
+- Times not compared: the predict steps ran while trainings used the GPU (`cost.quiet` = 0).
+- Learned: the step is the gain, on the champion's weights without training; thinning in training buys lanes and costs junction precision.
+- Follows: `nms` is the best candidate so far; adoption is the owner's decision. Its time is measured on an idle GPU before that.
