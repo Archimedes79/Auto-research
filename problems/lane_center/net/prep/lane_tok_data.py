@@ -31,6 +31,7 @@ from lane_center.training import bflc_paths as BP  # where code, data and runs a
 import GtGenerator  # the ground truth: its public interface only
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import qtargets as QT
+from lane_center.net.prep.errors import LaneError
 
 CACHE = os.path.join(BP.RUNS, "e357_cache")
 # part of the cache key: bump it BY HAND whenever `frame_table` (or what it reads of qtargets) changes what a table holds
@@ -57,8 +58,10 @@ def frame_table(g, res):
         QT.check_lattice(res)
         nt = QT.node_table(g)
     gk = connector_points(g)
-    return dict(pos=nt["pos"].astype(np.float64), dirv=nt["dirv"].astype(np.float64), cell=nt["cell"].astype(np.int16), flags=nt["flags"].astype(bool), piece=nt["piece"].astype(np.int32), sstart=nt["sstart"].astype(bool),
-                src=nt["src"].astype(np.int32), dst=nt["dst"].astype(np.int32), long=nt["long"].astype(bool), scale=QT.fit_long_scales(nt).astype(np.float64).reshape(-1, 2),
+    return dict(pos=nt["pos"].astype(np.float64), dirv=nt["dirv"].astype(np.float64), cell=nt["cell"].astype(np.int16), flags=nt["flags"].astype(bool),
+                piece=nt["piece"].astype(np.int32), sstart=nt["sstart"].astype(bool),
+                src=nt["src"].astype(np.int32), dst=nt["dst"].astype(np.int32), long=nt["long"].astype(bool),
+                scale=QT.fit_long_scales(nt).astype(np.float64).reshape(-1, 2),
                 conn=np.array([gk[p].mean() > 0.5 for p in nt["path"]], bool))
 
 
@@ -70,7 +73,8 @@ def _save(path, t):
 
 class TokData(torch.utils.data.Dataset):
     def __init__(self, split="train", res=2.5, cache=CACHE, feats=True):
-        assert split in ("train", "val"), split
+        if split not in ("train", "val"):
+            raise LaneError(f"split {split!r}: the token data are train and val")
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
         self.qd = LD.QData("train" if split == "train" else "val_clean", map_mode="error", pixels=False)
         self.split, self.res, self.feats = split, float(res), feats
@@ -78,7 +82,8 @@ class TokData(torch.utils.data.Dataset):
         self.tokens = [self.qd.tokens[r] for r in self.rows]
         if split == "val":
             want = [int(r) for r in json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["val"]]
-            assert self.qd.missing == 0 and len(want) == 873 and self.rows == want, f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)"
+            if not (self.qd.missing == 0 and len(want) == 873 and self.rows == want):
+                raise LaneError(f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)")
         self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}", split)
         if self.dir:
             os.makedirs(self.dir, exist_ok=True)
@@ -96,7 +101,8 @@ class TokData(torch.utils.data.Dataset):
         if path and os.path.exists(path):
             with np.load(path) as z:
                 t = {k: z[k] for k in TABLE}
-            assert np.array_equal(t["cell"], np.clip(np.floor((t["pos"] + QT.HALF) / self.res), 0, round(2 * QT.HALF / self.res) - 1)), f"{path} is not a table of the {self.res} m lattice"
+            if not np.array_equal(t["cell"], np.clip(np.floor((t["pos"] + QT.HALF) / self.res), 0, round(2 * QT.HALF / self.res) - 1)):
+                raise LaneError(f"{path} is not a table of the {self.res} m lattice")
             return t
         t = frame_table(GtGenerator.load_lane(self.tokens[i]), self.res)
         if path:

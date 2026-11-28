@@ -15,7 +15,7 @@ contract line per name (what goes in, what comes back as numpy / dict / str), [`
 
 | kind | public names |
 |---|---|
-| where the GT is, which GT it is | `store_root`, `current_signature`, `lane_signature`, `current_version`, `version_of_key`, `version_names`, `gt_key`, `GtKey` |
+| where the GT is, which GT it is | `store_root`, `rig_names`, `current_signature`, `lane_signature`, `current_version`, `version_of_key`, `version_names`, `gt_key`, `GtKey` |
 | read stored GT | `load`, `missing`, `load_lane`, `lane_tokens`, `scene_tokens` |
 | make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt` |
 | raw nuScenes as the GT reads it | `light_nuscenes`, `pose_matrix` |
@@ -74,7 +74,7 @@ on one thread.
 ## Where the data is
 - Raw nuScenes: the views `~/data/nuscenes_full` (trainval) and `~/data/nuscenes` (mini), see [`datasets/nuscenes/`](../datasets/nuscenes/README.md). Never written to.
 - Stores, not in git, below `<data root>/groundtruth` (`where.py`: the data root is `RESEARCH_DATA`, else `data` of the machine file, shown by `research machine`; `<repository>/data/autogt` only on a machine without any machine file: a
-  machine file that is named or exists and cannot be read or names no data root is an error, never that fallback):
+  machine file that is named or exists and cannot be read or names no absolute data root is an error, never that fallback; the rules of `research machine`, a test compares both readers):
   `<signature>/<token>.npz` + `index.json` (front), `lane/<signature>/<token>.pkl.gz` + `masks/` (lane), `cache/` (the tables of the light nuScenes reader), `reports/`.
 - Stores are derived data and can be rebuilt. One writer per folder at a time. A folder written with another resolution or supersampling is never continued.
 - The `index.json` of a front store is its manifest: sequences, stride, `complete`, resolution, `gt_version`, git `commit` and `dirty`, library versions, data identity and `release` (complete, a released
@@ -102,6 +102,7 @@ on one thread.
 |---|---|---|
 | a front GT layer | `nuscenes_gt.py` (rasteriser: `layers.py`): new signature | `versions --update` (adds the rows); pin the new digests in `front_digests.json`; name the key in `AGENTS.md` (the self-test checks); commit, tag `autogt/vN` (a newer row needs the older tags); rebuild; tell the owner of the training code |
 | a lane GT field | the six lane files: new lane signature (the lane problem has priority on them, D61) | a row per rig in `lane_versions.csv` (by hand), then `versions --update` (the release row); new pinned digests (`lane_l6_digest.json`); `audit-lane`; rebuild |
+| a rig (a system with its own frame, window or cameras) | one row of `gt_api.RIG_TABLE` (the parts of its key, the kind of its coverage mask in `rig_masks.MASKS`, one line about it): the command line, the class, the keys and the masks read it; and its frame / window / cameras in `lane_gt.RIGS` (hashed: a new lane signature for every rig) | a row per rig in `lane_versions.csv` (the old rigs with `same_gt_as`, proved by the pinned digests), `versions --update`; `selftest` pins that both tables name the same rigs |
 | a derived product (not hashed) | like `lane_raster.py` (reads a store, packs its own cache) | for a mask kind of the key: `gt_api.KINDS`; bump `RASTER_VERSION` when cells change |
 | a dataset | an adapter that builds `Track`, `Ego`, `RadarFrame` for `flow.estimate_flow`, and a generator for the static layers | `flow.py`, `layers.py`, `grid.py`, `coverage.py` need no nuScenes; `store.write_keyframe` / `load_keyframe` keep the files; give the generator its own signature files |
 | a command | a static method in `api.py`, its parser in `cli.py` | a row above; `cli_selftest.py` |

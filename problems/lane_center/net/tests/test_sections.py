@@ -20,7 +20,8 @@ def main():
     pa += [5, 11]
     pc += [6, 0]
     logit = torch.tensor([4.0] * 10 + [-4.0, -4.0])
-    links = dict(act=torch.arange(K)[None], valid=valid, pb=torch.tensor(pb), pa=torch.tensor(pa), pc=torch.tensor(pc), logit=logit.clone().requires_grad_(True))
+    links = dict(act=torch.arange(K)[None], valid=valid, pb=torch.tensor(pb), pa=torch.tensor(pa), pc=torch.tensor(pc),
+                 logit=logit.clone().requires_grad_(True))
     s_logit = torch.full((B, N, N), -4.0)
     s_logit.view(B, -1)[0, 0] = 4.0
     s_logit.view(B, -1)[0, 6] = 4.0

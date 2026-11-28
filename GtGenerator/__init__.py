@@ -12,12 +12,13 @@ where the GT is and which GT it is (cheap: no devkit, no folder listing)
     store_root()                               str: <data root>/groundtruth, resolved at every call (RESEARCH_DATA, else `data` of the machine file)
     current_signature(**options)               str, 10 hex: the STORE key of the front GT of this source (after `same_gt_as`): what a cache name or a record
                                                carries
-    lane_signature(rig="lane_center")          str, 10 hex: the STORE key of the lane GT of a rig ("lane_center" | "bev_fusion"), likewise
+    rig_names()                                list[str]: the rigs (systems) the suite makes GT for, ["bev_fusion", "lane_center"]: what `rig` and `system` take
+    lane_signature(rig="lane_center")          str, 10 hex: the STORE key of the lane GT of a rig (one of rig_names()), likewise
     current_version(**options)                 str: the front GT version of this source, "v13" ("unreleased" without a row)
     version_of_key(key)                        str or None: the front GT version of a cache key that ends in a signature ("0.5_4_a107e0b4e8" -> "v13")
     version_names()                            list[str]: the front GT versions, oldest first ("v1" ... "v16"): what a split or a card may name as its GT
     gt_key(system, dataset="v1.0-trainval", set_name="full", out=None, dataroot=None, scenes=None, deep=True)
-                                               GtKey of what is stored for "bev_fusion" | "lane_center"; nothing is generated
+                                               GtKey of what is stored for a system (one of rig_names()); nothing is generated
     GtKey                                      frozen dataclass: system, dataset, set_name, id (12 hex: the same GT has the same id), data, release, out (the
                                                store root), parts
                                                (name, signature = code, store, version, commit, dirty, complete, path) and part(name), complete, command (the
@@ -39,10 +40,10 @@ make GT
                                                records). As static methods of the class, the same as the names of this table: generate, generate_bev_gt,
                                                generate_lane_gt, gt_key; and have(set_name=None, scenes=None, ...), check_data(dataroot, ...) -> dict {ok, text,
                                                ...}. The other static methods are the command line's, not a problem's
-    generate(dataroot, out=None, ...)          dict: the front GT, the lane GT of both systems and the masks of a nuScenes folder, written below the store root;
+    generate(dataroot, out=None, ...)          dict: the front GT, the lane GT of every rig and the masks of a nuScenes folder, written below the store root;
                                                resumable
     generate_bev_gt(dataroot, set_name=None, scenes=None, ...)     GtKey: BEV Fusion (front GT + lane GT of the rig bev_fusion + area masks); resumable
-    generate_lane_gt(dataroot, rig="all", ...) GtKey (a dict rig -> GtKey for "all"): the lane GT of one system or both; resumable
+    generate_lane_gt(dataroot, rig="all", ...) GtKey (a dict rig -> GtKey for "all"): the lane GT of one system or of all; resumable
 raw nuScenes as the GT reads it
     light_nuscenes(dataroot, version, scenes=None, cameras=("CAM_FRONT",), radars=True)
                                                a devkit-like object (get, the tables) holding only these sequences and sensors
@@ -59,8 +60,8 @@ definitions the network and the tests share with the GT (numpy only)
                                                scored in the keyframe g
     shares_in(g, corners, height=None, group=None)     dict {"camera", "radar", "fusion"} of float 0 .. 1: the observed shares of a box footprint in the
                                                        keyframe g
-    mask_for(project)                          dict of bool arrays "camera", "radar", "fusion": the static coverage of "bev_fusion" (120, 104) | "lane_center"
-                                               (200, 200), no boxes
+    mask_for(project)                          dict of bool arrays "camera", "radar", "fusion": the static coverage of a rig of rig_names(), no boxes:
+                                               "bev_fusion" (120, 104), "lane_center" (200, 200)
 pictures
     lane_camera_image(gt, sample, graph, channel, T_e2g_front, scale=0.5)     (H, W, 3) uint8 BGR: the camera image of `channel` with the lane graph projected
     on the ground
@@ -77,7 +78,7 @@ the rule
 # Nothing below is imported at `import GtGenerator` (PEP 562): a public name is imported from its owner when it is first asked for, so the package imports
 # without numpy and a reader of the lane store never loads the front generator. public name -> (module of this folder, the name there); `__all__` is this table.
 _PUBLIC = {
-    "store_root": ("where", "root"), "current_signature": ("suite", "current_signature"), "lane_signature": ("gt_api", "lane_signature"),
+    "store_root": ("where", "root"), "current_signature": ("suite", "current_signature"), "rig_names": ("gt_api", "rig_names"), "lane_signature": ("gt_api", "lane_signature"),
     "current_version": ("suite", "current_version"), "version_of_key": ("versions", "version_of_key"), "version_names": ("versions", "version_names"),
     "gt_key": ("gt_api", "gt_key"), "GtKey": ("gt_api", "GtKey"),
     "load": ("suite", "load"), "missing": ("suite", "missing"), "load_lane": ("gt_api", "load_lane"), "lane_tokens": ("gt_api", "lane_tokens"), "scene_tokens": ("suite", "scene_tokens"),

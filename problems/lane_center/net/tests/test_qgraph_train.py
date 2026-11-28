@@ -33,6 +33,7 @@ from lane_center.net.model import jtok as JT
 from lane_center.net.model import lane_net as LN
 from lane_center.net.model import qgraph as QG
 from lane_center.net.prep import grid_data as GD
+from lane_center.net.prep.errors import LaneError
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
@@ -140,7 +141,7 @@ def test_stage0(tmp):
         try:
             QT.train(QT.parse_args(LT.stage0_args(refused, "e292")), BP.RUNS, **SMALL)
             raise RuntimeError("a finished part with another recipe was accepted")
-        except AssertionError as e:
+        except LaneError as e:
             assert "another recipe" in str(e), e
     finally:
         QT.main = keep

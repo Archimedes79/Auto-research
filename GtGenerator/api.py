@@ -19,6 +19,7 @@ import contextlib
 import json
 import os
 
+from .gt_api import rig_names                  # the rigs (cli.py: the choices of SYSTEM and --rig)
 from .selftest import NAMES as SELFTEST_NAMES  # the parts and cases of the self-test (cli.py: --only)
 
 
@@ -86,7 +87,7 @@ class Interface:
     # ------------------------------------------------------------------------------------------------------------ make GT
     @staticmethod
     def generate(dataroot, out=None, version=None, scenes=None, set_name=None, stride=1, res=0.5, workers=1, lane=True, verbose=True, use_flow=True, use_radar=True, boxes_at="camera"):
-        """everything: the front GT, and (stride 1, lane=True) the lane GT of both systems and the packed masks, resumable (pipeline.generate)
+        """everything: the front GT, and (stride 1, lane=True) the lane GT of every rig and the packed masks, resumable (pipeline.generate)
         -> pipeline.generate's dict + `keys` {system: GtKey} (empty without the lane part) + `ok` (False when the derived masks failed)"""
         from . import gt_api, pipeline
         opts = _options(use_flow, use_radar, boxes_at)
@@ -94,7 +95,7 @@ class Interface:
         keys = {}
         if r["lane"] is not None:
             name = set_name or None
-            keys = {system: gt_api.key_of(system, r["version"], name, out, dataroot=dataroot, scenes=scenes, options=opts) for system in ("bev_fusion", "lane_center")}
+            keys = {system: gt_api.key_of(system, r["version"], name, out, dataroot=dataroot, scenes=scenes, options=opts) for system in rig_names()}
         return {**r, "keys": keys, "ok": not r["masks_error"]}
 
     @staticmethod
@@ -105,7 +106,7 @@ class Interface:
 
     @staticmethod
     def generate_lane_gt(*args, **kwargs):
-        """the lane GT of one system (rig lane_center | bev_fusion) or both (rig="all") -> GtKey, or a dict of them for "all" (gt_api.generate_lane_gt)"""
+        """the lane GT of one system (a rig of rig_names()) or all (rig="all") -> GtKey, or a dict of them for "all" (gt_api.generate_lane_gt)"""
         from . import gt_api
         return gt_api.generate_lane_gt(*args, **kwargs)
 

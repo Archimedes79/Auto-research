@@ -23,6 +23,7 @@ from lane_center.net.model import jtoken as JK
 from lane_center.net.model import lane_net as LN
 from lane_center.net.loss import loss_jtoken as LJK
 from lane_center.training import trainer as T
+from lane_center.net.prep.errors import LaneError
 
 RECIPE = ("seed", "ident", "bs", "steps", "lr", "none_weight", "head_seed")
 SMOKE_K = 384                                                               # tokens per synthetic frame of the smoke run: the memory of the real K
@@ -39,7 +40,8 @@ def parse_args(argv=None):
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--none-weight", type=float, default=LN.ARCH_DEFAULTS["none_weight"], dest="none_weight",
                     help="W: multiplies the loss of the sources with an empty G(i) (target: none) and the type cross-entropy of the none class (1 = off)")
-    ap.add_argument("--head-seed", type=int, default=None, dest="head_seed", help="the seed of the head's initialisation and the data order (default: --seed); --seed keeps choosing the B' cache")
+    ap.add_argument("--head-seed", type=int, default=None, dest="head_seed",
+                    help="the seed of the head's initialisation and the data order (default: --seed); --seed keeps choosing the B' cache")
     ap.add_argument("--smoke", action="store_true", help="20 steps on synthetic batches")
     return ap.parse_args(argv)
 
@@ -108,7 +110,8 @@ def train(a, runs=T.RUNS, ckpt_every=500, smoke_k=SMOKE_K):
 
 def main(argv=None, runs=T.RUNS):
     a = parse_args(argv)
-    assert a.smoke or torch.cuda.is_available(), "no GPU visible: a run of the card trains on the GPU (bf16); only --smoke (20 steps, a plumbing test) may run on the CPU"
+    if not (a.smoke or torch.cuda.is_available()):
+        raise LaneError("no GPU visible: a run of the card trains on the GPU (bf16); only --smoke (20 steps, a plumbing test) may run on the CPU")
     train(a, runs)
 
 

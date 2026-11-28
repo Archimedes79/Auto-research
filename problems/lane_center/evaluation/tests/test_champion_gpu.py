@@ -70,7 +70,8 @@ def main(argv=None):
             q = want[j]
             ok = all(same(p["nodes"][k], q["nodes"][k]) for k in p["nodes"] if k != "e") and all(same(p["links"][k], q["links"][k]) for k in ("src", "dst", "long", "p"))
             if ok:
-                e_gap = max(e_gap, float(np.abs(p["nodes"]["e"] - q["nodes"]["e"]).max(initial=0.0)), float(np.abs(p["links"]["a"] - q["links"]["a"]).max(initial=0.0)),
+                e_gap = max(e_gap, float(np.abs(p["nodes"]["e"] - q["nodes"]["e"]).max(initial=0.0)),
+                            float(np.abs(p["links"]["a"] - q["links"]["a"]).max(initial=0.0)),
                             float(np.abs(p["links"]["b"] - q["links"]["b"]).max(initial=0.0)))
             else:
                 one.append(j)

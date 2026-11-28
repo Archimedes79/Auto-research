@@ -69,7 +69,8 @@ class QData(torch.utils.data.Dataset):
         lk_scale = QT.fit_long_scales(nt).astype(np.float32)
         rng = (np.random.RandomState() if self.map_seed is None else np.random.RandomState([self.map_seed, key, i])) if self.map_mode == "train" else None
         mp = MS.make_map(g, self.map_mode, rng=rng, token=token)
-        out = dict(x=torch.from_numpy(x), row=row, k=k, token=token, lk=torch.from_numpy(lk), lk_long=torch.from_numpy(lk_long), lk_scale=torch.from_numpy(lk_scale),
+        out = dict(x=torch.from_numpy(x), row=row, k=k, token=token, lk=torch.from_numpy(lk), lk_long=torch.from_numpy(lk_long),
+                   lk_scale=torch.from_numpy(lk_scale),
                    piece_map=MS.piece_targets(g, mp), piece_road=MS.road_targets(g, mp), mp=mp, n_pieces=len(g["pieces"]))
         out.update({n: torch.from_numpy(v) for n, v in t.items()})
         if self.pixels:
@@ -115,7 +116,8 @@ def collate(b):
             for kk in ks:
                 piece_map[i, p, kk] = True
             piece_road[i, p] = o["piece_road"][p]
-    out.update(map_ids=[o["mp"]["ids"] for o in b], map_roads=[o["mp"]["roads"] for o in b], map_pos=pos, map_tan=tan, map_frac=frac, map_pidx=pidx, map_pfeat=pfeat, map_adj=adj, kmask=kmask, map_road=road, piece_map=piece_map, piece_road=piece_road,
+    out.update(map_ids=[o["mp"]["ids"] for o in b], map_roads=[o["mp"]["roads"] for o in b], map_pos=pos, map_tan=tan, map_frac=frac, map_pidx=pidx,
+               map_pfeat=pfeat, map_adj=adj, kmask=kmask, map_road=road, piece_map=piece_map, piece_road=piece_road,
                tmask=pidx >= 0)
     return out
 

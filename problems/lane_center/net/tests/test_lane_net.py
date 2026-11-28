@@ -364,8 +364,8 @@ def _t_labels():
     try:
         labelled_batch(tk, [tabs[1], tabs[0]], ["fa", "fb"], [8, 7], K)                                              # the second frame has two pairs, the first none
         raise RuntimeError("accepted although it must be refused (more target pairs than PMAX)")
-    except LLD.LabelOverflow as e:
-        assert e.token == "fb" and e.pairs == 2 and isinstance(e, RuntimeError) and "exceed PMAX" in str(e), str(e)
+    except (LLD.LabelOverflow, LC.PairOverflow) as e:
+        assert isinstance(e, LLD.LabelOverflow) and e.token == "fb" and e.pairs == 2 and isinstance(e, RuntimeError) and "exceed PMAX" in str(e), repr(e)
     finally:
         LC.PMAX = pmax
 
@@ -917,9 +917,9 @@ MUTANTS = [
     ("D", "the pair gate is read from the wrong direction", "else allowed[b])", "else allowed[b].T)"),
     ("N", "the pair gate is computed although it is off", "pair_gate(tk, self.K) if gate else None", "pair_gate(tk, self.K) if True else None"),
     ("N", "the network does not pass the gate on", "batch=self.labelled(tk, tables, token, row, gate))", "batch=self.labelled(tk, tables, token, row))"),
-    ("D", "a frame over PMAX is not named", "raise LabelOverflow(token[b], int(m.group(1))) from e", "raise"),
-    ("D", "a PMAX overflow names the wrong frame", "raise LabelOverflow(token[b], int(m.group(1)))", "raise LabelOverflow(token[0], int(m.group(1)))"),
-    ("D", "a PMAX overflow names the wrong count", "raise LabelOverflow(token[b], int(m.group(1)))", "raise LabelOverflow(token[b], 0)"),
+    ("D", "a frame over PMAX is not named", "raise LabelOverflow(token[b], e.pairs) from e", "raise"),
+    ("D", "a PMAX overflow names the wrong frame", "raise LabelOverflow(token[b], e.pairs)", "raise LabelOverflow(token[0], e.pairs)"),
+    ("D", "a PMAX overflow names the wrong count", "raise LabelOverflow(token[b], e.pairs)", "raise LabelOverflow(token[b], 0)"),
     ("D", "ylong is classed by twice the chord", "ylong=LP.chord_long(y, tnp[\"pos\"])", "ylong=LP.chord_long(y, 2 * tnp[\"pos\"])"),
     ("D", "ylong marks every positive pair", "ylong=LP.chord_long(y, tnp[\"pos\"])", "ylong=(y > 0)"),
     ("D", "gt_out is lost", "gt_out=int(lab[\"gt_out\"])", "gt_out=0"),

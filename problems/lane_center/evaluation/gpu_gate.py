@@ -53,7 +53,8 @@ def _say(msg, log, status):
             pass
 
 
-def wait_for_room(max_used_mb=DEFAULT_MB, poll_s=60.0, timeout_s=4 * 3600.0, who="", _used=None, _sleep=time.sleep, _now=time.monotonic, log=print, status=STATUS):
+def wait_for_room(max_used_mb=DEFAULT_MB, poll_s=60.0, timeout_s=4 * 3600.0, who="", _used=None, _sleep=time.sleep, _now=time.monotonic, log=print,
+                  status=STATUS):
     """wait while the GPU memory in use is not below max_used_mb; -> seconds waited. `_used`, `_sleep`, `_now`, `log`, `status` are for the tests"""
     max_used_mb = _env_float("GPU_GATE_MB", max_used_mb)
     timeout_s = _env_float("GPU_GATE_TIMEOUT_S", timeout_s)

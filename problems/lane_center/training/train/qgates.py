@@ -37,6 +37,7 @@ from lane_center.net.model import soft_lines as SL
 from lane_center.net.prep import grid_data as GD
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import targets as TG
+from lane_center.net.prep.errors import LaneError
 
 E271_BUDGET = 11.2                 # vertices per 100 m of GT lane: the read-out threshold of the E271 card (the reference of the node gate)
 FIT_FRAMES = 300                   # TRAIN frames the threshold is fitted on (in-sample, as the E271 card)
@@ -46,7 +47,8 @@ UNREAD = "gate could not be read"  # the start of the reason of a gate that fail
 
 def val_batches(map_mode, n, bs=4, workers=2):
     ds = LD.QData("val_clean", map_mode=map_mode, pixels=True)
-    assert ds.missing == 0, f"{ds.missing} VAL frames have no stored lane GT: the gates would read another set of frames"
+    if ds.missing != 0:
+        raise LaneError(f"{ds.missing} VAL frames have no stored lane GT: the gates would read another set of frames")
     ks = np.linspace(0, len(ds) - 1, min(n, len(ds))).astype(int)
     return torch.utils.data.DataLoader(torch.utils.data.Subset(ds, ks.tolist()), batch_size=bs, shuffle=False, num_workers=workers, collate_fn=LD.collate)
 

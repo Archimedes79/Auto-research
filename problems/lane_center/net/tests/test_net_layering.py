@@ -41,10 +41,12 @@ PATHS = f"{NAME}.training.bflc_paths"                                  # the pat
 NOT_LOADED = pkgcheck.SKIP + ("net/tests", "evaluation/tests")         # the identity check imports the rest (a test sets its environment when it is imported)
 # The network is built, loaded and run from features to tokens in one place. A name of the network's construction -> the files that may NAME it (its definition
 # and net/model/lane_net.py): any reference counts, so an alias (`H = JK.JTokenHead`, `from ...jtoken import JTokenHead as H`) is found like a call
-ONE_PLACE = {"JTokenHead": ("net/model/jtoken.py", "net/model/lane_net.py"), "QGraph": ("net/model/qgraph.py",), "from_args": ("net/model/qgraph.py", "net/model/lane_net.py"),
+ONE_PLACE = {"JTokenHead": ("net/model/jtoken.py", "net/model/lane_net.py"), "QGraph": ("net/model/qgraph.py",),
+             "from_args": ("net/model/qgraph.py", "net/model/lane_net.py"),
              "node_stage": ("net/model/qgraph.py", "net/model/lane_net.py"), "select_tokens": ("net/prep/lane_tokcache.py", "net/model/lane_net.py")}
 # `torch.load`: the files that may read a stored file with it, each with what it reads
-LOADERS = {"net/model/lane_net.py": "the network's files (`load_checkpoint`, `load_b`)", "evaluation/lane_dump.py": "a run's args and states for the checks of a dump; it builds nothing",
+LOADERS = {"net/model/lane_net.py": "the network's files (`load_checkpoint`, `load_b`)",
+           "evaluation/lane_dump.py": "a run's args and states for the checks of a dump; it builds nothing",
            "training/trainer.py": "its own ckpt.pt (resume, roll-back)", "net/model/pyramid.py": "the E271 start weights of the pyramid (stage 0)",
            "net/prep/foundation/gcar_features.py": "the weights of the foundation (GaussianCaR), not of the lane network"}
 
@@ -213,7 +215,8 @@ def main():
         with open(planted_file, "w", encoding="utf-8") as fh:
             fh.write(f"from {n}.net.model import jtoken as JK\nloss = JK.jtoken_loss\n")
         assert through_model([planted_file], moved), "a planted loss read through the model module was not found"
-        for source, what in ((f"from {n}.net.model import jtoken as JK\nhead = JK.JTokenHead()\n", "names JTokenHead"), (f"from {n}.net.model import qgraph as QG\nb = QG.QGraph()\n", "names QGraph"),
+        for source, what in ((f"from {n}.net.model import jtoken as JK\nhead = JK.JTokenHead()\n", "names JTokenHead"),
+                             (f"from {n}.net.model import qgraph as QG\nb = QG.QGraph()\n", "names QGraph"),
                              # an aliased constructor
                              (f"from {n}.net.model import jtoken as JK\nmake = JK.JTokenHead\nhead = make()\n", "names JTokenHead"),
                              # a from-import alias
@@ -230,8 +233,10 @@ def main():
     # the check bites: every kind of violation, planted, is found; and a named exception holds only where it is named
     prep, mdl, loss, ev, tr = (f"{n}.net.prep", f"{n}.net.model", f"{n}.net.loss", f"{n}.evaluation", f"{n}.training")
     planted = ((f"{prep}.qtargets", f"from {mdl} import jtoken", "a higher layer"), (f"{mdl}.jtoken", f"from {loss} import loss_jtoken", "a higher layer"),
-               (f"{loss}.loss_jtoken", f"from {tr}.train import jtoken_train", "outside net/"), (f"{mdl}.qgraph", f"from {ev} import jtoken_eval", "outside net/"),
-               (f"{prep}.map_sim", f"from {tr} import trainer", "outside net/"), (f"{prep}.qtargets", f"from {ev}.sparse_lanes import graph_eval", "outside net/"),
+               (f"{loss}.loss_jtoken", f"from {tr}.train import jtoken_train", "outside net/"),
+               (f"{mdl}.qgraph", f"from {ev} import jtoken_eval", "outside net/"),
+               (f"{prep}.map_sim", f"from {tr} import trainer", "outside net/"),
+               (f"{prep}.qtargets", f"from {ev}.sparse_lanes import graph_eval", "outside net/"),
                (f"{mdl}.jtoken", "from Evaluation import stats", "outside net/"), (f"{prep}.lane_gt_data", "import research", "outside net/"),
                (f"{prep}.lane_tok_data", f"from {mdl} import jtok", "a higher layer"),
                # a self-test is no exemption
@@ -240,10 +245,14 @@ def main():
                (f"{prep}.lane_ptok_data", f"if __name__ == '__main__':\n    from {mdl} import lane_net", "a higher layer"),          # nor is a main block
                # the named exception holds inside its main block only
                (f"{prep}.lane_tokcache", f"from {mdl} import lane_net", "a higher layer"),
-               (f"{ev}.adapter", f"from {tr}.train import jtoken_train", "side by side"), (f"{ev}.lane_predict", f"def dump():\n    from {tr}.train import jlive_train", "side by side"),
-               (f"{ev}.jtoken_eval", f"if __name__ == '__main__':\n    from {tr} import trainer", "side by side"), (f"{tr}.train.jlive_train", f"from {ev} import jtoken_eval", "side by side"),
-               (f"{tr}.train.lane_train", f"def main():\n    from {ev} import adapter", "side by side"), (f"{tr}.train.jtoken_train", f"from {ev}.qgraph_eval import score_frames", "side by side"),
-               (f"{ev}.adapter", "from trainkit import control", "the tooling of ['training']"), (f"{tr}.train.jlive_train", "from Evaluation import stats", "the tooling of ['evaluation']"))
+               (f"{ev}.adapter", f"from {tr}.train import jtoken_train", "side by side"),
+               (f"{ev}.lane_predict", f"def dump():\n    from {tr}.train import jlive_train", "side by side"),
+               (f"{ev}.jtoken_eval", f"if __name__ == '__main__':\n    from {tr} import trainer", "side by side"),
+               (f"{tr}.train.jlive_train", f"from {ev} import jtoken_eval", "side by side"),
+               (f"{tr}.train.lane_train", f"def main():\n    from {ev} import adapter", "side by side"),
+               (f"{tr}.train.jtoken_train", f"from {ev}.qgraph_eval import score_frames", "side by side"),
+               (f"{ev}.adapter", "from trainkit import control", "the tooling of ['training']"),
+               (f"{tr}.train.jlive_train", "from Evaluation import stats", "the tooling of ['evaluation']"))
     for name, source, why in planted:
         assert name in mods and mods[name][1], name                               # a planted case names a module that exists
         found, _ = problems(mods, {name: source})

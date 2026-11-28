@@ -43,7 +43,8 @@ def pair_geometry(pos, dirv, valid=None, e=None, min_chord=MIN_CHORD, max_chord=
     cos_turn = dot(ta, tb)
     e = torch.ones_like(pos[..., 0]) if e is None else e
     valid = torch.ones_like(pos[..., 0], dtype=torch.bool) if valid is None else valid
-    g = torch.stack([cos_turn, cross(ta, tb), L / 20.0, dot(ch, ta) / 20.0, dot(ch, na) / 20.0, dot(ch, tb) / 20.0, dot(ch, nb) / 20.0, dot(cu, ta), cross(ta, cu), dot(cu, tb), cross(tb, cu),
+    g = torch.stack([cos_turn, cross(ta, tb), L / 20.0, dot(ch, ta) / 20.0, dot(ch, na) / 20.0, dot(ch, tb) / 20.0, dot(ch, nb) / 20.0, dot(cu, ta),
+                     cross(ta, cu), dot(cu, tb), cross(tb, cu),
                      e[:, :, None].expand_as(L), e[:, None, :].expand_as(L)], -1)
     eye = torch.eye(N, dtype=torch.bool, device=pos.device)[None]
     allowed = (cos_turn >= COS_TURN) & (L >= min_chord) & (L <= max_chord) & (dot(ch, ta) > 0) & (dot(ch, tb) > 0) & valid[:, :, None] & valid[:, None, :] & ~eye

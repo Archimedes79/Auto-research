@@ -6,7 +6,7 @@ its metrics: `PROBLEM.md`; the modules and the rules they obey: `DESIGN.md`; the
 
 | folder | what |
 |---|---|
-| `net/prep/` | data: the token cache (`lane_tokcache.py`) and its loader (`lane_ptok_data.py`), the frames and the label step of the live token path (`lane_live_data.py`), the frames and the graph ground truth (`frames.py`, `lane_gt_data.py`, `lane_tok_data.py`), targets |
+| `net/prep/` | data: the token cache (`lane_tokcache.py`) and its loader (`lane_ptok_data.py`), the frames and the label step of the live token path (`lane_live_data.py`), the frames and the graph ground truth (`frames.py`, `lane_gt_data.py`, `lane_tok_data.py`), targets; `LaneError` (`errors.py`), the refusal of an argument, a config, a stored file or a path |
 | `net/prep/foundation/` | the GaussianCaR features made again from raw nuScenes (`gcar_features.py`) and a check against the stored ones (`check_features.py`); its `README.md` names what must exist outside the repository |
 | `net/model/` | the network as one module (`lane_net.py`: `LaneNet` builds it, loads a checkpoint and runs features -> tokens -> graph; the trainers, the predict step and the evaluation use it), its parts: the lane head B' (`qgraph.py` and its parts), the token head (`jtoken.py`, the pair geometry `jtok.py`), the read-out as a named output step (`lane_readout.py`) |
 | `net/loss/` | the token loss (`loss_jtoken.py`) and the losses of B' |

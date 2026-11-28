@@ -261,7 +261,8 @@ def open_part(out, part, n):
         _set_mark(mark, 0)
         return {g: np.lib.format.open_memmap(paths[g], mode="w+", dtype=np.float16, shape=(n, c, 200, 200)) for g, c in GROUPS.items()}, 0
     arrays = {g: np.load(p, mmap_mode="r+") for g, p in paths.items()}
-    assert all(arrays[g].shape == (n, c, 200, 200) and arrays[g].dtype == np.float16 for g, c in GROUPS.items()), f"{out}: {part} has another shape"
+    if not all(arrays[g].shape == (n, c, 200, 200) and arrays[g].dtype == np.float16 for g, c in GROUPS.items()):
+        raise Missing(f"{out}: {part} holds arrays of another shape or type than ({n}, channels, 200, 200) float16: not the extraction of these frames")
     with open(mark) as f:
         return arrays, int(f.read())
 

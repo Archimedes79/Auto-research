@@ -88,7 +88,8 @@ def stored(parts):
             if hashlib.sha256(f.read()).hexdigest() != GF.SAMPLES_SHA256[part]:
                 raise GF.Missing(f"{feats}/{part}_tokens.json is not the list of b123_samples.json: the stored rows are other frames")
         out[part] = {g: np.load(f, mmap_mode="r") for g, f in files.items()}
-        assert all(a.shape == (len(tokens[part]), GF.GROUPS[g], 200, 200) for g, a in out[part].items()), {g: a.shape for g, a in out[part].items()}
+        if not all(a.shape == (len(tokens[part]), GF.GROUPS[g], 200, 200) for g, a in out[part].items()):
+            raise GF.Missing(f"{feats}: the stored {part} features have the shapes {({g: a.shape for g, a in out[part].items()})}, not ({len(tokens[part])}, channels, 200, 200)")
     return out
 
 

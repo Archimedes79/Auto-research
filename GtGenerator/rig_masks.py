@@ -1,13 +1,13 @@
-"""The two coverage masks of the suite, one per sensor rig: BEV fusion (front) and Spurmitte (surround).
+"""The coverage masks of the suite, one kind per sensor layout: front (BEV fusion) and surround (Spurmitte).
 
-    mask_for(project)            THE entry point: the mask of a project by its name ("bev_fusion" or "lane_center"), so nobody has to choose by guessing:
-                                 project            folder                       mask                  frame of the arrays
-                                 "bev_fusion"       problems/bev_fusion/         bev_fusion_mask()     ego, x forward, y left; the front grid 120 x 104
-                                 "lane_center"      problems/lane_center/        lane_mask()           lane, x right, y forward; the window 200 x 200
-    bev_fusion_mask(grid=None)   the front camera and the five radars on the BEV-fusion grid (default GridSpec(): x forward 0 - 60 m, y left +-26 m, 0.5 m):
+    mask_for(project)            THE entry point: the mask of a rig by its name (gt_api.RIG_TABLE: its column `mask` is the kind of MASKS), so nobody has to
+                                 choose by guessing:
+                                 kind        mask                  frame of the arrays                                   rig now
+                                 "front"     front_mask()          ego, x forward, y left; the front grid 120 x 104      bev_fusion
+                                 "surround"  surround_mask()       lane, x right, y forward; the window 200 x 200        lane_center
+    front_mask(grid=None)        the front camera and the five radars on the BEV-fusion grid (default GridSpec(): x forward 0 - 60 m, y left +-26 m, 0.5 m):
                                  {"camera", "radar", "fusion"}, bool arrays [ix, iy] in the ego frame (x forward, y left)
-    lane_mask(res=0.5, half=50)  the six cameras and the five radars on the Spurmitte window (the lane project: 100 x 100 m round the ego, 200 x 200 cells at
-    0.5 m):
+    surround_mask(res=0.5, half=50)   the six cameras and the five radars on the Spurmitte window (100 x 100 m round the ego, 200 x 200 cells at 0.5 m):
                                  {"camera", "radar", "fusion", "n_cameras"}, arrays [ix, iy] in the LANE frame (x RIGHT, y forward, cell centres at -half + (i +
                                  0.5) res)
 
@@ -32,7 +32,7 @@ from .grid import GridSpec
 from .rig_cameras import IMAGE_SIZE, SIX, camera_calibration
 
 
-def bev_fusion_mask(grid=None):
+def front_mask(grid=None):
     """the front camera, the five radars and their fusion area on the BEV-fusion grid (see the module docstring)"""
     gx, gy = (grid or GridSpec()).centres()
     K, T = camera_calibration("CAM_FRONT")
@@ -55,27 +55,27 @@ def _lane(res, half, cameras):
     return {"camera": cam, "radar": rad, "fusion": cam & rad, "n_cameras": count}
 
 
-def lane_mask(res=0.5, half=50.0, cameras=SIX):
+def surround_mask(res=0.5, half=50.0, cameras=SIX):
     """the cameras (default all six), the five radars and their fusion area on the Spurmitte window, in the lane frame (see the module docstring); `n_cameras`
     counts the cameras that see a cell. `res` 1 or 2 gives the coarse maps of the head."""
     return {k: v.copy() for k, v in _lane(float(res), float(half), tuple(cameras)).items()}
 
 
-PROJECTS = {"bev_fusion": "bev_fusion_mask", "lane_center": "lane_mask"}
+MASKS = {"front": front_mask, "surround": surround_mask}
 
 
 def mask_for(project, **kwargs):
-    """the coverage mask of a project: "bev_fusion" (the front fusion system, folder problems/bev_fusion/) -> bev_fusion_mask(**kwargs); "lane_center" (the
-    lane-centre problem on GaussianCaR features, folder problems/lane_center/) -> lane_mask(**kwargs). Any other name is an error that names the two. The arrays
-    differ in shape and in frame, so a mask taken for the wrong project does not fit the project's grid and fails at once instead of scoring on the wrong
-    area."""
-    if project not in PROJECTS:
-        raise ValueError(f"unknown project {project!r}: the masks are for {sorted(PROJECTS)} (bev_fusion = front camera + 5 radars, lane_center = 6 cameras + 5 radars)")
-    return globals()[PROJECTS[project]](**kwargs)
+    """the coverage mask of a rig (gt_api.RIG_TABLE): the function of its kind (MASKS) with `kwargs`. Any other name is an error that names the rigs. The
+    arrays of the kinds differ in shape and in frame, so a mask taken for the wrong rig does not fit the rig's grid and fails at once instead of scoring on the
+    wrong area."""
+    from .gt_api import RIG_TABLE
+    if project not in RIG_TABLE:
+        raise ValueError(f"unknown rig {project!r}: the masks are for " + "; ".join(f"{name} ({row['about']})" for name, row in RIG_TABLE.items()))
+    return MASKS[RIG_TABLE[project]["mask"]](**kwargs)
 
 
 def picture(path):
-    """both masks in one png: BEV fusion (left, front grid) and Spurmitte (right, 100 x 100 m); camera = green, radar = blue, both = bright, ego = white box"""
+    """both kinds in one png: front (left, the BEV grid) and surround (right, 100 x 100 m); camera = green, radar = blue, both = bright, ego = white box"""
     import cv2
     s = 6                                                        # pixels per cell
 
@@ -86,19 +86,19 @@ def picture(path):
         img[cam & rad] = (255, 255, 120)                         # both: the fusion area
         img = np.transpose(img, (1, 0, 2))                       # [iy, ix] -> rows are y
         return np.ascontiguousarray(img[::-1] if flip else img)
-    bev = bev_fusion_mask()
+    bev = front_mask()
     g = GridSpec()
     left = paint(bev["camera"], bev["radar"], flip=True)         # BEV grid: x forward = columns, y left = rows (up)
     left = cv2.resize(left, None, fx=s, fy=s, interpolation=cv2.INTER_NEAREST)
-    lane = lane_mask()
+    lane = surround_mask()
     right = paint(lane["camera"], lane["radar"], flip=True)      # lane window: x right = columns, y forward = rows (up)
     right = cv2.resize(right, None, fx=s * 0.5 * 2, fy=s * 0.5 * 2, interpolation=cv2.INTER_NEAREST)
     h = max(left.shape[0], right.shape[0]) + 40
     out = np.full((h, left.shape[1] + right.shape[1] + 30, 3), 30, np.uint8)
     out[30:30 + left.shape[0], 10:10 + left.shape[1]] = left
     out[30:30 + right.shape[0], 20 + left.shape[1]:20 + left.shape[1] + right.shape[1]] = right
-    cv2.putText(out, "BEV fusion: front camera + 5 radars (x forward 0-60 m, y +-26 m)", (12, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
-    cv2.putText(out, "Spurmitte: 6 cameras + 5 radars (100 x 100 m)", (20 + left.shape[1], 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(out, "front: camera + 5 radars (x forward 0-60 m, y +-26 m)", (12, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(out, "surround: 6 cameras + 5 radars (100 x 100 m)", (20 + left.shape[1], 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
     ex, ey = 10 + int((0 - g.x_min) / g.res * s), 30 + left.shape[0] - int((0 - g.y_min) / g.res * s)       # the ego on the BEV grid (x = 0)
     cv2.rectangle(out, (ex - 3, ey - 6), (ex + 12, ey + 6), (255, 255, 255), 1)
     cx, cy = 20 + left.shape[1] + right.shape[1] // 2, 30 + right.shape[0] // 2
@@ -112,25 +112,33 @@ def selftest_toy():
     # orientation of the lane frame: ahead is seen by the front camera, behind by the back camera, the sides by the side cameras
     def at(m, x, y, res=0.5, half=50.0):
         return bool(m[int((x + half) / res), int((y + half) / res)])
-    front, back = lane_mask(cameras=("CAM_FRONT",))["camera"], lane_mask(cameras=("CAM_BACK",))["camera"]
-    right, left = lane_mask(cameras=("CAM_FRONT_RIGHT", "CAM_BACK_RIGHT"))["camera"], lane_mask(cameras=("CAM_FRONT_LEFT", "CAM_BACK_LEFT"))["camera"]
+    front, back = surround_mask(cameras=("CAM_FRONT",))["camera"], surround_mask(cameras=("CAM_BACK",))["camera"]
+    right, left = surround_mask(cameras=("CAM_FRONT_RIGHT", "CAM_BACK_RIGHT"))["camera"], surround_mask(cameras=("CAM_FRONT_LEFT", "CAM_BACK_LEFT"))["camera"]
     assert at(front, 0.25, 20.25) and not at(front, 0.25, -20.25) and at(back, 0.25, -20.25) and not at(back, 0.25, 20.25)
     assert at(right, 20.25, 0.25) and not at(right, -20.25, 0.25) and at(left, -20.25, 0.25) and not at(left, 20.25, 0.25), "x is RIGHT in the lane frame"
-    m = lane_mask()
+    m = surround_mask()
     assert m["camera"].shape == (200, 200) and m["camera"].dtype == bool and m["n_cameras"].max() >= 2 and not at(m["camera"], 0.25, 0.25), "the ego's own cell is not seen"
-    assert lane_mask(res=1.0)["camera"].shape == (100, 100) and lane_mask(res=2.0)["camera"].shape == (50, 50)
-    assert (lane_mask()["camera"] == m["camera"]).all() and lane_mask() is not lane_mask(), "a copy, the cache stays clean"
+    assert surround_mask(res=1.0)["camera"].shape == (100, 100) and surround_mask(res=2.0)["camera"].shape == (50, 50)
+    assert (surround_mask()["camera"] == m["camera"]).all() and surround_mask() is not surround_mask(), "a copy, the cache stays clean"
     mirror = m["camera"] == m["camera"][::-1]                                         # left <-> right (the rig is nearly mirror symmetric)
     assert mirror.mean() > 0.96, mirror.mean()
     # who uses which: by name, with the grid of the project (the shapes differ, a mix-up is visible at once)
     assert mask_for("bev_fusion")["camera"].shape == (120, 104) and mask_for("lane_center")["camera"].shape == (200, 200)
-    assert mask_for("lane_center", res=1.0)["camera"].shape == (100, 100) and (mask_for("bev_fusion")["fusion"] == bev_fusion_mask()["fusion"]).all()
+    assert mask_for("lane_center", res=1.0)["camera"].shape == (100, 100) and (mask_for("bev_fusion")["fusion"] == front_mask()["fusion"]).all()
     try:
         mask_for("bev")
         raise AssertionError("an unknown project must be refused")
     except ValueError as e:
         assert "bev_fusion" in str(e) and "lane_center" in str(e)
-    bev = bev_fusion_mask()
+    # the rigs are data: every row of the table names a kind of MASKS, and a rig added as one row has its mask
+    from . import gt_api
+    assert {row["mask"] for row in gt_api.RIG_TABLE.values()} <= set(MASKS), "a row of gt_api.RIG_TABLE names a mask kind that MASKS lacks"
+    gt_api.RIG_TABLE["third"] = dict(gt_api.RIG_TABLE["bev_fusion"], about="a third front rig")
+    try:
+        assert "third" in gt_api.rig_names() and (mask_for("third")["fusion"] == front_mask()["fusion"]).all(), "one row of the table is the whole rig for the masks"
+    finally:
+        del gt_api.RIG_TABLE["third"]
+    bev = front_mask()
     assert bev["radar"].mean() > 0.99 and m["radar"].mean() > 0.99, "the five 70 m fans of the rig cover the BEV grid and the 100 x 100 m window"
     assert 0.55 < bev["camera"].mean() < 0.70 and m["camera"].mean() > 0.95, (bev["camera"].mean(), m["camera"].mean())
     return (f"Spurmitte window: camera {m['camera'].mean():.0%}, radar {m['radar'].mean():.0%}, fusion {m['fusion'].mean():.0%} of the 100 x 100 m; "
@@ -141,7 +149,7 @@ def selftest(root):
     """the static front mask against the per-frame masks of the GT of nuScenes mini (real calibration, same functions)"""
     from .suite import GtGenerator
     gt = GtGenerator(root, "v1.0-mini", light=True, scenes=["scene-0061", "scene-0103"])
-    bev = bev_fusion_mask()
+    bev = front_mask()
     ious = {"camera": [], "radar": []}
     for name in ("scene-0061", "scene-0103"):
         for tok in gt.keyframes(name)[::10]:

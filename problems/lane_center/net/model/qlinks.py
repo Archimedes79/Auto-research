@@ -133,7 +133,8 @@ class LinkHead(nn.Module):
         al = (d_ * h0).sum(-1)
         ac = d_[:, 0] * h0[:, 1] - d_[:, 1] * h0[:, 0]
         is_long = dd > SHORT
-        geo = torch.stack([al / 8, ac / 8, dd / 8, al / 50, ac / 50, dd / 50, (h0 * h1).sum(-1), h0[:, 0] * h1[:, 1] - h0[:, 1] * h1[:, 0], is_long.float()], -1)
+        geo = torch.stack([al / 8, ac / 8, dd / 8, al / 50, ac / 50, dd / 50, (h0 * h1).sum(-1), h0[:, 0] * h1[:, 1] - h0[:, 1] * h1[:, 0], is_long.float()],
+                          -1)
         x0 = torch.cat([tok[pb, pa], tok[pb, pc], geo], -1)
         sc = 0.9 * torch.sigmoid(self.scale(x0))
         sa = torch.where(is_long, sc[:, 0], torch.full_like(sc[:, 0], 1 / 3))
@@ -171,7 +172,8 @@ class LinkHead(nn.Module):
 def _selftest():
     torch.manual_seed(0)
     B, d = 2, 16
-    no = dict(e=torch.full((B, N, N), -6.0), flags=torch.full((B, 8, N, N), -4.0), uout=torch.full((B, N, N), -6.0), uin=torch.full((B, N, N), -6.0), dir_raw=torch.zeros(B, 2, N, N), tok=torch.randn(B, d, N, N, requires_grad=True),
+    no = dict(e=torch.full((B, N, N), -6.0), flags=torch.full((B, 8, N, N), -4.0), uout=torch.full((B, N, N), -6.0), uin=torch.full((B, N, N), -6.0),
+              dir_raw=torch.zeros(B, 2, N, N), tok=torch.randn(B, d, N, N, requires_grad=True),
               pos=torch.zeros(B, 2, N, N))
     no["dir_raw"][:, 1] = 1.0
     c = -49.0 + 2.0 * torch.arange(N).float()

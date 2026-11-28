@@ -8,7 +8,7 @@
     key.lane(token)     # ... the lane graph of the system (frame ego for bev_fusion, lane for lane_center)
     key.mask(token, "intersection", border_m=0.5)    # ... and an area mask in the BEV grid, (120, 104) uint8
     GtGenerator.gt_key("bev_fusion", "v1.0-trainval", "full")    # the key of what is stored now, nothing is generated
-    GtGenerator.load_lane(token), GtGenerator.lane_tokens(), GtGenerator.lane_signature()    # the lane store without a key: a graph, the stored tokens, the store key (rig="lane_center" | "bev_fusion")
+    GtGenerator.load_lane(token), GtGenerator.lane_tokens(), GtGenerator.lane_signature()    # the lane store without a key: a graph, the stored tokens, the store key (rig: one of GtGenerator.rig_names())
 
 The same as methods of the class: `GtGenerator.GtGenerator.generate_bev_gt(...)`, `GtGenerator.generate_lane_gt(...)`, `GtGenerator.gt_key(...)` (suite.py). Command line: `python -m GtGenerator generate-bev ROOT --set full`,
 `generate-lane ROOT --rig lane_center|bev_fusion|all`, `generate ROOT` (everything), `key SYSTEM --set full` (cli.py: each command is one of these calls).
@@ -32,10 +32,28 @@ from typing import Optional, Tuple
 
 from . import where
 
-SYSTEMS = ("bev_fusion", "lane_center")                          # the rigs of lane_gt.RIGS (a test pins that they are the same)
+# THE table of the rigs (systems), one row each: the parts of its GT key, the kind of its static coverage mask (rig_masks.MASKS), what it is. The command line,
+# the class and the masks read the rigs from here. The frame, window and cameras of a rig's lane GT are lane_gt.RIGS (hashed: a rig added there is a new lane
+# version of every rig); a test pins that both tables name the same rigs. README "Extending it": a rig
+RIG_TABLE = {
+    "bev_fusion": dict(parts=("front", "lane", "masks"), mask="front", about="BEV Fusion: front camera + 5 radars, ego frame, grid x 0 .. 60 m, y -26 .. 26 m"),
+    "lane_center": dict(parts=("lane",), mask="surround", about="Spurmitte: 6 cameras + 5 radars, lane frame, 100 x 100 m"),
+}
 BORDERS = (0.0, 0.5)
 KINDS = ("intersection",)
 _DATA_MEMO = {}
+
+
+def rig_names():
+    """the rigs the suite makes GT for, in table order: ["bev_fusion", "lane_center"]"""
+    return list(RIG_TABLE)
+
+
+def _rig(name, what="rig"):
+    """the row of a rig; ValueError naming the known ones"""
+    if name not in RIG_TABLE:
+        raise ValueError(f"unknown {what} {name!r}; known: {rig_names()}")
+    return RIG_TABLE[name]
 
 
 @dataclass(frozen=True)
@@ -197,24 +215,22 @@ def _complete(idx, held, want, set_name, scenes):
 
 
 def key_of(system, dataset="v1.0-trainval", set_name="full", out=None, parts=None, dataroot=None, scenes=None, options=None, borders=BORDERS, deep=True):
-    """the key of what is stored for `system` ("bev_fusion" | "lane_center") below `out` (default where.root() = <data root>/groundtruth): nothing is generated. `parts` limits the parts listed (default all of the system); the id is the
+    """the key of what is stored for `system` (a rig of RIG_TABLE) below `out` (default where.root() = <data root>/groundtruth): nothing is generated. `parts` limits the parts listed (default all of the system); the id is the
     same either way. `options`: the generator options of the front GT (they change its signature), `borders`: the mask borders of the cache. `deep`: a zero-byte file does not count as a keyframe (a stat per
     file on 16 threads: 12 - 16 s per store of 34k files; False = by name only). See the module doc for what complete means"""
     from . import lane_gt, lane_raster, versions
     from .store import front_keys, names, read_index
     from .suite import code_signature, current_signature, current_version
-    if system not in SYSTEMS:
-        raise ValueError(f"unknown system {system!r}; known: {SYSTEMS}")
-    all_parts = ("front", "lane", "masks") if system == "bev_fusion" else ("lane",)
+    all_parts = _rig(system, "system")["parts"]
     shown = tuple(parts) if parts else all_parts
     if [p for p in shown if p not in all_parts]:
         raise ValueError(f"the system {system} has the parts {all_parts}, not {tuple(shown)}")
     options = dict(options or {})
     out = os.path.expanduser(out) if out else where.root()
     want = _tokens(dataroot, dataset, set_name, scenes)
-    lane_store, bf_store = lane_gt.signature(rig=system), lane_gt.signature(rig="bev_fusion")
-    raster = f"{lane_gt.code_signature(rig='bev_fusion')}/{lane_raster.RASTER_VERSION}"
-    ident = {"front": (code_signature(**options), current_signature(**options)), "lane": (lane_gt.code_signature(rig=system), lane_store), "masks": (raster, bf_store)}
+    lane_store = lane_gt.signature(rig=system)                           # the masks are packed below the lane store of the same rig
+    raster = f"{lane_gt.code_signature(rig=system)}/{lane_raster.RASTER_VERSION}"
+    ident = {"front": (code_signature(**options), current_signature(**options)), "lane": (lane_gt.code_signature(rig=system), lane_store), "masks": (raster, lane_store)}
     lane_held = {}
 
     def lane_state(store):
@@ -241,14 +257,15 @@ def key_of(system, dataset="v1.0-trainval", set_name="full", out=None, parts=Non
     # the data identity comes from the stores that recorded it, whichever parts are listed (so a partial key and the whole one agree after the manifest changed): the front index, the mask cache and
     # the lane index (written by make_lane_gt). Two stores that name different identities, or one that says "mixed", make the key say "mixed"; none recorded: the manifest of today
     seen = [str(read_index(os.path.join(out, "lane", lane_store)).get("data_identity", ""))[:12]]
-    if system == "bev_fusion":
+    if "front" in all_parts:
         seen.append(str(read_index(os.path.join(out, ident["front"][1])).get("data_identity", ""))[:12])
-        info = lane_raster.cache_info(os.path.join(out, "lane", bf_store), KINDS[0], borders[0])
+    if "masks" in all_parts:
+        info = lane_raster.cache_info(os.path.join(out, "lane", lane_store), KINDS[0], borders[0])
         seen.append(info["data"][:12] if info else "")
     known = {d for d in seen if d}
     data = "mixed" if len(known) > 1 or "mixed" in known else next(iter(known), None) or data_identity()
     # the id names the GT, not the code: the STORE of each part (after same_gt_as) and, for the masks, the version of the rasteriser; a comment edit of a hashed file keeps it
-    names_gt = {"front": ident["front"][1], "lane": lane_store, "masks": f"{bf_store}/{lane_raster.RASTER_VERSION}"}
+    names_gt = {"front": ident["front"][1], "lane": lane_store, "masks": f"{lane_store}/{lane_raster.RASTER_VERSION}"}
     h = hashlib.sha1("|".join([system, data] + [f"{n}:{names_gt[n]}" for n in all_parts]).encode())
     return GtKey(system, dataset, set_name if set_name else (_scenes_label(scenes) if scenes else "all"), data, versions.current_release(), tuple(built), out, h.hexdigest()[:12])
 
@@ -290,10 +307,12 @@ def _record_lane_identity(folder, was, written):
     os.replace(tmp, path)
 
 
-def make_lane_gt(dataroot, out, version, scenes=None, workers=1, verbose=True, rigs=SYSTEMS, masks=False, borders=BORDERS, set_name=None, strict=True):
-    """the lane GT of the `rigs` into OUT/lane/ and, with `masks`, the packed area masks of the BEV Fusion store: the one place that does it (generate_bev_gt, generate_lane_gt and `generate` call it).
+def make_lane_gt(dataroot, out, version, scenes=None, workers=1, verbose=True, rigs=None, masks=False, borders=BORDERS, set_name=None, strict=True):
+    """the lane GT of the `rigs` (default all) into OUT/lane/ and, with `masks`, the packed area masks of those whose key has the part masks (BEV Fusion): the one place that does it
+    (generate_bev_gt, generate_lane_gt and `generate` call it).
     -> ({rig: the result of lane_gt.generate}, masks_error): with strict=False a failure of the derived masks is returned as a message, not raised"""
     from . import lane_gt, lane_raster
+    rigs = rig_names() if rigs is None else rigs
     results, error = {}, None
     for rig in rigs:
         folder = os.path.join(out, "lane", lane_gt.signature(rig=rig))
@@ -302,7 +321,8 @@ def make_lane_gt(dataroot, out, version, scenes=None, workers=1, verbose=True, r
         _record_lane_identity(folder, was, written=results[rig].get("written", 0))
     if masks:
         try:
-            lane_raster.build_mask_cache(os.path.join(out, "lane", lane_gt.signature(rig="bev_fusion")), kinds=KINDS, borders=tuple(borders), verbose=verbose, workers=workers)
+            for rig in [r for r in rigs if "masks" in _rig(r)["parts"]]:
+                lane_raster.build_mask_cache(os.path.join(out, "lane", lane_gt.signature(rig=rig)), kinds=KINDS, borders=tuple(borders), verbose=verbose, workers=workers)
         except Exception as e:                                           # the GT is written: with strict=False a failure of the derived masks does not lose the result
             if strict:
                 raise
@@ -334,13 +354,13 @@ def generate_bev_gt(dataroot, set_name=None, scenes=None, out=None, version=None
 def generate_lane_gt(dataroot, rig="all", set_name=None, scenes=None, out=None, version=None, workers=1, verbose=True):
     """the lane GT of one system (rig "lane_center" = Spurmitte, "bev_fusion" = BEV Fusion's lane part only; the masks come with generate_bev_gt) or both ("all": a dict rig -> GtKey);
     for the sequences of `set_name` or `scenes`; resumable. -> GtKey (or a dict of them)"""
-    if rig != "all" and rig not in SYSTEMS:
-        raise ValueError(f"unknown rig {rig!r}; known: {SYSTEMS + ('all',)}")
+    if rig != "all":
+        _rig(rig, "rig (or 'all')")
+    rigs = rig_names() if rig == "all" else [rig]
     dataroot_, version, out_ = _roots(dataroot, out, version)
     from .light_nusc import ensure_cache
     if "trainval" in version:
         ensure_cache(dataroot_, version, verbose=verbose)
-    rigs = SYSTEMS if rig == "all" else (rig,)
     make_lane_gt(dataroot_, out_, version, scenes, workers, verbose, rigs=rigs, set_name=set_name)
     keys = {r: key_of(r, version, set_name or None, out_, parts=("lane",), dataroot=dataroot_, scenes=scenes) for r in rigs}
     return keys if rig == "all" else keys[rig]

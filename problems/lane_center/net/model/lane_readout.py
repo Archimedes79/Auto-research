@@ -17,6 +17,7 @@ import numpy as np
 from lane_center.net.model import jtoken as JK
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
+from lane_center.net.prep.errors import LaneError
 
 KEEP_P = 0.05                                                               # candidate links below this probability are not written into a dump
 NODE_KEYS = ["cell", "dirv", "e", "flags", "pos", "s", "section"]
@@ -111,9 +112,11 @@ def decode_variant(f, valid, link_thr=LINK_THR, keep_thr=KEEP_THR, none_gate=Tru
     ends kept -> the frame with `keep` and `rec` replaced; the handle scales are the dump's (`cand` a, b). A dump of before the variants (no scales in its candidates) is refused: re-dump. The default arguments give exactly the decode
     of record (`check_record`)"""
     thr_long = link_thr if link_thr_long is None else link_thr_long
-    assert min(link_thr, thr_long) >= KEEP_P, f"the dump holds the candidates with p >= {KEEP_P}: --link-thr / --link-thr-long below it cannot be re-scored"
+    if min(link_thr, thr_long) < KEEP_P:
+        raise LaneError(f"the dump holds the candidates with p >= {KEEP_P}: --link-thr / --link-thr-long below it cannot be re-scored")
     c = f["cand"]
-    assert "a" in c, f"frame {f['token']}: a dump of before the decode variants (no handle scales in its candidates): re-dump"
+    if "a" not in c:
+        raise LaneError(f"frame {f['token']}: a dump of before the decode variants (no handle scales in its candidates): re-dump")
     keep = np.asarray(valid, bool) & (np.asarray(f["pnone"]) < np.float32(keep_thr))
     src, dst = c["src"].astype(int), c["dst"].astype(int)
     thr = np.array([link_thr, thr_long], np.float32)[c["long"].astype(int)]                 # the threshold of the pair's class (short, long)
@@ -127,7 +130,8 @@ def check_record(frames, valid):
     """before a variant is scored: on every frame `decode_variant` with the defaults equals the dump's decode of record on all six link fields and the kept nodes"""
     for f, v in zip(frames, valid):
         d = decode_variant(f, v)
-        assert np.array_equal(d["keep"], f["keep"]) and all(np.array_equal(d["rec"][k], f["rec"][k]) for k in LINK_FIELDS), f"frame {f['token']}: the default decode variant is not the dump's decode of record"
+        if not (np.array_equal(d["keep"], f["keep"]) and all(np.array_equal(d["rec"][k], f["rec"][k]) for k in LINK_FIELDS)):
+            raise LaneError(f"frame {f['token']}: the default decode variant is not the dump's decode of record")
 
 
 def graph(tokens, f, valid, d=Decode()):

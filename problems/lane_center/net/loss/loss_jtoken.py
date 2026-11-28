@@ -45,9 +45,11 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0):
     rows = source_rows(out)
     nll_s, nll_l = (_frame_mean(nll[:, c], rows[:, c]) for c in range(2))
     wt = torch.where(yt == 0, none_weight, 1.0) if none_weight != 1.0 else None
-    ce1, ce3 = (_frame_mean(F.cross_entropy(t.float().flatten(0, 1), yt.flatten(), reduction="none").view_as(yt) * (1.0 if wt is None else wt), valid, wt) for t in (out["types1"], out["types"]))
+    ce1, ce3 = (_frame_mean(F.cross_entropy(t.float().flatten(0, 1), yt.flatten(), reduction="none").view_as(yt) * (1.0 if wt is None else wt), valid,
+                            wt) for t in (out["types1"], out["types"]))
     loss = nll_s + nll_l + type_w * (ce1 + ce3)
-    info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()), gt_outside=float((y & ~cand.any(1)).sum()),
+    info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()),
+                gt_outside=float((y & ~cand.any(1)).sum()),
                 gt_class=float((y & cand.any(1) & (yl != (out["chord"] > SHORT))).sum()))
     if not scale_w:
         return loss, info
