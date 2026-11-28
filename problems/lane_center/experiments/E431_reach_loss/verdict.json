@@ -1,0 +1,119 @@
+{
+ "experiment": "E431",
+ "problem": "lane_center",
+ "tag": "lane_center/E431",
+ "snapshot": "dd7c63ed62fb18a2055c793d2b197b6d63897441",
+ "control": "retrain",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {},
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "reach": {
+   "verdict": "TIE",
+   "reason": "gain -0.0041 lies inside the band 0.01 (interval [-0.0103, +0.0030])",
+   "gain": -0.004070864682995778,
+   "interval": [
+    -0.010296669937663021,
+    0.002956537153630803
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.6851604066431921,
+     "variant": 0.6810895419601963,
+     "diff": -0.004070864682995778,
+     "lo": -0.010296669937663021,
+     "hi": 0.002956537153630803,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.6794457631110138,
+      "variant": 0.6769518339772159,
+      "diff": -0.0024939291337978675,
+      "lo": -0.00856917945237374,
+      "hi": 0.004807784937004772
+     },
+     "1": {
+      "control": 0.6908199991327348,
+      "variant": 0.6851841772897466,
+      "diff": -0.005635821842988276,
+      "lo": -0.013064750108686131,
+      "hi": 0.002086396505432923
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.24934945979141077,
+      "variant": 0.24558615209204301,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8552746407125265,
+      "variant": 0.8663928753060715,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7213915762728428,
+      "variant": 0.7523209225056191,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.06745577790662648,
+      "variant": 0.10212638193762408,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 21.558512124939696,
+      "variant": 21.866619309514288,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.003,
+   "prediction_hit": true,
+   "guards_broken": [
+    "graph.dup_frac worse by 0.0347 > 0.01"
+   ]
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "ccc6dbe86305",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-11-28 20:56",
+ "control_check": {
+  "scores": {
+   "0": 0.6794457631110138,
+   "1": 0.6908199991327348
+  },
+  "floor": 0.5,
+  "max_seed_spread": null,
+  "problems": []
+ },
+ "verdict": "DONE"
+}
