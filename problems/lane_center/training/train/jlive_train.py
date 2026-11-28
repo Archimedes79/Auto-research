@@ -1,7 +1,7 @@
 """Trainer of E372 (stage S4 of the token champion, D113): the JOINT fine-tune of the champion token head with B' in the loop (`net/model/lane_net.LaneNet`: B''s tokens and the labels made live in every step). A run starts it through the research worker (`training/train/lane_train.py stage2`).
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
-        [--thin-max 3.0] [--token-nms dir15] [--output-snap map] [--reach-weight 1.0]
+        [--thin-max 3.0] [--token-nms dir14] [--output-snap map] [--reach-weight 1.0]
 
 The options of the last line (all off by default): --thin-max R: in every step each frame's tokens are thinned at a spacing drawn in [0, R] m before the head
 and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels bridge the removed tokens); --token-nms: the

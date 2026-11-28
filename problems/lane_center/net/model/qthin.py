@@ -27,7 +27,7 @@ SIDE = 1.5                  # random_thin: the largest sideways radius (m), belo
 NOISE = 1.0                 # random_thin: the order is existence + U(0, NOISE)
 SPLIT, MERGE = 2, 3         # B''s flag channels
 # named settings of the close-token step, as a run's args hold them (`lane_net.LaneNet`, jlive_train --token-nms); chosen on the TRAIN sample
-PRESETS = {"dir15": dict(along=1.5, side=1.5, width=0.1, gamma=12.0, protect=1.0)}
+PRESETS = {"dir14": dict(along=1.4, side=1.4, width=0.02, gamma=12.0, protect=1.0)}
 
 
 def soft_nms(tk, cfg):

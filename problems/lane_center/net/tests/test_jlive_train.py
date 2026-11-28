@@ -621,7 +621,7 @@ def runs(T, w, tmp):
     QTH.random_thin = lambda tk, token, rmax, seed, step: seen.append((rmax, seed, step, int(tk["valid"].sum()))) or real_thin(tk, token, rmax, seed, step)
     try:
         with Built(T, [w["B"]]):
-            T.train(T.parse_args(cli(w, "st4", 1, steps=2, extra=["--thin-max", "3.0", "--token-nms", "dir15", "--output-snap", "map", "--reach-weight", "1.0"])), runs=tmp, ckpt_every=500)
+            T.train(T.parse_args(cli(w, "st4", 1, steps=2, extra=["--thin-max", "3.0", "--token-nms", "dir14", "--output-snap", "map", "--reach-weight", "1.0"])), runs=tmp, ckpt_every=500)
     finally:
         QTH.random_thin = real_thin
     m4 = torch.load(os.path.join(tmp, "st4", "model.pt"), weights_only=False)
@@ -630,7 +630,7 @@ def runs(T, w, tmp):
     rows = [json.loads(x) for x in open(os.path.join(tmp, "st4", "log.jsonl"))]
     assert "reach_pos" in rows[-1] and "exits" in rows[-1], rows[-1]
     net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "st4", "model.pt"))[0]
-    assert net.nms == QTH.PRESETS["dir15"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
+    assert net.nms == QTH.PRESETS["dir14"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
     _reach_by_hand()
 
 
