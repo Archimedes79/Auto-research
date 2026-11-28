@@ -57,4 +57,16 @@ beside it.
 R6: stage 2 of the recipe would thin the tokens at random during training. No change of the delivered path.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdict** (`research judge`, 2026-11-28, `verdict.json`): `thin` **TIE** against `retrain`: topo F1 0.6851 -> 0.6762, -0.0089 [-0.0141,
+-0.0033] (seeds -0.0056 / -0.0121); guards broken: junction F1, duplicates, vertices. The hypothesis is **refuted** (junction F1 down by
+more than 0.01). VAL 873 frames in 22 scenes; nothing adopted.
+
+- Means of the seeds, retrain -> thin: junction F1 0.249 -> 0.225 (precision 0.155 -> 0.135, recall 0.640 -> 0.683), duplicates 0.068 ->
+  0.079, vertices per 100 m 21.56 -> 23.61, lanes found 0.721 -> 0.718, F1@0.5 0.685 -> 0.686. Times not compared (runs shared the GPU).
+- Check: `retrain` stage-2 weights (head and B') equal the champion's `e372_s4_s{0,1}` bit for bit.
+- Training (means of the last 1000 steps' logs, seeds 0 / 1): B''s offset loss 0.448 / 0.459 against retrain's 0.443 / 0.459 (no damage); the
+  head's loss on its thinned tokens 0.523 / 0.504 against 0.372 / 0.368 (a harder task).
+- Two runs hit GPU errors on the shared desktop card: `retrain_s1` at step 217, before any checkpoint (started again, weights equal to the
+  champion's); `thin_s0` at step 2105, resumed from step 2000 (its batch order after that differs from an unbroken run).
+- Learned: with all tokens present, the head trained on random spacings makes more duplicate branches. Whether it keeps lanes better once
+  tokens are covered is E430's `thinnms` against `nms`.
