@@ -1,12 +1,20 @@
 {
- "champion": "E396.champ",
- "comparison": [],
+ "champion": "E435.champ",
+ "comparison": [
+  "E396.champ"
+ ],
  "history": [
   {
    "name": "E396.champ",
    "role": "champion",
    "decision": "D120",
    "date": "2026-11-27 00:56"
+  },
+  {
+   "name": "E435.champ",
+   "role": "champion",
+   "decision": "D167",
+   "date": "2026-11-29 00:19"
   }
  ]
 }
