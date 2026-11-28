@@ -104,13 +104,20 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
 - A KEEP of the standard rule needs two seeds that agree in sign: from one seed, or from seeds that disagree, it is INCONCLUSIVE (the
   interval is a bootstrap over the scenes; only a second seed shows what training alone moves). A card's own rule script decides after it.
 - A GPU step waits for as many of the machine's slots as its `gpus` (all at once: it never holds some while it waits, so two cannot
-  deadlock); a step with `gpu_mb` also waits, holding its slots, until that much memory is free on
-  its GPU and no other such step started in the last 45 s; waiting steps have no order, so a step of several slots can starve while
-  steps of one slot keep taking them. It reads what is allocated now, so memory that
-  jobs outside this system hold counts, but nothing is reserved: a job that grows later, or one that started a moment ago outside this
-  system, is not seen. Its own GPU counts when the worker bound it (a machine with several GPUs) or the caller set
-  `CUDA_DEVICE_ORDER=PCI_BUS_ID`; otherwise every GPU of the machine must have the memory. More than the GPU has at all fails the step.
-  When `nvidia-smi` cannot be asked, it does not wait; `run.json` records the free memory the step saw (`gpu_free_mb`).
+  deadlock). Waiting for slots has no order, so a step of several slots can starve while steps of one slot keep taking them.
+- A GPU step with a memory need then also waits, holding its slots, until (a) that much is free on its GPU, (b) it and the
+  reservations of the running steps together stay 2000 MiB below the GPU's memory (display and driver; a step alone may take all),
+  (c) no other such step started in the last 45 s and (d) none has waited longer for memory: a smaller step behind a waiting one does
+  not overtake it, even where it would fit. While it runs, its slot holds the need reserved, so memory it takes only later is not
+  given to another step with a need. The need is the run's config `gpu_mb.<step>` (the base config lists it, an arm that needs more
+  sets it; the steps never see the key), else the step's `gpu_mb` in `problem.json`.
+  Not covered: a step without a need reserves nothing and is not held back by reservations (nor is a job outside this system: of both
+  only what they hold now counts); a run composed before its problem's base config listed `gpu_mb` has only the need of
+  `problem.json`; a worker of a checkout with older code neither reserves nor looks at reservations.
+  Its own GPU counts when the worker bound it (a machine with several GPUs) or the caller set `CUDA_DEVICE_ORDER=PCI_BUS_ID`;
+  otherwise every GPU of the machine must have the memory, and its reservation counts against every GPU. More than the GPU has at all
+  fails the step. When `nvidia-smi` cannot be asked, it does not wait; `run.json` records the need and the free memory the step saw
+  (`gpu_need_mb`, `gpu_free_mb`).
 - TEST and protected files: `../METHOD.md`, hard rules 1 and 2, and their limits: the hook sees the editing tools only, not a shell that
   writes (`sed -i`, `cp`, PowerShell), and any dated `D<n>:` row above `## Open` counts as decided. The gates protect against the
   mistakes of an agent that uses the tools as meant, not against one that goes around them; that a decided row is the owner's word

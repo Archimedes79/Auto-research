@@ -61,8 +61,10 @@ An entry in `problem.json` `steps`:
 ```
 - A step is a module of the problem's package, started with `-P -m`.
 - The words may name `{python} {config} {run_dir} {data} {runs} {seed} {split}`. `gpus` above 0 waits for that many GPU slots; `gpu_mb` (optional, with
-  `gpus`) is the MiB of GPU memory the step needs: it then also waits until that much is free; `dir` (optional) is
-  the step's own folder in the run folder. `"run": "evaluate"` is the core's evaluation step.
+  `gpus`) is the MiB of GPU memory the step needs: it then also waits until that much is free and not reserved by the running steps.
+  Where the need depends on the arm, the base config lists `"gpu_mb": {"<step>": <MiB or null>}` and an arm sets a larger number
+  (`research/README.md`; give what `nvidia-smi` shows the step to take, or its log's peak reserved memory in MiB plus about 400 for
+  the process). `dir` (optional) is the step's own folder in the run folder. `"run": "evaluate"` is the core's evaluation step.
 - It runs when `default_steps` or a card's `steps` name it; a TEST evaluation runs `test_steps`.
 - It runs from the snapshot, with the problem folder as its working folder (`-P` keeps that folder off the module path): exit 0 done, 75 stopped, anything else failed. A long step stops when a `CONTROL`
   file appears in its folder and logs rows `{"step": n, ...}` to `log.jsonl` there, which the card's kill rules read (`trainkit` does both:

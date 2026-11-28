@@ -13,6 +13,7 @@ a protected file or the state folder without and with a grant (also with a broke
 decided row that names its hash), a forged verdict at adoption, a GPU step's device, and push-check against a bare remote."""
 from __future__ import annotations
 
+import fcntl
 import glob
 import json
 import os
@@ -208,17 +209,77 @@ def parts(tmp: str) -> None:
         seen, real = [2000, 2000, 9000], (worker.visible_free, worker.BEAT_S, worker.SETTLE_S)
         try:
             worker.BEAT_S, worker.visible_free = 0, lambda env: ((seen.pop(0) if seen else 9000), 12288)
-            assert w.wait_memory(6000, {}) == 9000 and not seen, "it waits until the memory is free"
-            expect_error(w.wait_memory, "its GPU has 12288 MiB", 20000, {})         # more than the GPU has: it fails, it does not wait for ever
+            assert w.wait_memory(6000, {}, [], 0) == 9000 and not seen, "it waits until the memory is free"
+            expect_error(w.wait_memory, "its GPU has 12288 MiB", 20000, {}, [], 0)  # more than the GPU has: it fails, it does not wait for ever
             worker.SETTLE_S = 3600
             open(os.path.join(w.out, "STOP_REQUESTED"), "w").close()
             try:
-                w.wait_memory(6000, {})
+                w.wait_memory(6000, {}, [], 0)
                 raise AssertionError("a step that started a moment ago makes the next one wait, although the memory looks free")
             except worker.Stopped:
                 pass
             worker.visible_free = lambda env: None
-            assert w.wait_memory(6000, {}) is None
+            assert w.wait_memory(6000, {}, [], 0) is None
+            quiet = lambda text="": None                                                    # noqa: E731
+            slot = lambda: worker.gpu_slots(2, 1, quiet)                                    # noqa: E731
+            with slot() as s0:                                          # nvidia-smi cannot be asked: the need is reserved all the same
+                assert w.wait_memory(6000, {}, s0, 2) is None and worker.reserved_mb(2, [1], "*") == [(6000, "E1.a_s0")]
+            # what a running step reserved counts for the next one although the memory still looks free (a training grows after its
+            # start); a slot that was left reserves nothing
+            worker.visible_free, worker.SETTLE_S = lambda env: (11000, 12288), 0
+            os.remove(os.path.join(w.out, "STOP_REQUESTED"))
+            nxt = object.__new__(worker.Worker)
+            nxt.rid, nxt.out = "E1.b_s0", os.path.join(tmp, "second_step")
+            os.makedirs(nxt.out)
+            with slot() as s0:
+                assert w.wait_memory(7000, {}, s0, 2) == 11000
+                with slot() as s1:
+                    assert s1 != s0 and worker.reserved_mb(2, s1, "*") == [(7000, "E1.a_s0")] == worker.reserved_mb(2, s1, "1")
+                    assert nxt.wait_memory(3000, {}, s1, 2) == 11000, "3000 beside 7000 of 12288 fit"
+                    open(os.path.join(nxt.out, "STOP_REQUESTED"), "w").close()
+                    try:
+                        nxt.wait_memory(5000, {}, s1, 2)
+                        raise AssertionError("5000 beside 7000 of 12288 must wait, whatever looks free")
+                    except worker.Stopped:
+                        pass
+            with slot(), slot() as s1:
+                assert worker.reserved_mb(2, s1, "*") == [], "the earlier holder's reservation is gone"
+            with worker.gpu_slots(3, 2, quiet) as two, worker.gpu_slots(3, 1, quiet) as one:    # a step of two slots reserves once
+                assert w.wait_memory(7000, {}, two, 3) == 11000
+                assert worker.reserved_mb(3, one, "*") == [(7000, "E1.a_s0")] and worker.reserved_mb(3, two, "*") == []
+            pinned = {"CUDA_VISIBLE_DEVICES": "1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
+            with slot() as s0:
+                assert w.wait_memory(7000, pinned, s0, 2) == 11000
+                with slot() as s1:
+                    assert worker.reserved_mb(2, s1, "0") == [] and worker.reserved_mb(2, s1, "1") == worker.reserved_mb(2, s1, "*") != []
+            # what a killed worker left in a slot file: nothing while the slot is free, nothing under a holder that writes nothing
+            # (older code), and gone once a holder of this code takes the slot
+            dead = subprocess.Popen(["true"])
+            dead.wait()
+            with open(worker.slot_path(0), "w") as f:
+                f.write(f"run 9000 * {dead.pid} E1.dead_s0\n")
+            assert worker.reserved_mb(2, [1], "*") == []
+            old = os.open(worker.slot_path(0), os.O_RDWR)
+            fcntl.flock(old, fcntl.LOCK_EX)
+            assert worker.reserved_mb(2, [1], "*") == [], "its writer is gone"
+            os.write(old, f"run 9000 * {os.getpid()} E1.live_s0\n".encode().ljust(80))
+            os.lseek(old, 0, os.SEEK_SET)
+            assert worker.reserved_mb(2, [1], "*") == [(9000, "E1.live_s0")], "a living writer's line counts"
+            os.close(old)
+            assert worker.reserved_mb(2, [1], "*") == [], "a free slot reserves nothing"
+            with slot() as s0:
+                assert s0 == [0] and os.path.getsize(worker.slot_path(0)) == 0
+            # the step that has waited longer goes first, even where the younger one would fit
+            with slot() as s0, slot() as s1:
+                worker.write_slot(s0[0], "wait", 1.0, "*", "E1.a_s0")
+                try:
+                    nxt.wait_memory(1000, {}, s1, 2)
+                    raise AssertionError("a step that waits longer is not overtaken")
+                except worker.Stopped:
+                    pass
+                assert worker.waiting_before(2, s1, 2.0, "*") == "E1.a_s0" and worker.waiting_before(2, s0, 1.0, "*") == "", "the younger one blocks nobody"
+                worker.write_slot(s0[0], "run", 1000, "*", "E1.a_s0")
+                assert nxt.wait_memory(1000, {}, s1, 2) == 11000
         finally:
             worker.visible_free, worker.BEAT_S, worker.SETTLE_S = real
         # GPU slots: a step takes as many as its `gpus`, all at once; one that cannot get them all holds none while it waits
@@ -311,6 +372,20 @@ def parts(tmp: str) -> None:
     assert "MiB" in worker.memory_wait(6000, 5999, 1e9) and "started" in worker.memory_wait(6000, 11000, worker.SETTLE_S - 1)
     gated = lambda **keys: [e for e in spec.problem_errors(dict(p, steps=dict(p["steps"], train=dict(p["steps"]["train"], **keys)))) if "gpu_mb" in e]   # noqa: E731
     assert gated(gpus=1, gpu_mb=6000) == [] and gated(gpu_mb=6000) and gated(gpus=1, gpu_mb=0) and gated(gpus=1, gpu_mb="6000")
+    # a run's need: its config's gpu_mb.<step> (an arm may raise it), else the step's of problem.json; held_device names one certain GPU
+    step = {"gpus": 1, "gpu_mb": 8000}
+    assert [spec.gpu_need(c, "train", step) for c in ({}, {"gpu_mb": None}, {"gpu_mb": {"train": None}}, {"gpu_mb": {"train": 7500}})] == [8000] * 3 + [7500]
+    assert spec.gpu_need({"gpu_mb": {"other": 1}}, "train", {"gpus": 1}) == 0
+    wrong = lambda table: spec.gpu_mb_errors({"gpu_mb": table}, {"train": step, "evaluate": {}}, "")      # noqa: E731
+    assert wrong({}) == [] == wrong({"train": 5000}) == wrong({"train": None}) == spec.gpu_mb_errors({}, {}, "")
+    assert all(wrong(t) for t in ({"evaluate": 5000}, {"nosuch": 5000}, {"train": 0}, {"train": "5000"}, {"train": True}, [5000]))
+    same = spec._same_as_control({"control": "c", "arms": {"c": {}, "m": {"set": {"gpu_mb": {"train": 7500}}}}}, {"gpu_mb": {"train": None}})
+    assert len(same) == 1 and "the same settings" in same[0], same                            # more memory alone changes nothing that is compared
+    assert worker.held_device({}) == "*" == worker.held_device({"CUDA_VISIBLE_DEVICES": "1"}) == worker.held_device({"CUDA_VISIBLE_DEVICES": "0,1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"})
+    assert worker.held_device({"CUDA_VISIBLE_DEVICES": "1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}) == "1"
+    beside = lambda need: worker.memory_wait(need, 11000, 1e9, 12288, [(7000, "E1.a_s0")])        # noqa: E731
+    assert beside(12288 - worker.HEADROOM_MB - 7000) == "" and "reserved by E1.a_s0" in beside(12288 - worker.HEADROOM_MB - 6999)
+    assert worker.memory_wait(12000, 12288, 1e9, 12288) == "", "a step alone may take the whole GPU"
     scored_by_the_snapshot(tmp, p, card)
     packages(tmp)
     for tool, said in (("topic_table.py --selftest", "topic_table selftest passed"), ("code_digest.py selftest", "selftest ok")):
@@ -319,7 +394,7 @@ def parts(tmp: str) -> None:
         assert r.returncode == 0 and said in r.stdout, (tool, r.stdout[-1500:], r.stderr[-1500:])
     say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, a needed run, decisions, the TEST log, "
         "protected paths, stream names, a step's environment, the references clean keeps, experiment numbers, a test past its timeout, a GPU "
-        "slot's device, the snapshot's card, the module path of a package and of a problem that is none yet, the style check of a package "
+        "slot's device, GPU memory needs and reservations, the snapshot's card, the module path of a package and of a problem that is none yet, the style check of a package "
         "(every planted violation found), the literature tools' own tests")
 
 
@@ -541,6 +616,8 @@ def make_repo(tmp: str) -> str:
         prob["steps"][name] = {"run": [*module, "toy.device_probe", "{run_dir}", f"{name}.txt"], "gpus": gpus, "note": "selftest: a GPU step"}
     prob["steps"]["one"]["gpu_mb"] = 1                           # selftest: the step asks for free GPU memory before it starts
     json.dump(prob, open(os.path.join(toy, "problem.json"), "w", encoding="utf-8"), indent=1)
+    base = json.load(open(os.path.join(toy, prob["config"]), encoding="utf-8"))
+    json.dump(dict(base, gpu_mb={"one": None}), open(os.path.join(toy, prob["config"]), "w", encoding="utf-8"), indent=1)   # an arm may raise it
     for name, text in (("stage_probe.py", STAGE_PROBE), ("device_probe.py", DEVICE_PROBE)):
         with open(os.path.join(toy, name), "w", encoding="utf-8") as f:
             f.write(text)
@@ -912,14 +989,17 @@ def chain(tmp: str) -> None:
         "its hash, checked as a whole first and each run again; another decision, a list by hand and an unreadable champions.json refuse")
     # a step of one GPU on a machine that shows two is bound to the device of its slot; a step of two GPUs sees what the machine shows
     e7 = json.loads(research(["new", "toy", "device", "the device of a slot"], env).stdout)["folder"]
-    write_card(root, e7, {"id": "E7", "title": "device", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0], "arms": {"d": {}},
-                          "steps": ["one", "all"]})
+    write_card(root, e7, {"id": "E7", "title": "device", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0],
+                          "arms": {"d": {"set": {"gpu_mb": {"one": 2}}}}, "steps": ["one", "all"]})
     research(["start", "toy", "E7"], dict(env, CUDA_VISIBLE_DEVICES="5,6"))
     assert wait(root, e7, ["E7.d_s0"], seconds=120) == {"E7.d_s0": "ok"}, run_trace(tmp, root, e7, "E7.d_s0")
     steps = json.load(open(os.path.join(root, e7, "runs", "E7.d_s0", "run.json"), encoding="utf-8"))["steps"]
     seen = {name: open(os.path.join(runs, "E7.d_s0", f"{name}.txt")).read() for name in ("one", "all")}
     assert seen == {"one": "5", "all": "5,6"} and steps["one"]["gpu_device"] == "5" and "gpu_device" not in steps["all"], (seen, steps)
     assert "gpu_free_mb" in steps["one"] and "gpu_free_mb" not in steps["all"], steps       # the step with gpu_mb asked for the memory (null: no nvidia-smi)
+    assert steps["one"]["gpu_need_mb"] == 2 and "gpu_need_mb" not in steps["all"], steps    # the arm's need, not the 1 of problem.json
+    given = json.load(open(os.path.join(runs, "E7.d_s0", "config.json"), encoding="utf-8"))
+    assert "gpu_mb" not in given and "name" in given, given                                  # the core's key: the steps do not get it
     say("a GPU step on a machine with two devices: one GPU sees the device of its slot, two see all")
     # a KEEP (the card's rule script says so): a verdict.json whose gain was edited is refused, the verdict as judged is adopted
     e8 = json.loads(research(["new", "toy", "kept", "a rule that keeps"], env).stdout)["folder"]

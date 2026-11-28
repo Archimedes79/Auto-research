@@ -24,6 +24,7 @@ PROBLEM_KEYS = {
 # tests: the problem's own tests, "<problem>.<folders>.<module> [args]" (`research tests`: each with the problem's interpreter and module path,
 # started with -P -m); a problem that is no package yet names "script.py [args]" relative to its folder, and "pythonpath" for its flat imports
 CONFIG_KEYS = ("name", "seed", "out_root")                 # every base config has them: the run's name, its seed and where it writes
+CORE_SETTINGS = ("gpu_mb",)                                  # config keys only the core reads: a base config may list them, arms may set them, no step sees them
 STEP_KEYS = {"run": ((list, str), True), "gpus": (int, False), "gpu_mb": (int, False), "dir": (str, False), "note": (str, False)}
 # dir: the step's own folder inside the run folder, where it writes log.jsonl (the kill rules) and reads CONTROL (default "": the run folder)
 SCORE_KEYS = {"metric": (str, True), "better": (str, True), "band": ((int, float), True)}
@@ -109,6 +110,33 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "", packaged: bool = Fa
     return errs
 
 
+def step_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    """the config as a run's steps get it: without the keys that only the core reads"""
+    return {k: v for k, v in config.items() if k not in CORE_SETTINGS}
+
+
+def gpu_need(config: Dict[str, Any], name: str, step: Dict[str, Any]) -> int:
+    """the MiB of GPU memory a run's step asks for: the run's config (`gpu_mb.<step>`, which an arm may set), else the step's "gpu_mb"
+    of problem.json; 0 = none declared"""
+    own = (config.get("gpu_mb") or {}).get(name)
+    return step.get("gpu_mb", 0) if own is None else own
+
+
+def gpu_mb_errors(config: Dict[str, Any], steps: Dict[str, Any], where: str) -> List[str]:
+    """what is wrong with the key "gpu_mb" of a composed config: <GPU step of problem.json>: MiB above 0, or null"""
+    table = config.get("gpu_mb") or {}
+    if not isinstance(table, dict):
+        return [f"{where}gpu_mb: an object <step>: MiB of GPU memory"]
+    errs = []
+    for name, mb in table.items():
+        step = steps.get(name)
+        if not isinstance(step, dict) or step.get("gpus", 0) < 1:
+            errs.append(f"{where}gpu_mb.{name}: not a GPU step of problem.json")
+        elif mb is not None and (not isinstance(mb, int) or isinstance(mb, bool) or mb <= 0):
+            errs.append(f"{where}gpu_mb.{name}: MiB above 0, or null (the value of problem.json), got {mb!r}")
+    return errs
+
+
 def card_errors(card: Dict[str, Any], problem: Dict[str, Any], base_config: Optional[Dict[str, Any]] = None) -> List[str]:
     errs = _check(card, CARD_KEYS, "card")
     if errs:
@@ -148,6 +176,8 @@ def card_errors(card: Dict[str, Any], problem: Dict[str, Any], base_config: Opti
             for key in arm.get("needs", {}):
                 if key not in base_config:
                     errs.append(f"card arms.{name}.needs: {key!r} is not a setting of the base config")
+            if "from" not in arm and isinstance(arm.get("set", {}), dict):
+                errs += gpu_mb_errors(merged(base_config, arm.get("set", {})), problem.get("steps", {}), f"card arms.{name}: ")
         for key, ref in arm.get("needs", {}).items():
             if not isinstance(ref, str) or not FROM.match(ref):
                 errs.append(f"card arms.{name}.needs.{key}: E<n>.<arm> (the run of the same seed), got {ref!r}")
@@ -175,8 +205,9 @@ def _same_as_control(card: Dict[str, Any], base: Dict[str, Any]) -> List[str]:
     objects = lambda a: isinstance(a, dict) and "from" not in a and isinstance(a.get("set", {}), dict)   # noqa: E731
     if not objects(ctl):
         return []
+    runs_of = lambda a: step_config(merged(base, a.get("set", {})))                       # noqa: E731
     return [f"card arms.{n}: the same settings as the control {card['control']!r}, nothing is compared" for n, a in card["arms"].items()
-            if n != card["control"] and objects(a) and merged(base, a.get("set", {})) == merged(base, ctl.get("set", {})) and a.get("needs", {}) == ctl.get("needs", {})]
+            if n != card["control"] and objects(a) and runs_of(a) == runs_of(ctl) and a.get("needs", {}) == ctl.get("needs", {})]
 
 
 def parse_card(text: str, where: str = "experiment.md") -> Dict[str, Any]:
