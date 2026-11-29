@@ -883,7 +883,6 @@ def _t_amap():
 
 def selftest():
     torch.manual_seed(0)
-    _t_amap()
     _t_targets()
     _t_tokens()
     _t_labels()
@@ -898,6 +897,7 @@ def selftest():
     _t_out_snap()
     _t_thin()
     _t_pix()
+    _t_amap()                                   # last: the older parts kill the mutants of the head's inputs by an assertion, before this one could crash on them
     print("test_lane_net selftest ok")
 
 

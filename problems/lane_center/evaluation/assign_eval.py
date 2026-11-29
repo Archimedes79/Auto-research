@@ -22,6 +22,7 @@ import torch
 
 from lane_center.training import bflc_paths as BP
 from lane_center.evaluation import qgraph_eval as QE
+from lane_center.net.model import lane_net as LN
 from lane_center.net.model import lane_readout as RO
 from lane_center.net.model import qassign as QA
 from lane_center.net.prep import map_store as MST
@@ -56,7 +57,7 @@ def evaluate(run, geo=False, runs=BP.RUNS, tuned=False):
     assert geo or tuned or "assign" in frames_d[0], f"{run}: its dump holds no assignment (a head without amap): use --geometric"
     params = None
     if tuned:                                                                     # the run's trained geometry (sigma, lambda, c_bin), no learned term
-        st = torch.load(os.path.join(runs, run, "model.pt"), map_location="cpu", weights_only=False)["state"]
+        st = LN.load_checkpoint(os.path.join(runs, run, "model.pt"))["state"]
         params = {k: st[f"amap_asg.{k}"] for k in ("log_sigma", "lam", "c_bin")}
         geo = True
     store = MST.load("val")
