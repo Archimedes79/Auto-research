@@ -1,0 +1,44 @@
+{
+ "run": "E437.forkall_s1",
+ "problem": "lane_center",
+ "experiment": "E437",
+ "arm": "forkall",
+ "seed": 1,
+ "commit": "e6d7476603376b5132adfbf354a2afa495d1f4ee",
+ "tag": "lane_center/E437",
+ "steps": {
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 938.3,
+   "log": "stage2.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 5200,
+   "gpu_free_mb": 10289
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 109.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 10292
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 103.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 03:44:59",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 03:45:38",
+ "ended": "2026-11-29 04:22:23"
+}
