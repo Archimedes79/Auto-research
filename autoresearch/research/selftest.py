@@ -348,6 +348,32 @@ def parts(tmp: str) -> None:
         finally:
             os.mkdir = mkdir
         assert made.endswith("E005_c") and sorted(os.listdir(experiments)) == [".E2.claim", "E001_a", "E003_b", "E004_other", "E005_c"], (made, os.listdir(experiments))
+        # ... nor a number another chat took on its branch (folder E009 there only), in its worktree before a commit (E014) or a snapshot tag
+        # holds (<tag_prefix>/E12)
+        os.environ.pop("GIT_DIR", None)                              # the step-environment check above set it; git here is the repo's own
+
+        def g(*a):
+            subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+        g("init", "-q", "-b", "main")
+        far = os.path.join(experiments, "E009_far")
+        os.mkdir(far)
+        open(os.path.join(far, "experiment.md"), "w").close()
+        g("add", far)
+        g("commit", "-q", "-m", "far")
+        g("branch", "elsewhere")
+        g("rm", "-q", "-r", far)
+        g("commit", "-q", "-m", "gone here")
+        assert launch.new("x", "t", "d").endswith("E010_d"), "E009 lives on the branch elsewhere only"
+        g("tag", f"{p['tag_prefix']}/E12")
+        assert launch.new("x", "t", "e").endswith("E013_e"), "E12 holds a snapshot tag"
+        tree = os.path.join(tmp, "wt_other")
+        g("worktree", "add", "-q", tree, "elsewhere")
+        os.mkdir(os.path.join(tree, "problems", "x", "experiments", "E014_card"))        # a card not committed yet
+        assert launch.new("x", "t", "f").endswith("E015_f"), "E014 is a folder in another worktree"
+        shutil.rmtree(tree)
+        shutil.rmtree(os.path.join(root, ".git"))
+        for d in ("E010_d", "E013_e", "E015_f"):
+            shutil.rmtree(os.path.join(experiments, d))
         # research py starts with -P: the script's folder is not on the module path
         sub = os.path.join(root, "problems", "x", "sub")
         os.makedirs(sub)

@@ -71,6 +71,27 @@ def _numbers(base: str) -> List[int]:
     return [exp_number(m.group(1)) for d in os.listdir(base) for m in [re.match(r"^(E\d+)(_|$)", d)] if m]
 
 
+def _worktree_path(path: str) -> str:
+    """a worktree path as git wrote it, usable here: one written by Windows git (C:/x) is /mnt/c/x under WSL"""
+    m = re.match(r"^([A-Za-z]):/(.*)$", path)
+    return f"/mnt/{m.group(1).lower()}/{m.group(2)}" if m and os.sep == "/" else path
+
+
+def _numbers_elsewhere(base: str, tag_prefix: str) -> List[int]:
+    """the experiment numbers taken beyond this checkout: the folders of `base` on every local and remote-tracking branch, in every other
+    worktree (a card not committed yet) and the snapshot tags <tag_prefix>/E<n>; [] outside a git repository"""
+    root = repo()
+    folder = rel(base, root).replace(os.sep, "/")
+    refs = gitio.git(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", check=False).splitlines()
+    names = [n for r in refs if not r.endswith("/HEAD")
+             for n in gitio.git(root, "ls-tree", "--name-only", r, "--", folder + "/", check=False).splitlines()]
+    names += [t[len(tag_prefix) + 1:] for t in gitio.git(root, "tag", "--list", f"{tag_prefix}/E*", check=False).splitlines()]
+    trees = [_worktree_path(line[len("worktree "):]) for line in gitio.git(root, "worktree", "list", "--porcelain", check=False).splitlines()
+             if line.startswith("worktree ")]
+    names += [d for t in trees for there in [os.path.join(t, folder)] if os.path.isdir(there) for d in os.listdir(there)]
+    return [exp_number(m.group(1)) for n in names for m in [re.match(r"^(?:.*/)?(E\d+)(_|$)", n)] if m]
+
+
 def _new_folder(base: str, n: int, slug: str) -> str:
     """the folder E<n>_<slug> made, '' when the number n is not free. The number must be unique, not the folder name, so its claim (a folder
     .E<n>.claim, which one caller only can make) is held while the folders are looked at and the new one is made"""
@@ -90,13 +111,14 @@ def _new_folder(base: str, n: int, slug: str) -> str:
 
 
 def new(problem: str, title: str, slug: str) -> str:
-    """the next experiment folder with the card template; -> its path. Callers in one checkout never get the same number"""
+    """the next experiment folder with the card template; -> its path. Callers in one checkout never get the same number; numbers taken on
+    another branch (another chat's worktree) or by a snapshot tag are skipped as well"""
     if not re.match(r"^[a-z0-9][a-z0-9_]*$", slug):
         raise ResearchError(f"slug {slug!r}: lower-case letters, digits and _")
     p = load_problem(problem)
     base = os.path.join(problem_dir(problem), "experiments")
     os.makedirs(base, exist_ok=True)
-    n = max(_numbers(base) + [p.get("first_experiment", 1) - 1])
+    n = max(_numbers(base) + _numbers_elsewhere(base, p["tag_prefix"]) + [p.get("first_experiment", 1) - 1])
     with open(TEMPLATE, encoding="utf-8") as f:
         text = f.read()
     path = ""
