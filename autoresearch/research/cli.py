@@ -185,9 +185,13 @@ def build() -> argparse.ArgumentParser:
     s = sub.add_parser("adopt", help="a KEEP arm becomes the champion (the owner's decision)")
     s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm"), s.add_argument("--decision", required=True)
     s.add_argument("--by-hand", default=""), s.add_argument("--tolerance", type=float, default=None, help="default: problem.json evaluate.anchor_tolerance"), s.add_argument("--no-commit", action="store_true")
+    s.add_argument("--recipe", default=None, metavar="JSON",
+                   help="settings (as an arm's \"set\") a run of the base config needs to give this network; required when the arm takes weights from a run")
     s = sub.add_parser("register", help="a measured network as champion or comparison network (the owner's decision)")
     s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm"), s.add_argument("--decision", required=True)
     s.add_argument("--role", choices=("champion", "comparison"), required=True), s.add_argument("--no-commit", action="store_true")
+    s = sub.add_parser("champions", help="write champions/<problem>/README.md again from the records (a decided decision)")
+    s.add_argument("problem"), s.add_argument("--decision", required=True), s.add_argument("--no-commit", action="store_true")
     s = sub.add_parser("test", help="evaluate a finished run once on the holdout split (a TEST log row under a decided decision)")
     s.add_argument("problem"), s.add_argument("run")
     s = sub.add_parser("report", help="build a report again from the records and the stored predictions (into the run root)")
@@ -250,9 +254,11 @@ def run(a: argparse.Namespace) -> Any:
             res["records_commit"] = judge.write(a.problem, a.experiment, res, commit=not a.no_commit)
         return res
     if v == "adopt":
-        return adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit)
+        return adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit, recipe=a.recipe)
     if v == "register":
         return adopt_mod.register(a.problem, a.experiment, a.arm, a.decision, a.role, commit=not a.no_commit)
+    if v == "champions":
+        return adopt_mod.write_readme(a.problem, a.decision, commit=not a.no_commit)
     if v == "test":
         return launch.test(a.problem, a.run)
     if v == "report":

@@ -20,18 +20,33 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
         verdict.json; one commit of the records   (the rule: judge.RULE and spec.RULE_SPEC)
         |
  adopt (the owner's decision): a KEEP must come out again, judged once more from the records (minutes; not by hand) -> the arm's settings
-        become the defaults of the base config (its code is committed, default off, before the start) -> anchor: the evaluation step of the
-        arm's runs repeated with the working tree's code gives their numbers (the stored weights predict again, or - lane_center - the stored
-        predictions are scored again; the new defaults are not run: that needs a new run) -> champions/<problem>/, one commit (a failure
-        before the commit leaves base config and champions/ as they were)
- register (the owner's decision): a measured network (kind measure, verdict DONE) as champion or comparison network
-        (adopt and register need the seeds' run folders)
+        become the defaults of the base config (its code is committed, default off, before the start). A setting that takes weights from a
+        stored run is never written: such an arm needs --recipe '<json>', the settings a run of the base config needs to give this network.
+        The new base config must be what the runs ran, except in what --recipe names -> anchor: the evaluation step of the arm's runs
+        repeated with the working tree's code gives their numbers (the stored weights predict again, or - lane_center - the stored
+        predictions are scored again; the new defaults are not run: that needs a new run) -> champions/<problem>/ (facts with the recipe;
+        the README written from the records), one commit of base config and champion files (a failure before the commit leaves them as
+        they were)
+ register (the owner's decision): a measured network (kind measure, verdict DONE) as champion or comparison network; as champion only
+        when the base config says what its runs ran
+        (adopt and register need the seeds' run folders; as champion both need a base config without uncommitted changes)
 ```
+
+**The champion.** Its state has one source, `champions/<problem>/`: a problem's `PROBLEM.md` points there and copies no numbers. The base
+config holds its recipe, and `tests` fails when the two say something else; a change of the recipe is measured and registered. A setting
+only one of the two has must be off there (null, 0, false, empty, a section with `enabled` off), so a new option that enters the code
+default-off changes nothing. Not compared: `_about`, `_weights_from`, `name`, `seed`, `out_root`, `gpu_mb`, `workers` at any depth, a
+section both switch off, and a setting by which a champion's run took weights over while the base config takes none.
+**Settings that take weights** from a stored run are the ones the base config lists in `_weights_from` (nested: `"stage2.head_run"`), and
+every value that starts with `runs/` or `{runs}/`: a problem adds a new such option to the list in the commit that adds the option. What
+they delivered is in the weights only, so the champions `README.md` and the `tests` row say "imported": no run shows that the base config
+trains them. A base config that itself names a run (a warm start that belongs to the recipe) changes by hand and a `register`.
 
 ## Upkeep
 | verb | what |
 |---|---|
-| `tests <p> [--only text]` | the problem's own tests (`problem.json` `tests`: modules of its package, started with `-P -m`) with its interpreter and module path and, when it has `training/architecture.json`, the drawing against the code; after any change of the problem's code |
+| `tests <p> [--only text]` | the problem's own tests (`problem.json` `tests`: modules of its package, started with `-P -m`) with its interpreter and module path and, when it has `training/architecture.json`, the drawing against the code; with a registered champion, the base config against its recipe and `champions/<p>/README.md` against the records; after any change of the problem's code |
+| `champions <p> --decision D<n>` | writes `champions/<p>/README.md` again from the records, when its form changed (`adopt` and `register` write it themselves) |
 | `py <p> [python arguments]` | python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from any folder (`py toy -m toy.tests.test_toy --quick`), with `-P`; a diagnostic, never a run |
 | `anchor <p> <run>` | a finished run's evaluation step run again with the working tree: do its numbers come out (`anchor_tolerance`)? It covers what that step runs: a problem that predicts in a step of its own (`lane_center`) re-scores the stored predictions, so a change of its network needs a new run |
 | `compare <p> <run> <run>` | two finished runs side by side: a diagnostic, never a verdict |
@@ -49,7 +64,7 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
 |---|---|
 | `problem.json` | name, tag prefix, python environment, base config, steps (a step that writes into a subfolder of the run folder names it, `dir`: its `log.jsonl` and `CONTROL` are there), default steps, score, guards, control floor, evaluation split and metrics, holdout, protected files, its tests (`tests`). Schema: `spec.py`, `PROBLEM_KEYS` |
 | `__init__.py`, empty, in the problem folder and every code folder | the problem is one package named like its folder: `from <problem>.net.model.net import DiscNet`; steps and tests are modules (`{python} -P -m <problem>.<module>`), nothing edits `sys.path`. Checked by `pkgcheck.py`: `check` and `start` refuse a violation (with the problem's interpreter), and the problem's own test calls it. The key `pythonpath` and script paths serve only the snapshots of before the packages (judged and resumed as they were); in a package that key is refused |
-| the base config | every setting an arm may change; has `name`, `seed`, `out_root` |
+| the base config | every setting an arm may change; has `name`, `seed`, `out_root`; lists in `_weights_from` the settings that take weights from a stored run (see "The champion") |
 | `training/train.py` (or other steps) | reads one composed config (json path as its argument), writes `log.jsonl` and checkpoints into its run folder; exit 0 done, 75 stopped (`trainkit` keeps this contract) |
 | `evaluation/adapter.py` + `evaluation/evaluation.json` | the `Evaluation` adapter: source, subject, task (metrics with additive counts, views); the core gives defaults for the rest (`Evaluation/defaults.py`) |
 | `experiments/E###_slug/experiment.md` | the card: a fenced `json card` block (schema: `spec.py`, `CARD_KEYS`; template: `../templates/experiment.md`), then the text |
@@ -63,7 +78,7 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
 | `runs/<run>/result.json` (`test.json`, written once) | the evaluation step (of `test`) | numbers, per-scene score, identities, where the counts and predictions are, what scored them (`evaluation`: ground truth and its signature, evaluator, the hash of the engine's files that shape a number `engine` (`evaluate.ENGINE`), torch / CUDA `runtime`, the source's `scenes_hash` when it names one) |
 | `verdict.json` | the judge | the verdict, effect and interval, control check, guards, the rule as frozen, the bootstrap draws (`boot`), the judge's own code (`judge_code`, with the hash of the rule), a rule accepted by hand (`rule_changed`: what changed, the reason, the decided decision) |
 | `ledger.csv` | `index` | generated from the above, never edited |
-| `champions/<problem>/` | `adopt`, `register` | champion and comparison networks (`../../champions/README.md`) |
+| `champions/<problem>/` | `adopt`, `register` (the README also `champions`) | champion and comparison networks (`../../champions/README.md`) |
 
 ## Rules the code enforces
 - The rule is what the tag holds: the evaluation step and the judge read card and `problem.json` from the snapshot; later edits do not count.
