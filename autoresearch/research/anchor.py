@@ -15,11 +15,12 @@ import sys
 import tempfile
 import traceback
 
-from research.paths import read_json, record_dir, run_dir
+from research import records
+from research.paths import read_json, run_dir
 
 
 def main(problem: str, rid: str, tolerance: float = 0.0) -> int:
-    rec = read_json(os.path.join(record_dir(problem, rid), "result.json"))
+    rec = read_json(records.path(problem, rid, "result.json"))
     tmp = tempfile.mkdtemp(prefix=f"anchor_{rid}_")
     os.environ["RESEARCH_EVAL_OUT"] = tmp                       # Evaluation.defaults.out: a fresh place, so nothing stored is reused
     try:

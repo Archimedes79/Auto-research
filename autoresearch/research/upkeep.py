@@ -1,6 +1,6 @@
 """tests, py, anchor, compare, clean: the upkeep of a problem's code and runs.
 
-tests    the problem's own tests (problem.json "tests": modules of the problem, started with -P -m) and, when it has a
+tests    the problem's own tests (problem.json "tests", with --all also "tests_slow": modules of the problem, started with -P -m) and, when it has a
          training/architecture.json, the drawing check against the code (reporter/archdraw.py check), each with the problem's interpreter
          and module path (paths.module_path of the working tree) from its folder, in a session of its own; passed =
          exit 0 and no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints
@@ -32,10 +32,10 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional
 
-from research import adopt, gates, spec
+from research import adopt, gates, records, spec
 from research.launch import load_problem
-from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, interpreter, module_path, parse_run, problem_dir,
-                            read_json, record_dir, rel, repo, runs_root, write_json)
+from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run, problem_dir,
+                            read_json, rel, repo, runs_root, write_json)
 from research.worker import step_alive
 
 DRAWING = "training/architecture.json"                                  # a problem's system drawing (reporter/archdraw.py)
@@ -45,15 +45,17 @@ def _env(problem: str) -> Dict[str, str]:
     return child_env(RESEARCH_REPO=repo(), RESEARCH_RUNS=runs_root(problem), PYTHONPATH=module_path(repo(), problem))
 
 
-def tests(problem: str, only: str = "", timeout: float = 3600) -> Dict[str, Any]:
+def tests(problem: str, only: str = "", timeout: float = 3600, slow: bool = False) -> Dict[str, Any]:
     p = load_problem(problem)
-    checks = [(t, t.split()) for t in p.get("tests", [])]                # name -> the arguments of the interpreter
+    listed = p.get("tests", []) + (p.get("tests_slow", []) if slow else [])
+    checks = [(t, t.split()) for t in listed]                            # name -> the arguments of the interpreter
     if os.path.isfile(os.path.join(problem_dir(problem), DRAWING)):
         checks.append((f"archdraw check {DRAWING}", [os.path.join(CORE, "reporter", "archdraw.py"), "check", DRAWING]))
     checks = [(name, args) for name, args in checks if only in name]
     own = [(name, wrong) for name, wrong in adopt.checks(problem) if only in name]       # the registered champion, looked at here
     if not checks and not own:
-        raise ResearchError(f"problem.json of {problem} lists no test{' matching ' + repr(only) if only else ''} (key \"tests\")")
+        keys = '"tests", or "tests_slow" with --all' if p.get("tests_slow") and not slow else '"tests"'
+        raise ResearchError(f"problem.json of {problem} lists no test{' matching ' + repr(only) if only else ''} (key {keys})")
     rows = [{"test": name, "passed": not wrong, "exit": int(bool(wrong)), "seconds": 0.0, "last": wrong[:600]} for name, wrong in own]
     for name, args in checks:
         t0 = time.time()
@@ -100,7 +102,7 @@ def compare(problem: str, a: str, b: str, boot: int = 2000) -> Dict[str, Any]:
     ids = {}
     for rid in (a, b):
         try:
-            ids[rid] = read_json(os.path.join(record_dir(problem, rid), "result.json"))["evaluation"]["id"]
+            ids[rid] = read_json(records.path(problem, rid, "result.json"))["evaluation"]["id"]
         except (OSError, KeyError, ValueError):
             raise ResearchError(f"{rid} has no result.json") from None
     q = {"score": p["score"]["metric"], "guards": [g["metric"] for g in p.get("guards", [])], "boot": boot, "control": {"0": ids[a]}, "variant": {"0": ids[b]}}
@@ -176,8 +178,8 @@ def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> s
         if ref in refs:
             return f"the card of {refs[ref]} names {ref} (from, needs or a {{runs}} path)"
     try:
-        rec = record_dir(problem, rid)
-        status = read_json(os.path.join(rec, "run.json")).get("status")
+        status = read_json(records.path(problem, rid, "run.json")).get("status")
+        folder = experiment_dir(problem, exp)
     except (OSError, ValueError, ResearchError):
         return "no readable record (experiment folder, run.json)"
     if status not in FINISHED:
@@ -185,7 +187,7 @@ def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> s
     if step_alive(problem, rid):
         return "its step still runs (step.pid)"
     try:
-        verdict = read_json(os.path.join(os.path.dirname(os.path.dirname(rec)), "verdict.json"))
+        verdict = read_json(os.path.join(folder, "verdict.json"))
     except OSError:
         return f"{exp} has no verdict"
     except ValueError:

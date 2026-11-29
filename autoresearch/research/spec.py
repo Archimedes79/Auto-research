@@ -16,13 +16,13 @@ PROBLEM_KEYS = {
     "name": (str, True), "tag_prefix": (str, True), "python": (str, True), "config": (str, True),
     "steps": (dict, True), "default_steps": (list, True), "score": (dict, True), "evaluate": (dict, True),
     "guards": (list, False), "control_floor": (dict, False), "holdout": (list, False), "protected": (list, False),
-    "data": (str, False), "first_experiment": (int, False), "test_steps": (list, False), "pythonpath": (list, False), "tests": (list, False),
-    "note": (str, False),
+    "data": (str, False), "first_experiment": (int, False), "test_steps": (list, False), "tests": (list, False),
+    "tests_slow": (list, False), "note": (str, False),
 }
 # data: read by no code (a note of the file that names the problem's data); kept because lane_center's problem.json and its snapshots carry it
 # test_steps: the steps a TEST evaluation of a finished run runs (default ["evaluate"]; a problem that predicts in a step of its own names it too)
 # tests: the problem's own tests, "<problem>.<folders>.<module> [args]" (`research tests`: each with the problem's interpreter and module path,
-# started with -P -m); a problem that is no package yet names "script.py [args]" relative to its folder, and "pythonpath" for its flat imports
+# started with -P -m), or "script.py [args]" relative to its folder; tests_slow: the same, run by `research tests --all` only
 CONFIG_KEYS = ("name", "seed", "out_root")                 # every base config has them: the run's name, its seed and where it writes
 CORE_SETTINGS = ("gpu_mb",)                                  # config keys only the core reads: a base config may list them, arms may set them, no step sees them
 STEP_KEYS = {"run": ((list, str), True), "gpus": (int, False), "gpu_mb": (int, False), "dir": (str, False), "note": (str, False)}
@@ -64,13 +64,10 @@ def _check(obj: Any, keys: Dict[str, Tuple[Any, bool]], where: str) -> List[str]
     return errs
 
 
-def problem_errors(p: Dict[str, Any], folder_name: str = "", packaged: bool = False) -> List[str]:
-    """`packaged`: the problem's folder holds an __init__.py (paths.is_package)"""
+def problem_errors(p: Dict[str, Any], folder_name: str = "") -> List[str]:
     errs = _check(p, PROBLEM_KEYS, "problem.json")
     if errs:
         return errs
-    if packaged and "pythonpath" in p:
-        errs.append('problem.json: "pythonpath" in a problem that is a package: its module path is problems/ and the key would be ignored, remove it')
     if folder_name and p["name"] != folder_name:
         errs.append(f"problem.json: name {p['name']!r} is not the folder name {folder_name!r}")
     if not NAME.match(p["name"]) or not NAME.match(p["tag_prefix"]):
@@ -101,12 +98,13 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "", packaged: bool = Fa
             errs.append(f"problem.json guards[{i}]: exactly one of min, max, max_drop")
     if p["evaluate"].get("split") in p.get("holdout", []):
         errs.append("problem.json: the evaluation split is a holdout split")
-    for t in p.get("tests", []):
-        first = t.split(" ")[0] if isinstance(t, str) else ""
-        module = first == p["name"] or first.startswith(p["name"] + ".")
-        if not (module or first.endswith(".py")) or first.startswith(("/", "..")):
-            errs.append(f"problem.json tests: a module of the problem ({p['name']}.<folders>.<module>) or a script relative to its folder, and its "
-                        f"arguments, got {t!r}")
+    for key in ("tests", "tests_slow"):
+        for t in p.get(key, []):
+            first = t.split(" ")[0] if isinstance(t, str) else ""
+            module = first == p["name"] or first.startswith(p["name"] + ".")
+            if not (module or first.endswith(".py")) or first.startswith(("/", "..")):
+                errs.append(f"problem.json {key}: a module of the problem ({p['name']}.<folders>.<module>) or a script relative to its folder, "
+                            f"and its arguments, got {t!r}")
     return errs
 
 

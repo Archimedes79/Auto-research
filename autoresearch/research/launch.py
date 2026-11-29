@@ -3,8 +3,8 @@
 check = the card and problem.json against their schemas, a hold, the references, the rule script, the card against its snapshot; before
 the first start also the code: committed, and in the package style (pkgcheck.py).
 start = check -> the snapshot (one commit + tag <prefix>/E<n> per experiment; a later start of the same experiment reuses it and refuses a card
-that changed since) -> per run config.json and run.json in the records -> one worker process per run. Runs that exist are not started again
-(a stopped or failed run is continued with `resume`)."""
+that changed since) -> per run config.json and run.json in the records (in the run root until `judge --write`: records.py) -> one worker
+process per run. Runs that exist are not started again (a stopped or failed run is continued with `resume`)."""
 from __future__ import annotations
 
 import json
@@ -15,9 +15,9 @@ import sys
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from research import gates, gitio, spec
-from research.paths import (CORE, ResearchError, child_env, core_step, exp_number, experiment_dir, is_package, module_path, problem_dir, read_json,
-                            record_dir, rel, repo, run_dir, run_id, runs_root, write_json)
+from research import gates, gitio, records, spec
+from research.paths import (CORE, ResearchError, child_env, core_step, exp_number, experiment_dir, module_path, problem_dir, read_json,
+                            rel, repo, run_dir, run_id, runs_root, write_json)
 
 SNAPSHOT_PATHS = ("autoresearch", "GtGenerator", "datasets")       # besides the problem's own folder: the code a run may import
 
@@ -29,7 +29,7 @@ def load_problem(problem: str, root: Optional[str] = None, at: Optional[str] = N
         p = json.loads(gitio.show(root or repo(), at, rel(path, root)) if at else open(path, encoding="utf-8").read())
     except ValueError as e:
         raise ResearchError(f"{path}: not json ({e})") from None
-    errs = spec.problem_errors(p, problem, packaged=not at and is_package(root or repo(), problem))
+    errs = spec.problem_errors(p, problem)
     if errs:
         raise ResearchError("\n".join(errs))
     return p
@@ -71,6 +71,27 @@ def _numbers(base: str) -> List[int]:
     return [exp_number(m.group(1)) for d in os.listdir(base) for m in [re.match(r"^(E\d+)(_|$)", d)] if m]
 
 
+def _worktree_path(path: str) -> str:
+    """a worktree path as git wrote it, usable here: one written by Windows git (C:/x) is /mnt/c/x under WSL"""
+    m = re.match(r"^([A-Za-z]):/(.*)$", path)
+    return f"/mnt/{m.group(1).lower()}/{m.group(2)}" if m and os.sep == "/" else path
+
+
+def _numbers_elsewhere(base: str, tag_prefix: str) -> List[int]:
+    """the experiment numbers taken beyond this checkout: the folders of `base` on every local and remote-tracking branch, in every other
+    worktree (a card not committed yet) and the snapshot tags <tag_prefix>/E<n>; [] outside a git repository"""
+    root = repo()
+    folder = rel(base, root).replace(os.sep, "/")
+    refs = gitio.git(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", check=False).splitlines()
+    names = [n for r in refs if not r.endswith("/HEAD")
+             for n in gitio.git(root, "ls-tree", "--name-only", r, "--", folder + "/", check=False).splitlines()]
+    names += [t[len(tag_prefix) + 1:] for t in gitio.git(root, "tag", "--list", f"{tag_prefix}/E*", check=False).splitlines()]
+    trees = [_worktree_path(line[len("worktree "):]) for line in gitio.git(root, "worktree", "list", "--porcelain", check=False).splitlines()
+             if line.startswith("worktree ")]
+    names += [d for t in trees for there in [os.path.join(t, folder)] if os.path.isdir(there) for d in os.listdir(there)]
+    return [exp_number(m.group(1)) for n in names for m in [re.match(r"^(?:.*/)?(E\d+)(_|$)", n)] if m]
+
+
 def _new_folder(base: str, n: int, slug: str) -> str:
     """the folder E<n>_<slug> made, '' when the number n is not free. The number must be unique, not the folder name, so its claim (a folder
     .E<n>.claim, which one caller only can make) is held while the folders are looked at and the new one is made"""
@@ -90,13 +111,14 @@ def _new_folder(base: str, n: int, slug: str) -> str:
 
 
 def new(problem: str, title: str, slug: str) -> str:
-    """the next experiment folder with the card template; -> its path. Callers in one checkout never get the same number"""
+    """the next experiment folder with the card template; -> its path. Callers in one checkout never get the same number; numbers taken on
+    another branch (another chat's worktree) or by a snapshot tag are skipped as well"""
     if not re.match(r"^[a-z0-9][a-z0-9_]*$", slug):
         raise ResearchError(f"slug {slug!r}: lower-case letters, digits and _")
     p = load_problem(problem)
     base = os.path.join(problem_dir(problem), "experiments")
     os.makedirs(base, exist_ok=True)
-    n = max(_numbers(base) + [p.get("first_experiment", 1) - 1])
+    n = max(_numbers(base) + _numbers_elsewhere(base, p["tag_prefix"]) + [p.get("first_experiment", 1) - 1])
     with open(TEMPLATE, encoding="utf-8") as f:
         text = f.read()
     path = ""
@@ -153,7 +175,11 @@ def check(problem: str, exp_id: str) -> Dict[str, Any]:
             errors.append("the code is not committed (a run executes a commit, and an experiment's code is committed default-off before its start): "
                           + ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else ""))
         errors += style_errors(problem, p)
-    return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12]}
+    from research import adopt                                       # adopt reads cards through this module
+    why = adopt.open_recipe(problem)
+    warnings = [f"the champion's recipe is open: the base config an arm starts from is not the champion's network ({why[:300]})"] if why else []
+    return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12],
+            **({"warnings": warnings} if warnings else {})}
 
 
 def style_errors(problem: str, p: Dict[str, Any]) -> List[str]:
@@ -200,17 +226,17 @@ def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds
     cfg = base_config(problem, p, at=commit)
     started, skipped = [], []
     for rid, arm, seed in todo:
-        rec = record_dir(problem, rid)
-        if os.path.exists(os.path.join(rec, "run.json")):
-            skipped.append(f"{rid} ({read_json(os.path.join(rec, 'run.json')).get('status')})")
+        if records.exists(problem, rid, "run.json"):
+            skipped.append(f"{rid} ({read_json(records.path(problem, rid, 'run.json')).get('status')})")
             continue
+        rec = records.live(problem, rid)                         # in the run root until `judge --write` copies it into git
         write_json(os.path.join(rec, "config.json"), spec.compose(cfg, card, arm, seed, rid))
         write_json(os.path.join(rec, "run.json"), {"run": rid, "problem": problem, "experiment": exp_id, "arm": arm, "seed": seed,
                                                     "commit": commit, "tag": c["tag"], "steps": {s: {"status": "pending"} for s in spec.steps_of(card, p)},
                                                     "status": "queued", "created": time.strftime("%Y-%m-%d %H:%M:%S")})
         started.append(rid)
-        if spawn:
-            spawn_worker(problem, rid)
+    for rid in started if spawn else []:                         # every record first: a run that needs another finds it queued, not missing
+        spawn_worker(problem, rid)
     return {"tag": c["tag"], "commit": commit[:12], "started": started, "skipped": skipped}
 
 
@@ -230,11 +256,10 @@ def test(problem: str, rid: str, spawn: bool = True) -> Dict[str, Any]:
     why = gates.test_refusal(problem, rid)
     if why:
         raise ResearchError(f"TEST refused: {why}")
-    rec = record_dir(problem, rid)
-    run = read_json(os.path.join(rec, "run.json"))
+    run = read_json(records.path(problem, rid, "run.json"))
     if run.get("status") != "ok":
         raise ResearchError(f"{rid} is {run.get('status')}: only a finished run is evaluated on TEST")
-    if os.path.exists(os.path.join(rec, "test.json")):
+    if records.exists(problem, rid, "test.json"):
         raise ResearchError(f"{rid} has a TEST result already: a TEST use is once")
     if spawn:
         spawn_worker(problem, rid, ["--test"])

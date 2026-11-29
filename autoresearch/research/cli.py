@@ -11,18 +11,16 @@ import time
 from typing import Any, Dict, List
 
 from research import adopt as adopt_mod
-from research import gates, index, judge, launch, worker
-from research.paths import (RUN_ID, ResearchError, experiment_dir, machine, machine_file, parse_run, problem_dir, read_json, record_dir, rel,
-                            repo, run_dir, write_json)
+from research import gates, index, judge, launch, records, worker
+from research.paths import ResearchError, machine, machine_file, parse_run, problem_dir, read_json, rel, repo, run_dir, write_json
 
 
 def _runs(problem: str, target: str) -> List[str]:
-    """the run ids a target names: one run, or every run of an experiment (other entries of its runs/ folder are no runs)"""
+    """the run ids a target names: one run, or every run of an experiment with records (in git or in the run root)"""
     if "." in target:
         parse_run(target)
         return [target]
-    folder = os.path.join(experiment_dir(problem, target), "runs")
-    return sorted(d for d in os.listdir(folder) if RUN_ID.match(d)) if os.path.isdir(folder) else []
+    return records.runs(problem, target)
 
 
 def _step_dirs(problem: str, commit: str, cache: Dict[str, Dict[str, str]]) -> Dict[str, str]:
@@ -60,8 +58,8 @@ def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
     for exp in exps:
         for rid in _runs(problem, target if target and "." in target else exp):
             try:
-                run = read_json(os.path.join(record_dir(problem, rid), "run.json"))
-            except (OSError, ValueError):
+                run = read_json(records.path(problem, rid, "run.json"))
+            except (OSError, ValueError, ResearchError):
                 continue
             beat = ""
             try:
@@ -75,7 +73,7 @@ def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
 
 
 def _run_record(problem: str, rid: str) -> Dict[str, Any]:
-    path = os.path.join(record_dir(problem, rid), "run.json")
+    path = records.path(problem, rid, "run.json")
     if not os.path.isfile(path):
         raise ResearchError(f"no run {rid}: {rel(path)} is missing (`research status {problem}` lists the runs)")
     return read_json(path)
@@ -130,18 +128,19 @@ def resume(problem: str, target: str, failed: bool = False) -> List[str]:
     """start the worker again for stopped runs (and failed ones with --failed); finished steps are skipped, a training resumes from its checkpoint"""
     if gates.hold_refusal(problem):
         raise ResearchError(gates.hold_refusal(problem))
+    runs = {rid: _run_record(problem, rid) for rid in _runs(problem, target)}
+    live = [rid for rid in runs if worker.step_alive(problem, rid)]
+    if live:                                                     # checked for all before any is touched
+        raise ResearchError(f"a step of {', '.join(live)} still runs (pid in the run folder's step.pid): stop it first; nothing was resumed")
     done = []
-    for rid in _runs(problem, target):
-        path = os.path.join(record_dir(problem, rid), "run.json")
-        run = _run_record(problem, rid)
-        if worker.step_alive(problem, rid):
-            raise ResearchError(f"{rid}: a step of it still runs (pid in {os.path.join(run_dir(problem, rid), 'step.pid')}): stop it first")
+    for rid, run in runs.items():
         orphan = run.get("status") == "running" and heartbeat_age(problem, rid) > STALE_S       # its worker died (a reboot, a killed WSL)
         if run.get("status") in ("stopped", "queued") or orphan or (failed and run.get("status") == "failed"):
             run.update(status="queued", resumed=time.strftime("%Y-%m-%d %H:%M:%S"))      # not a final state any more: the worker takes it from here
-            write_json(path, run)
-            launch.spawn_worker(problem, rid)
+            write_json(os.path.join(records.opened(problem, rid), "run.json"), run)
             done.append(rid)
+    for rid in done:                                             # every record first: a run that needs another finds it queued, not stopped
+        launch.spawn_worker(problem, rid)
     return done
 
 
@@ -182,13 +181,19 @@ def build() -> argparse.ArgumentParser:
     s.add_argument("--rule-changed", default="", metavar="WHY",
                    help="judge with today's rule although the snapshot's differs (by hand, with --decision: both go into the verdict)")
     s.add_argument("--decision", default="", help="the decided decision that allows --rule-changed")
-    s = sub.add_parser("adopt", help="a KEEP arm becomes the champion (the owner's decision)")
-    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm"), s.add_argument("--decision", required=True)
+    s = sub.add_parser("review", help="record the reviewer's report on an arm (sections '## Numbers' and '## Pictures') and its verdict")
+    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm")
+    s.add_argument("--verdict", choices=("accept", "doubt", "reject"), required=True), s.add_argument("--report", required=True, metavar="FILE")
+    s.add_argument("--by", required=True, help="who reviewed (ar-critic)"), s.add_argument("--no-commit", action="store_true")
+    s = sub.add_parser("adopt", help="a KEEP arm becomes the champion (on an accepting review, or the owner's decision)")
+    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm")
+    s.add_argument("--decision", default="", help="the owner's decided decision, for every case of doubt; without it an accepting review declares")
     s.add_argument("--by-hand", default=""), s.add_argument("--tolerance", type=float, default=None, help="default: problem.json evaluate.anchor_tolerance"), s.add_argument("--no-commit", action="store_true")
     s.add_argument("--recipe", default=None, metavar="JSON",
-                   help="settings (as an arm's \"set\") a run of the base config needs to give this network; required when the arm takes weights from a run")
-    s = sub.add_parser("register", help="a measured network as champion or comparison network (the owner's decision)")
-    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm"), s.add_argument("--decision", required=True)
+                   help="settings (as an arm's \"set\") a run of the base config needs to give this network, for an arm that takes weights from a run; without it the recipe stays open")
+    s = sub.add_parser("register", help="a measured network as champion or comparison network (on an accepting review, or the owner's decision)")
+    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm")
+    s.add_argument("--decision", default="", help="the owner's decided decision, for every case of doubt; without it an accepting review declares")
     s.add_argument("--role", choices=("champion", "comparison"), required=True), s.add_argument("--no-commit", action="store_true")
     s = sub.add_parser("champions", help="write champions/<problem>/README.md again from the records (a decided decision)")
     s.add_argument("problem"), s.add_argument("--decision", required=True), s.add_argument("--no-commit", action="store_true")
@@ -198,6 +203,7 @@ def build() -> argparse.ArgumentParser:
     s.add_argument("problem"), s.add_argument("folder"), s.add_argument("--strict", action="store_true")
     s = sub.add_parser("tests", help="the problem's own tests (problem.json \"tests\") with its interpreter and module path; exit 1 when one fails")
     s.add_argument("problem"), s.add_argument("--only", default="", help="only the tests whose name contains this text")
+    s.add_argument("--all", action="store_true", help="the slow tests too (problem.json \"tests_slow\"): before a merge into main and a push")
     s = sub.add_parser("py", help="python by hand with the problem's interpreter and module path, e.g. `py toy -m toy.tests.test_toy --quick`")
     s.add_argument("problem"), s.add_argument("args", nargs=argparse.REMAINDER, help="the arguments of python")
     s = sub.add_parser("anchor", help="evaluate a finished run again with the working tree's code: do its numbers still come out?")
@@ -253,6 +259,8 @@ def run(a: argparse.Namespace) -> Any:
         if a.write and res["verdict"] == "DONE":
             res["records_commit"] = judge.write(a.problem, a.experiment, res, commit=not a.no_commit)
         return res
+    if v == "review":
+        return adopt_mod.review(a.problem, a.experiment, a.arm, a.verdict, a.report, a.by, commit=not a.no_commit)
     if v == "adopt":
         return adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit, recipe=a.recipe)
     if v == "register":
@@ -269,7 +277,7 @@ def run(a: argparse.Namespace) -> Any:
         if v == "py":
             sys.exit(upkeep.py(a.problem, a.args))
         if v == "tests":
-            res = upkeep.tests(a.problem, a.only)
+            res = upkeep.tests(a.problem, a.only, slow=a.all)
             if not res["passed"]:
                 raise ResearchError("failed:\n" + "\n".join(f"  {r['test']} (exit {r['exit']}): {r['last']}" for r in res["tests"] if not r["passed"]))
             return res

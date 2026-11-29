@@ -2,8 +2,8 @@
 run it (`python -P -m research.pkgcheck <problem folder>` with the problem's interpreter: the violations as json); a problem's own layering
 test calls it too and adds its layer table (`imports` gives the edges) and the check of what is loaded (`identity_errors`). Standard library only.
 
-P1 packages      every folder from a module up to the problem folder holds an __init__.py, and it is empty; problem.json has no
-                 "pythonpath"; a step is `{python} -P -m <problem>.<module> ...`, a test `<problem>.<module> [args]`
+P1 packages      every folder from a module up to the problem folder holds an __init__.py, and it is empty; a step is
+                 `{python} -P -m <problem>.<module> ...`, a test `<problem>.<module> [args]`
 P2 one name      a module of the problem is imported absolutely, as <problem>.<folders>.<module>, also through importlib.import_module
                  with a fixed name: not flat (`import qgraph`), not from the problem folder (`from net.model import x`), not relative,
                  not through the repository (`problems.<p>`, `autoresearch.<x>`); it exists; and no other problem's package is imported
@@ -64,13 +64,12 @@ def _layout(problem_dir: str, name: str, py: List[str]) -> List[str]:
              for f in py if os.path.basename(f) == "__init__.py" and os.path.getsize(os.path.join(problem_dir, f)) > 0]
     with open(os.path.join(problem_dir, "problem.json"), encoding="utf-8") as fh:
         p = json.load(fh)
-    if "pythonpath" in p:
-        errs.append('problem.json: the key "pythonpath" (a package needs no search path)')
     for step, s in p.get("steps", {}).items():
         run = s.get("run") if isinstance(s, dict) else None
         if isinstance(run, list) and not (run[:3] == ["{python}", "-P", "-m"] and str(run[3:4] and run[3]).startswith(name + ".")):
             errs.append(f"problem.json steps.{step}: `{' '.join(map(str, run[:4]))}` is not `{{python}} -P -m {name}.<module>`")
-    errs += [f"problem.json tests: {t!r} is not `{name}.<module> [args]`" for t in p.get("tests", []) if not str(t).startswith(name + ".")]
+    errs += [f"problem.json {key}: {t!r} is not `{name}.<module> [args]`" for key in ("tests", "tests_slow") for t in p.get(key, [])
+             if not str(t).startswith(name + ".")]
     return errs
 
 
