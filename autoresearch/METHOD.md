@@ -17,6 +17,9 @@ measures and refuses; the files are the memory; git keeps what ran.
 Several experiments run at once (the machine's GPU slots decide). An arm of a card can reuse stored runs (`from`) or build on one
 (`needs`). INCONCLUSIVE means: add a seed; TIE: take the cheaper variant; INVALID: fix the control or the comparison first.
 
+Once an experiment's question is settled, an arm that is neither adopted nor kept by the owner's decision loses its switch: code, config
+key and tests go in a commit of their own; the records and the experiment's tag keep what ran (D176).
+
 ## Hard rules (the code enforces them; everything else is a default)
 1. **TEST** opens only for a run named in the problem's `TEST_LOG.md` under a decided decision (`research test`; the evaluation step and every read through `Evaluation` check the log again, and the evaluation step writes a run's `test.json` once). A design sees TEST once; what was chosen on TEST is in-sample and labelled so.
 2. **Protected files** change only under a grant of a decided decision (`research grant`): the Claude settings, the hook and the gate code, `champions/`, every problem's `TEST_LOG.md` and `problem.json`, and what a problem's `protected` list names (the root list: `ROOT_PROTECTED` in `research/gates.py`). The hook `research/hook.py` refuses every other edit of them, and of the machine's state folder where the grants are, through the editing tools.
