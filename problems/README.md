@@ -1,7 +1,8 @@
 # problems - one folder per research problem
 
-Each is run by the core (`python3 -m research <verb> <problem>`, [`../autoresearch/research/README.md`](../autoresearch/research/README.md));
-its best networks are in `../champions/<name>/`. A new problem: [`../autoresearch/EXTENDING.md`](../autoresearch/EXTENDING.md).
+Each is run by the core (`python3 -m research <verb> <problem>`, [`../autoresearch/README.md`](../autoresearch/README.md));
+its best networks are in `../champions/<name>/`. A new problem: `research new-problem` ([`../autoresearch/REFERENCE.md`](../autoresearch/REFERENCE.md),
+"Extending").
 
 | folder | problem |
 |---|---|
@@ -11,7 +12,7 @@ its best networks are in `../champions/<name>/`. A new problem: [`../autoresearc
 
 ## What a problem folder holds
 Code and text only; data and run outputs are in the two roots of the machine file (`research machine`). What each file must hold for the
-core: [`../autoresearch/research/REFERENCE.md`](../autoresearch/research/REFERENCE.md), "Files a problem writes".
+core: [`../autoresearch/REFERENCE.md`](../autoresearch/REFERENCE.md), "Files a problem writes".
 
 ```
 <name>/

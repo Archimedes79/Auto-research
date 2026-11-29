@@ -28,4 +28,4 @@ The champion and its numbers: `champions/<name>/`. Here only what it is and what
 |---|---|---|
 
 ## Problem-specific workflow
-- anything that deviates from `autoresearch/METHOD.md` (extra gates, special protocols)
+- anything that deviates from `autoresearch/README.md` (extra gates, special protocols)

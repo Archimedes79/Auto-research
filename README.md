@@ -16,10 +16,8 @@ Git holds code and text. Data and run outputs are where the machine file `~/.res
 distribution). The system before the restructure of 2026-11-27, with its experiments and records, is the git tag `v1`.
 
 ## Start here
-- The method and its hard rules: [`autoresearch/METHOD.md`](autoresearch/METHOD.md). The commands:
-  [`autoresearch/research/README.md`](autoresearch/research/README.md). The tests: [`autoresearch/README.md`](autoresearch/README.md).
-- A new problem, metric, picture, run step, report part, ground-truth layer or agent role:
-  [`autoresearch/EXTENDING.md`](autoresearch/EXTENDING.md).
+- The system, how it is used, its hard rules: [`autoresearch/README.md`](autoresearch/README.md); every command, file and extension
+  in detail: [`autoresearch/REFERENCE.md`](autoresearch/REFERENCE.md).
 - A problem: its `README.md` first. Rules for agents in this checkout: [`CLAUDE.md`](CLAUDE.md).
 
 ## A fresh checkout

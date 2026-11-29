@@ -145,7 +145,7 @@ def new_problem(name: str, decision: str) -> Dict[str, Any]:
         f.write(f"# TEST log of {name}\n\nA TEST evaluation is `research test {name} <run>` for a run named below under a decided "
                 "decision.\n\n## Runs\n| date | run | decision | note |\n|---|---|---|---|\n")
     return {"folder": rel(dest), "decision": decision,
-            "next": ["the data, ground truth, network, loss, metric and their tests in place of the disc (EXTENDING.md, 'A new problem')",
+            "next": ["the data, ground truth, network, loss, metric and their tests in place of the disc (REFERENCE.md, 'Extending')",
                      "README.md, and PROBLEM.md, DESIGN.md, DECISIONS.md, HANDOVER.md from the templates",
                      f"research tests {name}, then research commit problems/{name} -m ..."]}
 

@@ -2,7 +2,7 @@
 
 A disc drifts through a noisy 32 x 32 picture; a small network marks its pixels. Small enough for the CPU in minutes, it goes through data and
 ground truth, training, evaluation (numbers, pictures, compute time), a verdict and an adoption. It is the chain test of the core
-(`python -m research.selftest`) and the template of a new problem ([`../../autoresearch/EXTENDING.md`](../../autoresearch/EXTENDING.md)).
+(`python -m research.selftest`) and the template of a new problem (`research new-problem`, [`../../autoresearch/REFERENCE.md`](../../autoresearch/REFERENCE.md), "Extending").
 
 ## What a problem writes
 | file | what |

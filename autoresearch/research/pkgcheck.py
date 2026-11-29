@@ -16,7 +16,7 @@ P3 no path work  no sys.path (under any alias, `os.sys.path`), site.addsitedir, 
                  clone, a helper that runs a mutated copy) carries the comment `# path work: <why>`
 
 Why: a regular package is bound to ONE folder, so a second root on the module path (an install, the working tree behind a snapshot) can
-neither add nor shadow a module of a run, and -P keeps the working folder off the path (METHOD.md, hard rule 3). The module path is the
+neither add nor shadow a module of a run, and -P keeps the working folder off the path (README.md, hard rule 3). The module path is the
 roots `paths.module_path` gives, per process."""
 from __future__ import annotations
 

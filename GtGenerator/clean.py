@@ -5,7 +5,7 @@
 Without --move / --delete it only lists what it would remove and the size (dry run). --move puts the items into
 <store root>/_to_delete/autogt_cleanup_<date>/ (the project rule: nothing is deleted without a trace; next to the stores, so a move is a rename on
 their disk, never a copy across disks). --delete removes only reports (one command rebuilds them); stored GT (caches) is only moved: a store is
-deleted only after the catalog lists it and the owner confirmed the list (autoresearch/METHOD.md, hard rule 5; D154).
+deleted only after the catalog lists it and the owner confirmed the list (autoresearch/README.md, hard rule 5; D154).
 - reports: autogt_report_*.pdf in <store root>/reports (what `python -m GtGenerator report` writes by default; other PDFs there are not touched).
   The store root is where.py: <data root>/groundtruth, outside the code package and outside git
 - stale-caches DIR: the cache folders `DIR/<signature>` of `generate` / `report` whose signature is not a current one (the default options or
