@@ -6,7 +6,7 @@
 Frames = the project's splits through `frames.Frames` (TRAIN 8414, VAL 873 via its rows: the stored feature files also hold the TEST rows, which are never
 iterated); the sample token of a row is `<data>/lane_center/b123/feats/{train,val}_tokens.json[row]` (`bflc_paths.B123`); the lane GT of the token comes from
 the store of the lane GT of this checkout (`GtGenerator.load_lane`). A frame whose graph is not stored (yet) is left out of the dataset (`missing` says how
-many; `strict=True` raises instead). Item (numpy -> torch): x (39, 200, 200) float16 (normalised as `GridData`); node targets `qtargets.grid_targets` on the 50
+many; `strict=True` raises instead); `held=False` keeps every frame of the split and does not ask the store (a reader of the frames alone: the predict step). Item (numpy -> torch): x (39, 200, 200) float16 (normalised as `GridData`); node targets `qtargets.grid_targets` on the 50
 x 50 grid of 2 m cells: exists, flags (8), offset (m), dirv, sstart, piece (int, index into the GT pieces of the frame, -1 none), uout, uin; links `lk` (L, 4)
 int cells (iu, ju, iv, jv) + `lk_long` + `lk_scale` (L, 2) the fitted Hermite handle scales of the long links (NaN for short ones); pixel targets
 `qraster.pixel_targets` (lines_mask / lines_dist (3, 200, 200), g05 / t05 for the 1 m centre loss, events1 (6, 100, 100), road2 (2, 50, 50); the intersection
@@ -30,7 +30,7 @@ BOX = 48.0
 
 
 class QData(torch.utils.data.Dataset):
-    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=2.0, map_seed=None):
+    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=2.0, map_seed=None, held=True):
         """map_seed (map_mode train): None = the simulated map of an item from OS entropy; a number = the item is asked as (key, i) and its map is drawn from
         RandomState([map_seed, key, i]) (the stage-0 trainer: map_seed from the seed and the phase, key = the step), so a run and its resume see the same
         maps"""
@@ -38,9 +38,9 @@ class QData(torch.utils.data.Dataset):
         self.map_mode, self.pixels, self.dilate, self.map_seed = map_mode, pixels, dilate, map_seed
         part = "train" if split == "train" else "val"
         self.tokens = json.load(open(f"{FR.D}/feats/{part}_tokens.json"))
-        held = GtGenerator.lane_tokens()
         ks_all = [int(k) for k in self.bd.ks]
-        self.ks = [k for k in ks_all if self.tokens[int(self.bd.rows[k])] in held]
+        stored = GtGenerator.lane_tokens() if held else None
+        self.ks = ks_all if stored is None else [k for k in ks_all if self.tokens[int(self.bd.rows[k])] in stored]
         self.missing = len(ks_all) - len(self.ks)
         if strict and self.missing:
             raise FileNotFoundError(f"{self.missing} of {len(ks_all)} frames have no stored lane GT (store {GtGenerator.lane_signature()})")

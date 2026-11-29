@@ -72,12 +72,17 @@ def _save(path, t):
 
 
 class TokData(torch.utils.data.Dataset):
-    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True):
+    """the frames of a split (module docstring); tables=False: an item is x, token, row alone, and no ground truth is asked for (no table, no GT store, no
+    table cache): every frame of the split, VAL still exactly data/splits.json['val'] (the predict step; the rows of TRAIN are still counted on
+    graph_gt_train.pkl, `frames.Frames`)"""
+
+    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True):
         if split not in ("train", "val"):
             raise LaneError(f"split {split!r}: the token data are train and val")
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
-        self.qd = LD.QData("train" if split == "train" else "val_clean", map_mode="error", pixels=False)
-        self.split, self.res, self.feats = split, float(res), feats
+        self.qd = LD.QData("train" if split == "train" else "val_clean", map_mode="error", pixels=False, held=tables)
+        self.split, self.res, self.feats, self.tables = split, float(res), feats, tables
+        cache = cache if tables else None
         self.rows = [int(self.qd.bd.rows[k]) for k in self.qd.ks]
         self.tokens = [self.qd.tokens[r] for r in self.rows]
         if split == "val":
@@ -110,7 +115,7 @@ class TokData(torch.utils.data.Dataset):
         return t
 
     def __getitem__(self, i):
-        out = dict(self.table(i), token=self.tokens[i], row=self.rows[i])
+        out = dict(self.table(i) if self.tables else {}, token=self.tokens[i], row=self.rows[i])
         # as `lane_gt_data.QData.__getitem__`: the 39 channels, normalised, float16
         if self.feats:
             self.qd._open()

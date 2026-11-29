@@ -1,4 +1,4 @@
-"""The data of the live token path (stage 2, the predict step): the frames of the token cache with their GT tables, and the label step that makes the batch of
+"""The data of the live token path (stage 2, the predict step): the frames of the token cache with their GT tables (none in the predict step), and the label step that makes the batch of
 `lane_ptok_data` from LIVE tokens (the tokens of a lane head B' that runs in the step, `lane_net.LaneNet.tokens`) exactly as `lane_tokcache` stores it for the frozen B'.
 
     ds, dl = loader("train" | "val", seed=0, bs=8, workers=4)        # the frames of the cache of B' seed `seed`, in its order (asserted); TRAIN shuffled
@@ -61,15 +61,16 @@ def check_run_sha(cache_dir, run):
 
 
 class LiveData(torch.utils.data.Dataset):
-    """the frames of `lane_tok_data.TokData(split, res=2.0, feats=True)` in the order of the E365 cache of B' seed `seed` (asserted against its frames.json); the item is x, token, row, table. `td` (and `cache_dir`, the directory
-    whose frames.json is checked instead of the cache of `seed`) are injected by the selftest only"""
+    """the frames of `lane_tok_data.TokData(split, res=2.0, feats=True, tables)` in the order of the E365 cache of B' seed `seed` (asserted against its frames.json); the item is x, token, row and, with
+    `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
+    selftest only"""
 
-    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None):
+    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True):
         injected = td is not None
         if not injected:
             from lane_center.net.prep import lane_tok_data as LT
-            td = LT.TokData(split, res=2.0, feats=True)
-        self.td, self.split, self.seed = td, split, int(seed)
+            td = LT.TokData(split, res=2.0, feats=True, tables=tables)
+        self.td, self.split, self.seed, self.tables = td, split, int(seed), tables
         self.rows, self.tokens = td.rows, td.tokens
         check_rows(split, self.rows)                                        # the TEST guard: VAL = data/splits.json['val'] exactly
         if cache_dir or not injected:
@@ -80,7 +81,10 @@ class LiveData(torch.utils.data.Dataset):
 
     def __getitem__(self, i):
         o = self.td[i]
-        return dict(x=o["x"], token=o["token"], row=o["row"], table={k: v for k, v in o.items() if k not in ("x", "token", "row")})
+        out = dict(x=o["x"], token=o["token"], row=o["row"])
+        if self.tables:
+            out["table"] = {k: v for k, v in o.items() if k not in out}
+        return out
 
 
 def collate(b):

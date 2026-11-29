@@ -79,8 +79,9 @@ def frames_collate(b):
 
 
 def live_data(split, seed, ident):
-    """the frames of a live read-out: `lane_live_data.LiveData` (x, table, token, row; the frames of the cache of B' seed `seed`, its order asserted)"""
-    return LLD.LiveData(split, seed, ident)
+    """the frames of a live read-out: `lane_live_data.LiveData` without the GT tables (x, token, row; the frames of the cache of B' seed `seed`, its order
+    asserted): no ground truth is read"""
+    return LLD.LiveData(split, seed, ident, tables=False)
 
 
 def live_records(out, b):

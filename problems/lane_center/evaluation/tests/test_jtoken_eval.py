@@ -18,7 +18,8 @@ tokens refused; cache: the run itself as reference = diff 0, interval [0, 0] at 
 cell = --ref-cell of that cell; an empty reference = the card's own numbers; the _vs_<run>[_rc<cell>] names beside the card without them; refused: another cache
 seed, a run whose args name a cache root of its own (a removed option)), choose_cell (E375's rule of E377 / E378 on hand tables, 7 mutants, the command's names
 and its never-overwritten rule), live (dump / score / sweep --live, --ref-cache, `check_b`: a stub source with the cache's tokens gives the cache's records and
-read-outs; a joint run's own tokens, frame pairing, B' identity refusals; see its docstring). The plumbing tests take the checkpoint of the kept stage-1 head
+read-outs; a joint run's own tokens, frame pairing, B' identity refusals; see its docstring), live_gt_free (cache: the real champion network's live dump
+with every GT reader raising = the dump through the GT tables, bit for bit). The plumbing tests take the checkpoint of the kept stage-1 head
 e373_cb_s0 (`SMOKE`). The tests of the removed diagnostics (drop, readout_dump / plain B, ensemble, anatomy, argmax_keep, live-diff, rounds_run) are in the tag
 v1.
 """
@@ -1173,9 +1174,53 @@ def test_live():
           "pyramid moved: ok")
 
 
+def test_live_gt_free():
+    """the predict step reads no ground truth: the real network of the champion's file (runs/e430_nms_s0: a joint run with the output snap) dumps 3 VAL
+    frames live on the CPU without any ground truth: the GT store of GtGenerator is an empty folder (RESEARCH_DATA, read at every call: no lane graph, no
+    listing of held frames) and the other GT readers of the path raise (the table cache `TokData.table`, the graph GT files of `frames.cache`); the records
+    equal bit for bit those of the same dump through frames WITH their GT tables (the path before the switch, which reads a table per frame), the meta too
+    (but the path of the copied model file)"""
+    import pickle
+    import shutil
+    from unittest import mock
+    import GtGenerator
+    from lane_center.net.prep import frames as FR
+    from lane_center.net.prep import lane_live_data as LLD
+    from lane_center.net.prep import lane_tok_data as TD
+    from lane_center.evaluation.tests.test_champion_gpu import same
+    src = os.path.join(E.RUNS, "e430_nms_s0", "model.pt")
+    if not CACHE_OK or not os.path.exists(src):
+        print("live_gt_free: SKIPPED (no cache or runs/e430_nms_s0)")
+        return
+
+    def refuse(what):
+        def f(*a, **k):
+            raise RuntimeError(f"the predict step read ground truth: {what}")
+        return f
+    table, cache, reads = TD.TokData.table, FR.cache, []
+    with_tables = (PR, "live_data", lambda split, seed, ident: LLD.LiveData(split, seed, ident, tables=True))
+    counted = (TD.TokData, "table", lambda self, i: reads.append(i) or table(self, i))
+    gt_free = ((TD.TokData, "table", refuse("a GT table")), (FR, "cache", lambda name, part: refuse(f"cache {name}")() if name == "gt" else cache(name, part)))
+    dumps = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for root, pt in (("tables", (with_tables, counted)), ("gt_free", gt_free)):
+            runs = os.path.join(tmp, root)
+            os.makedirs(os.path.join(runs, "c"))
+            shutil.copyfile(src, os.path.join(runs, "c", "model.pt"))
+            with patched(*pt), mock.patch.dict(os.environ, {"RESEARCH_DATA": os.path.join(tmp, "no_gt")} if root == "gt_free" else {}):
+                assert root != "gt_free" or not GtGenerator.lane_tokens(), "the GT store of the GT-free run is not empty"
+                dumps.append(pickle.load(open(PR.dump(E.parse_args(["dump", "--live", "--run", "c", "--cpu", "--seed", "0", "--max", "3"]), runs), "rb")))
+    (a, b), strip = dumps, lambda m: dict(m, b_source={k: v for k, v in m["b_source"].items() if k != "file"})
+    assert len(reads) == 3, f"the path with tables read {len(reads)} tables (3 frames): the GT-free run proves nothing"
+    assert len(a["frames"]) == 3 and all(same(f, g) for f, g in zip(a["frames"], b["frames"])), "the records differ without the GT tables"
+    assert same(strip(a["meta"]), strip(b["meta"])) and b["meta"]["b_source"]["kind"] == "b_state", "the meta differs without the GT tables"
+    print(f"live_gt_free: 3 VAL frames of runs/e430_nms_s0 live on the CPU with an empty GT store and every other GT reader raising = the dump through the GT tables ({len(reads)} read "
+          f"there), records and meta bit for bit ({sum(int(f['keep'].sum()) for f in b['frames'])} kept nodes): ok")
+
+
 TESTS = [test_keep_rule, test_decode_fork, test_decode_variant, test_decode_perclass, test_dump_roundtrip, test_writer_no_gt, test_numbers, test_timing,
          test_sweep, test_every, test_score_max,
-         test_graphs, test_ref_run, test_choose_cell, test_live]
+         test_graphs, test_ref_run, test_choose_cell, test_live, test_live_gt_free]
 
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]

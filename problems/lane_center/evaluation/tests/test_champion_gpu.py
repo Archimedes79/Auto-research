@@ -1,13 +1,14 @@
 """The champion through `lane_net.LaneNet`, on the GPU, by hand (not in the list of `research tests`: it needs the GPU, the token cache and the stored run):
 
-    python -P -m lane_center.evaluation.tests.test_champion_gpu [--run E396.champ_s0] [--n 16]      (with the module path: README.md)
+    python -P -m lane_center.evaluation.tests.test_champion_gpu [--run E435.champ_s0] [--n 16]      (with the module path: README.md)
 
 1. The network built from the run's files (`lane_predict.live_source` -> `LaneNet.from_checkpoint`) gives on the first --n VAL frames (a multiple of 8), in
    the predict step's batching (B' at 4, the head at 8: `lane_predict.live_dump`), exactly the records that the stored live dump of the run holds: every field
    of every record bit for bit (the frame's own tokens among them; a cache-trained run's also equal the cache). So the delivered graphs at the run's decode
    (`lane_readout.graph`, as evaluation/adapter.py decodes them) are the stored ones.
 2. `LaneNet.graph(x, decode)`, features -> graph in one forward at batch 4, delivers the same nodes (the tokens' own fields bit for bit) and the same links;
-   the written existence 1 - p_none is compared to 1e-4 (the head runs at batch 4 there, at 8 in the dump: float noise of the batch size, reported).
+   the written existence 1 - p_none is compared to 1e-4 (the head runs at batch 4 there, at 8 in the dump: float noise of the batch size, reported); with
+   the output snap the delivered direction too (`qsnap.chord_blend` reads the head's links: the same noise, measured 4.5e-7 on E435.champ_s0).
 Exit 1 on a difference. A diagnostic of the code, never a record."""
 import argparse
 import json
@@ -36,7 +37,7 @@ def same(x, y):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="E396.champ_s0", help="a measured run below the run root (its model.pt, config.json and stored live dump of VAL)")
+    ap.add_argument("--run", default="E435.champ_s0", help="a measured run below the run root (its model.pt, config.json and stored live dump of VAL)")
     ap.add_argument("--n", type=int, default=16)
     a = ap.parse_args(argv)
     assert torch.cuda.is_available(), "no GPU visible: the stored dump was made on the GPU (the CPU differs by more than float noise)"
@@ -64,19 +65,20 @@ def main(argv=None):
     net = PR.live_source(os.path.join(BP.RUNS, a.run, "model.pt"), r["ck"], r["kw"], r["ds"].K)[0].to("cuda")
     data = PR.live_data("val", r["kw"]["seed"], r["kw"]["ident"])
     one, e_gap = [], 0.0
+    noisy = ("e", "dirv") if net.out_snap else ("e",)                                          # the node fields that carry the head's batch noise
     for c in range(0, a.n, PR.LIVE_BS):
         js = range(c, c + PR.LIVE_BS)
         for j, p in zip(js, net.graph(torch.stack([data[int(idx[j])]["x"] for j in js]), d)):
             q = want[j]
-            ok = all(same(p["nodes"][k], q["nodes"][k]) for k in p["nodes"] if k != "e") and all(same(p["links"][k], q["links"][k]) for k in ("src", "dst", "long", "p"))
+            ok = all(same(p["nodes"][k], q["nodes"][k]) for k in p["nodes"] if k not in noisy) and all(same(p["links"][k], q["links"][k]) for k in ("src", "dst", "long", "p"))
             if ok:
-                e_gap = max(e_gap, float(np.abs(p["nodes"]["e"] - q["nodes"]["e"]).max(initial=0.0)),
+                e_gap = max(e_gap, *(float(np.abs(p["nodes"][k] - q["nodes"][k]).max(initial=0.0)) for k in noisy),
                             float(np.abs(p["links"]["a"] - q["links"]["a"]).max(initial=0.0)),
                             float(np.abs(p["links"]["b"] - q["links"]["b"]).max(initial=0.0)))
             else:
                 one.append(j)
     print(f"LaneNet.graph, one forward at batch {PR.LIVE_BS}: the same nodes and links on {a.n - len(one)} of {a.n} frames" + (f" (frames {one[:8]} differ)" if one else "")
-          + f"; largest difference of the written existence and the handle scales {e_gap:.2e} (bound {E_TOL})")
+          + f"; largest difference of the written existence{' and direction' if net.out_snap else ''} and the handle scales {e_gap:.2e} (bound {E_TOL})")
     exact = meta["tokens_exact"] or not r["meta"]["tokens_exact"]                             # a joint run's tokens are its own B''s, not the cache's
     ok = not bad and not g_bad and exact and not one and e_gap <= E_TOL
     print("CHAMPION " + ("PASS" if ok else "FAIL"))

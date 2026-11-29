@@ -11,7 +11,10 @@ reading the pixel maps (E432). E397 (keep threshold 0.5 against 0.6) is a TIE.
 1. New work starts from the champion's settings in `training/configs/base.json`: a change enters the code default-off with its test, the
    card switches it on; `research tests lane_center` and `research anchor lane_center E435.champ_s0` after a change of the code.
 2. Open since v1 (`PROBLEM.md` "Known gaps"): the SD-map association as a stage of the delivered chain, the past at token level, speed.
-   The step `predict` still opens the GT tables of its frames (`LiveData` -> `TokData`; `frames_collate` drops them): no number uses them.
+   The step `predict` reads no GT of its frames (`LiveData(tables=False)`: no table, no GT store; `test_jtoken_eval` `live_gt_free`), but it
+   still runs on the frames of B''s token cache (order, tokens_exact), a file built with GT labels (its name holds the GT store key, its GT
+   fields are memory-mapped, never read): TEST or unlabelled frames need a frame source without that cache. On TRAIN the row list is the
+   length of `graph_gt_train.pkl` (`frames.Frames`).
 3. The close-token step ends in a hard cut (R1 names it): a soft form of it is open.
 
 **Know.** VAL has 22 scenes: the judge warns that a scene bootstrap below about 30 scenes is narrow. Training: the step `stage0` trains B'
