@@ -12,12 +12,8 @@ rsync -a --exclude experiments --exclude ledger.csv --exclude reports ../problem
 grep -rlE '\btoy\.' --include='*.py' --include='*.json' ../problems/<name> | xargs sed -i -E 's/\btoy\./<name>./g'    # the owner: the package's name
 python3 -m research grant problems/<name>/ --decision D<n> --note "new problem <name>"
 ```
-The folder name is lower-case letters, digits and `_`, starting with a letter. It is also the name of the problem's package: its modules
-import each other absolutely (`from <name>.net.model.net import DiscNet`), every code folder holds an empty `__init__.py`, nothing edits
-`sys.path`, and steps and tests start as modules (`{python} -P -m <name>.<module>`). The module path is the roots `research` gives a
-process (`problems/`, `autoresearch/`, the repository; for a run those of its snapshot): nothing is installed, and by hand
-`python3 -m research py <name> ...` is python with that path. `research check` and `start` refuse a break of the style
-(`research/pkgcheck.py`; the toy's test calls it too). A nuScenes problem that needs a rig of its own in the ground-truth generator: a new
+The folder name is lower-case letters, digits and `_`, starting with a letter, and is the name of the problem's package (the package
+style: `../problems/README.md`; `research check` and `start` refuse a break of it). A nuScenes problem that needs a rig of its own: a new
 rig of the GT generator ([`../GtGenerator/README.md`](../GtGenerator/README.md), "Extending it"). Change:
 
 | file | what |
@@ -66,9 +62,9 @@ An entry in `problem.json` `steps`:
   (`research/REFERENCE.md`; give what `nvidia-smi` shows the step to take, or its log's peak reserved memory in MiB plus about 400 for
   the process). `dir` (optional) is the step's own folder in the run folder. `"run": "evaluate"` is the core's evaluation step.
 - It runs when `default_steps` or a card's `steps` name it; a TEST evaluation runs `test_steps`.
-- It runs from the snapshot, with the problem folder as its working folder (`-P` keeps that folder off the module path): exit 0 done, 75 stopped, anything else failed. A long step stops when a `CONTROL`
-  file appears in its folder and logs rows `{"step": n, ...}` to `log.jsonl` there, which the card's kill rules read (`trainkit` does both:
-  `trainkit/control.py`). It writes into the run folder, never records.
+- It runs from the snapshot, with the problem folder as its working folder: exit 0 done, 75 stopped, anything else failed. A long step
+  stops when a `CONTROL` file appears in its folder and logs rows `{"step": n, ...}` to `log.jsonl` there, which the card's kill rules
+  read (`trainkit` does both: `trainkit/control.py`). It writes into the run folder, never records.
 - A setting it reads enters the base config first, with the old behaviour as its default. A trainer on `trainkit` refuses unknown config
   keys: add the field to its config class too (the toy: `TrainConfig` in `training/train.py`).
 - A new module needs a box in the problem's drawing (see "A new metric").
@@ -86,11 +82,8 @@ An entry in `problem.json` `steps`:
 - A problem's own ground truth follows the toy (`gt/generate.py`): a store named by a signature of the code that makes it, its options and
   the data manifest; a stored file that differs is refused; the adapter's `Source.describe()` reports `gt_signature`.
 - A new dataset: its manifest (hashes) in git, its bytes under the data root, a holdout split in `problem.json` `holdout`; a reader of the
-  problem's own calls `Evaluation.defaults.guard(split, <problem folder>)`. The guard is closed in every process that the research core
-  did not hand its TEST gate to: the core's `evaluate` step does it itself; a TEST step of the problem's own (`test_steps`), or a worker
-  process started by spawn, that reads the holdout through `guard` or `Evaluation` calls
-  `Evaluation.defaults.set_holdout_gate(research.gates.test_refusal)` first, else it is refused. A dataset that several problems share
-  gets a folder under `../datasets/`.
+  problem's own asks the holdout gate (`Evaluation/EXTENSIONS.md`, section 1). A dataset that several problems share gets a folder under
+  `../datasets/`.
 
 ## A literature topic
 The procedure: [`literature/README.md`](literature/README.md). The folder is `../problems/<name>/literature/topics/<slug>/`; nothing to register:

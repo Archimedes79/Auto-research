@@ -1,6 +1,6 @@
 # Evaluation - extensions
 
-`README.md` is enough to use it. This page is for writing or growing a project's adapter.
+`README.md` is enough to use it. This page is for writing or growing a project's adapter, and for what lies behind the README.
 
 ## 1. The adapter contract
 A module of the project, named in `<project>/evaluation/evaluation.json` as `{"adapter": "evaluation.adapter"}`. Worked examples:
@@ -29,10 +29,13 @@ A module of the project, named in `<project>/evaluation/evaluation.json` as `{"a
 `Source.describe()` must give `gt_signature` and `evaluator_hash` (the hash of every file that shapes a number); without either nothing is
 scored. Its other keys say what the network is fed and are part of the identity of the predictions (not: class, set, ground truth, counts).
 
-An `evaluation.json` that is there must hold a json object; one that cannot be read is an error that names the file. Holdout: the splits of
-`problem.json` `holdout` stay closed (README, "What holds"); a reader of the problem's own asks `defaults.guard(split, <problem folder>)`.
-A step of the problem's own that reads a holdout split in a TEST run (`test_steps`), and a worker process started by spawn, hands the
-gate over first, as the evaluation step does: `defaults.set_holdout_gate(research.gates.test_refusal)`; no other function is taken.
+An `evaluation.json` that is there must hold a json object; one that cannot be read is an error that names the file.
+
+**Holdout**: the splits of `problem.json` `holdout` are closed for `run`, `check`, `score`, `draw-frame` and a reader of the problem's own,
+which asks `defaults.guard(split, <problem folder>)`. They open only in the evaluation step of a `research test` run: the core hands its
+reader of the TEST log to `defaults.set_holdout_gate`, which is asked again at every read. The gate is per process: a step of the
+problem's own that reads a holdout split in a TEST run (`test_steps`), and a worker process started by spawn (a data loader's), hands it
+over first, as the evaluation step does: `defaults.set_holdout_gate(research.gates.test_refusal)`; no other function is taken.
 
 ## 2. The boxes (`contracts.py`)
 | box | methods |
@@ -75,8 +78,26 @@ suite/quant/e<hash>/   an evaluation: manifest.json, frames.jsonl (scores, suppo
 suite/pictures/        drawn frames
 ```
 Both are derived data; an evaluation stays readable without its predictions, drawing and scoring again need them. Code with statistics of
-its own (the judge) reads `ev.stored_counts(id)` (`by_scene(metric)`) and `ev.metrics_of(id)`.
+its own (the judge) reads `ev.stored_counts(id)` (`by_scene(metric)`) and `ev.metrics_of(id)`. Several networks can run in one process
+unless the adapter refuses it (BEV imports a network's code snapshot once: there each network runs in its own process and the evaluations
+are compared by their ids).
 
 ## 7. The engine without an adapter
 `EvalSuite(source, subject, task, out=...)` gives `.quant.run(name=...)`, `table`, `per_scene`, `outliers`, `compare`, `report`: the same
 counting on a Source and a Subject you built yourself (the tests do, `tests/test_engine.py`).
+
+## 8. The files
+| file | what |
+|---|---|
+| `api.py`, `cli.py` | the class `Evaluation`; the command line generated from the class |
+| `project.py` | what the Evaluation and the Runner share: `Frames`, `EvaluationError`, the adapter loader, names and identities |
+| `netrunner.py`, `results.py` | the Runner; the stored predictions (`ResultSet`) |
+| `suite.py`, `quantitative.py`, `store.py` | the counting engine (`EvalSuite`): counts per frame (`RunStore`), numbers, outliers, comparison, the html report |
+| `stats.py` | the one paired scene bootstrap of the repository |
+| `contracts.py`, `runner.py`, `sampling.py` | the boxes `Source`, `Subject`, `Task`; frame order and memory state; seeded subsets |
+| `comparison/` | where a prediction meets the ground truth (its README) |
+| `qualitative.py`, `render/` | pictures: the debug view, the figure engine (`figure.py`), tap pictures (`taps.py`), html (`report.py`) |
+| `torch_taps.py` | forward hooks and operation counting for torch networks |
+| `defaults.py` | names, folders and identities of run folders; the holdout gate (protected) |
+| `minimal.py` | the example adapter |
+| `selftest.py`, `tests/`, `selftest_comparison.py` | `python -m Evaluation.selftest` |

@@ -50,7 +50,7 @@ The standard rule (gain, band, interval) is in `judge.py`, the review and the st
 ## The champion (D171)
 - **Who declares it**: the evaluation's numbers and a review of them, by numbers and pictures, by the reviewer (`ar-critic`, mode
   champion, never what it wrote). An accept is enough for `adopt` (a KEEP) and `register` (a measured network). Every case of doubt is
-  the owner's (`--decision D<n>`): no review; a doubt or a reject, which stands; a verdict, result records or champion that changed since
+  the owner's (`--decision D<n>`): no review; a doubt or a reject, which stands (no second review replaces it); a verdict, result records or champion that changed since
   the review; for `adopt` a verdict that is no KEEP (also `--by-hand`).
 - **One source**: `champions/<p>/`; `PROBLEM.md` points there. The base config holds the champion's recipe and `tests` fails when the two
   differ (a setting only one of them has must be off in it; what is not compared: `NOT_RECIPE` and `MACHINE_KNOBS` in `adopt.py`).
