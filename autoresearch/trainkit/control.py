@@ -6,13 +6,15 @@
                                                  the process is a stop request too (a scheduler that preempts the job, a worker that ends)
               stop_requested(run_dir)            at every step boundary: the reason (a string, maybe empty) or None
               mark_stopped(run_dir, step, why)   after saving a checkpoint; the trainer then exits with EXIT_STOPPED
+    loader:   loader_worker_init                 worker_init_fn of a data loader: its workers outlive one SIGTERM, as a scheduler that
+                                                 preempts a job signals every process of it; the trainer reaches its step boundary
+              close_loader(iterator)             the loader's workers ended in order (`fit` does it at its end, its stop and an error), so
+                                                 the exit never has to terminate them: a worker that took one SIGTERM would hold it up
 
 The exit code is not 0 on purpose: only exit code 0 counts as "finished correctly" (the worker's run.json) and a stopped run must not. This module is the one
 place that implements the contract. A CONTROL written before the trainer's start is moved aside as stale. A second SIGTERM, or a SIGKILL,
-ends the trainer at once (a phase without step boundaries, an evaluation after the fit, never stops by itself); a process the trainer
-forks later (a data loader's worker) keeps the default SIGTERM action. So the SIGTERM must reach the trainer alone, as the research
-worker sends it: a SIGTERM to the whole process group (a scheduler that signals every process of a job) ends the data loader's workers,
-and a trainer that has them fails instead of stopping.
+ends the trainer at once (a phase without step boundaries, an evaluation after the fit, never stops by itself). Any other process the
+trainer forks keeps the default SIGTERM action.
 """
 import json
 import os
@@ -36,6 +38,19 @@ def _on_sigterm(signum, frame):
 def _default_in_child():
     if signal.getsignal(signal.SIGTERM) is _on_sigterm:         # a forked child is no trainer: a SIGTERM ends it as it always did
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def loader_worker_init(worker_id=None):
+    """worker_init_fn of a data loader (or called in the problem's own): the first SIGTERM is taken and ignored, the second ends the worker"""
+    _SIGNALLED.clear()
+    signal.signal(signal.SIGTERM, _on_sigterm)
+
+
+def close_loader(iterator):
+    """end the worker processes behind a data loader's iterator in order (torch's `_shutdown_workers`); any other iterator is left alone"""
+    shut = getattr(iterator, "_shutdown_workers", None)
+    if callable(shut):
+        shut()
 
 
 def request_stop(run_dir, reason=""):

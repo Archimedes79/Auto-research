@@ -84,8 +84,9 @@ PREEMPTED = """import sys, torch
 sys.path.insert(0, sys.argv[2])
 from trainkit import control
 from trainkit.selftest import run, toy_data
-data = torch.utils.data.DataLoader(toy_data(), batch_size=None, num_workers=2, persistent_workers=True)
-run(sys.argv[1], "term", batches=data, steps=10**7, log_every=1, save_every=10**7)
+data = torch.utils.data.DataLoader(toy_data(), batch_size=None, num_workers=2, persistent_workers=sys.argv[4] == "persistent",
+                                   worker_init_fn=control.loader_worker_init)
+run(sys.argv[1], sys.argv[3], batches=data, steps=int(sys.argv[5]), log_every=1, save_every=10**7)
 """
 OUTSIDE_A_STEP = """import multiprocessing, sys, time
 sys.path.insert(0, sys.argv[2])
@@ -98,24 +99,38 @@ time.sleep(float(sys.argv[3]))
 """
 
 
-def sigterm_cases(tmp):
-    """a SIGTERM to the trainer (as the research worker sends it): a trainer with data loader workers stops at its next step boundary with a
-    checkpoint and exit 75; a second SIGTERM ends a process at once; a forked helper does not keep the trainer from ending"""
-    proc = subprocess.Popen([sys.executable, "-c", PREEMPTED, tmp, HERE], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                            start_new_session=True)
-    log, end = os.path.join(tmp, "term", "log.jsonl"), time.time() + 120
-    while not (os.path.exists(log) and os.path.getsize(log) > 0) and proc.poll() is None and time.time() < end:
-        time.sleep(0.1)
-    os.kill(proc.pid, signal.SIGTERM)
+def _trainer(tmp, name, workers, steps):
+    """a trainer with two data loader workers (control.loader_worker_init) in a session of its own, as a job of a scheduler runs"""
+    return subprocess.Popen([sys.executable, "-c", PREEMPTED, tmp, HERE, name, workers, str(steps)], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE, text=True, start_new_session=True)
+
+
+def _ended(proc, seconds=120):
     try:
-        code, err = proc.wait(120), proc.stderr.read()
+        return proc.wait(seconds), proc.stderr.read()
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
-        code, err = "hung", ""
-    stopped = os.path.join(tmp, "term", "STOPPED")
-    st = json.load(open(stopped)) if os.path.exists(stopped) else {"reason": "", "step": -1}
-    check(code == control.EXIT_STOPPED and st["reason"].startswith("SIGTERM") and ckpts(tmp, "term") == [f"ckpt_{st['step']:08d}.pt"],
-          f"stop: a SIGTERM to a trainer with data loader workers stops it at the next step boundary with a checkpoint and exit 75 (exit {code}) {err[-300:]}")
+        return "hung", ""
+
+
+def sigterm_cases(tmp):
+    """a SIGTERM to the whole process group (a scheduler that preempts the job): a trainer with data loader workers, persistent or not,
+    stops at its next step boundary with a checkpoint and exit 75; a trainer whose workers outlive one SIGTERM still ends at its normal end;
+    a second SIGTERM ends a process at once; a forked helper does not keep the trainer from ending"""
+    for workers in ("persistent", "per-pass"):
+        name = f"term_{workers}"
+        proc, log, end = _trainer(tmp, name, workers, 10**7), os.path.join(tmp, name, "log.jsonl"), time.time() + 120
+        while not (os.path.exists(log) and os.path.getsize(log) > 0) and proc.poll() is None and time.time() < end:
+            time.sleep(0.1)
+        os.killpg(proc.pid, signal.SIGTERM)
+        code, err = _ended(proc)
+        stopped = os.path.join(tmp, name, "STOPPED")
+        st = json.load(open(stopped)) if os.path.exists(stopped) else {"reason": "", "step": -1}
+        check(code == control.EXIT_STOPPED and st["reason"].startswith("SIGTERM") and ckpts(tmp, name) == [f"ckpt_{st['step']:08d}.pt"],
+              f"stop: a SIGTERM to the process group of a trainer with {workers} loader workers stops it at the next step boundary with a "
+              f"checkpoint and exit 75 (exit {code}) {err[-300:]}")
+    code, err = _ended(_trainer(tmp, "term_end", "persistent", 30), 60)
+    check(code == 0, f"stop: a trainer whose loader workers outlive one SIGTERM ends at its normal end without waiting for them (exit {code}) {err[-300:]}")
     outside = os.path.join(tmp, "outside")
     os.makedirs(outside)
     proc = subprocess.Popen([sys.executable, "-c", OUTSIDE_A_STEP, outside, HERE, "60"], stdout=subprocess.PIPE, text=True)

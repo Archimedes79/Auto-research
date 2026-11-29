@@ -126,13 +126,13 @@ nodes are not allowed); the data and runs roots lie on the shared file system. W
   `--mem`, which is host memory). `gpu_slots` then caps how many GPU steps run at once; the scheduler gives the device (no binding, no
   `nvidia-smi` check here). The prefix process is the step for the worker: its pid, the stop request (`CONTROL` on the shared file
   system), the kill.
-- **A stop by signal**: a trainer on `trainkit/control.py` takes a SIGTERM as a stop request: checkpoint, exit 75, `research resume` goes
-  on; a second SIGTERM ends it at once. The worker sends it to the step's own process only.
+- **Preemption**: a trainer on `trainkit/control.py` takes a SIGTERM as a stop request: checkpoint, exit 75, `research resume` goes on;
+  a second SIGTERM ends it at once. A scheduler signals every process of the job: the data loader's workers outlive it when they start
+  with `worker_init_fn=control.loader_worker_init` (`fit` ends them in order).
 - **Liveness**: a step dies with its worker, so a run runs while its worker holds `worker.lock`; from another login node, while its
   heartbeat is fresh.
 
-Not done: a scheduler's preemption signals every process of the job, and a trainer with data loader workers then fails instead of
-stopping (its workers die; an orderly shutdown of the loader before the exit would be needed); a step behind the prefix that outlived its
+Not done: a step behind the prefix that outlived its
 worker is not seen (ask the scheduler, `squeue -n <run>.<step>`, before a resume); its `seconds` include the time it waited in the queue;
 the GPU model is not part of a run's record (arms on different GPU types are not told apart); the locks (`flock`) are not proved on the
 cluster's file system.
