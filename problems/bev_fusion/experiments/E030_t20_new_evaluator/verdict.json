@@ -1,0 +1,48 @@
+{
+ "experiment": "E30",
+ "problem": "bev_fusion",
+ "tag": "bev_fusion/E30",
+ "snapshot": "1f5112a9eebe562c5c7690a5ed5599a61ef1c78c",
+ "kind": "measure",
+ "score": "board.board7",
+ "arms": {
+  "t20": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E30.t20_s0",
+     "numbers": {
+      "board.board7": 0.45687150191811776,
+      "seg.fov/dt+0.00/drivable_area/all/all/iou@0.5": 0.8451524209054989,
+      "det.dt+0.00/mean/all/mAP": 0.3453083377002532
+     },
+     "frames": 1000,
+     "cost": {
+      "median_ms": 129.0778490001685,
+      "n": 1000
+     },
+     "result": "problems/bev_fusion/experiments/E030_t20_new_evaluator/runs/E30.t20_s0/result.json"
+    }
+   }
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "26e8984ef56c",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-11-29 01:14",
+ "verdict": "DONE"
+}

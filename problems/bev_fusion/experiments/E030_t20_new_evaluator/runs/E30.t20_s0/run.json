@@ -1,0 +1,31 @@
+{
+ "run": "E30.t20_s0",
+ "problem": "bev_fusion",
+ "experiment": "E30",
+ "arm": "t20",
+ "seed": 0,
+ "commit": "1f5112a9eebe562c5c7690a5ed5599a61ef1c78c",
+ "tag": "bev_fusion/E30",
+ "steps": {
+  "import": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 11.0,
+   "log": "import.log"
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 1038.3,
+   "log": "evaluate.log",
+   "gpu_slots": [
+    0
+   ]
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 00:56:33",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 00:56:42",
+ "ended": "2026-11-29 01:14:11"
+}
