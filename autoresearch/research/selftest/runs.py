@@ -280,19 +280,31 @@ def scheduler(c) -> None:
         "no device binding and no memory check of its own; a prefix that is no list of words is refused")
 
 
+def recovered(c) -> None:
+    """after a reboot: a run whose record says it runs but whose worker is gone is started again by `research recover`, in every problem"""
+    tmp, root, env = c.tmp, c.root, c.env
+    e7 = next(f"problems/toy/experiments/{d}" for d in os.listdir(os.path.join(root, "problems", "toy", "experiments")) if d.startswith("E007_"))
+    path = rec_path(root, e7, "E7.d_s0", "run.json")
+    run = json.load(open(path, encoding="utf-8"))
+    assert run["status"] == "ok", run["status"]
+    json.dump(dict(run, status="running"), open(path, "w", encoding="utf-8"))          # what a reboot leaves: "running", no worker
+    done = json.loads(research(["recover"], env).stdout)
+    assert done == {"resumed": ["E7.d_s0"], "left": {}}, done
+    assert wait(root, e7, ["E7.d_s0"], seconds=120) == {"E7.d_s0": "ok"}, run_trace(tmp, root, e7, "E7.d_s0")
+    assert json.loads(research(["recover"], env).stdout)["resumed"] == [], "nothing lost any more"
+    say("recover: a run that a reboot left as running without a worker (its lock free) is started again; its finished steps skipped")
+
+
 def new_problem(tmp: str, root: str, env: dict, quick: dict) -> None:
-    """the extension recipe of EXTENDING.md: the toy copied under a new name (problem.json name and tag prefix, the data root of the base
-    config, the package name `toy.` in its code and json files) is a problem of its own - nothing in the core or the copy names the toy"""
-    new = os.path.join(root, "problems", "disc")
-    shutil.copytree(os.path.join(root, "problems", "toy"), new, ignore=shutil.ignore_patterns("__pycache__", "experiments", "ledger.csv"))
-    for path, change in ((os.path.join(new, "problem.json"), {"name": "disc", "tag_prefix": "disc"}),
-                         (os.path.join(new, "training", "configs", "base.json"), {"name": "disc", "data_root": "{data}/disc"})):
-        cfg = json.load(open(path, encoding="utf-8"))
-        json.dump(cfg | change, open(path, "w", encoding="utf-8"), indent=1)
-    for path in (p for ext in ("py", "json") for p in glob.glob(os.path.join(new, "**", f"*.{ext}"), recursive=True)):
-        text = open(path, encoding="utf-8").read()                   # the package is named like its folder: imports, steps, tests, the adapter
-        if re.search(r"\btoy\.", text):
-            open(path, "w", encoding="utf-8").write(re.sub(r"\btoy\.", "disc.", text))
+    """research new-problem: the toy copied under a new name (problem.json name and tag prefix, the data root of the base config, the
+    package name in its code and json files, an empty TEST log) is a problem of its own - nothing in the core or the copy names the toy"""
+    no = research(["new-problem", "disc", "--decision", "D99"], env, ok=(1,))
+    assert "not a decided decision" in no.stdout + no.stderr and not os.path.exists(os.path.join(root, "problems", "disc")), "a new problem needs a decided row"
+    made = json.loads(research(["new-problem", "disc", "--decision", "D1"], env).stdout)
+    new = os.path.join(root, made["folder"])
+    named = [p for p in glob.glob(os.path.join(new, "**", "*.*"), recursive=True) if p.endswith((".py", ".json")) and re.search(r"\btoy\.|\"toy\"", open(p).read())]
+    assert not named and "| E" not in open(os.path.join(new, "TEST_LOG.md")).read(), named
+    research(["new-problem", "disc", "--decision", "D1"], env, ok=(1,))                   # it exists: refused
     for cmd in (["git", "add", "problems/disc"], ["git", "commit", "-qm", "a second problem"]):
         subprocess.run(cmd, cwd=root, check=True, capture_output=True)
     e = json.loads(research(["new", "disc", "first", "the copy runs"], env).stdout)["folder"]
@@ -303,4 +315,5 @@ def new_problem(tmp: str, root: str, env: dict, quick: dict) -> None:
     assert st["E1.m_s0"] == "ok", (st, run_trace(tmp, root, e, "E1.m_s0"))
     m = json.loads(research(["judge", "disc", "E1", "--write"], env).stdout)
     assert m["arms"]["m"]["verdict"] == "MEASURED" and os.path.isdir(os.path.join(tmp, "data", "disc")), m
-    say("a new problem: the toy copied under a new name runs from start to its verdict, with its own data folder")
+    say("research new-problem: the toy copied under a new name (only under a decided row, never over a folder) runs from start to its "
+        "verdict, with its own data folder")

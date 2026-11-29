@@ -286,6 +286,16 @@ def parts(tmp: str) -> None:
         assert worker.step_alive("x", "E1.a_s0"), "another host, fresh heartbeat: running"
         open(beat_file, "w").write(f"{time.time() - worker.STALE_S - 5:.0f} train\n")
         assert not worker.step_alive("x", "E1.a_s0"), "another host, stale heartbeat: its worker is gone"
+        # a run's worker is alive while it holds worker.lock (freed with its process: a reboot frees it at once); on another host the heartbeat
+        lock = os.path.join(rd, "worker.lock")
+        assert not worker.worker_alive("x", "E1.a_s0"), "no lock file: no worker"
+        holder = subprocess.Popen([sys.executable, "-c", hold, lock], stdout=subprocess.PIPE, text=True)
+        assert holder.stdout.readline().strip() == "held" and worker.worker_alive("x", "E1.a_s0", socket.gethostname())
+        holder.kill()
+        holder.wait()
+        assert not worker.worker_alive("x", "E1.a_s0"), "the worker's process is gone: its lock is free"
+        open(beat_file, "w").write(f"{time.time():.0f} train\n")
+        assert worker.worker_alive("x", "E1.a_s0", "another-host") and not worker.worker_alive("x", "E1.a_s0", ""), "another host: the heartbeat"
         # research new: the number is not given twice, also when another caller takes it between the look at the folders and the claim
         from research import launch
         experiments = os.path.join(root, "problems", "x", "experiments")

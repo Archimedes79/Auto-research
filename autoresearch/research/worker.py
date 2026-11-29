@@ -293,6 +293,19 @@ def step_alive(problem: str, rid: str) -> bool:
         return False
 
 
+def worker_alive(problem: str, rid: str, host: str = "") -> bool:
+    """does the run's worker still run? On its own host (`host` of run.json; none yet: this one) its lock answers: worker.lock in the run
+    folder, held while the worker runs and freed with its process, so a reboot or a killed WSL frees it at once. On another host its
+    heartbeat answers (STALE_S)"""
+    if host and host != socket.gethostname():
+        return heartbeat_age(problem, rid) <= STALE_S
+    path = os.path.join(run_dir(problem, rid), "worker.lock")
+    if not os.path.exists(path):
+        return False
+    with flocked(path, wait=False) as free:
+        return not free
+
+
 def needed(other: str, status: Optional[str], stop: bool) -> Optional[str]:
     """the rule for a run this one needs: None = wait, '' = go on, else why this run ends; a text that starts with 'stopped' ends it as
     stopped (`resume` takes it again), any other as failed. A stop request comes first; a needed run that was stopped stops this one too"""

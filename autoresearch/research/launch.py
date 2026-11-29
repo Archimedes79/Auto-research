@@ -7,9 +7,11 @@ that changed since) -> per run config.json and run.json in the records (in the r
 process per run. Runs that exist are not started again (a stopped or failed run is continued with `resume`)."""
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -108,6 +110,43 @@ def _new_folder(base: str, n: int, slug: str) -> str:
         return path
     finally:
         os.rmdir(claim)
+
+
+def new_problem(name: str, decision: str) -> Dict[str, Any]:
+    """a new problem from the toy under a decided decision of the root DECISIONS.md (it writes the new problem's protected files): the toy's
+    code and texts without its records, the package renamed (`toy.`, `"toy"`, `research py toy` -> the new name; `toy` in its texts), its
+    name, tag prefix and data root set, an empty TEST log. -> the folder and what is left to do"""
+    if not re.match(r"^[a-z][a-z0-9_]*$", name):
+        raise ResearchError(f"problem name {name!r}: lower-case letters, digits and _, a letter first")
+    if decision not in gates.decided():
+        raise ResearchError(f"{decision} is not a decided decision of the root DECISIONS.md: a new problem adds protected files")
+    dest = os.path.join(repo(), "problems", name)
+    if os.path.exists(dest):
+        raise ResearchError(f"{rel(dest)} exists")
+    shutil.copytree(problem_dir("toy"), dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "experiments", "ledger.csv", "reports", "temp"))
+    for path in glob.glob(os.path.join(dest, "**", "*.*"), recursive=True):
+        ext = os.path.splitext(path)[1]
+        if ext not in (".py", ".json", ".md"):
+            continue
+        text = open(path, encoding="utf-8").read()
+        if ext == ".md":
+            new_text = re.sub(r"\btoy\b", name, text)
+        else:
+            new_text = re.sub(r"\btoy\.", f"{name}.", text).replace('"toy"', f'"{name}"').replace("research py toy", f"research py {name}")
+        if new_text != text:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(new_text)
+    p = read_json(os.path.join(dest, "problem.json"))
+    write_json(os.path.join(dest, "problem.json"), dict(p, name=name, tag_prefix=name))
+    cfg = os.path.join(dest, p["config"])
+    write_json(cfg, dict(read_json(cfg), name=name, data_root=f"{{data}}/{name}"))
+    with open(os.path.join(dest, "TEST_LOG.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"# TEST log of {name}\n\nA TEST evaluation is `research test {name} <run>` for a run named below under a decided decision.\n\n"
+                "## Runs\n| date | run | decision | note |\n|---|---|---|---|\n")
+    return {"folder": rel(dest), "decision": decision,
+            "next": ["the data, ground truth, network, loss, metric and their tests in place of the disc (EXTENDING.md, 'A new problem')",
+                     "README.md, and PROBLEM.md, DESIGN.md, DECISIONS.md, HANDOVER.md from the templates",
+                     f"research tests {name}, then research commit problems/{name} -m ..."]}
 
 
 def new(problem: str, title: str, slug: str) -> str:

@@ -5,25 +5,24 @@ core does: `research/REFERENCE.md`. The engines' own extension pages are linked,
 
 ## A new problem
 The toy (`../problems/toy/`) is the template. A new problem adds protected files (`problem.json`, `TEST_LOG.md`) and a TEST gate, so it
-starts with the owner: a decided row `D<n>` in the root `DECISIONS.md`, then the owner copies the toy and grants the new folder (an agent
-does not copy protected files around the edit hook):
+starts with a decided row `D<n>` of the owner in the root `DECISIONS.md`; then one command makes the folder and a grant opens its
+protected files for the work:
 ```
-rsync -a --exclude experiments --exclude ledger.csv --exclude reports ../problems/toy/ ../problems/<name>/     # the owner: code, not records
-grep -rlE '\btoy\.' --include='*.py' --include='*.json' ../problems/<name> | xargs sed -i -E 's/\btoy\./<name>./g'    # the owner: the package's name
+python3 -m research new-problem <name> --decision D<n>     # the toy without its records; package, name, tag prefix, data root renamed
 python3 -m research grant problems/<name>/ --decision D<n> --note "new problem <name>"
 ```
-The folder name is lower-case letters, digits and `_`, starting with a letter, and is the name of the problem's package (the package
-style: `../problems/README.md`; `research check` and `start` refuse a break of it). A nuScenes problem that needs a rig of its own: a new
-rig of the GT generator ([`../GtGenerator/README.md`](../GtGenerator/README.md), "Extending it"). Change:
+The name is lower-case letters, digits and `_`, a letter first, and is the name of the problem's package (the package style:
+`../problems/README.md`; `research check` and `start` refuse a break of it). A nuScenes problem that needs a rig of its own: a new rig of
+the GT generator ([`../GtGenerator/README.md`](../GtGenerator/README.md), "Extending it"). Then change:
 
 | file | what |
 |---|---|
-| `problem.json` | `name` (the folder name), `tag_prefix` (its own); then steps, score, guards, control floor, splits, `protected`, `tests` |
-| `training/configs/base.json` | `name`, `data_root` (`{data}/<name>`), then your settings |
-| `dataset/`, `gt/` | the data recipe and its manifest (`python3 -m research py <name> -m <name>.dataset.make_data manifest`), the ground truth; the data-folder fallback in `net/prep/shards.py` and the dataset name in `evaluation/adapter.py` |
+| `problem.json` | steps, score, guards, control floor, splits, `protected`, `tests` (name and tag prefix are set) |
+| `training/configs/base.json` | your settings (name and data root are set) |
+| `dataset/`, `gt/` | the data recipe and its manifest (`python3 -m research py <name> -m <name>.dataset.make_data manifest`), the ground truth; the dataset name in `evaluation/adapter.py` |
 | `net/`, `training/`, `evaluation/`, `tests/` | network, loss, trainer, metric, tests (a renamed test also in `problem.json` `tests`; a new code folder gets an empty `__init__.py`) |
 | `training/architecture.json` | title and boxes, then `python3 reporter/archdraw.py render ../problems/<name>/training/architecture.json` (the title of `training/architecture.md` is edited by hand) |
-| texts | `README.md`, `TEST_LOG.md`; add `PROBLEM.md` (`templates/problem.md`, and name it in `problem.json` `protected`), `DESIGN.md`, `DECISIONS.md`, `HANDOVER.md` |
+| texts | `README.md`; add `PROBLEM.md` (`templates/problem.md`, and name it in `problem.json` `protected`), `DESIGN.md`, `DECISIONS.md`, `HANDOVER.md` |
 
 The first commands (the machine file must name the problem's `python`):
 ```

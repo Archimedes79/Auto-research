@@ -8,7 +8,7 @@ import os
 import re
 import sys
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List, Tuple
 
 from research import adopt as adopt_mod
 from research import gates, index, judge, launch, records, worker
@@ -51,24 +51,29 @@ def last_row(problem: str, rid: str, run: Dict[str, Any], cache: Dict[str, Dict[
     return ""
 
 
-def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
-    rows, dirs = [], {}
+def _records(problem: str, target: str = "") -> Iterator[Tuple[str, Dict[str, Any]]]:
+    """(run id, run.json) of every run a target names (an experiment or a run; none: every experiment of the problem) that has a readable record"""
     base = os.path.join(problem_dir(problem), "experiments")
     exps = [target.split(".")[0]] if target else sorted({d.split("_")[0] for d in os.listdir(base) if re.match(r"^E\d+(_|$)", d)} if os.path.isdir(base) else [])
     for exp in exps:
         for rid in _runs(problem, target if target and "." in target else exp):
             try:
-                run = read_json(records.path(problem, rid, "run.json"))
+                yield rid, read_json(records.path(problem, rid, "run.json"))
             except (OSError, ValueError, ResearchError):
                 continue
-            beat = ""
-            try:
-                t, _, what = open(os.path.join(run_dir(problem, rid), "heartbeat"), encoding="utf-8").read().partition(" ")
-                beat = f"{time.time() - float(t):.0f} s ago ({what.strip()})"
-            except (OSError, ValueError, ResearchError):
-                pass
-            steps = " ".join(f"{k}:{v.get('status')}" for k, v in run.get("steps", {}).items())
-            rows.append({"run": rid, "status": run.get("status"), "steps": steps, "heartbeat": beat, "last": last_row(problem, rid, run, dirs)})
+
+
+def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
+    rows, dirs = [], {}
+    for rid, run in _records(problem, target):
+        beat = ""
+        try:
+            t, _, what = open(os.path.join(run_dir(problem, rid), "heartbeat"), encoding="utf-8").read().partition(" ")
+            beat = f"{time.time() - float(t):.0f} s ago ({what.strip()})"
+        except (OSError, ValueError, ResearchError):
+            pass
+        steps = " ".join(f"{k}:{v.get('status')}" for k, v in run.get("steps", {}).items())
+        rows.append({"run": rid, "status": run.get("status"), "steps": steps, "heartbeat": beat, "last": last_row(problem, rid, run, dirs)})
     return rows
 
 
@@ -115,16 +120,38 @@ def _grant_path(path: str) -> str:
 
 def resume(problem: str, target: str, failed: bool = False) -> List[str]:
     """start the worker again for stopped runs (and failed ones with --failed); finished steps are skipped, a training resumes from its checkpoint"""
+    return _resume(problem, {rid: _run_record(problem, rid) for rid in _runs(problem, target)}, failed)
+
+
+def lost(problem: str, rid: str, run: Dict[str, Any]) -> bool:
+    """a run whose worker is gone (a reboot, a killed WSL) although its record says it runs or waits to"""
+    return run.get("status") in ("running", "queued") and not worker.worker_alive(problem, rid, run.get("host", ""))
+
+
+def recover() -> Dict[str, Any]:
+    """after a reboot: every lost run of every problem started again (`resume`); a problem on hold, or one with a step that still runs, is
+    named and left as it is"""
+    out: Dict[str, Any] = {"resumed": [], "left": {}}
+    base = os.path.join(repo(), "problems")
+    for problem in sorted(p for p in os.listdir(base) if os.path.isfile(os.path.join(base, p, "problem.json"))):
+        runs = {rid: run for rid, run in _records(problem) if lost(problem, rid, run)}
+        if runs:
+            try:
+                out["resumed"] += _resume(problem, runs)
+            except ResearchError as e:
+                out["left"][problem] = str(e)
+    return out
+
+
+def _resume(problem: str, runs: Dict[str, Dict[str, Any]], failed: bool = False) -> List[str]:
     if gates.hold_refusal(problem):
         raise ResearchError(gates.hold_refusal(problem))
-    runs = {rid: _run_record(problem, rid) for rid in _runs(problem, target)}
     live = [rid for rid in runs if worker.step_alive(problem, rid)]
     if live:                                                     # checked for all before any is touched
         raise ResearchError(f"a step of {', '.join(live)} still runs (pid in the run folder's step.pid): stop it first; nothing was resumed")
     done = []
     for rid, run in runs.items():
-        orphan = run.get("status") == "running" and worker.heartbeat_age(problem, rid) > worker.STALE_S     # its worker died (a reboot, a killed WSL)
-        if run.get("status") in ("stopped", "queued") or orphan or (failed and run.get("status") == "failed"):
+        if run.get("status") in ("stopped", "queued") or lost(problem, rid, run) or (failed and run.get("status") == "failed"):
             run.update(status="queued", resumed=time.strftime("%Y-%m-%d %H:%M:%S"))      # not a final state any more: the worker takes it from here
             write_json(os.path.join(records.opened(problem, rid), "run.json"), run)
             done.append(rid)
@@ -151,6 +178,8 @@ def build() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="verb", required=True)
     s = sub.add_parser("new", help="a new experiment folder with the card template")
     s.add_argument("problem"), s.add_argument("slug"), s.add_argument("title")
+    s = sub.add_parser("new-problem", help="a new problem folder from the toy, under a decided decision (it writes protected files)")
+    s.add_argument("name"), s.add_argument("--decision", required=True)
     for verb, text in (("check", "everything start would refuse"), ("start", "snapshot and start the runs of an experiment")):
         s = sub.add_parser(verb, help=text)
         s.add_argument("problem"), s.add_argument("experiment")
@@ -163,6 +192,7 @@ def build() -> argparse.ArgumentParser:
         s.add_argument("problem"), s.add_argument("target")
         if verb == "resume":
             s.add_argument("--failed", action="store_true", help="also failed runs")
+    sub.add_parser("recover", help="after a reboot: every run of every problem whose worker is gone, started again")
     s = sub.add_parser("judge", help="the verdict by the snapshot's rule")
     s.add_argument("problem"), s.add_argument("experiment")
     s.add_argument("--write", action="store_true", help="write verdict.json and the ledger and commit the records")
@@ -229,6 +259,8 @@ def run(a: argparse.Namespace) -> Any:
     v = a.verb
     if v == "new":
         return {"folder": rel(launch.new(a.problem, a.title, a.slug))}
+    if v == "new-problem":
+        return launch.new_problem(a.name, a.decision)
     if v == "check":
         return launch.check(a.problem, a.experiment)
     if v == "start":
@@ -243,6 +275,8 @@ def run(a: argparse.Namespace) -> Any:
         return {"stop requested": stop(a.problem, a.target)}
     if v == "resume":
         return {"resumed": resume(a.problem, a.target, a.failed)}
+    if v == "recover":
+        return recover()
     if v == "judge":
         res = judge.judge(a.problem, a.experiment, a.rule_changed, a.decision)
         if a.write and res["verdict"] == "DONE":

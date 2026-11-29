@@ -26,7 +26,7 @@ from types import SimpleNamespace
 from research.selftest.champion import adopt, register, reviewed_adopt
 from research.selftest.common import CORE, make_repo
 from research.selftest.guards import holdout, hook, installed, push_check, wrong_way
-from research.selftest.runs import clean, device, new_problem, runs_start, scheduler, status, verdicts
+from research.selftest.runs import clean, device, new_problem, recovered, runs_start, scheduler, status, verdicts
 from research.selftest.units import parts
 
 
@@ -41,7 +41,7 @@ def chain(tmp: str) -> None:
         env.pop(k, None)
     quick = {"steps": 60, "eval_every": 60, "save_every": 30, "log_every": 10, "threads": 1}
     c = SimpleNamespace(tmp=tmp, root=root, env=env, core=core, machine=machine, quick=quick)
-    for section in (runs_start, adopt, verdicts, holdout, hook, status, clean, register, device, reviewed_adopt):
+    for section in (runs_start, adopt, verdicts, holdout, hook, status, clean, register, device, recovered, reviewed_adopt):
         section(c)
     installed(tmp, root, env, quick)
     wrong_way(tmp, root, env, quick)
