@@ -28,7 +28,7 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 ## Verbs
 | verb | what |
 |---|---|
-| `new <p> <slug> "<title>"` | the next experiment folder with the card template; numbers are unique in one checkout, not across clones |
+| `new <p> <slug> "<title>"` | the next experiment folder with the card template; a number taken in another worktree, on a local or fetched branch or by a snapshot tag is skipped (another clone's unfetched numbers are not seen) |
 | `check <p> E<n>` | the card and `problem.json` against their schemas, the references, a hold; before the first start also the code: committed and in the package style (`pkgcheck.py`) |
 | `start <p> E<n> [--arms a,b] [--seeds 0,1]` | check, the snapshot, a worker per new run. A second start reuses the snapshot: more seeds are appended to the card's `seeds` |
 | `status <p> [E<n> or run]` | the runs: state, steps, heartbeat, last log row |
