@@ -38,7 +38,7 @@ def ended(pid: int, seconds: float = 5.0) -> bool:
             with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
                 if f.read().rsplit(")", 1)[-1].split()[0] in ("Z", "X"):
                     return True
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):                  # gone, also between the open and the read
             return True
         time.sleep(0.1)
     return False

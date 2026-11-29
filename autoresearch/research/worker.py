@@ -13,6 +13,7 @@ stops the training and marks the run killed; a step's log.jsonl and CONTROL lie 
 folder). run.json (in the records) changes at step boundaries only; the heartbeat lies in the run folder."""
 from __future__ import annotations
 
+import ctypes
 import fcntl
 import json
 import math
@@ -247,6 +248,19 @@ def scheduled(prefix: List[str], cmd: List[str], gpus: int, gpu_mb: int, run: st
         raise ResearchError(f"machine.json step_prefix {prefix}: unknown placeholder {e}") from None
 
 
+PR_SET_PDEATHSIG = 1                                             # prctl: the signal a process gets when its parent dies
+
+
+def with_parent(parent: int) -> Callable[[], None]:
+    """what a step runs before its command: it is killed when its worker dies (a crash, a SIGKILL, a reboot), so no step outlives its
+    worker and the worker's lock alone says whether a run still runs; a worker that died before the call ends the step at once"""
+    def bind() -> None:
+        ctypes.CDLL(None, use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGKILL)
+        if os.getppid() != parent:
+            os._exit(1)
+    return bind
+
+
 def end_step(proc: subprocess.Popen, grace: float) -> None:
     """SIGTERM to the step's own process only (a trainer on trainkit saves and exits 75; its data loader's workers, which a SIGTERM would
     end, are not signalled), then, after it ended or `grace` seconds, SIGKILL to what is left of its process group"""
@@ -272,31 +286,11 @@ def heartbeat_age(problem: str, rid: str) -> float:
         return float("inf")
 
 
-def step_alive(problem: str, rid: str) -> bool:
-    """does the run's current step still run? step.pid in the run folder holds its process group, step.host the host it runs on: on this
-    host the group is asked; a step started on another host (a second login node of a cluster) counts as running while its worker's
-    heartbeat is fresh (a step behind a scheduler that outlived its worker is not seen: ask the scheduler before a resume)"""
-    folder = run_dir(problem, rid)
-    try:
-        with open(os.path.join(folder, "step.pid"), encoding="utf-8") as f:
-            pid = int(f.read().strip())
-        try:
-            with open(os.path.join(folder, "step.host"), encoding="utf-8") as f:
-                host = f.read().strip()
-        except OSError:
-            host = ""
-        if host and host != socket.gethostname():
-            return heartbeat_age(problem, rid) <= STALE_S
-        os.killpg(pid, 0)
-        return True
-    except (OSError, ValueError):
-        return False
-
-
 def worker_alive(problem: str, rid: str, host: str = "") -> bool:
-    """does the run's worker still run? On its own host (`host` of run.json; none yet: this one) its lock answers: worker.lock in the run
-    folder, held while the worker runs and freed with its process, so a reboot or a killed WSL frees it at once. On another host its
-    heartbeat answers (STALE_S)"""
+    """does the run still run? Its steps die with its worker (`with_parent`), so its worker answers. On its own host (`host` of run.json;
+    none yet: this one) the worker's lock does: worker.lock in the run folder, held while the worker runs and freed with its process, so a
+    reboot or a killed WSL frees it at once. On another host (a second login node) its heartbeat does (STALE_S); a step behind a scheduler
+    that outlived its srun is not seen: ask the scheduler before a resume"""
     if host and host != socket.gethostname():
         return heartbeat_age(problem, rid) <= STALE_S
     path = os.path.join(run_dir(problem, rid), "worker.lock")
@@ -408,18 +402,13 @@ class Worker:
     def execute(self, name: str, cmd: List[str], code: str, kill: Optional[Kill], where: str, device: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         """one step; `where` is its folder (CONTROL goes there), `device` the environment that binds it to its GPU"""
         log_path = os.path.join(self.out, f"{name}.log")
-        pid_path, host_path = os.path.join(self.out, "step.pid"), os.path.join(self.out, "step.host")
         control = os.path.join(where, "CONTROL")
         t0 = time.time()
         with open(log_path, "ab") as log:
             log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(cmd)}\n".encode())
             log.flush()
             proc = subprocess.Popen(cmd, cwd=os.path.join(code, "problems", self.problem), env={**self.env(code), **(device or {})}, stdout=log,
-                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-            with open(host_path, "w") as f:
-                f.write(socket.gethostname())
-            with open(pid_path, "w") as f:
-                f.write(str(proc.pid))
+                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=with_parent(os.getpid()))
             reason, asked = "", 0.0
             try:
                 while proc.poll() is None:
@@ -440,9 +429,6 @@ class Worker:
             finally:
                 if proc.poll() is None:                          # the worker itself fails: its step must not run on alone
                     end_step(proc, 60)
-                for path in (pid_path, host_path):
-                    if os.path.exists(path):
-                        os.remove(path)
         code_ = proc.returncode
         status = "ok" if code_ == 0 and not reason else ("killed" if reason.startswith("kill rule") else "stopped" if reason or code_ == EXIT_STOPPED else "failed")
         return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path), **({"why": reason} if reason else {})}

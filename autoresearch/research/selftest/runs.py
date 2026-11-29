@@ -183,25 +183,26 @@ def status(c) -> None:
 def clean(c) -> None:
     """`research clean`: the list, then exactly that list"""
     tmp, root, env, arm, e3, e4, e5 = c.tmp, c.root, c.env, c.arm, c.e3, c.e4, c.e5
-    # clean: E2 is judged (INVALID): its runs go on the list; E3 has a KEEP arm, E5 a MEASURED one, E4's step lives, E1.a is the champion:
+    # clean: E2 is judged (INVALID): its runs go on the list; E3 has a KEEP arm, E5 a MEASURED one, E4's worker lives, E1.a is the champion:
     # they stay; E1's control goes too when E1's arm is CUT (KEEP, INCONCLUSIVE and TIE keep it)
     runs = os.path.join(tmp, "runs", "toy")
     for folder, arms in ((e3, {"k": {"verdict": "KEEP"}}), (e4, {"m": {"verdict": "CUT", "seeds": {"0": {}}}}), (e5, {"s": {"verdict": "MEASURED", "seeds": {"0": {}}}})):
         json.dump({"verdict": "DONE", "arms": arms}, open(os.path.join(root, folder, "verdict.json"), "w"))
     reg = research(["register", "toy", "E5", "s", "--decision", "D1", "--role", "comparison"], env, ok=(1,)).stderr     # E5 has no result.json
     assert "refused: E5.s_s0: its records cannot be read" in reg, reg
-    alive = subprocess.Popen(["sleep", "300"], start_new_session=True)
+    hold = "import fcntl, os, sys, time\nfd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)\nfcntl.flock(fd, fcntl.LOCK_EX)\nprint('held', flush=True)\ntime.sleep(300)\n"
+    alive = subprocess.Popen([sys.executable, "-c", hold, os.path.join(runs, "E4.m_s0", "worker.lock")], stdout=subprocess.PIPE, text=True)
     try:
-        open(os.path.join(runs, "E4.m_s0", "step.pid"), "w").write(str(alive.pid))
+        assert alive.stdout.readline().strip() == "held"                       # E4's worker still runs
         listed = json.loads(research(["clean", "toy"], env).stdout)
         expect = {"E2.a_s0", "E2.c_s0"} | ({"E1.c_s0", "E1.c_s1"} if arm["verdict"] == "CUT" else set())
         assert {i["run"] for i in listed["runs"]} == expect and os.path.isfile(listed["list"]), listed
         kept = listed["kept"]
-        assert "step still runs" in kept["E4.m_s0"] and "KEEP" in kept["E3.k_s0"] and "MEASURED" in kept["E5.s_s0"] and "champion" in kept["E1.a_s0"], kept
+        assert "worker still runs" in kept["E4.m_s0"] and "KEEP" in kept["E3.k_s0"] and "MEASURED" in kept["E5.s_s0"] and "champion" in kept["E1.a_s0"], kept
     finally:
         alive.kill()
         alive.wait()
-    # after the listing: a new card builds on E2.c (it must stay), E4's step ended (deletable now, but not on the list)
+    # after the listing: a new card builds on E2.c (it must stay), E4's worker ended (deletable now, but not on the list)
     e6 = json.loads(research(["new", "toy", "reuse", "builds on E2.c"], env).stdout)["folder"]
     write_card(root, e6, {"id": "E6", "title": "reuse", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0], "arms": {"r": {"from": "E2.c"}}})
     h = listed["hash"][:12]

@@ -127,8 +127,8 @@ nodes are not allowed); the data and runs roots lie on the shared file system. W
   system), the kill.
 - **A stop by signal**: a trainer on `trainkit/control.py` takes a SIGTERM as a stop request: checkpoint, exit 75, `research resume` goes
   on; a second SIGTERM ends it at once. The worker sends it to the step's own process only.
-- **Liveness**: `step.host` names the host of `step.pid`; from another login node a step counts as running while its worker's heartbeat
-  is fresh.
+- **Liveness**: a step dies with its worker, so a run runs while its worker holds `worker.lock`; from another login node, while its
+  heartbeat is fresh.
 
 Not done: a scheduler's preemption signals every process of the job, and a trainer with data loader workers then fails instead of
 stopping (its workers die; an orderly shutdown of the loader before the exit would be needed); a step behind the prefix that outlived its

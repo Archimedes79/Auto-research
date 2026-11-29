@@ -129,8 +129,7 @@ def lost(problem: str, rid: str, run: Dict[str, Any]) -> bool:
 
 
 def recover() -> Dict[str, Any]:
-    """after a reboot: every lost run of every problem started again (`resume`); a problem on hold, or one with a step that still runs, is
-    named and left as it is"""
+    """after a reboot: every lost run of every problem started again (`resume`); a problem on hold is named and left as it is"""
     out: Dict[str, Any] = {"resumed": [], "left": {}}
     base = os.path.join(repo(), "problems")
     for problem in sorted(p for p in os.listdir(base) if os.path.isfile(os.path.join(base, p, "problem.json"))):
@@ -146,9 +145,9 @@ def recover() -> Dict[str, Any]:
 def _resume(problem: str, runs: Dict[str, Dict[str, Any]], failed: bool = False) -> List[str]:
     if gates.hold_refusal(problem):
         raise ResearchError(gates.hold_refusal(problem))
-    live = [rid for rid in runs if worker.step_alive(problem, rid)]
+    live = [rid for rid, run in runs.items() if worker.worker_alive(problem, rid, run.get("host", ""))]
     if live:                                                     # checked for all before any is touched
-        raise ResearchError(f"a step of {', '.join(live)} still runs (pid in the run folder's step.pid): stop it first; nothing was resumed")
+        raise ResearchError(f"the worker of {', '.join(live)} still runs (its worker.lock is held): stop it first; nothing was resumed")
     done = []
     for rid, run in runs.items():
         if run.get("status") in ("stopped", "queued") or lost(problem, rid, run) or (failed and run.get("status") == "failed"):

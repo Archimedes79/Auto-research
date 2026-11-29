@@ -268,26 +268,14 @@ def parts(tmp: str) -> None:
                                 "train") == ["srun", "--gpus=1", "--comment=gpu_mb:6000", "-J", "E1.a_s0.train", "py", "-m", "x"]
         expect_error(lambda: worker.scheduled(["srun", "{node}"], ["py"], 1, 0, "r", "s"), "unknown placeholder")
         expect_error(lambda: worker.scheduled(["srun", "{run.x}"], ["py"], 1, 0, "r", "s"), "unknown placeholder")
-        # step.host names the host of the step in step.pid: on this host the process group is asked; a step on another host (a second login
-        # node) runs while its worker's heartbeat is fresh; a step.pid without step.host (an older worker) is this host's
+        # a run runs while its worker holds worker.lock (freed with its process: a reboot frees it at once); on another host (a second login
+        # node) while its heartbeat is fresh
         import socket
         import time
         from research.paths import run_dir
         rd = run_dir("x", "E1.a_s0")
         os.makedirs(rd)
-        pid_file, host_file, beat_file = (os.path.join(rd, f) for f in ("step.pid", "step.host", "heartbeat"))
-        open(pid_file, "w").write(str(os.getpgrp()))
-        assert worker.step_alive("x", "E1.a_s0"), "no host named: this host, and the group of this process exists"
-        open(host_file, "w").write(socket.gethostname())
-        assert worker.step_alive("x", "E1.a_s0"), "this host: the group of this process exists"
-        open(host_file, "w").write("another-host")
-        assert not worker.step_alive("x", "E1.a_s0"), "another host and no heartbeat: not running (this host's group is not asked)"
-        open(beat_file, "w").write(f"{time.time():.0f} train\n")
-        assert worker.step_alive("x", "E1.a_s0"), "another host, fresh heartbeat: running"
-        open(beat_file, "w").write(f"{time.time() - worker.STALE_S - 5:.0f} train\n")
-        assert not worker.step_alive("x", "E1.a_s0"), "another host, stale heartbeat: its worker is gone"
-        # a run's worker is alive while it holds worker.lock (freed with its process: a reboot frees it at once); on another host the heartbeat
-        lock = os.path.join(rd, "worker.lock")
+        lock, beat_file = os.path.join(rd, "worker.lock"), os.path.join(rd, "heartbeat")
         assert not worker.worker_alive("x", "E1.a_s0"), "no lock file: no worker"
         holder = subprocess.Popen([sys.executable, "-c", hold, lock], stdout=subprocess.PIPE, text=True)
         assert holder.stdout.readline().strip() == "held" and worker.worker_alive("x", "E1.a_s0", socket.gethostname())
@@ -296,6 +284,17 @@ def parts(tmp: str) -> None:
         assert not worker.worker_alive("x", "E1.a_s0"), "the worker's process is gone: its lock is free"
         open(beat_file, "w").write(f"{time.time():.0f} train\n")
         assert worker.worker_alive("x", "E1.a_s0", "another-host") and not worker.worker_alive("x", "E1.a_s0", ""), "another host: the heartbeat"
+        open(beat_file, "w").write(f"{time.time() - worker.STALE_S - 5:.0f} train\n")
+        assert not worker.worker_alive("x", "E1.a_s0", "another-host"), "another host, stale heartbeat: its worker is gone"
+        # a step dies with its worker (with_parent): no step outlives the lock that says the run runs
+        parent = ("import os, subprocess, sys, time\nsys.path.insert(0, sys.argv[1])\nfrom research import worker\n"
+                  "c = subprocess.Popen(['sleep', '120'], start_new_session=True, preexec_fn=worker.with_parent(os.getpid()))\n"
+                  "print(c.pid, flush=True)\ntime.sleep(120)\n")
+        dad = subprocess.Popen([sys.executable, "-c", parent, CORE], stdout=subprocess.PIPE, text=True)
+        child = int(dad.stdout.readline())
+        dad.kill()
+        dad.wait()
+        assert ended(child), "the step of a killed worker is killed with it"
         # research new: the number is not given twice, also when another caller takes it between the look at the folders and the claim
         from research import launch
         experiments = os.path.join(root, "problems", "x", "experiments")

@@ -36,7 +36,7 @@ from research import adopt, gates, records, spec
 from research.launch import load_problem
 from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run, problem_dir,
                             read_json, rel, repo, runs_root, write_json)
-from research.worker import step_alive
+from research.worker import worker_alive
 
 DRAWING = "training/architecture.json"                                  # a problem's system drawing (reporter/archdraw.py)
 
@@ -178,14 +178,14 @@ def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> s
         if ref in refs:
             return f"the card of {refs[ref]} names {ref} (from, needs or a {{runs}} path)"
     try:
-        status = read_json(records.path(problem, rid, "run.json")).get("status")
+        run = read_json(records.path(problem, rid, "run.json"))
         folder = experiment_dir(problem, exp)
     except (OSError, ValueError, ResearchError):
         return "no readable record (experiment folder, run.json)"
-    if status not in FINISHED:
-        return f"not finished ({status})"
-    if step_alive(problem, rid):
-        return "its step still runs (step.pid)"
+    if run.get("status") not in FINISHED:
+        return f"not finished ({run.get('status')})"
+    if worker_alive(problem, rid, run.get("host", "")):
+        return "its worker still runs (worker.lock)"
     try:
         verdict = read_json(os.path.join(folder, "verdict.json"))
     except OSError:
