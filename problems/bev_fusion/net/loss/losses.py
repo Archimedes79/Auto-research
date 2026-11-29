@@ -72,7 +72,7 @@ class LossConfig:
     # decision (3): the proxy target, used when the GT dict carries it. NO GT layer carries it (GtGenerator writes none), so its branch never runs and the radar
     # aux head has one untrained channel; false removes the channel and changes the head layout and the init (open_findings #4: at the next baseline)
     radar_stationary: bool = True
-    # The object and motion terms (once the option hygiene_2026_11_02, now always; net/chain.py REMOVED): the object head and the motion loss apply w_obj as a
+    # The object and motion terms: the object head and the motion loss apply w_obj as a
     # WEIGHT (w_interpolated, w_unknown, ... reach the focal loss per cell, the regression terms per object and the motion L1 per cell), an object of unknown
     # velocity (meta vel_known False) trains neither the moving / static logit nor the velocity, and the motion loss leaves the cells of a box of unknown
     # velocity (flow_weight 0) out. The weights are RELATIVE: every normaliser clamps at 1, so a batch whose objects are all down-weighted equally is not

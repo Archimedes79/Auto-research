@@ -58,8 +58,6 @@ class CachedBEVFusionModel(BEVFusionModel):
         its and the cached teachers' current-frame tensors, what the anchor loss reads (net/loss/student_loss.py anchor_terms), or None)"""
         prob = batch["prob"].float()
         B, Fn = prob.shape[:2]
-        if self.cfg.camera_off:                                     # radar-only system
-            return torch.zeros(B, Fn, self.cfg.c_cam, self.grid.nx, self.grid.ny, device=prob.device), None, None
         stud, old, side = None, None, {}
         if self.student is not None:
             cur_img, old_img = self._student_images(batch, Fn)

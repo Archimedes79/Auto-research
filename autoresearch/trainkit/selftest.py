@@ -306,6 +306,11 @@ def main():
             raise AssertionError("a changed `steps` must be refused")
         except SystemExit as e:
             check("steps" in str(e.code), "check_resume: another `steps` is refused (it would restart the cosine), another log_every is not")
+        try:
+            checkpoint.check_resume({k: v for k, v in ck.items() if k != "lr"}, cfg2, "x")
+            raise AssertionError("a checkpoint whose config lacks a key must be refused")
+        except SystemExit as e:
+            check("['lr']" in str(e.code), "check_resume: a config key the checkpoint does not have is refused")
         # too many skipped steps in a row end the run
         try:
             run(tmp, "bad", step_fn=lambda batch, info: ({}, False, None), max_bad_steps=3)
@@ -336,15 +341,6 @@ def main():
         plain_ref = resume_toy(tmp, "plain_ref", plain=True)
         resume_toy(tmp, "plain_stp", plain=True, stop=12)
         check(not same_run(plain_ref, resume_toy(tmp, "plain_stp", plain=True)), "resume: control, a plain shuffling DataLoader (global random stream, no position) is not the uninterrupted run")
-        resume_toy(tmp, "old", stop=12)
-        path = os.path.join(tmp, "old", "ckpt_00000012.pt")
-        ck = torch.load(path, weights_only=False)
-        del ck["extra"]["data"]                                                                              # a checkpoint from before the position was saved
-        torch.save(ck, path)
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            done = resume_toy(tmp, "old")
-        check(done is not None and "no data position in the checkpoint" in buf.getvalue(), "resume: a checkpoint without the position still resumes (from the start of pass 0) and says so")
         for what, kw in (("a dataset of another length", dict(n=36)), ("another batch size", dict(batch_size=2))):
             resume_toy(tmp, "fit_" + what[:7], stop=12)
             buf = io.StringIO()

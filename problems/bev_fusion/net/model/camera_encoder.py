@@ -178,10 +178,7 @@ class FrontCameraEncoder(nn.Module):
         """Load img_backbone., img_neck., img_view_transformer.depth_net. from a DualBEV checkpoint; returns a report
         (loaded, missing, unexpected-with-prefix, shape mismatches). A relative path is below the site."""
         path = at_site(path)
-        try:                                       # third-party file: tensors only, no code; mmap keeps RAM low
-            ck = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
-        except RuntimeError:                       # legacy (non-zip) format cannot be memory-mapped
-            ck = torch.load(path, map_location="cpu", weights_only=True)
+        ck = torch.load(path, map_location="cpu", weights_only=True, mmap=True)   # third-party file: tensors only, no code; mmap keeps RAM low
         sd = ck.get("state_dict", ck)
         mine = self.state_dict()
         take, mism, unexp = {}, [], []

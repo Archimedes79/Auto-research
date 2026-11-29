@@ -106,9 +106,8 @@ class ModelConfig:
     radar_kind: str = "raster"         # "raster" (means + 2 convs) | "off" (zeros)
                                        # | "delta_slots" (radar_encoder.RadarEncoder: lossless delta-coded slot raster + 2 convs; needs c_rad >= 61;
                                        # its reconstruction side loss is switched on by TrainConfig.radar_aux)
-    camera_off: bool = False           # study arm: the camera BEV is zero (radar-only system), the image heads are not run
     p_drop: float = 0.2                # modality dropout of the fusion in training (fusion.drop_modality: per sample the camera or the
-                                       # radar input is zeroed, p / 2 each); forced to 0 when a sensor is off (camera_off, radar_kind
+                                       # radar input is zeroed, p / 2 each); forced to 0 when a sensor is off (radar_kind
                                        # "off"): dropping the only live sensor would blank the sample
     lane_branch: str = ""              # stride-4 lane branch of the current frame added to the camera BEV after the temporal
                                        # block (lane_branch.py): "" = off | "res4" (frozen ResNet-50 layer 1);
@@ -235,16 +234,12 @@ def check_config(cfg):
     elif cfg.radar_per_frame and (cfg.cam_buffer != "recurrent" or cfg.rad_temporal != "window_memory" or cfg.radar_kind == "off"):
         errs.append("radar_per_frame steps the radar block next to the recurrent camera unroll: it needs cam_buffer 'recurrent', rad_temporal 'window_memory' "
                     "and a radar")
-    if cfg.lane_branch and cfg.camera_off:                            # the branch reads the current image: a "camera off" arm would still see it
-        errs.append("lane_branch reads the camera image: it cannot be combined with camera_off")
     if cfg.camera_student:
         if cfg.camera_student not in STUDENTS:
             errs.append(f"camera_student={cfg.camera_student!r}: one of {sorted(STUDENTS)}")
         if cfg.camera_features != "dual":
             errs.append("camera_student replaces the cached outputs of BOTH feature sources (DualBEV and BEVFusion) of the current frame: it needs "
                         "camera_features 'dual'")
-        if cfg.camera_off:
-            errs.append("camera_student reads the camera image: it cannot be combined with camera_off")
         if not cfg.student_trainable and not cfg.student_init:
             errs.append("a frozen student (student_trainable False) needs student_init: a random frozen encoder stands in for nothing")
     elif cfg.student_init or cfg.student_trainable:
@@ -253,7 +248,7 @@ def check_config(cfg):
         errs.append(f"student_frames={cfg.student_frames!r}: 'current' (frame 0 from the student) or 'all' (every frame of the window)")
     elif cfg.student_frames == "all" and not cfg.camera_student:
         errs.append("student_frames='all' does nothing without camera_student")
-    if cfg.motion_block and (cfg.camera_off or cfg.radar_kind == "off"):
+    if cfg.motion_block and cfg.radar_kind == "off":
         errs.append("motion_block reads two camera frames and the radar Doppler: it needs the camera and a radar")
     if cfg.box_vel_from_field and not cfg.motion_block:
         errs.append("box_vel_from_field reads the motion block's field: it needs motion_block")
@@ -311,7 +306,7 @@ class BEVFusionModel(nn.Module):
         self.radar = RADARS[cfg.radar_kind](self.grid, cfg.c_rad)
         self.rad_temporal = TEMPORALS[cfg.rad_temporal](cfg.c_rad, self.grid)
         # fusion + backbone slots
-        p_drop = 0.0 if (cfg.camera_off or cfg.radar_kind == "off") else cfg.p_drop
+        p_drop = 0.0 if cfg.radar_kind == "off" else cfg.p_drop
         self.fusion = ConcatFusion(cfg.c_cam, cfg.c_rad, cfg.c_fuse, p_drop=p_drop)
         self.trunk, c = _dualbev_trunk(cfg)
         if hasattr(self.trunk, "head"):
@@ -358,8 +353,6 @@ class BEVFusionModel(nn.Module):
         (B, 118, h, w; what the lane branch lifts with when the batch holds no cached depth) or None, the camera student's side (cached model only) or None)"""
         img = batch["img"]
         B, Fn = img.shape[:2]
-        if self.cfg.camera_off:
-            return torch.zeros(B, Fn, self.cfg.c_cam, self.grid.nx, self.grid.ny, device=img.device), None, None
         if self.cfg.camera_features != "dualbev":
             raise ValueError(f"camera_features={self.cfg.camera_features!r} reads cached features (CachedBEVFusionModel)")
         with torch.set_grad_enabled(torch.is_grad_enabled() and not self.cfg.freeze_camera):

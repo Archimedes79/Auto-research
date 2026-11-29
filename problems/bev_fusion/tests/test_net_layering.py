@@ -111,7 +111,6 @@ def style_bites():
             real = json.load(f)
         layout = ((lambda: open(os.path.join(p, "net/loss/__init__.py"), "w").write("X = 1\n"), "not empty"),
                   (lambda: os.remove(os.path.join(p, "net/loss/__init__.py")), "no __init__.py"),
-                  (lambda: json.dump(dict(real, pythonpath=["net"]), open(os.path.join(p, "problem.json"), "w")), '"pythonpath"'),
                   (lambda: json.dump(dict(real, steps={"train": {"run": ["{python}", "training/train.py", "{config}"]}}),
                                      open(os.path.join(p, "problem.json"), "w")), "steps.train"),
                   (lambda: json.dump(dict(real, tests=["tests/test_chain.py"]), open(os.path.join(p, "problem.json"), "w")), "problem.json tests"))

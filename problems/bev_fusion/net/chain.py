@@ -76,48 +76,11 @@ class ChainConfig:
     loss: dict = field(default_factory=dict)     # LossConfig fields
 
 
-# Options that left the code (they are in the git tag v1): where ("" = the top level of a config, else its dict of that name) -> {key: the value whose
-# behaviour the code kept}: the off value of an option whose branch was removed, true for loss.hygiene_2026_11_02, whose on branch became the code. A stored
-# config that names one at that value still loads (the code does what it said), at any other value it is refused. A removed KIND of a slot that is still there
-# (radar_kind 'pillars', lane_branch 'rgb', balancing 'uwso') is refused where the kinds are checked (model.check_config, build).
-REMOVED = {"": {"uwso_T": 5.0},
-           "model": {"trunk_kind": "dualbev", "cam_collapse": "zconv", "cam_adapter": False, "fusion": "concat", "share_mover": False, "splat_fused": False,
-                     "sync_free": False, "dense_outputs": False, "rad_static_gate": False, "rad_static_vr": 1.0, "refine": False, "refine_k": 50,
-                     "refine_jitter": 1, "lane_use_depth": True, "trunk_fpn_original": False},
-           "loss": {"sync_free": False, "line_bce": 0.0, "line_bce_pos": 3.0, "line_bce_ignore": 1.0, "consistency": False, "w_consistency": 0.1,
-                    "w_refine": 1.0, "hygiene_2026_11_02": True}}
-
-
-def _switched_on(where, part):
-    """the REMOVED options the dict `part` names at another value than off, as texts"""
-    return [f"{where + '.' if where else ''}{key} = {part[key]!r}" for key, off in REMOVED[where].items() if key in part and part[key] != off]
-
-
-def _refuse(bad):
-    if bad:
-        raise ValueError("the config switches on options that were removed from the code (they are in the git tag v1): " + ", ".join(bad))
-
-
-def live(where, part):
-    """the dict `part` of a config ("model" or "loss") without the REMOVED options it names at their off value: the fields the code has; one named at another
-    value is a ValueError"""
-    _refuse(_switched_on(where, part))
-    return {k: v for k, v in part.items() if k not in REMOVED[where]}
-
-
-def drop_removed(raw):
-    """a config as read from json, for a config class: one REMOVED option at another value than off is a ValueError that lists them all; the removed keys of
-    the top level are dropped (the classes do not know them). Those of `model` and `loss` stay in their dicts as the file names them, because a checkpoint
-    records these dicts and a resume compares them whole (trainkit.checkpoint.check_resume); `build` leaves them out (`live`)."""
-    _refuse([b for where in REMOVED for b in _switched_on(where, (raw.get(where) or {}) if where else raw)])
-    return {k: v for k, v in raw.items() if k not in REMOVED[""]}
-
-
 def read_raw(path):
     """a config file as the config classes take it: the scene lists of its "split" filled in (net/prep/splits.py resolve; a config that carries its lists is
-    left as it is), the options that left the code dropped or refused (drop_removed)"""
+    left as it is)"""
     with open(path, encoding="utf-8") as fh:
-        return drop_removed(splits.resolve(json.load(fh)))
+        return splits.resolve(json.load(fh))
 
 
 def read_config(path):
@@ -130,8 +93,8 @@ def read_config(path):
 
 # ------------------------------------------------------------------------------------------------ model and loss
 def loss_config(cfg):
-    """the LossConfig of a run config: its loss dict without the REMOVED options; balancing 'fixed' sets the task weighting"""
-    return LossConfig(**{**live("loss", cfg.loss), **({"task_weighting": "fixed"} if cfg.balancing == "fixed" else {})})
+    """the LossConfig of a run config: its loss dict; balancing 'fixed' sets the task weighting"""
+    return LossConfig(**{**cfg.loss, **({"task_weighting": "fixed"} if cfg.balancing == "fixed" else {})})
 
 
 def model_config(cfg):
@@ -139,7 +102,7 @@ def model_config(cfg):
     radar_stationary, centreline_1m) are taken from the LossConfig, so the two cannot disagree (a model dict that names one otherwise is a ValueError)"""
     lc = loss_config(cfg)
     layout = {"centrelines": lc.centrelines, "dense_objects": lc.dense_objects, "radar_stationary": lc.radar_stationary, "centreline_1m": lc.centreline_1m}
-    mcfg = ModelConfig(**{**layout, **live("model", cfg.model)})
+    mcfg = ModelConfig(**{**layout, **cfg.model})
     for k, v in layout.items():
         if getattr(mcfg, k) != v:
             raise ValueError(f"model.{k} = {getattr(mcfg, k)} but loss.{k} = {v}: the head layout must match the loss")

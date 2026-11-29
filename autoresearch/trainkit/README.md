@@ -6,7 +6,7 @@ What a training needs and that does not depend on the network, the loss or the d
 ```python
 import torch
 from torch import nn
-from trainkit.config import Config            # a dataclass; a project adds its fields (and overrides RESUME_FREE, RESUME_SWITCHES, RESUME_ENV)
+from trainkit.config import Config            # a dataclass; a project adds its fields (and overrides RESUME_FREE, RESUME_ENV)
 from trainkit.loop import fit
 from trainkit.util import prepare_run_dir
 

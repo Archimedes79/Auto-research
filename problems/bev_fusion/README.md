@@ -45,8 +45,7 @@ keyframes in the large split (`test_model`, `test_end_to_end`: the base config's
 with the BEVFusion weights (`test_cache_bevfusion_features`); `-m bev_fusion.tests.test_evaluation_api --real` (not registered: a finished run, 18 GB, 5 minutes) compares the class interface
 with the engine's own run. The ground-truth cache `data/cache/gt` is filled by the dataset on first use, or ahead of a training by
 `-m bev_fusion.net.prep.gt_cache_build <nuScenes root> <version> data/cache/gt --split train|val`.
-A stored config that names an option which left the code loads when the option is at the value whose behaviour the code kept (its off value; true for
-`loss.hygiene_2026_11_02`) and is refused otherwise (`net/chain.py` `REMOVED`). The defaults of `ModelConfig` are the off values of its options, not the
+A config that names an option which left the code is refused as an unknown key (the options are in the tag `v1`). The defaults of `ModelConfig` are the off values of its options, not the
 committed system: a config names the system (`training/configs/base.json`).
 Scenes: the base config names them by `"split": "large"` and keeps `train_scenes` / `val_scenes` empty (empty = the named split). A card that wants its own
 lists sets them together with `"split": null`; a split next to a non-empty list is refused (neither wins), and so is `split: null` without a list.

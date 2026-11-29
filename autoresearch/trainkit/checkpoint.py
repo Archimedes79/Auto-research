@@ -116,12 +116,11 @@ def check_resume(old, cfg, name):
     """refuses to resume from a checkpoint made with another configuration: a resumed run must be the run it continues. A changed
     `steps` restarts the cosine schedule high (lr factor 0.001 at step 2999 of 3000 -> 0.54 at step 3000 of 6000), a changed model,
     loss or data trains another experiment under the old name. Paths, workers and the logging / saving cadence (`cfg.RESUME_FREE`) may
-    change; `cfg.RESUME_SWITCHES` = config keys that a checkpoint from before the switch lacks and that change the numbers when turned on in the middle of a run; the
-    environment variable `cfg.RESUME_ENV` = 1 overrides the refusal (review 2026-10-31 pass 2)."""
+    change; every other key must be in both configs with the same value; the environment variable `cfg.RESUME_ENV` = 1 overrides the refusal
+    (review 2026-10-31 pass 2)."""
     norm = lambda d: json.loads(json.dumps(d, default=str))                 # noqa: E731 - tuples and lists compare equal
     a, b = norm(old), norm(dataclasses.asdict(cfg))
-    diff = sorted(k for k in a if k not in cfg.RESUME_FREE and a[k] != b.get(k))
-    diff += [k for k in cfg.RESUME_SWITCHES if k not in a and b.get(k)]     # a checkpoint from before the switch ran without it: a new plan cannot resume it
+    diff = sorted(k for k in set(a) | set(b) if k not in cfg.RESUME_FREE and (k not in a or k not in b or a[k] != b[k]))
     if diff and os.environ.get(cfg.RESUME_ENV) != "1":
         raise SystemExit(f"{name}: the configuration differs from the checkpoint's in {diff}; start a new run name "
                          f"(or set {cfg.RESUME_ENV}=1)")
