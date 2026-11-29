@@ -11,7 +11,7 @@ import time
 from typing import Any, Dict, Iterator, List, Tuple
 
 from research import adopt as adopt_mod
-from research import gates, index, judge, launch, records, worker
+from research import champions, gates, index, judge, launch, records, review, worker
 from research.paths import ResearchError, machine, machine_file, parse_run, problem_dir, read_json, rel, repo, run_dir, write_json
 
 
@@ -271,7 +271,11 @@ def run(a: argparse.Namespace) -> Any:
     if v == "new-problem":
         return launch.new_problem(a.name, a.decision)
     if v == "check":
-        return launch.check(a.problem, a.experiment)
+        res, why = launch.check(a.problem, a.experiment), champions.open_recipe(a.problem)
+        if why:
+            res["warnings"] = [f"the champion's recipe is open: the base config an arm starts from is not the champion's network "
+                               f"({why[:300]})"]
+        return res
     if v == "start":
         try:
             seeds = [int(x) for x in a.seeds.split(",") if x]
@@ -292,7 +296,7 @@ def run(a: argparse.Namespace) -> Any:
             res["records_commit"] = judge.write(a.problem, a.experiment, res, commit=not a.no_commit)
         return res
     if v == "review":
-        return adopt_mod.review(a.problem, a.experiment, a.arm, a.verdict, a.report, a.by, commit=not a.no_commit)
+        return review.review(a.problem, a.experiment, a.arm, a.verdict, a.report, a.by, commit=not a.no_commit)
     if v == "adopt":
         return adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit, recipe=a.recipe)
     if v == "register":

@@ -1,17 +1,51 @@
 """git, the few ways the research system uses it: a snapshot commit of the working tree through a temporary index (the shared index and the
 branch stay as they are) with an annotated tag; a commit of named paths onto the branch (what other chats edit stays out); reading a file
-of a commit; unpacking a commit into a folder."""
+of a commit; unpacking a commit into a folder; files put back when what writes and commits them does not get through (`restored`)."""
 from __future__ import annotations
 
 import io
 import os
 import re
+import stat
 import subprocess
 import tarfile
 import tempfile
-from typing import Any, Dict, List, Optional, Pattern, Sequence, Tuple
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List, Optional, Pattern, Sequence, Tuple
 
 from research.paths import ResearchError
+
+
+@contextmanager
+def restored(paths: Sequence[str]) -> Iterator[None]:
+    """these files as they are now, put back when the block does not get through (an error, an interrupt): a file that was absent is
+    removed again, and a folder the block made and left empty too"""
+    saved: Dict[str, Optional[Tuple[bytes, int]]] = {}
+    for path in paths:
+        try:
+            with open(path, "rb") as f:
+                saved[path] = (f.read(), os.fstat(f.fileno()).st_mode)
+        except FileNotFoundError:
+            saved[path] = None
+    try:
+        yield
+    except BaseException:
+        for path, was in saved.items():
+            if was is not None:
+                with open(path, "wb") as f:
+                    f.write(was[0])
+                try:
+                    os.chmod(path, stat.S_IMODE(was[1]))                    # a rewritten file is a new one: git would see a changed mode
+                except OSError:
+                    pass                                                    # a file system that keeps no modes
+            elif os.path.exists(path):
+                os.remove(path)
+        for folder in sorted({os.path.dirname(p) for p in saved}, key=len, reverse=True):
+            try:
+                os.rmdir(folder)                                            # a folder the attempt made, empty again
+            except OSError:
+                pass
+        raise
 
 
 def git(root: str, *args: str, env: Optional[Dict[str, str]] = None, check: bool = True, data: Optional[bytes] = None) -> str:

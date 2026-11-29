@@ -14,31 +14,32 @@ from research.selftest.common import CORE, REPO, ended, expect_error, say, write
 
 def champion_recipe() -> None:
     """what an adoption writes into the base config, and what counts as a difference between the base config and a champion's recipe"""
-    from research import adopt
+    from research import champions
     named = ("head.run",)                                                # a bare run name: only the base config says that it takes weights
     base = {"_about": "x", "_weights_from": list(named), "name": "n", "seed": 0, "out_root": "{runs}", "gpu_mb": {"train": 1}, "from": "",
             "layers": 2, "extra": None, "head": {"width": 8, "run": None, "snap": "off", "workers": 4}, "pre": {"enabled": 0, "steps": 5}}
     ran = dict(base, name="E1.a_s1", seed=1, gpu_mb={"train": 9}, **{"from": "runs/e1_s{seed}"})     # the run: its name, memory, imports
     ran["head"] = {"width": 8, "run": "e2_c_s{seed}", "snap": "off", "workers": 2}
-    diff = lambda config, other: adopt.recipe_differences(config, other, "the champion", named)            # noqa: E731
+    diff = lambda config, other: champions.recipe_differences(config, other, "the champion", named)            # noqa: E731
     assert diff(base, ran) == [], diff(base, ran)
     off = dict(base, new=0, more={"a": None, "b": []}, later={"enabled": 0, "steps": 7}, pre={"enabled": 0, "steps": 9})
     assert diff(off, ran) == [], ("a new option that is off, and a section that is switched off, change nothing", diff(off, ran))
     differ = diff(dict(base, layers=3, new="on", head={"width": 8, "run": None}, pre={"enabled": 1, "steps": 5}), ran)
     assert [d.split(":")[0] for d in differ] == ["head.snap", "layers", "new", "pre.enabled"], differ
-    assert adopt.recipe_differences(base, ran) != [], "a bare run name that no list names is a difference"
+    assert champions.recipe_differences(base, ran) != [], "a bare run name that no list names is a difference"
     assert diff(dict(base, **{"from": "runs/mine"}), base), "an import written into the base config is a difference"
     assert diff(dict(base, head=dict(base["head"], run="e9_s0")), base), "a named import written into the base config is a difference"
     assert diff({k: v for k, v in base.items() if k != "layers"}, ran), "a setting the champion has is gone"
     arm = {"set": {"layers": 3, "from": "runs/e1_s{seed}", "head": {"run": "e2_c_s{seed}", "width": 12}}}
-    expect_error(adopt._adopted_settings, "takes weights from a run (from, head.run)", arm, base, None)
-    assert adopt._adopted_settings(arm, base, "{}")[0] == {"layers": 3, "head": {"width": 12}}
-    assert adopt._adopted_settings(arm, base, '{"head": {"snap": "map"}}')[0] == {"layers": 3, "head": {"width": 12, "snap": "map"}}
-    assert adopt._adopted_settings({"set": {"layers": 4, "head": {"run": None}}}, base, None) == ({"layers": 4, "head": {"run": None}}, {})
+    expect_error(champions.adopted_settings, "takes weights from a run (from, head.run)", arm, base, None)
+    assert champions.adopted_settings(arm, base, "{}")[0] == {"layers": 3, "head": {"width": 12}}
+    assert champions.adopted_settings(arm, base, '{"head": {"snap": "map"}}')[0] == {"layers": 3, "head": {"width": 12, "snap": "map"}}
+    assert champions.adopted_settings({"set": {"layers": 4, "head": {"run": None}}}, base, None) \
+        == ({"layers": 4, "head": {"run": None}}, {})
     for text, why in (("{", "not json"), ("[1]", "an object"), ('{"layer": 3}', "layer"), ('{"seed": 3}', "seed"),
                       ('{"_weights_from": []}', "_weights_from"), ('{"from": "runs/x"}', "takes weights"),
                       ('{"head": {"run": "e9_s0"}}', "takes weights")):
-        expect_error(adopt._adopted_settings, why, arm, base, text)
+        expect_error(champions.adopted_settings, why, arm, base, text)
     say("champion recipe: an import (by its value, or named by the base config) is never written, an arm with one needs --recipe; "
         "differences between base config and recipe")
 
@@ -464,6 +465,7 @@ def parts(tmp: str) -> None:
         skip = {i for n in defs for i in range(n.lineno, n.end_lineno + 1)}
         too_long += [f"{name}:{i}" for i, line in enumerate(src.split("\n"), 1) if len(line) > 140 and i not in skip]
     assert len(files) > 20 and not too_long, f"lines over 140 characters (wrap them by hand): {too_long}"
+    core_shape(files)
     for tool, said in (("topic_table.py --selftest", "topic_table selftest passed"), ("code_digest.py selftest", "selftest ok")):
         name, *args = tool.split()
         r = subprocess.run([sys.executable, os.path.join(CORE, "literature", name), *args], capture_output=True, text=True, timeout=300)
@@ -471,7 +473,54 @@ def parts(tmp: str) -> None:
     say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, decisions, the TEST "
         "log, protected paths, stream names, a step's environment, the references clean keeps, experiment numbers, a test past its "
         "timeout, a GPU slot's device, GPU memory as slots, the snapshot's card, the module path of a package and of a problem that is "
-        "none yet, the style check of a package (every planted violation found), the core's line length, the literature tools' own tests")
+        "none yet, the style check of a package (every planted violation found), the core's line length, its imports one way and nothing "
+        "unused, the literature tools' own tests")
+
+
+# the core's modules from the bottom up: a module imports only modules of the layers below its own (a lazy import too)
+LAYERS = ("paths", "spec gitio gates records snapcheck index pkgcheck compute", "launch anchor draw", "worker champions evaluate report",
+          "judge review upkeep", "adopt", "cli hook", "__main__")
+GATE_FILES = ("paths.py", "gates.py", "hook.py", "__init__.py")                 # protected: what they hold is the owner's to change
+
+
+def core_shape(files) -> None:
+    """the core's imports point one way (LAYERS), and nothing is left unused: an import that its module never uses, or a module-level
+    private name (`_x`) that no file of the core uses"""
+    layer = {m: i for i, row in enumerate(LAYERS) for m in row.split()}
+    texts = {os.path.relpath(p, os.path.join(CORE, "research")).replace(os.sep, "/"): open(p, encoding="utf-8").read() for p in files}
+    trees = {name: ast.parse(text) for name, text in texts.items()}
+    used_anywhere = {n.attr if isinstance(n, ast.Attribute) else n.id for t in trees.values() for n in ast.walk(t)
+                     if isinstance(n, ast.Attribute) or (isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Store))}
+    up, unused = [], []
+    for name, tree in trees.items():
+        me = name[:-3]
+        if "/" not in name and name not in GATE_FILES:
+            for node in ast.walk(tree):
+                mods = []
+                if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("research"):
+                    parts = node.module.split(".")
+                    mods = [parts[1]] if len(parts) > 1 else [a.name for a in node.names]
+                elif isinstance(node, ast.Import):
+                    mods = [a.name.split(".")[1] for a in node.names if a.name.startswith("research.")]
+                up += [f"{name} imports {m}" for m in mods if m != me and layer.get(m, -1) >= layer.get(me, -1)]
+        if name in GATE_FILES:
+            continue
+        here = {n.attr if isinstance(n, ast.Attribute) else n.id for n in ast.walk(tree)
+                if isinstance(n, ast.Attribute) or (isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Store))}
+        lines = texts[name].split("\n")
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)) and getattr(node, "module", "") != "__future__" \
+                    and "noqa" not in lines[node.lineno - 1]:                  # an import made only to see that it works says so
+                unused += [f"{name}: import {a.asname or a.name.split('.')[0]}" for a in node.names
+                           if (a.asname or a.name.split(".")[0]) not in here]
+        if "/" not in name:
+            for node in tree.body:
+                named = node.name if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else \
+                    getattr(node.targets[0], "id", "") if isinstance(node, ast.Assign) else ""
+                if named.startswith("_") and not named.startswith("__") and named not in used_anywhere:
+                    unused.append(f"{name}: {named}")
+    assert not up, f"imports against the layers of the core (selftest/units.py LAYERS): {up}"
+    assert not unused, f"unused in the core: {unused}"
 
 
 def packages(tmp: str) -> None:

@@ -6,7 +6,6 @@ import glob
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -121,7 +120,6 @@ def runs_start(c) -> None:
     foreign_code(tmp, root, env, snap, rec_a0)
     code = os.path.join(tmp, "runs", "toy", "_code", snap[:12])
     toy_code, run_a0 = os.path.join(code, "problems", "toy"), os.path.join(tmp, "runs", "toy", "E1.a_s0")
-    from research.paths import module_path
     c.e1, c.snap, c.rec_a0, c.arm, c.net_py, c.code, c.toy_code, c.run_a0 = e1, snap, rec_a0, arm, net_py, code, toy_code, run_a0
 
 

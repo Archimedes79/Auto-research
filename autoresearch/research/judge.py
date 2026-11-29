@@ -32,7 +32,7 @@ import time
 import tokenize
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from research import gates, gitio, records, spec
+from research import gates, gitio, index, records, spec
 from research.launch import load_card, load_problem
 from research.paths import (CORE, ResearchError, child_env, core_step, experiment_dir, module_path, read_json, record_dir, rel,
                             repo, runs_root, write_json)
@@ -390,7 +390,6 @@ def measure(problem: str, card: Dict[str, Any], p: Dict[str, Any], tag: str, com
 def write(problem: str, exp_id: str, verdict: Dict[str, Any], commit: bool = True) -> str:
     """the experiment's run records copied from the run root into git (records.archive), verdict.json, the ledger, and one commit of the
     experiment's records; -> the commit ('' when not committed)"""
-    from research import index
     folder = experiment_dir(problem, exp_id)
     records.archive(problem, records.runs(problem, exp_id))
     write_json(os.path.join(folder, "verdict.json"), verdict)

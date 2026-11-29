@@ -79,10 +79,10 @@ def adopt(c) -> None:
     outside = dict(os.environ)
     os.environ.update(env, RESEARCH_REPO=root)
     try:
-        from research import adopt as ad_rules
-        e1_card = ad_rules._card("toy", "E1")
-        assert sorted(ad_rules._looked_at("toy", "E1", "a", e1_card)) == ["E1.a_s0", "E1.a_s1", "E1.c_s0", "E1.c_s1"]
-        settings, why = ad_rules._base_settings("toy", {"set": {"init": "{runs}/E1.a_s0"}}, None, [])
+        from research import champions, review
+        e1_card = review.snapshot_card("toy", "E1")
+        assert sorted(review.looked_at("toy", "E1", "a", e1_card)) == ["E1.a_s0", "E1.a_s1", "E1.c_s0", "E1.c_s1"]
+        settings, why = champions.base_settings("toy", {"set": {"init": "{runs}/E1.a_s0"}}, None, [])
         assert settings == {} and why.startswith("the arm takes weights"), why
     finally:
         os.environ.clear()

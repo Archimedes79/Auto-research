@@ -5,7 +5,7 @@ tests    the problem's own tests (problem.json "tests", with --all also "tests_s
          interpreter and module path (paths.module_path of the working tree) from its folder, in a session of its own; passed = exit 0 and
          no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints an
          expected traceback fails); past the timeout the test and all it started are killed; after any change of the problem's code.
-         Once a champion is registered, also (adopt.checks): the base config against its recipe
+         Once a champion is registered, also (champions.checks): the base config against its recipe
 py      python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
          with -P
 anchor  a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out?
@@ -31,7 +31,7 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional
 
-from research import adopt, gates, records, spec
+from research import champions, gates, records, spec
 from research.launch import load_problem
 from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run,
                             problem_dir, read_json, rel, repo, runs_root, write_json)
@@ -51,7 +51,7 @@ def tests(problem: str, only: str = "", timeout: float = 3600, slow: bool = Fals
     if os.path.isfile(os.path.join(problem_dir(problem), DRAWING)):
         checks.append((f"archdraw check {DRAWING}", [os.path.join(CORE, "reporter", "archdraw.py"), "check", DRAWING]))
     checks = [(name, args) for name, args in checks if only in name]
-    own = [(name, wrong) for name, wrong in adopt.checks(problem) if only in name]       # the registered champion, looked at here
+    own = [(name, wrong) for name, wrong in champions.checks(problem) if only in name]       # the registered champion, looked at here
     if not checks and not own:
         keys = '"tests", or "tests_slow" with --all' if p.get("tests_slow") and not slow else '"tests"'
         raise ResearchError(f"problem.json of {problem} lists no test{' matching ' + repr(only) if only else ''} (key {keys})")

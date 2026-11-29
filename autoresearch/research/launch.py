@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from research import gates, gitio, records, spec
 from research.paths import (CORE, ResearchError, child_env, core_step, exp_number, experiment_dir, module_path, problem_dir, read_json,
-                            rel, repo, run_dir, run_id, runs_root, write_json)
+                            rel, repo, run_dir, run_id, write_json)
 
 SNAPSHOT_PATHS = ("autoresearch", "GtGenerator", "datasets")       # besides the problem's own folder: the code a run may import
 
@@ -210,12 +210,7 @@ def check(problem: str, exp_id: str) -> Dict[str, Any]:
             errors.append("the code is not committed (a run executes a commit, and an experiment's code is committed default-off "
                           "before its start): " + ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else ""))
         errors += style_errors(problem, p)
-    from research import adopt                                       # adopt reads cards through this module
-    why = adopt.open_recipe(problem)
-    warnings = [f"the champion's recipe is open: the base config an arm starts from is not the champion's network "
-                f"({why[:300]})"] if why else []
-    return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12],
-            **({"warnings": warnings} if warnings else {})}
+    return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12]}
 
 
 def style_errors(problem: str, p: Dict[str, Any]) -> List[str]:
