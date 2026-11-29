@@ -1,6 +1,8 @@
 """known answers of the core's parts, in this process (seconds)"""
 from __future__ import annotations
 
+import ast
+import glob
 import json
 import os
 import shutil
@@ -33,8 +35,9 @@ def champion_recipe() -> None:
     assert adopt._adopted_settings(arm, base, "{}")[0] == {"layers": 3, "head": {"width": 12}}
     assert adopt._adopted_settings(arm, base, '{"head": {"snap": "map"}}')[0] == {"layers": 3, "head": {"width": 12, "snap": "map"}}
     assert adopt._adopted_settings({"set": {"layers": 4, "head": {"run": None}}}, base, None) == ({"layers": 4, "head": {"run": None}}, {})
-    for text, why in (("{", "not json"), ("[1]", "an object"), ('{"layer": 3}', "layer"), ('{"seed": 3}', "seed"), ('{"_weights_from": []}', "_weights_from"),
-                      ('{"from": "runs/x"}', "takes weights"), ('{"head": {"run": "e9_s0"}}', "takes weights")):
+    for text, why in (("{", "not json"), ("[1]", "an object"), ('{"layer": 3}', "layer"), ('{"seed": 3}', "seed"),
+                      ('{"_weights_from": []}', "_weights_from"), ('{"from": "runs/x"}', "takes weights"),
+                      ('{"head": {"run": "e9_s0"}}', "takes weights")):
         expect_error(adopt._adopted_settings, why, arm, base, text)
     say("champion recipe: an import (by its value, or named by the base config) is never written, an arm with one needs --recipe; "
         "differences between base config and recipe")
@@ -50,11 +53,14 @@ def parts(tmp: str) -> None:
     stage = lambda d: dict(p, steps=dict(p["steps"], stage={"run": ["{python}", "x.py"], "dir": d}))      # noqa: E731
     assert spec.problem_errors(stage("stage1"), "toy") == [] and any("subfolder" in e for e in spec.problem_errors(stage("../x"), "toy"))
     tests = lambda *t: spec.problem_errors(dict(p, tests=list(t)), "toy")                                           # noqa: E731
-    assert tests("toy.tests.test_toy --quick", "tests/test_toy.py") == [], "a test is a module of the problem, or a script of one that is no package yet"
+    assert tests("toy.tests.test_toy --quick", "tests/test_toy.py") == [], \
+        "a test is a module of the problem, or a script of one that is no package yet"
     assert len(tests("tests.test_toy", "toys.tests.test_toy", "../x.py", 3)) == 4
-    assert any("unknown key 'pythonpath'" in e for e in spec.problem_errors(dict(p, pythonpath=["net"]), "toy")), "a package needs no search path"
+    assert any("unknown key 'pythonpath'" in e for e in spec.problem_errors(dict(p, pythonpath=["net"]), "toy")), \
+        "a package needs no search path"
     # directions: a guard has none of its own; score.better must be what the metric says of the score
-    assert any("no 'better'" in e for e in spec.problem_errors(dict(p, guards=[{"metric": "seg.recall", "better": "low", "max_drop": 0.1}]), "toy"))
+    assert any("no 'better'" in e
+               for e in spec.problem_errors(dict(p, guards=[{"metric": "seg.recall", "better": "low", "max_drop": 0.1}]), "toy"))
     assert spec.direction_error(p, {"seg.iou": "high"}) == "" and "better when low" in spec.direction_error(p, {"seg.iou": "low"})
     assert "unknown" in spec.direction_error(p, {})
     base = json.load(open(os.path.join(REPO, "problems", "toy", "training", "configs", "base.json"), encoding="utf-8"))
@@ -73,7 +79,8 @@ def parts(tmp: str) -> None:
     template = open(os.path.join(CORE, "templates", "experiment.md"), encoding="utf-8").read()
     assert all(v in template for v in spec.PLACEHOLDERS.values()), "the placeholders are the template's texts"
     cfg = spec.compose(base, {"arms": {"a": {"set": {"width": 12}, "needs": {"data_root": "E3.b"}}}}, "a", 1, "E1.a_s1")
-    assert cfg["width"] == 12 and cfg["seed"] == 1 and cfg["name"] == "E1.a_s1" and cfg["out_root"] == "{runs}" and cfg["data_root"] == "{runs}/E3.b_s1"
+    assert cfg["width"] == 12 and cfg["seed"] == 1 and cfg["name"] == "E1.a_s1" and cfg["out_root"] == "{runs}" \
+        and cfg["data_root"] == "{runs}/E3.b_s1"
     champion_recipe()
     assert parse_run(run_id("E12", "b2", 3)) == ("E12", "b2", 3)
     expect_error(run_id, "an arm is", "E1", "B", 0)
@@ -87,15 +94,19 @@ def parts(tmp: str) -> None:
     # a KEEP needs two seeds that agree; no other verdict is touched
     assert judge.seed_check("KEEP", "r", {"0": 0.03, "1": 0.02}) == ("KEEP", "r")
     assert judge.seed_check("KEEP", "r", {"0": 0.03})[0] == "INCONCLUSIVE" and "one seed" in judge.seed_check("KEEP", "r", {"0": 0.03})[1]
-    assert judge.seed_check("KEEP", "r", {"0": 0.03, "1": -0.01})[0] == "INCONCLUSIVE" and "disagree" in judge.seed_check("KEEP", "r", {"0": 0.03, "1": 0.0})[1]
+    assert judge.seed_check("KEEP", "r", {"0": 0.03, "1": -0.01})[0] == "INCONCLUSIVE" \
+        and "disagree" in judge.seed_check("KEEP", "r", {"0": 0.03, "1": 0.0})[1]
     assert all(judge.seed_check(v, "r", {"0": -0.03}) == (v, "r") for v in ("CUT", "TIE", "INCONCLUSIVE"))
-    # lower is better: a variant 0.05 lower than the control is a gain of +0.05; guards in both directions, an undefined number breaks its guard
+    # lower is better: a variant 0.05 lower than the control is a gain of +0.05; guards in both directions, an undefined number breaks its
+    # guard
     assert judge.gain_interval({"diff": -0.05, "lo": -0.08, "hi": -0.02}, -1.0) == (0.05, 0.02, 0.08)
     assert judge.standard(*judge.gain_interval({"diff": -0.05, "lo": -0.08, "hi": -0.02}, -1.0), 0.01)[0] == "KEEP"
     nums = {"m.up": {"control": 0.80, "variant": 0.78, "better": "high"}, "m.down": {"control": 10.0, "variant": 11.5, "better": "low"},
             "m.nan": {"control": 0.5, "variant": float("nan"), "better": "high"}}
-    assert judge.guards_broken([{"metric": "m.up", "max_drop": 0.01}], nums) and not judge.guards_broken([{"metric": "m.up", "max_drop": 0.05}], nums)
-    assert judge.guards_broken([{"metric": "m.down", "max_drop": 1.0}], nums) and not judge.guards_broken([{"metric": "m.down", "max_drop": 2.0}], nums)
+    assert judge.guards_broken([{"metric": "m.up", "max_drop": 0.01}], nums) \
+        and not judge.guards_broken([{"metric": "m.up", "max_drop": 0.05}], nums)
+    assert judge.guards_broken([{"metric": "m.down", "max_drop": 1.0}], nums) \
+        and not judge.guards_broken([{"metric": "m.down", "max_drop": 2.0}], nums)
     assert judge.guards_broken([{"metric": "m.nan", "min": 0.0}], nums)
     # the control: an undefined seed fails the floor and the spread
     assert judge.control_problems({"0": 0.50, "1": 0.52}, 0.3, 0.05, 1.0, "s") == []
@@ -104,7 +115,8 @@ def parts(tmp: str) -> None:
     # the rule as the snapshot holds it: a docstring, a comment or a blank line change nothing, an operator or a constant does; only the
     # names of RULE count; every name of RULE and RULE_SPEC is defined
     rule = 'BOOT = 2000  # draws\n\n\ndef standard(g, e):\n    """why"""\n\n    return g < e\n\n\ndef other():\n    return 1\n'
-    reworded = rule.replace('"""why"""', '"""because"""').replace("g < e", "g < e  # band").replace("return 1", "return 2").replace("\n\n    return", "\n    return")
+    reworded = rule.replace('"""why"""', '"""because"""').replace("g < e", "g < e  # band").replace("return 1", "return 2") \
+        .replace("\n\n    return", "\n    return")
     assert judge.rule_of(rule, "") == judge.rule_of(reworded, "") and sorted(judge.rule_of(rule, "")) == ["judge.BOOT", "judge.standard"]
     assert judge.rule_of(rule, "") != judge.rule_of(rule.replace("g < e", "g <= e"), "") != judge.rule_of(rule.replace("2000", "300"), "")
     assert len(judge.rule_of(*judge._texts())) == len(judge.RULE) + len(spec.RULE_SPEC), "every name of the rule is defined"
@@ -116,12 +128,16 @@ def parts(tmp: str) -> None:
         assert "judge.decide" in judge.rule_changes("snap") and "judge.standard" in judge.rule_changes("snap")
     finally:
         judge._texts = real_texts
-    # the engine's files that shape a number: every .py of Evaluation outside tests/ is named on one side; only those of ENGINE move the hash
+    # the engine's files that shape a number: every .py of Evaluation outside tests/ is named on one side; only those of ENGINE move the
+    # hash
     from research import evaluate
-    engine = shutil.copytree(os.path.join(CORE, "Evaluation"), os.path.join(tmp, "engine"), ignore=shutil.ignore_patterns("__pycache__", "tests"))
-    found = {os.path.relpath(os.path.join(d, f), engine).replace(os.sep, "/") for d, _, fs in os.walk(engine) for f in fs if f.endswith(".py")}
+    engine = shutil.copytree(os.path.join(CORE, "Evaluation"), os.path.join(tmp, "engine"),
+                             ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    found = {os.path.relpath(os.path.join(d, f), engine).replace(os.sep, "/")
+             for d, _, fs in os.walk(engine) for f in fs if f.endswith(".py")}
     assert not set(evaluate.ENGINE) & set(evaluate.NOT_ENGINE) and found == set(evaluate.ENGINE) | set(evaluate.NOT_ENGINE), \
-        f"name every engine file in evaluate.ENGINE (shapes a number) or NOT_ENGINE: {sorted(found ^ (set(evaluate.ENGINE) | set(evaluate.NOT_ENGINE)))}"
+        f"name every engine file in evaluate.ENGINE (shapes a number) or NOT_ENGINE: " \
+        f"{sorted(found ^ (set(evaluate.ENGINE) | set(evaluate.NOT_ENGINE)))}"
     first = evaluate.engine_hash(engine)
     open(os.path.join(engine, "selftest.py"), "a").write("# an edit of a test\n")
     assert evaluate.engine_hash(engine) == first
@@ -142,48 +158,56 @@ def parts(tmp: str) -> None:
     assert "not a number at step 2" in worker.Kill([{"metric": "total", "after_step": 0, "below": -1.0}], log).fired()
     # a run that another needs: a stop request comes first, a stopped needed run stops this one (resumable), a failed one fails it
     assert worker.needed("E1.c_s0", "running", False) is None and worker.needed("E1.c_s0", "ok", True) == ""
-    assert worker.needed("E1.c_s0", "failed", True).startswith("stopped") and worker.needed("E1.c_s0", "stopped", False).startswith("stopped")
+    assert worker.needed("E1.c_s0", "failed", True).startswith("stopped") \
+        and worker.needed("E1.c_s0", "stopped", False).startswith("stopped")
     assert worker.needed("E1.c_s0", "failed", False) == "the needed run E1.c_s0 is failed"
     # decisions and the TEST log
     root = os.path.join(tmp, "repo_g")
     os.makedirs(os.path.join(root, "problems", "x"))
     json.dump(p | {"name": "x", "tests": ["hang.py"]}, open(os.path.join(root, "problems", "x", "problem.json"), "w"))
-    open(os.path.join(root, "DECISIONS.md"), "w").write("# D\n## Decided\n| date | decision |\n|---|---|\n| 2026-11-27 | D7: ok |\n\n## Open\n| D8 | asked |\n")
+    open(os.path.join(root, "DECISIONS.md"), "w").write("# D\n## Decided\n| date | decision |\n|---|---|\n| 2026-11-27 | D7: ok |\n\n"
+                                                        "## Open\n| D8 | asked |\n")
     assert gates.decided("x", root) == {"D7"} and gates.decided_rows("x", root)["D7"] == "| 2026-11-27 | D7: ok |"
     log_path = os.path.join(root, "problems", "x", "TEST_LOG.md")
-    open(log_path, "w").write("# TEST\n## Runs\n| date | run | decision | note |\n|---|---|---|---|\n| 2026-11-27 | E1.a_s0 | D8 | asked |\n| 2026-11-27 | E1.c_s0 | D7 | once |\n")
+    open(log_path, "w").write("# TEST\n## Runs\n| date | run | decision | note |\n|---|---|---|---|\n"
+                              "| 2026-11-27 | E1.a_s0 | D8 | asked |\n| 2026-11-27 | E1.c_s0 | D7 | once |\n")
     assert "not a decided" in gates.test_refusal("x", "E1.a_s0", root)
     assert gates.test_refusal("x", "E1.c_s0", root) == ""
     assert "not named" in gates.test_refusal("x", "E1.b_s0", root)
     assert gates.is_protected("problems/x/problem.json", root) and gates.is_protected("problems/x/evaluation/adapter.py", root)
     assert gates.is_protected("champions/x/E1.a/network.json", root) and not gates.is_protected("problems/x/net/model/net.py", root)
     os.makedirs(os.path.join(root, "problems", "y"))                  # a problem whose list does not name its TEST log
-    json.dump({k: v for k, v in p.items() if k != "protected"} | {"name": "y"}, open(os.path.join(root, "problems", "y", "problem.json"), "w"))
+    json.dump({k: v for k, v in p.items() if k != "protected"} | {"name": "y"},
+              open(os.path.join(root, "problems", "y", "problem.json"), "w"))
     assert gates.is_protected("problems/y/TEST_LOG.md", root) and gates.is_protected("problems/x/test_log.md", root)
     assert gates.is_protected("autoresearch/Evaluation/defaults.py", root) and not gates.is_protected("problems/x/DECISIONS.md", root)
     if os.name != "nt":
         assert hook.to_local("\\\\wsl.localhost\\Ubuntu\\home\\u\\.research\\state\\grants.json") == "/home/u/.research/state/grants.json"
     assert hook.strip_stream("C:\\x\\TEST_LOG.md::$DATA") == "C:/x/TEST_LOG.md" and hook.strip_stream("a/TEST_LOG.md:s") == "a/TEST_LOG.md"
     assert hook.strip_stream("C:/x/y.md") == "C:/x/y.md"
-    assert {pat.lower() for pat in gates.ROOT_PROTECTED} <= set(hook.STATIC_PROTECTED), "the hook's static list (a broken gate module) covers the root list"
+    assert {pat.lower() for pat in gates.ROOT_PROTECTED} <= set(hook.STATIC_PROTECTED), \
+        "the hook's static list (a broken gate module) covers the root list"
     # a step's environment: nothing of the caller's trees, the machine file and its own values; the rest (PATH) kept
     saved = dict(os.environ)
     try:
         os.environ.update(AR_PROJECT="/elsewhere", RESEARCH_EVAL_OUT="/elsewhere", RESEARCH_RUN="E9.z_s0", GIT_DIR="/elsewhere/.git")
         e = child_env(RESEARCH_RUN="E1.a_s0")
-        assert not {"AR_PROJECT", "RESEARCH_EVAL_OUT", "GIT_DIR"} & set(e) and e["RESEARCH_RUN"] == "E1.a_s0" and e["RESEARCH_MACHINE"] == machine_file()
+        assert not {"AR_PROJECT", "RESEARCH_EVAL_OUT", "GIT_DIR"} & set(e) and e["RESEARCH_RUN"] == "E1.a_s0" \
+            and e["RESEARCH_MACHINE"] == machine_file()
         assert e.get("PATH") == os.environ.get("PATH")
         # clean: a card names runs by from / needs and by a {runs}/<run> path in its settings
         from research import upkeep
         machine_p = os.path.join(tmp, "machine_p", "machine.json")
         os.makedirs(os.path.dirname(machine_p))
-        json.dump({"data": os.path.join(tmp, "data_p"), "runs": os.path.join(tmp, "runs_p"), "python": {"gcar": sys.executable}, "gpu_slots": 0}, open(machine_p, "w"))
+        json.dump({"data": os.path.join(tmp, "data_p"), "runs": os.path.join(tmp, "runs_p"), "python": {"gcar": sys.executable},
+                   "gpu_slots": 0}, open(machine_p, "w"))
         os.environ.update(RESEARCH_REPO=root, RESEARCH_MACHINE=machine_p)
         os.makedirs(os.path.join(root, "problems", "x", "experiments", "E001_a"))
         write_card(os.path.join(root, "problems", "x", "experiments"), "E001_a",
                    {"id": "E1", "title": "t", "arms": {"r": {"from": "E2.c"}, "w": {"set": {"init": "{runs}/E3.b_s1"}}}})
         refs = upkeep.referenced("x")
-        assert "names E3.b_s1" in upkeep.why_kept("x", "E3.b_s1", [], refs) and "names E2.c" in upkeep.why_kept("x", "E2.c_s0", [], refs), refs
+        assert "names E3.b_s1" in upkeep.why_kept("x", "E3.b_s1", [], refs) \
+            and "names E2.c" in upkeep.why_kept("x", "E2.c_s0", [], refs), refs
         assert upkeep.kept_runs("x") == [], "nothing registered yet: nothing kept, no refusal"
         from research import index
         assert index.current("x"), "no run recorded yet: no ledger needed"
@@ -204,7 +228,8 @@ def parts(tmp: str) -> None:
             gpu = lambda: {"0": ((seen.pop(0) if seen else 9000), 12288)}                                          # noqa: E731
             with worker.gpu_memory(6000, {}, quiet, free=gpu) as got:
                 assert got == 9000 and not seen, "it waits until the memory is free now"
-            expect_error(lambda: worker.gpu_memory(20000, {}, quiet, free=gpu).__enter__(), "its GPU has 12288 MiB")    # it fails, it does not wait for ever
+            # it fails, it does not wait for ever
+            expect_error(lambda: worker.gpu_memory(20000, {}, quiet, free=gpu).__enter__(), "its GPU has 12288 MiB")
             with worker.gpu_memory(6000, {}, quiet, free=dict) as got:
                 assert got is None, "nvidia-smi cannot be asked: no wait"
             assert worker.memory_units(7000, 12288) == (14, 20) and worker.memory_units(12000, 12288) == (20, 20)
@@ -239,7 +264,8 @@ def parts(tmp: str) -> None:
                 except worker.Stopped:
                     pass
             # a lock ends with its process: what a killed worker held is free again
-            hold = "import fcntl, os, sys, time\nfd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)\nfcntl.flock(fd, fcntl.LOCK_EX)\nprint('held', flush=True)\ntime.sleep(60)\n"
+            hold = "import fcntl, os, sys, time\nfd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)\nfcntl.flock(fd, fcntl.LOCK_EX)\n" \
+                   "print('held', flush=True)\ntime.sleep(60)\n"
             holder = subprocess.Popen([sys.executable, "-c", hold, worker.memory_path("0", 0)], stdout=subprocess.PIPE, text=True)
             assert holder.stdout.readline().strip() == "held" and worker.take([worker.memory_path("0", 0)], 1) is None
             holder.kill()
@@ -264,8 +290,8 @@ def parts(tmp: str) -> None:
                 assert again == [2], "a step that could not get all its slots gave back the one it got"
         expect_error(lambda: worker.gpu_slots(1, 2, print).__enter__(), "needs 2 GPU slot(s) and this machine has 1")
         # a scheduler (machine.json step_prefix): its words before a GPU step's command, the placeholders filled
-        assert worker.scheduled(["srun", "--gpus={gpus}", "--comment=gpu_mb:{gpu_mb}", "-J", "{run}.{step}"], ["py", "-m", "x"], 1, 6000, "E1.a_s0",
-                                "train") == ["srun", "--gpus=1", "--comment=gpu_mb:6000", "-J", "E1.a_s0.train", "py", "-m", "x"]
+        assert worker.scheduled(["srun", "--gpus={gpus}", "--comment=gpu_mb:{gpu_mb}", "-J", "{run}.{step}"], ["py", "-m", "x"], 1, 6000,
+                                "E1.a_s0", "train") == ["srun", "--gpus=1", "--comment=gpu_mb:6000", "-J", "E1.a_s0.train", "py", "-m", "x"]
         expect_error(lambda: worker.scheduled(["srun", "{node}"], ["py"], 1, 0, "r", "s"), "unknown placeholder")
         expect_error(lambda: worker.scheduled(["srun", "{run.x}"], ["py"], 1, 0, "r", "s"), "unknown placeholder")
         # a run runs while its worker holds worker.lock (freed with its process: a reboot frees it at once); on another host (a second login
@@ -283,7 +309,8 @@ def parts(tmp: str) -> None:
         holder.wait()
         assert not worker.worker_alive("x", "E1.a_s0"), "the worker's process is gone: its lock is free"
         open(beat_file, "w").write(f"{time.time():.0f} train\n")
-        assert worker.worker_alive("x", "E1.a_s0", "another-host") and not worker.worker_alive("x", "E1.a_s0", ""), "another host: the heartbeat"
+        assert worker.worker_alive("x", "E1.a_s0", "another-host") and not worker.worker_alive("x", "E1.a_s0", ""), \
+            "another host: the heartbeat"
         open(beat_file, "w").write(f"{time.time() - worker.STALE_S - 5:.0f} train\n")
         assert not worker.worker_alive("x", "E1.a_s0", "another-host"), "another host, stale heartbeat: its worker is gone"
         # a step dies with its worker (with_parent): no step outlives the lock that says the run runs
@@ -314,9 +341,10 @@ def parts(tmp: str) -> None:
             made = launch.new("x", "t", "c")
         finally:
             os.mkdir = mkdir
-        assert made.endswith("E005_c") and sorted(os.listdir(experiments)) == [".E2.claim", "E001_a", "E003_b", "E004_other", "E005_c"], (made, os.listdir(experiments))
-        # ... nor a number another chat took on its branch (folder E009 there only), in its worktree before a commit (E014) or a snapshot tag
-        # holds (<tag_prefix>/E12)
+        assert made.endswith("E005_c") and sorted(os.listdir(experiments)) == [".E2.claim", "E001_a", "E003_b", "E004_other", "E005_c"], \
+            (made, os.listdir(experiments))
+        # ... nor a number another chat took on its branch (folder E009 there only), in its worktree before a commit (E014) or a snapshot
+        # tag holds (<tag_prefix>/E12)
         os.environ.pop("GIT_DIR", None)                              # the step-environment check above set it; git here is the repo's own
 
         def g(*a):
@@ -367,24 +395,28 @@ def parts(tmp: str) -> None:
         os.environ.clear()
         os.environ.update(saved)
     # a card may only gain seeds after its start; nested settings merge key by key; results scored differently are not comparable
-    assert spec.same_rule(card, dict(card, seeds=[0, 1, 2])) and not spec.same_rule(card, dict(card, seeds=[1, 0])) and not spec.same_rule(card, dict(card, prediction=0.1))
+    assert spec.same_rule(card, dict(card, seeds=[0, 1, 2])) and not spec.same_rule(card, dict(card, seeds=[1, 0])) \
+        and not spec.same_rule(card, dict(card, prediction=0.1))
     assert spec.merged({"m": {"a": 1, "b": 2}, "c": 3}, {"m": {"b": 5}}) == {"m": {"a": 1, "b": 5}, "c": 3}
     assert spec.unknown_settings({"m": {"x": 1}}, {"m": {"a": 1}}) == ["m.x"]
     r = {"split": "val", "frames": 160, "evaluation": {"gt": "g1", "evaluator": "e1", "metrics": ["seg"]}}
     assert judge.incomparable([{"result": r}, {"result": r}]) == []
-    assert any("ground truth" in x for x in judge.incomparable([{"result": r}, {"result": dict(r, evaluation=dict(r["evaluation"], gt="g2"))}]))
+    assert any("ground truth" in x
+               for x in judge.incomparable([{"result": r}, {"result": dict(r, evaluation=dict(r["evaluation"], gt="g2"))}]))
     # what a record holds only since it is kept (signature, engine, torch / CUDA, scene list): compared where both hold it, else a warning
     # (none for the scene list, which only some sources name); an engine of an older record is read from its identity
     full = dict(r["evaluation"], gt_signature="s1", engine="e1", runtime={"torch": "2.8"}, scenes_hash="h1")
     for key, other in (("gt_signature", "s2"), ("engine", "e2"), ("runtime", {"torch": "2.9"}), ("scenes_hash", "h2")):
         name = next(n for n, k, _ in judge.RECORDED if k == key)
-        held = lambda rid, **ev: {"run": rid, "result": dict(r, evaluation={k: v for k, v in dict(full, **ev).items() if v is not None})}   # noqa: E731
+        held = lambda rid, **ev: {"run": rid,  # noqa: E731
+                                  "result": dict(r, evaluation={k: v for k, v in dict(full, **ev).items() if v is not None})}
         assert judge.incomparable([held("E1.a_s0"), held("E1.c_s0")]) == [] and judge.unrecorded([held("E1.a_s0"), held("E1.c_s0")]) == []
         assert any(name in x for x in judge.incomparable([held("E1.a_s0"), held("E1.c_s0", **{key: other})])), key
         assert judge.incomparable([held("E1.a_s0"), held("E1.c_s0", **{key: None})]) == [], key
         said = judge.unrecorded([held("E1.a_s0"), held("E1.c_s0", **{key: None})])
         assert said == [] if key == "scenes_hash" else (len(said) == 1 and name in said[0] and "E1.c_s0" in said[0]), (key, said)
-    old_engine = {"run": "E1.c_s0", "result": dict(r, identity={"engine": "e2"})}    # an older record: the identity's hash of every engine file
+    # an older record: the identity's hash of every engine file
+    old_engine = {"run": "E1.c_s0", "result": dict(r, identity={"engine": "e2"})}
     assert judge.incomparable([old_engine, {"run": "E1.a_s0", "result": dict(r, evaluation=dict(r["evaluation"], engine="e1"))}]) == []
     # a GPU slot's device: with several GPUs slot k takes device k modulo their number; with one or none the environment stays as it is
     two = {"CUDA_VISIBLE_DEVICES": "2,3"}
@@ -400,30 +432,50 @@ def parts(tmp: str) -> None:
     assert worker.visible_free({}, table) == (3000, 12288) and worker.visible_free({"CUDA_VISIBLE_DEVICES": "0"}, table) == (3000, 12288)
     assert worker.visible_free({"CUDA_VISIBLE_DEVICES": "0", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}, table) == (11000, 12288)
     assert worker.visible_free({"CUDA_VISIBLE_DEVICES": "1,0", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}, table) == (3000, 12288)
-    assert worker.visible_free({"CUDA_VISIBLE_DEVICES": "7", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}, table) == (3000, 12288) and worker.visible_free({}, dict) is None
-    gated = lambda **keys: [e for e in spec.problem_errors(dict(p, steps=dict(p["steps"], train=dict(p["steps"]["train"], **keys)))) if "gpu_mb" in e]   # noqa: E731
+    assert worker.visible_free({"CUDA_VISIBLE_DEVICES": "7", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}, table) == (3000, 12288) \
+        and worker.visible_free({}, dict) is None
+    gated = lambda **keys: [e for e in spec.problem_errors(  # noqa: E731
+        dict(p, steps=dict(p["steps"], train=dict(p["steps"]["train"], **keys)))) if "gpu_mb" in e]
     assert gated(gpus=1, gpu_mb=6000) == [] and gated(gpu_mb=6000) and gated(gpus=1, gpu_mb=0) and gated(gpus=1, gpu_mb="6000")
     # a run's need: its config's gpu_mb.<step> (an arm may raise it), else the step's of problem.json; held_device names one certain GPU
     step = {"gpus": 1, "gpu_mb": 8000}
-    assert [spec.gpu_need(c, "train", step) for c in ({}, {"gpu_mb": None}, {"gpu_mb": {"train": None}}, {"gpu_mb": {"train": 7500}})] == [8000] * 3 + [7500]
+    assert [spec.gpu_need(c, "train", step) for c in ({}, {"gpu_mb": None}, {"gpu_mb": {"train": None}}, {"gpu_mb": {"train": 7500}})] \
+        == [8000] * 3 + [7500]
     assert spec.gpu_need({"gpu_mb": {"other": 1}}, "train", {"gpus": 1}) == 0
     wrong = lambda table: spec.gpu_mb_errors({"gpu_mb": table}, {"train": step, "evaluate": {}}, "")      # noqa: E731
     assert wrong({}) == [] == wrong({"train": 5000}) == wrong({"train": None}) == spec.gpu_mb_errors({}, {}, "")
     assert all(wrong(t) for t in ({"evaluate": 5000}, {"nosuch": 5000}, {"train": 0}, {"train": "5000"}, {"train": True}, [5000]))
-    same = spec._same_as_control({"control": "c", "arms": {"c": {}, "m": {"set": {"gpu_mb": {"train": 7500}}}}}, {"gpu_mb": {"train": None}})
-    assert len(same) == 1 and "the same settings" in same[0], same                            # more memory alone changes nothing that is compared
-    assert worker.held_device({}) == "*" == worker.held_device({"CUDA_VISIBLE_DEVICES": "1"}) == worker.held_device({"CUDA_VISIBLE_DEVICES": "0,1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"})
+    same = spec._same_as_control({"control": "c", "arms": {"c": {}, "m": {"set": {"gpu_mb": {"train": 7500}}}}},
+                                 {"gpu_mb": {"train": None}})
+    # more memory alone changes nothing that is compared
+    assert len(same) == 1 and "the same settings" in same[0], same
+    assert worker.held_device({}) == "*" == worker.held_device({"CUDA_VISIBLE_DEVICES": "1"}) \
+        == worker.held_device({"CUDA_VISIBLE_DEVICES": "0,1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"})
     assert worker.held_device({"CUDA_VISIBLE_DEVICES": "1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}) == "1"
     scored_by_the_snapshot(tmp, p, card)
     packages(tmp)
+    # the core's lines are at most 140 characters, but for the gate files and the rule's source (judge.RULE, spec.RULE_SPEC: its text is
+    # hashed, a reflowed line would make every snapshot refuse its verdict)
+    frozen, too_long = {"judge.py": judge.RULE, "spec.py": spec.RULE_SPEC}, []
+    files = glob.glob(os.path.join(CORE, "research", "*.py")) + glob.glob(os.path.join(CORE, "research", "selftest", "*.py"))
+    for path in files:
+        name = os.path.relpath(path, os.path.join(CORE, "research")).replace(os.sep, "/")
+        if name in ("paths.py", "gates.py", "hook.py", "__init__.py"):
+            continue
+        src = open(path, encoding="utf-8").read()
+        defs = [n for n in ast.parse(src).body if (n.name if isinstance(n, ast.FunctionDef) else
+                getattr(n.targets[0], "id", None) if isinstance(n, ast.Assign) else None) in frozen.get(name, ())]
+        skip = {i for n in defs for i in range(n.lineno, n.end_lineno + 1)}
+        too_long += [f"{name}:{i}" for i, line in enumerate(src.split("\n"), 1) if len(line) > 140 and i not in skip]
+    assert len(files) > 20 and not too_long, f"lines over 140 characters (wrap them by hand): {too_long}"
     for tool, said in (("topic_table.py --selftest", "topic_table selftest passed"), ("code_digest.py selftest", "selftest ok")):
         name, *args = tool.split()
         r = subprocess.run([sys.executable, os.path.join(CORE, "literature", name), *args], capture_output=True, text=True, timeout=300)
         assert r.returncode == 0 and said in r.stdout, (tool, r.stdout[-1500:], r.stderr[-1500:])
-    say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, a needed run, decisions, the TEST log, "
-        "protected paths, stream names, a step's environment, the references clean keeps, experiment numbers, a test past its timeout, a GPU "
-        "slot's device, GPU memory as slots, the snapshot's card, the module path of a package and of a problem that is none yet, the style check of a package "
-        "(every planted violation found), the literature tools' own tests")
+    say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, a needed run, decisions, the TEST "
+        "log, protected paths, stream names, a step's environment, the references clean keeps, experiment numbers, a test past its "
+        "timeout, a GPU slot's device, GPU memory as slots, the snapshot's card, the module path of a package and of a problem that is "
+        "none yet, the style check of a package (every planted violation found), the core's line length, the literature tools' own tests")
 
 
 def packages(tmp: str) -> None:
@@ -437,12 +489,16 @@ def packages(tmp: str) -> None:
     shared, join = [os.path.join(root, "autoresearch"), root], os.pathsep.join
     assert module_path(root, "old") == join([old] + shared), "no problem.json: the problem folder, autoresearch/, the root"
     json.dump({"pythonpath": ["net", "net/prep"]}, open(os.path.join(old, "problem.json"), "w"))
-    assert module_path(root, "old") == join([old, os.path.join(old, "net"), os.path.join(old, "net/prep")] + shared), "no package: the list of before"
+    assert module_path(root, "old") == join([old, os.path.join(old, "net"), os.path.join(old, "net/prep")] + shared), \
+        "no package: the list of before"
     open(os.path.join(old, "__init__.py"), "w").close()
-    assert module_path(root, "old") == join([os.path.join(root, "problems")] + shared), "a package: problems/ instead, whatever problem.json lists"
-    good = {"steps": {"train": {"run": ["{python}", "-P", "-m", "pk.a.m", "{config}"]}, "evaluate": {"run": "evaluate"}}, "tests": ["pk.a.n --quick"]}
+    assert module_path(root, "old") == join([os.path.join(root, "problems")] + shared), \
+        "a package: problems/ instead, whatever problem.json lists"
+    good = {"steps": {"train": {"run": ["{python}", "-P", "-m", "pk.a.m", "{config}"]}, "evaluate": {"run": "evaluate"}},
+            "tests": ["pk.a.n --quick"]}
     clean = {"__init__.py": "", "a/__init__.py": "", "a/n.py": "import json\n\nimport pk.a.m\nfrom pk.a import m\nfrom pk.a.m import X\n",
-             "a/m.py": '"""PYTHONPATH in a docstring is prose"""\nimport os\n\nX = 1\n\n\ndef go():\n    os.chdir("/")\n\n\nif __name__ == "__main__":\n    os.chdir("/")\n',
+             "a/m.py": '"""PYTHONPATH in a docstring is prose"""\nimport os\n\nX = 1\n\n\ndef go():\n    os.chdir("/")\n\n\n'
+                       'if __name__ == "__main__":\n    os.chdir("/")\n',
              "experiments/E001_a/judge.py": "import sys\nsys.path.insert(0, 'x')\n", "temp/scratch.py": "import m\n", "problem.json": good}
 
     def package(**changed) -> str:
@@ -457,19 +513,24 @@ def packages(tmp: str) -> None:
     assert pkgcheck.imports(pk) == {"a/m.py": [], "a/n.py": ["pk.a.m"]}, pkgcheck.imports(pk)
     n = "a/n.py"
     planted = [(n, "import m\n", "is flat"), (n, "from a.m import X\n", "from the problem folder"), (n, "from . import m\n", "is relative"),
-               (n, "from problems.pk.a import m\n", "through the repository"), (n, "import autoresearch.Evaluation\n", "through the repository"),
+               (n, "from problems.pk.a import m\n", "through the repository"),
+               (n, "import autoresearch.Evaluation\n", "through the repository"),
                (n, "from old.a import m\n", "another problem's package"), (n, "from pk.b import x\n", "no such module"),
                (n, "import sys\nsys.path.insert(0, 'x')\n", "sys.path"), (n, "import site\nsite.addsitedir('x')\n", "addsitedir"),
                (n, "import os\nenv = dict(os.environ, PYTHONPATH='x')\n", "PYTHONPATH"),
                (n, "import importlib.util\nspec = importlib.util.spec_from_file_location('m', 'p')\n", "spec_from_file_location"),
                (n, "import runpy\n\n\ndef go():\n    runpy.run_path('p')\n", "run_path"), (n, "import imp\n", "the module imp"),
-               (n, "import sys as s\ns.path.insert(0, 'x')\n", ": sys.path:"), (n, "import os\nos.sys.path.insert(0, 'x')\n", "os.sys.path"),
-               (n, "from sys import path\npath.insert(0, 'x')\n", ": sys.path:"), (n, "import runpy as r\n\n\ndef go():\n    r.run_path('p')\n", "runpy.run_path"),
+               (n, "import sys as s\ns.path.insert(0, 'x')\n", ": sys.path:"),
+               (n, "import os\nos.sys.path.insert(0, 'x')\n", "os.sys.path"),
+               (n, "from sys import path\npath.insert(0, 'x')\n", ": sys.path:"),
+               (n, "import runpy as r\n\n\ndef go():\n    r.run_path('p')\n", "runpy.run_path"),
                (n, "from importlib.machinery import SourceFileLoader\nm = SourceFileLoader('m', 'p')\n", "SourceFileLoader"),
                (n, "import pk\npk.__path__.append('x')\n", "pk.__path__"), (n, "CMD = 'PYTHONPATH=x python t.py'\n", "PYTHONPATH"),
                (n, "import importlib\nm = importlib.import_module('a.m')\n", "import of a.m is from the problem folder"),
-               (n, "from os import chdir\nchdir('/')\n", "os.chdir at import time"), (n, "from pk.a import nope\n", "import of pk.a is no such module"),
-               ("a/json.py", "X = 1\n", "import of json is flat"),              # a module of the tree named like one of the standard library
+               (n, "from os import chdir\nchdir('/')\n", "os.chdir at import time"),
+               (n, "from pk.a import nope\n", "import of pk.a is no such module"),
+               # a module of the tree named like one of the standard library
+               ("a/json.py", "X = 1\n", "import of json is flat"),
                (n, "import os\nos.chdir('/')\n", "os.chdir at import time"), ("a/b/c.py", "X = 1\n", "a/b/: modules and no __init__.py"),
                ("a/__init__.py", "X = 1\n", "a/__init__.py: not empty"),
                ("problem.json", dict(good, steps={"train": {"run": ["{python}", "a/m.py", "{config}"]}}), "steps.train"),
@@ -478,9 +539,12 @@ def packages(tmp: str) -> None:
     for rel_, text, want in planted:
         found = pkgcheck.check(package(**{rel_: text}))
         assert len(found) == 1 and want in found[0], (rel_, text, want, found)
-    passes = ("import sys\nsys.path.insert(0, 'x')  # path work: the clone of a foreign code base\n",       # a marked line may
-              "HELP = 'PYTHONPATH is what research gives'\n",                                               # a text that only mentions the name
-              "import numpy.m\nfrom m.zoo import x\n")                                                      # another package's m: no module of this tree
+    # a marked line may
+    passes = ("import sys\nsys.path.insert(0, 'x')  # path work: the clone of a foreign code base\n",
+              # a text that only mentions the name
+              "HELP = 'PYTHONPATH is what research gives'\n",
+              # another package's m: no module of this tree
+              "import numpy.m\nfrom m.zoo import x\n")
     for text in passes:
         assert pkgcheck.check(package(**{n: text})) == [], (text, pkgcheck.check(pk))
     # the core's own steps start with -P: a folder `research` in the working folder does not take the place of the core's, and every one
@@ -497,16 +561,19 @@ def packages(tmp: str) -> None:
         step = paths.core_step("gcar", "research.probe")
     finally:
         os.environ.pop("RESEARCH_MACHINE") if saved is None else os.environ.update(RESEARCH_MACHINE=saved)
-    started = lambda cmd: subprocess.run(cmd, cwd=os.path.join(tmp, "shadow"), env=dict(os.environ, PYTHONPATH=os.path.join(tmp, "real")),        # noqa: E731
+    started = lambda cmd: subprocess.run(cmd, cwd=os.path.join(tmp, "shadow"),  # noqa: E731
+                                         env=dict(os.environ, PYTHONPATH=os.path.join(tmp, "real")),
                                          capture_output=True, text=True).stdout.strip()
     assert started(step) == "REAL" and started([w for w in step if w != "-P"]) == "SHADOW", (step, started(step))
     for module in ("worker", "judge", "upkeep", "report"):
         source = open(os.path.join(CORE, "research", f"{module}.py"), encoding="utf-8").read()
-        assert "core_step(" in source and '"-m", "research.' not in source, f"research/{module}.py starts a step of the core without paths.core_step"
+        assert "core_step(" in source and '"-m", "research.' not in source, \
+            f"research/{module}.py starts a step of the core without paths.core_step"
     # what is loaded: every module once and under its package's name; a module reached from the problem folder as well is named
     loaded = lambda first, *roots: subprocess.run(                                                                   # noqa: E731
         [sys.executable, "-P", "-c", f"{first}; from research import pkgcheck; print(pkgcheck.identity_errors({package()!r}))"],
-        env=dict(os.environ, PYTHONPATH=join([*roots, os.path.join(root, "problems"), CORE])), capture_output=True, text=True, check=True).stdout.strip()
+        env=dict(os.environ, PYTHONPATH=join([*roots, os.path.join(root, "problems"), CORE])), capture_output=True, text=True,
+        check=True).stdout.strip()
     assert loaded("pass") == "[]", loaded("pass")
     twice = loaded("import a.m", pk)
     assert "is loaded as a.m, not as pk.<...>" in twice and "is loaded as a.m and pk.a.m" in twice, twice
@@ -552,7 +619,8 @@ def scored_by_the_snapshot(tmp: str, p: dict, card: dict) -> None:
             sys.modules["trainkit.late"].__file__ = elsewhere
             return {"id": "snapshot@e1", "results": "snapshot@r1"}
 
-    try:                                                         # RESEARCH_CODE: this checkout, which the core of this process is loaded from
+    # RESEARCH_CODE: this checkout, which the core of this process is loaded from
+    try:
         os.environ.update(RESEARCH_RECORD=record, RESEARCH_RUN="E1.a_s0", RESEARCH_RUN_DIR=run_dir, RESEARCH_CODE=REPO)
         os.chdir(run_dir)
         try:
@@ -565,9 +633,11 @@ def scored_by_the_snapshot(tmp: str, p: dict, card: dict) -> None:
         sys.modules["Evaluation"].Evaluation = Late
         said = expect_error(evaluate.main, "the run imported code outside its snapshot", "toy", "E1.a_s0")
         assert elsewhere in said and os.listdir(record) == [] and all(os.path.isdir(d) for d in kept), (said, os.listdir(record))
-        assert sorted(os.listdir(os.path.join(run_dir, "eval", "results")) + os.listdir(os.path.join(run_dir, "eval", "suite", "quant"))) == ["other", "other"]
+        assert sorted(os.listdir(os.path.join(run_dir, "eval", "results")) + os.listdir(os.path.join(run_dir, "eval", "suite", "quant"))) \
+            == ["other", "other"]
         # the guard names the problem's own package and the shared ones, by their files; a module below the snapshot and other names pass
-        for name, file in (("toy.leak", "/elsewhere/problems/toy/leak.py"), ("toy.fine", os.path.join(REPO, "problems", "toy", "fine.py")), ("toyish", "/elsewhere/toyish.py")):
+        for name, file in (("toy.leak", "/elsewhere/problems/toy/leak.py"), ("toy.fine", os.path.join(REPO, "problems", "toy", "fine.py")),
+                           ("toyish", "/elsewhere/toyish.py")):
             sys.modules[name] = type(sys)(name)
             sys.modules[name].__file__ = file
         from research.snapcheck import outside_snapshot

@@ -1,8 +1,10 @@
-"""The numbers of a verdict, computed where the metrics live: inside the experiment's snapshot, with the problem's interpreter (the judge starts it).
+"""The numbers of a verdict, computed where the metrics live: inside the experiment's snapshot, with the problem's interpreter (the judge
+starts it).
 
 stdin: {"score": "<metric>.<key>", "guards": ["<metric>.<key>", ...], "boot": n,
         "control": {"<seed>": "<evaluation id>", ...}, "variant": {"<seed>": "<evaluation id>", ...}}
-stdout: {"pooled": {control, variant, diff, lo, hi, n_scenes}, "seeds": {seed: {...}}, "guards": {name: {control, variant}}, "warnings": [...]}
+stdout: {"pooled": {control, variant, diff, lo, hi, n_scenes}, "seeds": {seed: {...}}, "guards": {name: {control, variant}},
+         "warnings": [...]}
 
 diff = variant - control in the metric's own units. Pooled = the counts of all seeds of an arm put together per scene, then one paired
 bootstrap over the scenes both arms have (the same draw for both)."""
@@ -28,7 +30,8 @@ def main() -> int:
     q = json.load(sys.stdin)
     ev = Evaluation(project=os.getcwd())
     stores = {arm: {seed: ev.stored_counts(eid) for seed, eid in q[arm].items()} for arm in ("control", "variant")}
-    metrics = ev.metrics_of(next(iter(q["control"].values())))          # the control's definitions reduce both arms (the judge refuses arms not scored alike)
+    # the control's definitions reduce both arms (the judge refuses arms not scored alike)
+    metrics = ev.metrics_of(next(iter(q["control"].values())))
     names = [q["score"]] + [g for g in q.get("guards", []) if g != q["score"]]
     by: Dict[str, Dict[str, Dict[str, List[Any]]]] = {}               # metric -> arm -> scene -> counts of every seed
     for name in names:
@@ -49,7 +52,8 @@ def main() -> int:
     better = {key: metric.direction(key)}
     red = lambda counts, keys=None: metric.reduce(counts, keys=keys)              # noqa: E731
     res = bootstrap_scenes(by[m]["control"], by[m]["variant"], red, [key], n=q.get("boot", 2000), seed=0, better=better)[key]
-    out: Dict[str, Any] = {"pooled": {"control": res["a"], "variant": res["b"], "diff": res["diff"], "lo": res["lo"], "hi": res["hi"], "n_scenes": res["n_scenes"]},
+    out: Dict[str, Any] = {"pooled": {"control": res["a"], "variant": res["b"], "diff": res["diff"], "lo": res["lo"], "hi": res["hi"],
+                                      "n_scenes": res["n_scenes"]},
                            "seeds": {}, "guards": {}, "warnings": []}
     for seed in sorted(set(stores["control"]) & set(stores["variant"]), key=int):
         a, b = stores["control"][seed].by_scene(m), stores["variant"][seed].by_scene(m)

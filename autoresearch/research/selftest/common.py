@@ -60,7 +60,8 @@ if __name__ == "__main__":
     d = os.path.join(sys.argv[1], "stage1")
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "log.jsonl"), "w") as f:
-        f.write("".join(json.dumps(r) + "\\n" for r in ({"step": 10, "total": 0.1}, [1, 2], {"step": 15, "total": "n/a"}, {"step": 20, "total": 0.9})))
+        f.write("".join(json.dumps(r) + "\\n" for r in ({"step": 10, "total": 0.1}, [1, 2], {"step": 15, "total": "n/a"},
+                                                         {"step": 20, "total": 0.9})))
     end = time.time() + 60
     while time.time() < end:
         if os.path.exists(os.path.join(d, "CONTROL")):
@@ -82,7 +83,8 @@ def make_repo(tmp: str) -> str:
     skip = shutil.ignore_patterns("__pycache__", "*.pyc", "temp", "eval_out", "state", "history")
     for d in ("research", "Evaluation", "trainkit", "templates", "reporter", "literature"):
         shutil.copytree(os.path.join(CORE, d), os.path.join(root, "autoresearch", d), ignore=skip)
-    beat = os.path.join(root, "autoresearch", "research", "worker.py")        # the chain waits for kill rules and stop requests: a short beat
+    # the chain waits for kill rules and stop requests: a short beat
+    beat = os.path.join(root, "autoresearch", "research", "worker.py")
     text = open(beat, encoding="utf-8").read()
     assert text.count("\nBEAT_S = 15\n") == 1
     open(beat, "w", encoding="utf-8").write(text.replace("\nBEAT_S = 15\n", "\nBEAT_S = 2\n"))
@@ -90,24 +92,29 @@ def make_repo(tmp: str) -> str:
     shutil.copytree(os.path.join(REPO, "problems", "toy"), toy, ignore=shutil.ignore_patterns("__pycache__", "experiments", "ledger.csv"))
     prob = json.load(open(os.path.join(toy, "problem.json"), encoding="utf-8"))
     module = ["{python}", "-P", "-m"]                             # the probes are modules of the toy, started as its own steps are
-    prob["steps"]["stage"] = {"run": [*module, "toy.stage_probe", "{run_dir}"], "dir": "stage1", "note": "selftest: a step with its own folder"}
+    prob["steps"]["stage"] = {"run": [*module, "toy.stage_probe", "{run_dir}"], "dir": "stage1",
+                              "note": "selftest: a step with its own folder"}
     for name, gpus in (("one", 1), ("all", 2)):
-        prob["steps"][name] = {"run": [*module, "toy.device_probe", "{run_dir}", f"{name}.txt"], "gpus": gpus, "note": "selftest: a GPU step"}
+        prob["steps"][name] = {"run": [*module, "toy.device_probe", "{run_dir}", f"{name}.txt"], "gpus": gpus,
+                               "note": "selftest: a GPU step"}
     prob["steps"]["one"]["gpu_mb"] = 1                           # selftest: the step asks for free GPU memory before it starts
     json.dump(prob, open(os.path.join(toy, "problem.json"), "w", encoding="utf-8"), indent=1)
     base = json.load(open(os.path.join(toy, prob["config"]), encoding="utf-8"))
-    json.dump(dict(base, gpu_mb={"one": None}), open(os.path.join(toy, prob["config"]), "w", encoding="utf-8"), indent=1)   # an arm may raise it
+    # an arm may raise it
+    json.dump(dict(base, gpu_mb={"one": None}), open(os.path.join(toy, prob["config"]), "w", encoding="utf-8"), indent=1)
     for name, text in (("stage_probe.py", STAGE_PROBE), ("device_probe.py", DEVICE_PROBE)):
         with open(os.path.join(toy, name), "w", encoding="utf-8") as f:
             f.write(text)
     with open(os.path.join(root, "DECISIONS.md"), "w", encoding="utf-8") as f:
-        f.write("# Decisions\n\n## Decided\n| date | decision |\n|---|---|\n| 2026-11-27 | D1: the selftest's owner says yes |\n\n## Open\n| id | question |\n|---|---|\n")
+        f.write("# Decisions\n\n## Decided\n| date | decision |\n|---|---|\n| 2026-11-27 | D1: the selftest's owner says yes |\n\n"
+                "## Open\n| id | question |\n|---|---|\n")
     with open(os.path.join(root, "problems", "toy", "TEST_LOG.md"), "w", encoding="utf-8") as f:
         f.write("# TEST log\n\n## Runs\n| date | run | decision | note |\n|---|---|---|---|\n")
     with open(os.path.join(root, ".gitignore"), "w") as f:
         f.write("__pycache__/\n*.pyc\n")
-    for cmd in (["git", "init", "-q"], ["git", "config", "user.name", "research selftest"], ["git", "config", "user.email", "selftest@example.invalid"],
-                ["git", "add", "-A"], ["git", "commit", "-qm", "selftest repository"]):
+    for cmd in (["git", "init", "-q"], ["git", "config", "user.name", "research selftest"],
+                ["git", "config", "user.email", "selftest@example.invalid"], ["git", "add", "-A"],
+                ["git", "commit", "-qm", "selftest repository"]):
         subprocess.run(cmd, cwd=root, check=True, capture_output=True)
     return root
 

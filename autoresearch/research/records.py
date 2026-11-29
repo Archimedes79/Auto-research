@@ -1,10 +1,10 @@
 """Where a run's records are: config.json, run.json, result.json and test.json (who writes which: research/REFERENCE.md, "Records").
 
-While an experiment runs they lie in the run root, `<runs>/<problem>/_records/E###_slug/runs/<run>/`, the layout of the checkout (a snapshot's
-own evaluation step finds its card from there as before), so neither a worker nor a machine that only runs steps writes into a checkout.
-`research judge --write` copies them into git, `experiments/E###_slug/runs/<run>/` (paths.record_dir), with the verdict. A reader takes the
-run root's copy when there is one, else git's: runs of before 2026-11-29 (D174) and runs of another machine are in git only. `research clean`
-deletes run folders, never `_records/`."""
+While an experiment runs they lie in the run root, `<runs>/<problem>/_records/E###_slug/runs/<run>/`, the layout of the checkout (a
+snapshot's own evaluation step finds its card from there as before), so neither a worker nor a machine that only runs steps writes into a
+checkout. `research judge --write` copies them into git, `experiments/E###_slug/runs/<run>/` (paths.record_dir), with the verdict. A reader
+takes the run root's copy when there is one, else git's: runs of before 2026-11-29 (D174) and runs of another machine are in git only.
+`research clean` deletes run folders, never `_records/`."""
 from __future__ import annotations
 
 import os

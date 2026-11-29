@@ -133,8 +133,8 @@ def _bytes(root: str, *args: str) -> bytes:
 
 
 def private_patterns(root: str) -> Optional[Patterns]:
-    """the lines of PRIVATE_FILE as regular expressions (`^` and `$` mean a line's ends; what follows `=>` and lines that start with # are left
-    out), from the top of the checkout, else of the main checkout of a worktree; None when there is no such file"""
+    """the lines of PRIVATE_FILE as regular expressions (`^` and `$` mean a line's ends; what follows `=>` and lines that start with # are
+    left out), from the top of the checkout, else of the main checkout of a worktree; None when there is no such file"""
     common = os.path.join(root, git(root, "rev-parse", "--git-common-dir"))
     places = [os.path.join(d, PRIVATE_FILE) for d in (root, os.path.dirname(os.path.abspath(common)))]
     path = next((p for p in places if os.path.isfile(p)), "")
@@ -159,7 +159,8 @@ def _shown(name: str, patterns: Optional[Patterns]) -> str:
 
 
 def _hits(text: str, where: str, patterns: Patterns) -> List[str]:
-    """a line per pattern that matches `text`; the text is never repeated, and `where` must hold no name that was not passed through `_shown`"""
+    """a line per pattern that matches `text`; the text is never repeated, and `where` must hold no name that was not passed through
+    `_shown`"""
     return [f"{where}: private pattern of line {n}" for n, p in patterns if p.search(text)]
 
 
@@ -167,7 +168,8 @@ def _private_hits(root: str, commit: str, parents: int, patterns: Patterns) -> T
     """(where a commit's author, committer, message, file names or added lines match a private pattern, the files that could not be read as
     text). A merge is read by what it holds that no parent holds"""
     c = commit[:10]
-    found = _hits(_text(_bytes(root, "log", "-1", "--format=%an%n%ae%n%cn%n%ce%n%B", commit)), f"{c} author, committer or message", patterns)
+    found = _hits(_text(_bytes(root, "log", "-1", "--format=%an%n%ae%n%cn%n%ce%n%B", commit)), f"{c} author, committer or message",
+                  patterns)
     columns = max(parents, 1)
     diff = _bytes(root, "-c", "core.quotepath=false", "diff-tree", "--no-commit-id", "-r", "--root", "-p", "--unified=0", "--no-renames",
                   *(["-c"] if parents > 1 else ["--diff-filter=AM"]), commit)
@@ -221,10 +223,10 @@ def _remote_of(root: str, upstream: str) -> str:
 
 
 def push_problems(root: str, upstream: str = "@{upstream}", tags: bool = True) -> Dict[str, Any]:
-    """what a push would publish that never belongs into git: looked at are the commits not yet on the upstream and, for the tags the remote does
-    not have, the commits only they carry (a run's snapshot is on no branch). Found: data, weights, pictures, logs, files over 1 MB, a temp/
-    folder, the pattern file itself ("forbidden"), and matches of the private patterns, also in the new tags' names and messages and the branch
-    name ("private"). No name that matches a pattern is printed"""
+    """what a push would publish that never belongs into git: looked at are the commits not yet on the upstream and, for the tags the remote
+    does not have, the commits only they carry (a run's snapshot is on no branch). Found: data, weights, pictures, logs, files over 1 MB, a
+    temp/ folder, the pattern file itself ("forbidden"), and matches of the private patterns, also in the new tags' names and messages and
+    the branch name ("private"). No name that matches a pattern is printed"""
     patterns = private_patterns(root)
     commits = [c for c in git(root, "rev-list", f"{upstream}..HEAD").splitlines() if c]
     new_tags: List[str] = []
@@ -236,8 +238,8 @@ def push_problems(root: str, upstream: str = "@{upstream}", tags: bool = True) -
         except ResearchError as e:
             if _shown(str(e), patterns) == str(e):
                 raise
-            raise ResearchError("the tags cannot be compared with the remote, so what they carry is not checked (the reason is withheld: it matches "
-                                "a private pattern); `push-check --no-tags` checks the branch only") from None
+            raise ResearchError("the tags cannot be compared with the remote, so what they carry is not checked (the reason is withheld: "
+                                "it matches a private pattern); `push-check --no-tags` checks the branch only") from None
         if new_tags:
             known = git(root, "for-each-ref", "--format=%(refname)", f"refs/remotes/{remote}", "refs/tags").splitlines()
             revs = new_tags + [f"^{k}" for k in [git(root, "rev-parse", upstream)] + known if k not in new_tags]

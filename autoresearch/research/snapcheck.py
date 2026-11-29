@@ -3,11 +3,11 @@
 outside_snapshot   the files of the LOADED modules of the problem's package and the shared packages that do not lie below the snapshot
                    (the evaluation step asks it before it predicts and before it writes its record)
 python -P snapcheck.py <snapshot> <problem>
-                   where the names of those packages RESOLVE for a process started like this one (interpreter, environment, working
-                   folder, -P): prints the places outside the snapshot as json, exit 1 when there are any. The worker runs it, from the
-                   working tree's core and with a step's own environment, before every step of the problem, so it serves every
-                   snapshot. It sees an install, a .pth file or a second root on the module path; what a step does to its module path
-                   while it runs is refused statically (pkgcheck.py P3), and a process the step starts with another environment is not seen"""
+                   where the names of those packages RESOLVE for a process started like this one (interpreter, environment, working folder,
+                   -P): prints the places outside the snapshot as json, exit 1 when there are any. The worker runs it, from the working
+                   tree's core and with a step's own environment, before every step of the problem, so it serves every snapshot. It sees an
+                   install, a .pth file or a second root on the module path; what a step does to its module path while it runs is refused
+                   statically (pkgcheck.py P3), and a process the step starts with another environment is not seen"""
 from __future__ import annotations
 
 import json
@@ -28,7 +28,8 @@ def outside_snapshot(code: str, problem: str) -> List[str]:
     out = []
     for name, mod in sorted(sys.modules.items()):
         if name.split(".")[0] in SHARED + (problem,):
-            files = [mod.__file__] if getattr(mod, "__file__", None) else list(getattr(mod, "__path__", []))     # a namespace package: its folders
+            # a namespace package: its folders
+            files = [mod.__file__] if getattr(mod, "__file__", None) else list(getattr(mod, "__path__", []))
             out += [f for f in files if not _below(f, code)]
     return out
 

@@ -1,16 +1,17 @@
 """The worker of one run: its steps in order, from the run's snapshot, never from the working tree.
 
-The code is the snapshot commit unpacked once per commit into <runs>/<problem>/_code/<commit>/. A step is a command of problem.json (its words
-may name {python} {config} {run_dir} {data} {runs} {seed}) or the core's evaluation step. Before a step of the problem starts, its interpreter
-is asked where the problem's package and the shared ones resolve (`foreign`, snapcheck.py): a place outside the snapshot fails the step.
+The code is the snapshot commit unpacked once per commit into <runs>/<problem>/_code/<commit>/. A step is a command of problem.json (its
+words may name {python} {config} {run_dir} {data} {runs} {seed}) or the core's evaluation step. Before a step of the problem starts, its
+interpreter is asked where the problem's package and the shared ones resolve (`foreign`, snapcheck.py): a place outside the snapshot fails
+the step.
 A GPU step waits for as many of the machine's GPU slots as its `gpus` (`gpu_slots`); on a machine with several GPUs a step of one GPU sees
 the device of its slot (`gpu_env`); a step that declares a memory need (`spec.gpu_need`) then takes that memory as slots of its GPU and
 starts once it is also free now (`gpu_memory`). On a machine whose file names a `step_prefix` (a scheduler: `["srun", "--gpus={gpus}"]`) a
 GPU step runs as that prefix before its command (`scheduled`): the slots still cap how many run at once, the scheduler gives the device
 (no binding, no memory check here). The prefix process (srun) is the step for the worker: its pid, the stop request, the kill.
-Exit 0 = done; 75 = stopped (trainkit's stop protocol; `research resume` continues); anything else = failed. A kill rule of the card that fires
-stops the training and marks the run killed; a step's log.jsonl and CONTROL lie in its folder (problem.json step "dir", default the run
-folder). run.json (in the records) changes at step boundaries only; the heartbeat lies in the run folder."""
+Exit 0 = done; 75 = stopped (trainkit's stop protocol; `research resume` continues); anything else = failed. A kill rule of the card that
+fires stops the training and marks the run killed; a step's log.jsonl and CONTROL lie in its folder (problem.json step "dir", default the
+run folder). run.json (in the records) changes at step boundaries only; the heartbeat lies in the run folder."""
 from __future__ import annotations
 
 import ctypes
@@ -27,13 +28,14 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tupl
 
 from research import gitio, records, spec
 from research.launch import SNAPSHOT_PATHS
-from research.paths import (CORE, ResearchError, child_env, core_step, expand, experiment_dir, interpreter, machine, module_path, parse_run, read_json,
-                            rel, repo, run_dir, runs_root, state_dir, write_json)
+from research.paths import (CORE, ResearchError, child_env, core_step, expand, experiment_dir, interpreter, machine, module_path, parse_run,
+                            read_json, rel, repo, run_dir, runs_root, state_dir, write_json)
 
 EXIT_STOPPED = 75
 BEAT_S = 15
 UNIT_MB = 512                                                    # GPU memory is given out in slots of this size
-HEADROOM_MB = 2000                                               # what steps side by side leave of a GPU for the display and the driver (1.4 - 1.9 GB measured when idle); a step alone may take all
+# what steps side by side leave of a GPU for the display and the driver (1.4 - 1.9 GB measured when idle); a step alone may take all
+HEADROOM_MB = 2000
 
 
 @contextmanager
@@ -66,8 +68,9 @@ def memory_path(device: str, k: int) -> str:
 
 
 def take(paths: Sequence[str], n: int) -> Optional[List[Tuple[int, int]]]:
-    """n of these lock files, in their order and all at once -> [(index, fd)], else None: a caller that cannot get all of them keeps none, so
-    two that need several cannot hold some each and wait for each other. A lock ends with its process (a killed worker frees its slots)"""
+    """n of these lock files, in their order and all at once -> [(index, fd)], else None: a caller that cannot get all of them keeps none,
+    so two that need several cannot hold some each and wait for each other. A lock ends with its process (a killed worker frees its
+    slots)"""
     os.makedirs(os.path.join(state_dir(), "slots"), exist_ok=True)
     held: List[Tuple[int, int]] = []
     for k, path in enumerate(paths):
@@ -136,7 +139,8 @@ def gpu_env(slot: int, env: Dict[str, str], listed: Callable[[], List[str]] = li
     shown = env.get("CUDA_VISIBLE_DEVICES")
     devices = listed() if shown is None else [d.strip() for d in shown.split(",") if d.strip()]
     end = next((i for i, d in enumerate(devices) if d.startswith("-")), len(devices))
-    devices = devices[:end]                                              # CUDA ends the list at a negative number: what follows stays hidden
+    # CUDA ends the list at a negative number: what follows stays hidden
+    devices = devices[:end]
     if len(devices) < 2:
         return {}
     out = {"CUDA_VISIBLE_DEVICES": devices[slot % len(devices)]}
@@ -148,7 +152,8 @@ def gpu_env(slot: int, env: Dict[str, str], listed: Callable[[], List[str]] = li
 def gpu_free_mb() -> Dict[str, Tuple[int, int]]:
     """GPU number -> (its free memory, its whole memory) in MiB as nvidia-smi reports them; {} when it cannot be asked"""
     try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.free,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.free,memory.total", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return {}
     return parse_free(r.stdout) if r.returncode == 0 else {}
@@ -172,7 +177,8 @@ def visible_free(env: Dict[str, str], free: Callable[[], Dict[str, Tuple[int, in
     if not table:
         return None
     shown = [d.strip() for d in env.get("CUDA_VISIBLE_DEVICES", "").split(",") if d.strip()]
-    mine = [table[d] for d in shown] if env.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID" and shown and all(d in table for d in shown) else list(table.values())
+    mine = [table[d] for d in shown] if env.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID" and shown and all(d in table for d in shown) \
+        else list(table.values())
     return min(f for f, _ in mine), min(t for _, t in mine)
 
 
@@ -342,7 +348,8 @@ class Kill:
             for i, r in enumerate(self.rules):
                 value = row.get(r["metric"])
                 if i in self.done or row["step"] < r["after_step"] or not _number(value):
-                    continue                                     # not a number in this row (a nested validation block): the next row may carry it
+                    # not a number in this row (a nested validation block): the next row may carry it
+                    continue
                 v = float(value)
                 if math.isnan(v):
                     why = f"kill rule: {r['metric']} is not a number at step {row['step']}"
@@ -384,22 +391,24 @@ class Worker:
     def command(self, step: Dict[str, Any], code: str, cfg_path: str, p: Dict[str, Any]) -> List[str]:
         if step["run"] == "evaluate":
             return core_step(p["python"], "research.evaluate", self.problem, self.rid, *(["--test"] if self.test else []))
-        names = {"python": interpreter(p["python"]), "config": cfg_path, "run_dir": self.out, "data": self.m["data"], "runs": runs_root(self.problem),
-                 "seed": str(self.run["seed"]), "split": self.split}
+        names = {"python": interpreter(p["python"]), "config": cfg_path, "run_dir": self.out, "data": self.m["data"],
+                 "runs": runs_root(self.problem), "seed": str(self.run["seed"]), "split": self.split}
         try:
             return [w.format(**names) for w in step["run"]]
         except (KeyError, IndexError, ValueError) as e:
             raise ResearchError(f"step command {step['run']}: unknown placeholder {e}") from None
 
     def env(self, code: str) -> Dict[str, str]:
-        e = child_env(RESEARCH_REPO=repo(), RESEARCH_PROBLEM=self.problem, RESEARCH_RUN=self.rid, RESEARCH_RUN_DIR=self.out, RESEARCH_RECORD=self.rec,
-                      RESEARCH_DATA=self.m["data"], RESEARCH_RUNS=runs_root(self.problem), RESEARCH_COMMIT=self.run["commit"], RESEARCH_CODE=code,
-                      RESEARCH_SPLIT=self.split, PYTHONPATH=module_path(code, self.problem), PYTHONUNBUFFERED="1")
+        e = child_env(RESEARCH_REPO=repo(), RESEARCH_PROBLEM=self.problem, RESEARCH_RUN=self.rid, RESEARCH_RUN_DIR=self.out,
+                      RESEARCH_RECORD=self.rec, RESEARCH_DATA=self.m["data"], RESEARCH_RUNS=runs_root(self.problem),
+                      RESEARCH_COMMIT=self.run["commit"], RESEARCH_CODE=code, RESEARCH_SPLIT=self.split,
+                      PYTHONPATH=module_path(code, self.problem), PYTHONUNBUFFERED="1")
         if self.test:
             e["RESEARCH_HOLDOUT_RUN"] = self.rid
         return e
 
-    def execute(self, name: str, cmd: List[str], code: str, kill: Optional[Kill], where: str, device: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    def execute(self, name: str, cmd: List[str], code: str, kill: Optional[Kill], where: str,
+                device: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         """one step; `where` is its folder (CONTROL goes there), `device` the environment that binds it to its GPU"""
         log_path = os.path.join(self.out, f"{name}.log")
         control = os.path.join(where, "CONTROL")
@@ -407,8 +416,9 @@ class Worker:
         with open(log_path, "ab") as log:
             log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(cmd)}\n".encode())
             log.flush()
-            proc = subprocess.Popen(cmd, cwd=os.path.join(code, "problems", self.problem), env={**self.env(code), **(device or {})}, stdout=log,
-                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=with_parent(os.getpid()))
+            proc = subprocess.Popen(cmd, cwd=os.path.join(code, "problems", self.problem), env={**self.env(code), **(device or {})},
+                                    stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
+                                    preexec_fn=with_parent(os.getpid()))
             reason, asked = "", 0.0
             try:
                 while proc.poll() is None:
@@ -417,7 +427,8 @@ class Worker:
                         reason = kill.fired() if kill else ""
                         if not reason and self.stop_requested():
                             reason = "stop requested"
-                    if reason and not os.path.exists(control):  # written again while it is missing: a trainer that starts moves an early one aside
+                    # written again while it is missing: a trainer that starts moves an early one aside
+                    if reason and not os.path.exists(control):
                         write_json(control, {"cmd": "stop", "by": "research worker", "reason": reason})
                         asked = asked or time.time()
                     if asked and time.time() - asked > 600:      # a step that ignores the stop protocol is ended
@@ -430,8 +441,10 @@ class Worker:
                 if proc.poll() is None:                          # the worker itself fails: its step must not run on alone
                     end_step(proc, 60)
         code_ = proc.returncode
-        status = "ok" if code_ == 0 and not reason else ("killed" if reason.startswith("kill rule") else "stopped" if reason or code_ == EXIT_STOPPED else "failed")
-        return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path), **({"why": reason} if reason else {})}
+        status = "ok" if code_ == 0 and not reason else ("killed" if reason.startswith("kill rule") else
+                                                         "stopped" if reason or code_ == EXIT_STOPPED else "failed")
+        return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path),
+                **({"why": reason} if reason else {})}
 
     def foreign(self, cmd: List[str], code: str, p: Dict[str, Any]) -> List[str]:
         """where the step's interpreter, with the step's environment and folder, finds the problem's package and the shared ones outside the
@@ -440,8 +453,9 @@ class Worker:
         if not cmd or cmd[0] != python:
             return []
         try:
-            r = subprocess.run([python, "-P", os.path.join(CORE, "research", "snapcheck.py"), code, self.problem], cwd=os.path.join(code, "problems", self.problem),
-                               env=self.env(code), capture_output=True, text=True, timeout=300)
+            r = subprocess.run([python, "-P", os.path.join(CORE, "research", "snapcheck.py"), code, self.problem],
+                               cwd=os.path.join(code, "problems", self.problem), env=self.env(code), capture_output=True,
+                               text=True, timeout=300)
         except subprocess.TimeoutExpired:
             return ["the check did not end within 300 s"]
         try:
@@ -503,7 +517,8 @@ class Worker:
         card = spec.parse_card(open(card_path, encoding="utf-8").read())
         frozen = spec.parse_card(gitio.show(repo(), self.run["commit"], rel(card_path)))
         if not spec.same_rule(frozen, card):
-            raise ResearchError("the card in the working tree is not the card of the snapshot: the run follows the snapshot, and so must the records")
+            raise ResearchError("the card in the working tree is not the card of the snapshot: the run follows the snapshot, "
+                                "and so must the records")
         self.split = p["holdout"][0] if self.test else spec.split_of(frozen, p)
         cfg = expand(read_json(os.path.join(self.rec, "config.json")), self.problem)
         cfg_path = os.path.join(self.out, "config.json")
@@ -530,7 +545,8 @@ class Worker:
             if not self.test:
                 self.run["steps"][name] = {"status": "running", "since": time.strftime("%Y-%m-%d %H:%M:%S")}
                 self.save()
-            foreign = self.foreign(cmd, code, p) if step["run"] != "evaluate" else []          # the evaluation step checks what it loaded itself
+            # the evaluation step checks what it loaded itself
+            foreign = self.foreign(cmd, code, p) if step["run"] != "evaluate" else []
             if foreign:
                 res = {"status": "failed", "why": f"the step could import code outside its snapshot: {'; '.join(foreign[:5])}"}
             elif step.get("gpus", 0) > 0:
@@ -539,16 +555,19 @@ class Worker:
                         need = spec.gpu_need(cfg, name, step)
                         if self.m.get("step_prefix"):                # a scheduler gives the device
                             cmd = scheduled(self.m["step_prefix"], cmd, step["gpus"], need, self.rid, name)
-                            res = {**self.execute(name, cmd, code, kill, where), "gpu_slots": slots, "scheduler": cmd[0], "gpu_need_mb": need}
+                            res = {**self.execute(name, cmd, code, kill, where), "gpu_slots": slots, "scheduler": cmd[0],
+                                   "gpu_need_mb": need}
                         else:
-                            device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}   # a step of several GPUs sees them all
+                            # a step of several GPUs sees them all
+                            device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}
                             held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
                             with held as free:
                                 res = {**self.execute(name, cmd, code, kill, where, device), "gpu_slots": slots}
                             if device:
                                 res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
                             if need > 0:
-                                res.update(gpu_need_mb=need, gpu_free_mb=free)                      # free: what it saw before it started (null: not asked)
+                                # free: what it saw before it started (null: not asked)
+                                res.update(gpu_need_mb=need, gpu_free_mb=free)
                 except Stopped:
                     res = {"status": "stopped", "why": "stop requested while it waited for GPU slots or for GPU memory"}
             else:

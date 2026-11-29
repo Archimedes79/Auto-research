@@ -9,13 +9,14 @@ the snapshot with the problem's interpreter) -> `decide` (the standard rule; a K
 INCONCLUSIVE: `seed_check`):
 
     gain = variant - control in the direction of the score (positive = better); e = the card's min_effect (default: the problem's band)
-    TIE           |gain| < e: inside the band, whatever the interval  (also a KEEP whose guard broke: the gain and the guard are in the reason)
+    TIE           |gain| < e: inside the band, whatever the interval
+                  (also a KEEP whose guard broke: the gain and the guard are in the reason)
     KEEP          gain >= e and the interval of the gain lies above 0
     CUT           gain <= -e and the interval lies below 0
     INCONCLUSIVE  |gain| >= e but the interval includes 0: add a seed
 
-A card may name a rule script instead (`rule.script`, in the experiment folder, so frozen in the snapshot): it gets the computed numbers and the
-standard verdict as json on stdin and prints {"verdict", "reason"}.
+A card may name a rule script instead (`rule.script`, in the experiment folder, so frozen in the snapshot): it gets the computed numbers
+and the standard verdict as json on stdin and prints {"verdict", "reason"}.
 
 The rule (RULE here and RULE_SPEC in spec.py: every function and constant from the results to the verdict) runs from the working tree,
 so it is compared with the snapshot's first (`rule_of`: their text without comments, docstrings and blank lines); a rule that differs
@@ -36,15 +37,16 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from research import gates, gitio, records, spec
 from research.launch import load_card, load_problem
-from research.paths import (CORE, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, read_json, record_dir, rel, repo, runs_root,
-                            write_json)
+from research.paths import (CORE, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, read_json, record_dir, rel,
+                            repo, runs_root, write_json)
 from research.worker import ensure_code
 
 VERDICTS = ("KEEP", "CUT", "TIE", "INCONCLUSIVE", "INVALID")
-JUDGE_FILES = ("research/judge.py", "research/spec.py", "research/launch.py", "research/paths.py", "research/gitio.py", "research/worker.py")
+JUDGE_FILES = ("research/judge.py", "research/spec.py", "research/launch.py", "research/paths.py", "research/gitio.py",
+               "research/worker.py")
 SNAPSHOT_FILES = ("research/compute.py", "Evaluation/stats.py")
 RULE = ("BOOT", "COMPARABLE", "RECORDED", "_recorded", "incomparable", "control_problems", "invalid", "arm_check", "sign_of", "standard",
-        "seed_check", "gain_interval", "guards_broken", "decide")                     # the rule in this file: from the results to the verdict
+        "seed_check", "gain_interval", "guards_broken", "decide")      # the rule in this file: from the results to the verdict
 
 
 # ------------------------------------------------------------------------------------------------ the rule as text
@@ -64,13 +66,15 @@ def definitions(source: str, names: Sequence[str]) -> Dict[str, str]:
             continue
         doc = node.body[0] if isinstance(node, ast.FunctionDef) and ast.get_docstring(node) is not None else None
         skip = range(doc.lineno, doc.end_lineno + 1) if doc else range(0)
-        out[name] = "\n".join(ln.rstrip() for i, ln in enumerate(lines[node.lineno - 1:node.end_lineno], node.lineno) if i not in skip and ln.strip())
+        out[name] = "\n".join(ln.rstrip() for i, ln in enumerate(lines[node.lineno - 1:node.end_lineno], node.lineno)
+                              if i not in skip and ln.strip())
     return out
 
 
 def rule_of(judge_py: str, spec_py: str, names: Sequence[str] = RULE, spec_names: Sequence[str] = spec.RULE_SPEC) -> Dict[str, str]:
     """the rule in the texts of judge.py and spec.py"""
-    return {**{f"judge.{n}": t for n, t in definitions(judge_py, names).items()}, **{f"spec.{n}": t for n, t in definitions(spec_py, spec_names).items()}}
+    return {**{f"judge.{n}": t for n, t in definitions(judge_py, names).items()},
+            **{f"spec.{n}": t for n, t in definitions(spec_py, spec_names).items()}}
 
 
 def rule_hash(rule: Dict[str, str]) -> str:
@@ -80,8 +84,10 @@ def rule_hash(rule: Dict[str, str]) -> str:
 def _texts(commit: Optional[str] = None) -> Tuple[str, str]:
     """judge.py and spec.py of a snapshot, or of the working tree"""
     if commit:
-        return tuple(gitio.show(repo(), commit, f"autoresearch/research/{f}") for f in ("judge.py", "spec.py"))     # type: ignore[return-value]
-    return tuple(open(os.path.join(CORE, "research", f), encoding="utf-8").read() for f in ("judge.py", "spec.py"))  # type: ignore[return-value]
+        return tuple(gitio.show(repo(), commit, f"autoresearch/research/{f}")  # type: ignore[return-value]
+                     for f in ("judge.py", "spec.py"))
+    return tuple(open(os.path.join(CORE, "research", f), encoding="utf-8").read()  # type: ignore[return-value]
+                 for f in ("judge.py", "spec.py"))
 
 
 def rule_changes(commit: str) -> List[str]:
@@ -91,9 +97,9 @@ def rule_changes(commit: str) -> List[str]:
 
 
 def judge_code() -> Dict[str, Any]:
-    """the code of a verdict, recorded in it: the files that run from the working tree while judging (the rule, the card and problem readers,
-    the snapshot's unpacking) with one hash (12 hex), and the hash of the rule alone; compute.py and the bootstrap run from the snapshot
-    (and so does a rule script), whose commit the verdict records already"""
+    """the code of a verdict, recorded in it: the files that run from the working tree while judging (the rule, the card and problem
+    readers, the snapshot's unpacking) with one hash (12 hex), and the hash of the rule alone; compute.py and the bootstrap run from the
+    snapshot (and so does a rule script), whose commit the verdict records already"""
     h = hashlib.sha256()
     for f in JUDGE_FILES:
         with open(os.path.join(CORE, f), "rb") as fh:
@@ -294,8 +300,8 @@ def _snapshot_env(problem: str, code: str) -> Dict[str, str]:
 
 
 def _compute(problem: str, code: str, p: Dict[str, Any], query: Dict[str, Any]) -> Dict[str, Any]:
-    r = subprocess.run(core_step(p["python"], "research.compute"), cwd=os.path.join(code, "problems", problem), env=_snapshot_env(problem, code),
-                       input=json.dumps(query).encode(), capture_output=True)
+    r = subprocess.run(core_step(p["python"], "research.compute"), cwd=os.path.join(code, "problems", problem),
+                       env=_snapshot_env(problem, code), input=json.dumps(query).encode(), capture_output=True)
     if r.returncode != 0:
         raise ResearchError(f"the computation of the numbers failed: {r.stderr.decode('utf-8', 'replace').strip()[-1500:]}")
     return json.loads(r.stdout.decode())
@@ -313,23 +319,24 @@ def judge(problem: str, exp_id: str, rule_changed: str = "", decision: str = "")
     p = load_problem(problem, at=commit)
     frozen, now = load_card(problem, exp_id, at=commit), load_card(problem, exp_id)
     if not spec.same_rule(frozen, now):
-        raise ResearchError(f"the card of {exp_id} changed since its snapshot {tag}: the verdict follows the snapshot, so the records must too (only seeds may be added)")
+        raise ResearchError(f"the card of {exp_id} changed since its snapshot {tag}: the verdict follows the snapshot, "
+                            "so the records must too (only seeds may be added)")
     card = dict(frozen, seeds=now["seeds"])
     score, better = p["score"]["metric"], p["score"]["better"]
     if card.get("kind") == "measure":
         return measure(problem, card, p, tag, commit)
     changed = rule_changes(commit)
     if changed and not (rule_changed and decision in gates.decided(problem)):
-        raise ResearchError(f"the rule changed since the snapshot {tag} ({', '.join(changed)}): the verdict follows the rule the snapshot holds. "
-                            f"{'The decision ' + repr(decision) + ' is not a decided one. ' if decision else ''}To judge with today's rule, by hand, "
-                            f"under a decided decision and with the reason in the verdict: `research judge {problem} {exp_id} --rule-changed "
-                            f"\"<why today's rule may decide>\" --decision D<n>`")
+        raise ResearchError(f"the rule changed since the snapshot {tag} ({', '.join(changed)}): the verdict follows the rule "
+                            f"the snapshot holds. {'The decision ' + repr(decision) + ' is not a decided one. ' if decision else ''}"
+                            "To judge with today's rule, by hand, under a decided decision and with the reason in the verdict: "
+                            f"`research judge {problem} {exp_id} --rule-changed \"<why today's rule may decide>\" --decision D<n>`")
     control = card["control"]
     rule = card.get("rule", {})
     boot = rule.get("boot", BOOT)
     c_runs, c_missing, c_killed = _results(problem, _arm_runs(problem, card, control))
-    out: Dict[str, Any] = {"experiment": exp_id, "problem": problem, "tag": tag, "snapshot": commit, "control": control, "score": score, "better": better,
-                           "min_effect": spec.min_effect(card, p), "rule": rule, "boot": boot, "seeds": card["seeds"],
+    out: Dict[str, Any] = {"experiment": exp_id, "problem": problem, "tag": tag, "snapshot": commit, "control": control, "score": score,
+                           "better": better, "min_effect": spec.min_effect(card, p), "rule": rule, "boot": boot, "seeds": card["seeds"],
                            "arms": {}, "by": "research judge", "judge_code": judge_code(), "date": time.strftime("%Y-%m-%d %H:%M"),
                            **({"rule_changed": {"changed": changed, "reason": rule_changed, "decision": decision}} if changed else {})}
     incomplete = list(c_missing)
@@ -341,8 +348,9 @@ def judge(problem: str, exp_id: str, rule_changed: str = "", decision: str = "")
     if incomplete:
         return {**out, "verdict": "INCOMPLETE", "missing": incomplete}
     problems = invalid(p, card, commit, c_runs, c_killed, v_runs)
-    out["control_check"] = {"scores": {s: r["result"]["score"]["value"] for s, r in c_runs.items()}, "floor": p.get("control_floor", {}).get(score),
-                            "max_seed_spread": rule.get("max_seed_spread"), "problems": problems}
+    out["control_check"] = {"scores": {s: r["result"]["score"]["value"] for s, r in c_runs.items()},
+                            "floor": p.get("control_floor", {}).get(score), "max_seed_spread": rule.get("max_seed_spread"),
+                            "problems": problems}
     code = ensure_code(problem, commit)
     for a in arms:
         seeds = sorted(set(c_runs) & set(v_runs[a]), key=int)
@@ -352,11 +360,13 @@ def judge(problem: str, exp_id: str, rule_changed: str = "", decision: str = "")
             out["arms"][a] = {"verdict": early[0], "reason": early[1]}
             continue
         q = {"score": score, "guards": [g["metric"] for g in p.get("guards", [])], "boot": boot,
-             "control": {s: c_runs[s]["result"]["evaluation"]["id"] for s in seeds}, "variant": {s: v_runs[a][s]["result"]["evaluation"]["id"] for s in seeds}}
+             "control": {s: c_runs[s]["result"]["evaluation"]["id"] for s in seeds},
+             "variant": {s: v_runs[a][s]["result"]["evaluation"]["id"] for s in seeds}}
         num = _compute(problem, code, p, q)
         d = decide(num, p, card)
-        arm_out = {"verdict": d["verdict"], "reason": d["reason"], "gain": d["gain"], "interval": d["interval"], "seeds": seeds, "numbers": num,
-                   "prediction": d["prediction"], "prediction_hit": d["prediction_hit"], "guards_broken": d["guards_broken"]}
+        arm_out = {"verdict": d["verdict"], "reason": d["reason"], "gain": d["gain"], "interval": d["interval"], "seeds": seeds,
+                   "numbers": num, "prediction": d["prediction"], "prediction_hit": d["prediction_hit"],
+                   "guards_broken": d["guards_broken"]}
         old = unrecorded(results)
         if old:
             arm_out["warnings"] = old
@@ -364,23 +374,25 @@ def judge(problem: str, exp_id: str, rule_changed: str = "", decision: str = "")
         if script:
             arm_out["standard"] = {"verdict": arm_out["verdict"], "reason": arm_out["reason"]}
             res = subprocess.run([interpreter(p["python"]), os.path.join(code, rel(experiment_dir(problem, exp_id)), script)],
-                                 input=json.dumps(arm_out, default=float).encode(), capture_output=True, cwd=os.path.join(code, "problems", problem),
-                                 env=_snapshot_env(problem, code))
+                                 input=json.dumps(arm_out, default=float).encode(), capture_output=True,
+                                 cwd=os.path.join(code, "problems", problem), env=_snapshot_env(problem, code))
             try:
                 v = json.loads(res.stdout.decode())
                 if v.get("verdict") not in VERDICTS:
                     raise ValueError(f"verdict {v.get('verdict')!r}")
                 arm_out.update(verdict=v["verdict"], reason=f"rule script {script}: {v.get('reason', '')}")
             except (ValueError, AttributeError) as err:
-                raise ResearchError(f"the rule script {script} gave no verdict ({err}): {res.stderr.decode('utf-8', 'replace')[-800:]}") from None
+                raise ResearchError(f"the rule script {script} gave no verdict ({err}): "
+                                    f"{res.stderr.decode('utf-8', 'replace')[-800:]}") from None
         out["arms"][a] = arm_out
     return {**out, "verdict": "DONE"}
 
 
 def measure(problem: str, card: Dict[str, Any], p: Dict[str, Any], tag: str, commit: str) -> Dict[str, Any]:
     """a measurement: the score and guard numbers of every arm and seed (every number: the run's result.json, named), no comparison"""
-    out: Dict[str, Any] = {"experiment": card["id"], "problem": problem, "tag": tag, "snapshot": commit, "kind": "measure", "score": p["score"]["metric"],
-                           "arms": {}, "by": "research judge", "judge_code": judge_code(), "date": time.strftime("%Y-%m-%d %H:%M")}
+    out: Dict[str, Any] = {"experiment": card["id"], "problem": problem, "tag": tag, "snapshot": commit, "kind": "measure",
+                           "score": p["score"]["metric"], "arms": {}, "by": "research judge", "judge_code": judge_code(),
+                           "date": time.strftime("%Y-%m-%d %H:%M")}
     missing: List[str] = []
     for a in card["arms"]:
         got, miss, killed = _results(problem, _arm_runs(problem, card, a))
@@ -404,4 +416,5 @@ def write(problem: str, exp_id: str, verdict: Dict[str, Any], commit: bool = Tru
     if not commit:
         return ""
     summary = ", ".join(f"{a}: {v['verdict']}" for a, v in verdict["arms"].items())
-    return gitio.commit_paths(repo(), [rel(folder), rel(ledger)], f"{exp_id} ({problem}): verdict {summary}\n\nresearch judge, rule of {verdict['tag']}")
+    return gitio.commit_paths(repo(), [rel(folder), rel(ledger)],
+                              f"{exp_id} ({problem}): verdict {summary}\n\nresearch judge, rule of {verdict['tag']}")
