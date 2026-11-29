@@ -44,7 +44,7 @@ kept compatible for old results; a number that matters is measured again.
 
 ## Use (from `autoresearch/`, under WSL)
 ```
-python3 -m research new lane_center <slug> "<title>"     # arms are settings of training/configs/base.json (decode, import_weights, every option of the two trainers in stage1 / stage2; from_run through "needs")
+python3 -m research new lane_center <slug> "<title>"     # arms are settings of training/configs/base.json (decode, import_weights, every option of the two trainers in stage1 / stage2; from_run = a finished run)
 python3 -m research start lane_center E<n>               # steps predict + evaluate; a training card names "steps": ["stage1", "stage2", "predict", "evaluate"]
                                                          # (B' from the repository: "stage0", "tokens" first, with stage0.enabled and tokens.enabled 1)
 python3 -m research judge lane_center E<n> --write
