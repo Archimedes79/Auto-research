@@ -38,7 +38,7 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 | `register <p> E<n> <arm> --decision D<n> --role champion\|comparison` | a measured network (kind `measure`, verdict DONE) as champion or comparison network |
 | `champions <p> --decision D<n>` | `champions/<p>/README.md` written again from the records |
 | `test <p> <run>` | a finished run evaluated once on the holdout split: only for a row of the problem's `TEST_LOG.md` under a decided decision |
-| `tests <p> [--only text]` | the problem's tests (`problem.json` `tests`), its drawing against the code and, with a champion, the base config against the champion's recipe; after any change of the problem's code |
+| `tests <p> [--only text] [--all]` | the problem's fast tests (`problem.json` `tests`), its drawing against the code and, with a champion, the base config against the champion's recipe: after any change of the problem's code. `--all` adds the slow ones (`tests_slow`): before a merge into `main` |
 | `anchor <p> <run>` | the run's evaluation step again with the working tree: do its numbers come out (`anchor_tolerance`)? A problem that predicts in a step of its own (`lane_center`) is re-scored only, so a change of its network needs a new run |
 | `py <p> [python arguments]` | python as a test gets it (`py toy -m toy.tests.test_toy --quick`): a diagnostic, never a run |
 | `compare <p> <run> <run>` | two finished runs side by side: a diagnostic, never a verdict |

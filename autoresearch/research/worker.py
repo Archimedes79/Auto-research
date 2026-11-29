@@ -492,7 +492,7 @@ class Worker:
                 os.replace(path, f"{path}.{int(time.time())}")
 
     def _main(self) -> int:
-        if self.test and os.path.exists(os.path.join(self.rec, "test.json")):     # the evaluation step refuses too; this serves the snapshots of before
+        if self.test and os.path.exists(os.path.join(self.rec, "test.json")):     # before any step: the evaluation step refuses too
             raise ResearchError(f"{self.rid} has a TEST result already: a run's TEST is used once")
         self._rotate(self.out, ("CONTROL", "STOPPED", "STOP_REQUESTED"))
         code = ensure_code(self.problem, self.run["commit"])

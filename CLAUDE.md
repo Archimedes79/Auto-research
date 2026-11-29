@@ -21,8 +21,9 @@ Code and text are in git; data and run outputs never: they are where the machine
   `~/miniconda3/envs/gcar/bin/python` from the problem folder, with the module path of its `problem.json`.
 - An experiment: `research new` -> the card -> `ar-critic` (cards) -> code default-off, committed, with its test -> `research check` ->
   `research start` -> `research judge --write`; an adoption only on the owner's decision (`research adopt`).
-- After a change of a problem's code: `research tests <problem>` and `research anchor <problem> <champion run>` (for `lane_center` a change
-  of the network is checked by a new run: the anchor only re-scores stored predictions).
+- After a change of a problem's code: `research tests <problem>` (the fast tests; `--all` with the slow ones before a merge into `main`)
+  and `research anchor <problem> <champion run>` (for `lane_center` a change of the network is checked by a new run: the anchor only
+  re-scores stored predictions).
 - A chat that changes code works in a worktree of its own (D174), made with WSL's git so that both gits read it:
   `git worktree add .claude/worktrees/<name> -b <branch>`. It runs `research` from there, commits there as usual and merges into `main`
   when its tests pass (`git rebase main`, then in the main checkout `git merge --ff-only <branch>`).

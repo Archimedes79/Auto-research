@@ -1,6 +1,6 @@
 """tests, py, anchor, compare, clean: the upkeep of a problem's code and runs.
 
-tests    the problem's own tests (problem.json "tests": modules of the problem, started with -P -m) and, when it has a
+tests    the problem's own tests (problem.json "tests", with --all also "tests_slow": modules of the problem, started with -P -m) and, when it has a
          training/architecture.json, the drawing check against the code (reporter/archdraw.py check), each with the problem's interpreter
          and module path (paths.module_path of the working tree) from its folder, in a session of its own; passed =
          exit 0 and no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints
@@ -45,15 +45,17 @@ def _env(problem: str) -> Dict[str, str]:
     return child_env(RESEARCH_REPO=repo(), RESEARCH_RUNS=runs_root(problem), PYTHONPATH=module_path(repo(), problem))
 
 
-def tests(problem: str, only: str = "", timeout: float = 3600) -> Dict[str, Any]:
+def tests(problem: str, only: str = "", timeout: float = 3600, slow: bool = False) -> Dict[str, Any]:
     p = load_problem(problem)
-    checks = [(t, t.split()) for t in p.get("tests", [])]                # name -> the arguments of the interpreter
+    listed = p.get("tests", []) + (p.get("tests_slow", []) if slow else [])
+    checks = [(t, t.split()) for t in listed]                            # name -> the arguments of the interpreter
     if os.path.isfile(os.path.join(problem_dir(problem), DRAWING)):
         checks.append((f"archdraw check {DRAWING}", [os.path.join(CORE, "reporter", "archdraw.py"), "check", DRAWING]))
     checks = [(name, args) for name, args in checks if only in name]
     own = [(name, wrong) for name, wrong in adopt.checks(problem) if only in name]       # the registered champion, looked at here
     if not checks and not own:
-        raise ResearchError(f"problem.json of {problem} lists no test{' matching ' + repr(only) if only else ''} (key \"tests\")")
+        keys = '"tests", or "tests_slow" with --all' if p.get("tests_slow") and not slow else '"tests"'
+        raise ResearchError(f"problem.json of {problem} lists no test{' matching ' + repr(only) if only else ''} (key {keys})")
     rows = [{"test": name, "passed": not wrong, "exit": int(bool(wrong)), "seconds": 0.0, "last": wrong[:600]} for name, wrong in own]
     for name, args in checks:
         t0 = time.time()

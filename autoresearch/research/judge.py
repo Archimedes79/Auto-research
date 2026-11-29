@@ -20,7 +20,7 @@ standard verdict as json on stdin and prints {"verdict", "reason"}.
 The rule (RULE here and RULE_SPEC in spec.py: every function and constant from the results to the verdict) runs from the working tree,
 so it is compared with the snapshot's first (`rule_of`: their text without comments, docstrings and blank lines); a rule that differs
 refuses the verdict, unless it is accepted by hand with a reason under a decided decision (`rule_changed`, written into the verdict). A
-snapshot from before `decide` holds the rule EQUIVALENT names for it."""
+snapshot from before `decide` holds another rule: it is judged by hand only (D174)."""
 from __future__ import annotations
 
 import ast
@@ -45,12 +45,6 @@ JUDGE_FILES = ("research/judge.py", "research/spec.py", "research/launch.py", "r
 SNAPSHOT_FILES = ("research/compute.py", "Evaluation/stats.py")
 RULE = ("BOOT", "COMPARABLE", "RECORDED", "_recorded", "incomparable", "control_problems", "invalid", "arm_check", "sign_of", "standard",
         "seed_check", "gain_interval", "guards_broken", "decide")                     # the rule in this file: from the results to the verdict
-LEGACY = ("standard", "seed_check", "gain_interval", "guards_broken", "control_problems", "incomparable", "COMPARABLE", "judge")
-LEGACY_SPEC = ("min_effect",)
-# a snapshot from before `decide` -> the rule it holds: the hash of its LEGACY definitions (judge() then held the decision) -> the hash of the
-# first rule with `decide`, which judged every stored experiment of such a snapshot as before (2026-11-28: E399, E420, E422; the verdicts
-# and numbers the same). Never edit an entry: a later rule is another rule for these snapshots too
-EQUIVALENT = {"ff869e7d9451": "51342bcc0fb2"}                  # the snapshots of E399 - E433 (lane_center)
 
 
 # ------------------------------------------------------------------------------------------------ the rule as text
@@ -91,14 +85,9 @@ def _texts(commit: Optional[str] = None) -> Tuple[str, str]:
 
 
 def rule_changes(commit: str) -> List[str]:
-    """what of the rule differs between the snapshot and the working tree ([] = the same). A snapshot from before `decide` holds the rule
-    EQUIVALENT names for its LEGACY definitions, or one that is not known"""
+    """what of the rule differs between the snapshot and the working tree ([] = the same)"""
     frozen, now = rule_of(*_texts(commit)), rule_of(*_texts())
-    if "judge.decide" in frozen:
-        return [n for n in sorted(set(frozen) | set(now)) if frozen.get(n) != now.get(n)]
-    if EQUIVALENT.get(rule_hash(rule_of(*_texts(commit), LEGACY, LEGACY_SPEC))) == rule_hash(now):
-        return []
-    return ["the rule of a snapshot from before `decide`"]
+    return [n for n in sorted(set(frozen) | set(now)) if frozen.get(n) != now.get(n)]
 
 
 def judge_code() -> Dict[str, Any]:

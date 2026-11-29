@@ -199,6 +199,7 @@ def build() -> argparse.ArgumentParser:
     s.add_argument("problem"), s.add_argument("folder"), s.add_argument("--strict", action="store_true")
     s = sub.add_parser("tests", help="the problem's own tests (problem.json \"tests\") with its interpreter and module path; exit 1 when one fails")
     s.add_argument("problem"), s.add_argument("--only", default="", help="only the tests whose name contains this text")
+    s.add_argument("--all", action="store_true", help="the slow tests too (problem.json \"tests_slow\"): before a merge into main and a push")
     s = sub.add_parser("py", help="python by hand with the problem's interpreter and module path, e.g. `py toy -m toy.tests.test_toy --quick`")
     s.add_argument("problem"), s.add_argument("args", nargs=argparse.REMAINDER, help="the arguments of python")
     s = sub.add_parser("anchor", help="evaluate a finished run again with the working tree's code: do its numbers still come out?")
@@ -270,7 +271,7 @@ def run(a: argparse.Namespace) -> Any:
         if v == "py":
             sys.exit(upkeep.py(a.problem, a.args))
         if v == "tests":
-            res = upkeep.tests(a.problem, a.only)
+            res = upkeep.tests(a.problem, a.only, slow=a.all)
             if not res["passed"]:
                 raise ResearchError("failed:\n" + "\n".join(f"  {r['test']} (exit {r['exit']}): {r['last']}" for r in res["tests"] if not r["passed"]))
             return res

@@ -86,8 +86,7 @@ def parts(tmp: str) -> None:
     tests = lambda *t: spec.problem_errors(dict(p, tests=list(t)), "toy")                                           # noqa: E731
     assert tests("toy.tests.test_toy --quick", "tests/test_toy.py") == [], "a test is a module of the problem, or a script of one that is no package yet"
     assert len(tests("tests.test_toy", "toys.tests.test_toy", "../x.py", 3)) == 4
-    listed = dict(p, pythonpath=["net"])                             # the search path of a problem that is no package: refused in one that is
-    assert spec.problem_errors(listed, "toy") == [] and any("pythonpath" in e for e in spec.problem_errors(listed, "toy", packaged=True))
+    assert any("unknown key 'pythonpath'" in e for e in spec.problem_errors(dict(p, pythonpath=["net"]), "toy")), "a package needs no search path"
     # directions: a guard has none of its own; score.better must be what the metric says of the score
     assert any("no 'better'" in e for e in spec.problem_errors(dict(p, guards=[{"metric": "seg.recall", "better": "low", "max_drop": 0.1}]), "toy"))
     assert spec.direction_error(p, {"seg.iou": "high"}) == "" and "better when low" in spec.direction_error(p, {"seg.iou": "low"})
@@ -143,18 +142,14 @@ def parts(tmp: str) -> None:
     assert judge.rule_of(rule, "") == judge.rule_of(reworded, "") and sorted(judge.rule_of(rule, "")) == ["judge.BOOT", "judge.standard"]
     assert judge.rule_of(rule, "") != judge.rule_of(rule.replace("g < e", "g <= e"), "") != judge.rule_of(rule.replace("2000", "300"), "")
     assert len(judge.rule_of(*judge._texts())) == len(judge.RULE) + len(spec.RULE_SPEC), "every name of the rule is defined"
-    # a snapshot from before `decide` holds the rule EQUIVALENT names for its LEGACY definitions, or an unknown one
+    # a snapshot from before `decide` holds another rule: judged by hand only
     old = 'def judge(x):\n    return standard(x)\n\n\ndef standard(x):\n    return x\n'
-    real_texts, real_eq = judge._texts, dict(judge.EQUIVALENT)
+    real_texts = judge._texts
     try:
         judge._texts = lambda commit=None: (old, "") if commit else real_texts()
-        assert judge.rule_changes("snap") == ["the rule of a snapshot from before `decide`"]
-        judge.EQUIVALENT[judge.rule_hash(judge.rule_of(old, "", judge.LEGACY, judge.LEGACY_SPEC))] = judge.rule_hash(judge.rule_of(*real_texts()))
-        assert judge.rule_changes("snap") == []
+        assert "judge.decide" in judge.rule_changes("snap") and "judge.standard" in judge.rule_changes("snap")
     finally:
         judge._texts = real_texts
-        judge.EQUIVALENT.clear()
-        judge.EQUIVALENT.update(real_eq)
     # the engine's files that shape a number: every .py of Evaluation outside tests/ is named on one side; only those of ENGINE move the hash
     from research import evaluate
     engine = shutil.copytree(os.path.join(CORE, "Evaluation"), os.path.join(tmp, "engine"), ignore=shutil.ignore_patterns("__pycache__", "tests"))
@@ -387,6 +382,15 @@ def parts(tmp: str) -> None:
         t = upkeep.tests("x", timeout=2)
         child = int(open(os.path.join(root, "problems", "x", "child.pid")).read())
         assert not t["passed"] and "timed out" in t["tests"][0]["last"] and ended(child), (t, child)
+        # the slow tests run only with --all
+        pj = os.path.join(root, "problems", "x", "problem.json")
+        with open(pj, encoding="utf-8") as f:
+            px = json.load(f)
+        with open(pj, "w", encoding="utf-8") as f:
+            json.dump(dict(px, tests=["quick.py"], tests_slow=["hang.py"]), f)
+        open(os.path.join(root, "problems", "x", "quick.py"), "w").close()
+        assert [r["test"] for r in upkeep.tests("x", timeout=2)["tests"]] == ["quick.py"]
+        assert [r["test"] for r in upkeep.tests("x", timeout=2, slow=True)["tests"]] == ["quick.py", "hang.py"]
     finally:
         os.environ.clear()
         os.environ.update(saved)
@@ -501,7 +505,7 @@ def packages(tmp: str) -> None:
                (n, "from os import chdir\nchdir('/')\n", "os.chdir at import time"), (n, "from pk.a import nope\n", "import of pk.a is no such module"),
                ("a/json.py", "X = 1\n", "import of json is flat"),              # a module of the tree named like one of the standard library
                (n, "import os\nos.chdir('/')\n", "os.chdir at import time"), ("a/b/c.py", "X = 1\n", "a/b/: modules and no __init__.py"),
-               ("a/__init__.py", "X = 1\n", "a/__init__.py: not empty"), ("problem.json", dict(good, pythonpath=["a"]), "pythonpath"),
+               ("a/__init__.py", "X = 1\n", "a/__init__.py: not empty"),
                ("problem.json", dict(good, steps={"train": {"run": ["{python}", "a/m.py", "{config}"]}}), "steps.train"),
                ("problem.json", dict(good, steps={"train": {"run": ["{python}", "-m", "pk.a.m"]}}), "steps.train"),
                ("problem.json", dict(good, tests=["a/n.py --quick"]), "tests: 'a/n.py --quick'")]
