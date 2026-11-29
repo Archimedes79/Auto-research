@@ -1,7 +1,7 @@
 """Tests of net/model/model.py on real data: the committed system (training/configs/base.json through net/chain.py at the CPU size of
 tests/support/base_system.py) on two nuScenes mini keyframes from the site's caches, and every swappable kind of a slot; CPU, about a minute.
 
-  1  the config rules: modality dropout off when a sensor is off; the lane branch refused with camera_off
+  1  the config rules: modality dropout off when a sensor is off
   2  the system: the outputs of every dt in the loss's layout, a finite loss of the chain, the gradient reaches every learned slot (both camera lifts and
      their merge, the camera memory, the lane branch, the radar encoder, the fusion, the trunk, the motion block, the map, object and 1 m heads) and not the
      frozen ResNet-50 stage of the lane branch; sequence mode with the returned state; the camera memory is written inside the camera view only; the true
@@ -27,13 +27,8 @@ torch.set_num_threads(2)
 
 def test_config_rules():
     assert BEVFusionModel(ModelConfig(pretrained="")).fusion.p_drop == 0.2
-    for off in (dict(camera_off=True), dict(radar_kind="off")):    # one sensor off: no modality dropout (it would blank the sample)
-        assert BEVFusionModel(ModelConfig(pretrained="", **off)).fusion.p_drop == 0.0, off
-    try:
-        BEVFusionModel(ModelConfig(pretrained="", camera_off=True, lane_branch="res4"))
-        raise AssertionError("lane_branch with camera_off was accepted")
-    except ValueError:
-        pass
+    # one sensor off: no modality dropout (it would blank the sample)
+    assert BEVFusionModel(ModelConfig(pretrained="", radar_kind="off")).fusion.p_drop == 0.0
     return "config rules"
 
 
@@ -87,7 +82,7 @@ def test_keyframe_gap(batch):
 
 def test_swaps(batch):
     swaps = [{"lift": "p"}, {"cam_temporal": "none"}, {"rad_temporal": "window_memory"}, {"radar_kind": "delta_slots", "c_rad": 64}, {"radar_kind": "off"},
-             {"camera_off": True}, {"cam_buffer": "recurrent"}]
+             {"cam_buffer": "recurrent"}]
     tried = []
     for kw in swaps:
         m = CachedBEVFusionModel(ModelConfig(**dict(SHRINK, **kw))).eval()

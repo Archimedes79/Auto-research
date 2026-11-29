@@ -109,3 +109,22 @@ deletes run folders, never `_records/`.
 `research machine init ...` writes it; `RESEARCH_MACHINE` names another file (the tests use a throw-away one). It is the only place with
 absolute paths: records write `{data}` and `{runs}`. GPU slots, holds and grants live next to it (`state/`); only the research commands
 write there. With several GPUs a step of one GPU sees the device of its slot.
+
+## On a cluster
+`research` and the workers stay on the node where it is called (a login node, or a node of an allocation where long processes on login
+nodes are not allowed); the data and runs roots lie on the shared file system. What is ready:
+- **A scheduler**: `"step_prefix": ["srun", "--gpus={gpus}", "-J", "{run}.{step}"]` in the machine file runs every GPU step behind that
+  prefix (`worker.scheduled`; `{gpu_mb}` names the step's GPU-memory need for a cluster that can ask for it, e.g. by a GPU type - not
+  `--mem`, which is host memory). `gpu_slots` then caps how many GPU steps run at once; the scheduler gives the device (no binding, no
+  `nvidia-smi` check here). The prefix process is the step for the worker: its pid, the stop request (`CONTROL` on the shared file
+  system), the kill.
+- **A stop by signal**: a trainer on `trainkit/control.py` takes a SIGTERM as a stop request: checkpoint, exit 75, `research resume` goes
+  on; a second SIGTERM ends it at once. The worker sends it to the step's own process only.
+- **Liveness**: `step.host` names the host of `step.pid`; from another login node a step counts as running while its worker's heartbeat
+  is fresh.
+
+Not done: a scheduler's preemption signals every process of the job, and a trainer with data loader workers then fails instead of
+stopping (its workers die; an orderly shutdown of the loader before the exit would be needed); a step behind the prefix that outlived its
+worker is not seen (ask the scheduler, `squeue -n <run>.<step>`, before a resume); its `seconds` include the time it waited in the queue;
+the GPU model is not part of a run's record (arms on different GPU types are not told apart); the locks (`flock`) are not proved on the
+cluster's file system.

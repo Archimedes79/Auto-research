@@ -294,16 +294,11 @@ def scan_folders(root, scanner="auto"):
 
 # ---- Occ3D, views, links --------------------------------------------------------------------------------------------------------------------------------
 def drive_ids(repo):
-    """the Google Drive ids of the Occ3D fetch, read from tools/get_occ3d_labels.sh (working tree, else the tag that holds the former history/ copy)"""
-    text, path = None, os.path.join(repo, "datasets", "nuscenes", "tools", "get_occ3d_labels.sh")
-    if os.path.isfile(path):
-        text = open(path, encoding="utf-8", errors="replace").read()
-    else:
-        try:
-            text = subprocess.check_output(["git", "-C", repo, "show", "nuscenes/tools-history-2026-11-01:datasets/NuScenes/tools/history/get_occ3d_labels.sh"],
-                                           text=True, stderr=subprocess.DEVNULL)
-        except Exception:
-            return {}
+    """the Google Drive ids of the Occ3D fetch, read from tools/get_occ3d_labels.sh; {} without the script"""
+    path = os.path.join(repo, "datasets", "nuscenes", "tools", "get_occ3d_labels.sh")
+    if not os.path.isfile(path):
+        return {}
+    text = open(path, encoding="utf-8", errors="replace").read()
     return {m.group(2): m.group(1) for m in re.finditer(r"get_gdrive_file\.sh\"?\s+(\S+)\s+\"[^\"]*/occ3d/([^\"]+)\"", text)}
 
 

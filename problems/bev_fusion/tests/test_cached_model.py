@@ -2,7 +2,6 @@
 
   1  known answer: on the same features (the live model's image heads replaced by the batch's cached tensors) and the same weights, the cached model gives the
      outputs of the live model bit for bit; it holds every weight but the camera heads
-  2  the flags of ModelConfig reach the cached model: camera_off gives a zero camera BEV and never reads the features
 
     python -P -m bev_fusion.tests.test_cached_model      (from the problem folder, with its module path)
 """
@@ -40,14 +39,6 @@ def test_same_as_live():
     return "the live model's outputs on the same features, bit for bit"
 
 
-def test_camera_off():
-    m = CachedBEVFusionModel(dataclasses.replace(ModelConfig(), camera_off=True)).eval()
-    batch = {"prob": torch.rand(2, 3, N_PROB, *FEAT_HW), "ctx": torch.rand(2, 3, N_CTX, *FEAT_HW)}
-    out = m.camera_bevs(batch)
-    assert out.shape == (2, 3, m.cfg.c_cam, m.grid.nx, m.grid.ny) and float(out.abs().sum()) == 0.0, "camera_off ignored by the cached model"
-    return "camera_off: a zero camera BEV"
-
-
 if __name__ == "__main__":
-    done = [test() for test in (test_same_as_live, test_camera_off)]
+    done = [test() for test in (test_same_as_live,)]
     print("test_cached_model passed: " + ", ".join(done))

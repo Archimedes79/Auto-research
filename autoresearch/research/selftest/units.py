@@ -263,6 +263,29 @@ def parts(tmp: str) -> None:
             with worker.gpu_slots(3, 1, print) as again:
                 assert again == [2], "a step that could not get all its slots gave back the one it got"
         expect_error(lambda: worker.gpu_slots(1, 2, print).__enter__(), "needs 2 GPU slot(s) and this machine has 1")
+        # a scheduler (machine.json step_prefix): its words before a GPU step's command, the placeholders filled
+        assert worker.scheduled(["srun", "--gpus={gpus}", "--comment=gpu_mb:{gpu_mb}", "-J", "{run}.{step}"], ["py", "-m", "x"], 1, 6000, "E1.a_s0",
+                                "train") == ["srun", "--gpus=1", "--comment=gpu_mb:6000", "-J", "E1.a_s0.train", "py", "-m", "x"]
+        expect_error(lambda: worker.scheduled(["srun", "{node}"], ["py"], 1, 0, "r", "s"), "unknown placeholder")
+        expect_error(lambda: worker.scheduled(["srun", "{run.x}"], ["py"], 1, 0, "r", "s"), "unknown placeholder")
+        # step.host names the host of the step in step.pid: on this host the process group is asked; a step on another host (a second login
+        # node) runs while its worker's heartbeat is fresh; a step.pid without step.host (an older worker) is this host's
+        import socket
+        import time
+        from research.paths import run_dir
+        rd = run_dir("x", "E1.a_s0")
+        os.makedirs(rd)
+        pid_file, host_file, beat_file = (os.path.join(rd, f) for f in ("step.pid", "step.host", "heartbeat"))
+        open(pid_file, "w").write(str(os.getpgrp()))
+        assert worker.step_alive("x", "E1.a_s0"), "no host named: this host, and the group of this process exists"
+        open(host_file, "w").write(socket.gethostname())
+        assert worker.step_alive("x", "E1.a_s0"), "this host: the group of this process exists"
+        open(host_file, "w").write("another-host")
+        assert not worker.step_alive("x", "E1.a_s0"), "another host and no heartbeat: not running (this host's group is not asked)"
+        open(beat_file, "w").write(f"{time.time():.0f} train\n")
+        assert worker.step_alive("x", "E1.a_s0"), "another host, fresh heartbeat: running"
+        open(beat_file, "w").write(f"{time.time() - worker.STALE_S - 5:.0f} train\n")
+        assert not worker.step_alive("x", "E1.a_s0"), "another host, stale heartbeat: its worker is gone"
         # research new: the number is not given twice, also when another caller takes it between the look at the folders and the claim
         from research import launch
         experiments = os.path.join(root, "problems", "x", "experiments")

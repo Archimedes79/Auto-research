@@ -63,42 +63,26 @@ def test_config():
         assert cfg.n_cam == 2 and cfg.model == {"c_cam": 8} and cfg.gap_ego is True and not hasattr(cfg, "steps") and not hasattr(cfg, "workers")
         json.dump({"n_cam": 2, "no_such_key": 1}, open(path, "w"))
         assert raises(lambda: T.read_config(path), TypeError, "no_such_key"), "the trainer refuses an unknown key"
-        # an option that left the code, named at its off value (stored configs do): both readers load the config, the top-level key is dropped, a key of
-        # model / loss stays in its dict and is left out where the model and the loss are built; at any other value both readers refuse
-        # (loss.hygiene_2026_11_02: its on branch became the code, so a stored config loads at true and is refused at false)
-        stored = {"uwso_T": 5.0, "steps": 5, "model": {"sync_free": False, "fusion": "concat", "refine": False, "c_cam": 8},
-                  "loss": {"sync_free": False, "line_bce": 0.0, "hygiene_2026_11_02": True}}
-        json.dump(stored, open(path, "w"))
-        cfg, whole = chain.read_config(path), T.read_config(path)
-        assert cfg.model == stored["model"] == whole.model and cfg.loss == stored["loss"] and not hasattr(whole, "uwso_T")
-        assert chain.live("model", cfg.model) == {"c_cam": 8} and chain.live("loss", cfg.loss) == {}
-        json.dump({"uwso_T": 2.0, "model": {"fusion": "gate"}, "loss": {"hygiene_2026_11_02": False}}, open(path, "w"))
-        assert all(raises(lambda: read(path), ValueError, text) for read in (chain.read_config, T.read_config)
-                   for text in ("model.fusion = 'gate'", "uwso_T = 2.0", "loss.hygiene_2026_11_02 = False"))
-        # a resume of a run of before (the engine compares the config its checkpoint recorded with today's): the removed keys do not stand in the way,
-        # every other difference still does
-        before = {**dataclasses.asdict(whole), **{k: v for k, v in stored.items() if k in chain.REMOVED[""]}}
-        assert set(chain.REMOVED[""]) <= set(before) and before["model"] == stored["model"]
-        tk_ckpt.check_resume(before, whole, "run")
-        assert raises(lambda: tk_ckpt.check_resume({**before, "steps": 6}, whole, "run"), SystemExit, "['steps']")
-        assert raises(lambda: tk_ckpt.check_resume({**before, "model": {"c_cam": 16}}, whole, "run"), SystemExit, "['model']")
-    assert chain.build(chain.ChainConfig(**dict(CONFIG, model=dict(MODEL, refine=False),
-                                                loss={"w_refine": 1.0})))[0].cfg.c_cam == 8, "built without the removed keys"
-    assert raises(lambda: chain.build(chain.ChainConfig(**dict(CONFIG, model=dict(MODEL, refine=True)))), ValueError,
-                  "model.refine = True"), "a config made in code too"
+        # an option that left the code is an unknown key like any other
+        json.dump({"uwso_T": 5.0}, open(path, "w"))
+        assert raises(lambda: T.read_config(path), TypeError, "uwso_T")
+    assert raises(lambda: chain.build(chain.ChainConfig(**dict(CONFIG, model=dict(MODEL, refine=False)))), TypeError, "refine")
     for removed_kind in (dict(model=dict(MODEL, radar_kind="pillars")), dict(balancing="uwso")):
         assert raises(lambda: chain.build(chain.ChainConfig(**dict(CONFIG, **removed_kind))), ValueError, "removed in v2"), removed_kind
     base = os.path.join(ROOT, "training", "configs", "base.json")
     net_side, whole = chain.read_config(base), T.read_config(base)
     assert all(getattr(net_side, k) == getattr(whole, k) for k in fields)
     assert whole.steps == 1500 and len(whole.train_scenes) == 428 and whole.model["lane_branch"] == "res4"
-    # the scene lists are in one place: the base config names its split and both readers fill the lists in; a stored config that carries them inline (the
-    # measured candidates) loads to the same scenes
-    large, e27 = splits.load("large"), os.path.join(ROOT, "experiments", "E027_t21_measured", "runs", "E27.t21_s0", "config.json")
-    named, inline = json.load(open(base)), json.load(open(e27))
-    assert named["split"] == "large" and named["train_scenes"] == [] == named["val_scenes"] and "split" not in inline and len(inline["train_scenes"]) == 428
-    for cfg in (net_side, whole, chain.read_config(e27), T.read_config(e27)):
-        assert list(cfg.train_scenes) == large["train"] and list(cfg.val_scenes) == large["val"]
+    # the scene lists are in one place: the base config names its split and both readers fill the lists in; a config that carries them inline loads to
+    # the same scenes
+    large, named = splits.load("large"), json.load(open(base))
+    assert named["split"] == "large" and named["train_scenes"] == [] == named["val_scenes"]
+    with tempfile.TemporaryDirectory() as tmp:
+        inline = os.path.join(tmp, "config.json")
+        carried = {k: v for k, v in named.items() if k != "split"}
+        json.dump(dict(carried, train_scenes=large["train"], val_scenes=large["val"]), open(inline, "w"))
+        for cfg in (net_side, whole, chain.read_config(inline), T.read_config(inline)):
+            assert list(cfg.train_scenes) == large["train"] and list(cfg.val_scenes) == large["val"]
     # the data_root the stored configs name is the older link to the machine's view of nuScenes, the same folder (test_netpath)
     assert os.path.realpath(os.path.expanduser(whole.data_root)) == os.path.realpath(netpath.nuscenes_root()), \
         "the base config reads the machine's view of nuScenes"

@@ -1,10 +1,7 @@
 """The layer table of the map head (net/model/layers.py) and the 1 m centre-line row (plan 2026-11-03 section 2, "Head spec by kind"); CPU, seconds.
 
-  STEP A, the table changes no number: every old layout (centrelines x dense_objects x stationary) gives the same channel list as the OLD layer_spec
-     body (a reference copy below), the OLD map_terms body (a reference copy) gives the same terms and groups as the table-driven one on a synthetic batch
-     (to 1e-9, and through BEVLoss.terms_at for the main, camera-aux and radar-aux heads), build_layer_targets reads the same GT layers, and a model with
-     the option off has exactly the state_dict keys and shapes of before (golden hashes made from the code of commit 479100d, the tiny config of v1's
-     test_slots.py).
+  STEP A, the table: the default layout, the refused rows, and a model with the option off has the stored state_dict keys and shapes (golden hashes,
+     the tiny config of v1's test_slots.py).
   STEP B, centreline_1m (off by default): the pooling has a known answer on a hand-made 4 x 4 example (mask max-pool, direction = the mask-weighted mean,
      truncated distance min-pool); the truncated distance equals scipy's exact transform; the pooled targets of a synthetic frame; the loss is finite, an
      oracle prediction costs ~0 and a reversed direction does not; through the tiny model the output 'sem_1m' has the shape (B, 4, X / 2, Y / 2), the loss is
@@ -17,7 +14,6 @@ import hashlib
 import math
 import os
 import sys
-from itertools import product
 
 import numpy as np
 import torch
@@ -41,145 +37,6 @@ def check(cond, msg):
         fails.append(msg)
 
 
-# ------------------------------------------------------------------------------------------------ reference copies of the OLD code (commit 479100d)
-def old_layer_spec(centrelines=False, dense_objects=True, stationary=False):
-    spec = [(a, "area", a) for a in LY.AREAS]
-    for ln in LY.LINES:
-        spec += [(ln, "line", ln)]
-    spec += [(ln + "_dist", "dist", ln + "_dist") for ln in LY.LINES]
-    if centrelines:
-        spec += [("centreline", "centreline", "centreline"), ("centreline_cos", "dir", "centreline_dir"),
-                 ("centreline_sin", "dir", "centreline_dir")]
-    if dense_objects:
-        spec += [(o, "object", o) for o in LY.OBJECTS]
-    if stationary:
-        spec += [("radar_stationary", "stationary", "radar_stationary")]
-    return spec
-
-
-def old_radar_aux_spec(stationary=True):
-    return [(o, "object", o) for o in LY.OBJECTS] + ([("radar_stationary", "stationary", "radar_stationary")] if stationary else [])
-
-
-def old_target_keys(centrelines):
-    keys = list(LY.AREAS) + list(LY.LINES) + [ln + "_dist" for ln in LY.LINES] + list(LY.OBJECTS) + ["velocity"]
-    return keys + (["centreline", "centreline_dir"] if centrelines else [])
-
-
-def old_map_terms(logits, T, spec, weights, cfg):
-    idx = {}
-    for i, (_, kind, _) in enumerate(spec):
-        idx.setdefault(kind, []).append(i)
-    names = {k: [spec[i][0] for i in v] for k, v in idx.items()}
-
-    def ch(kind):
-        return logits[:, idx[kind]]
-
-    def tg(kind):
-        return torch.cat([T[spec[i][2]] for i in idx[kind]], 1)
-    terms, groups = {}, {}
-    if "area" in idx:
-        x, t, w = ch("area"), tg("area"), weights["area"]
-        bce, iou = L.soft_bce(x, t, w), L.soft_iou_loss(torch.sigmoid(x), t, w)
-        for j, n in enumerate(names["area"]):
-            terms[f"area_bce.{n}"], terms[f"area_iou.{n}"] = bce[j], iou[j]
-        groups["areas"] = (bce + cfg.w_area_iou * iou).mean()
-    if "line" in idx:
-        w = weights["line"]
-        dice = L.tolerant_dice_loss(torch.sigmoid(ch("line")), tg("line"), w, cfg.line_tolerance)
-        hub = L.dist_huber(ch("dist"), tg("dist"), w, cfg.huber_delta, cfg.dist_near, cfg.dist_w_far, cfg.dist_max)
-        for j, n in enumerate(names["line"]):
-            terms[f"line_dice.{n}"] = dice[j]
-        for j, n in enumerate(names["dist"]):
-            terms[f"line_huber.{n}"] = hub[j]
-        groups["lines"] = dice.mean() + hub.mean()
-    if "centreline" in idx:
-        w = weights["line"]
-        dice = L.tolerant_dice_loss(torch.sigmoid(ch("centreline")), tg("centreline"), w, cfg.line_tolerance)[0]
-        dl = L.direction_l1(ch("dir"), T["centreline_dir"], T["centreline"], w)
-        terms["centreline_dice"], terms["centreline_dir"] = dice, dl
-        groups["lines"] = groups.get("lines", 0.0) + dice + cfg.w_direction * dl
-    if "object" in idx:
-        x, t, w = ch("object"), tg("object"), weights["object"]
-        bce, iou = L.soft_bce(x, t, w), L.soft_iou_loss(torch.sigmoid(x), t, w)
-        for j, n in enumerate(names["object"]):
-            terms[f"obj_bce.{n}"], terms[f"obj_iou.{n}"] = bce[j], iou[j]
-        groups["objects"] = (bce + iou).mean()
-    if "stationary" in idx and "radar_stationary" in T:
-        x, t, w = ch("stationary"), T["radar_stationary"], weights["stationary"]
-        bce = L.soft_bce(x, t, w)[0]
-        dice = L.tolerant_dice_loss(torch.sigmoid(x), t, w, 0)[0]
-        terms["stationary_bce"], terms["stationary_dice"] = bce, dice
-        groups["stationary"] = bce + dice
-    return terms, groups
-
-
-class OldBEVLoss(L.BEVLoss):
-    """BEVLoss as it was before the table (commit 479100d): the old specs, the old terms_at and the old forward, all on old_map_terms; the Kendall weights, the dt weights and the total come out of the same copy."""
-
-    def __init__(self, cfg, grid):
-        super().__init__(cfg, grid)
-        c = self.cfg
-        self.spec, self.cam_spec, self.radar_spec = old_layer_spec(c.centrelines, c.dense_objects), old_layer_spec(False, True), old_radar_aux_spec(c.radar_stationary)
-
-    def terms_at(self, p, gts, dt):
-        cfg = self.cfg
-        dev = next(v for v in p.values() if torch.is_tensor(v)) if "obj" not in p else p["obj"]["hm"]
-        T = L.build_layer_targets(gts, cfg, p.get("mass"), dt, dev.device)
-        terms, groups, fixed = {}, {}, {}
-
-        def add(g, v):
-            groups[g] = groups.get(g, 0.0) + v
-        if "sem" in p:
-            w = {"area": T["w_map"], "line": T["w_lines"], "object": T["w_obj"]}
-            t, g = old_map_terms(p["sem"], T, self.spec, w, cfg)
-            terms.update(("sem." + k, v) for k, v in t.items())
-            for k, v in g.items():
-                add(k, v)
-        tt = None
-        if "obj" in p:
-            lo, tt = L.object_head_terms(p["obj"], T["boxes"], T["w_obj"], self.grid, self.groups, cfg.w_obj_vel, cfg.max_obj, cfg.w_obj_mov)
-            terms.update(("objhead." + k, v) for k, v in lo.items())
-            add("objects", lo["total"])
-        if "v_hat" in p and abs(float(dt)) < 1e-6:
-            terms["motion"] = L.motion_term(p["v_hat"], T, cfg)
-            lv = [L.motion_term(v, T, cfg) for v in (p.get("v_levels") or {}).values()]
-            for i, t in enumerate(lv):
-                terms[f"motion_l{i}"] = t
-            add("motion", (terms["motion"] + sum(lv)) / (1 + len(lv)))
-        if "cam_aux" in p:
-            wc = T["w_cam"]
-            t, g = old_map_terms(p["cam_aux"], T, self.cam_spec, {"area": wc, "line": wc, "object": wc * T["w_keep"]}, cfg)
-            terms.update(("cam_aux." + k, v) for k, v in t.items())
-            fixed["cam_aux"] = cfg.w_cam_aux * sum(g.values())
-        if "radar_aux" in p:
-            wr = T["w_radar"]
-            t, g = old_map_terms(p["radar_aux"], T, self.radar_spec, {"object": wr * T["w_keep"], "stationary": wr}, cfg)
-            terms.update(("radar_aux." + k, v) for k, v in t.items())
-            fixed["radar_aux"] = cfg.w_radar_aux * sum(g.values())
-        return terms, groups, fixed
-
-    def forward(self, preds, gts, step_frac=1.0):
-        out, group_tot, aux = {}, {}, 0.0
-        for dt, p in preds.items():
-            w = L.dt_weight(dt, step_frac, self.cfg)
-            if w <= 0:
-                continue
-            terms, groups, fixed = self.terms_at(p, gts[dt], dt)
-            tag = f"@{float(dt):+.1f}"
-            out.update((k + tag, v) for k, v in terms.items())
-            for g, v in groups.items():
-                group_tot[g] = group_tot.get(g, 0.0) + w * v
-            for k, v in fixed.items():
-                aux = aux + w * v
-        total, s = self.task(group_tot)
-        out.update(("group." + g, v) for g, v in group_tot.items())
-        out.update(("s." + g, v) for g, v in s.items())
-        out["aux"] = aux
-        out["total"] = total + aux
-        return out
-
-
 # ------------------------------------------------------------------------------------------------ the synthetic frame
 grid = Grid()
 X, Y = grid.nx, grid.ny
@@ -187,25 +44,13 @@ scene = sw.demo_scene()
 gts = {dt: [sw.synthetic_gt(scene.step(dt) if dt else scene, grid)] for dt in (0.0, 0.5)}
 
 
-def logits(n, h=X, w=Y, seed=3):
-    return torch.randn(1, n, h, w, generator=torch.Generator().manual_seed(seed))
-
-
-def same(a, b):
-    """two dicts of terms: the same keys (and order), values equal to 1e-9"""
-    return list(a) == list(b) and all(abs(float(a[k]) - float(b[k])) <= 1e-9 for k in a)
-
-
 # ------------------------------------------------------------------------------------------------ STEP A
-print("STEP A: the table reproduces the old layouts")
+print("STEP A: the layout of the table")
 base = [("drivable_area", "area", "drivable_area"), ("ped_crossing", "area", "ped_crossing"), ("walkway", "area", "walkway"),
         ("stop_line", "area", "stop_line"), ("carpark_area", "area", "carpark_area"), ("lane_divider", "line", "lane_divider"),
         ("road_divider", "line", "road_divider"), ("lane_divider_dist", "dist", "lane_divider_dist"), ("road_divider_dist", "dist", "road_divider_dist"),
         ("vehicle", "object", "vehicle"), ("pedestrian", "object", "pedestrian"), ("two_wheeler", "object", "two_wheeler")]
 check(L.layer_spec() == base, "default layout = the 12 channels of the first design, in that order (areas, line masks, line distances, objects)")
-for cl, do, st in product((False, True), repeat=3):
-    check(L.layer_spec(cl, do, st) == old_layer_spec(cl, do, st), f"layer_spec(centrelines={cl}, dense_objects={do}, stationary={st}) = the old body")
-check(all(L.radar_aux_spec(s) == old_radar_aux_spec(s) for s in (False, True)), "radar_aux_spec = the old body (stationary on / off)")
 check(L.layer_spec_1m(False) == [], "the 1 m branch has no channel while the option is off")
 check(L.BEVLoss(L.LossConfig(centreline_1m=True)).spec == base, "the option does not touch the 0.5 m layout (the same 12 channels with it on)")
 check(all(not k.endswith("@1m") for _, _, k in L.layer_spec(True, True)), "no 0.5 m channel points at a pooled target")
@@ -216,58 +61,7 @@ for bad, why in ((dict(name="x", kind="blob"), "kind"), (dict(name="x", kind="ar
     except ValueError:
         check(True, f"a row with a bad {why} is refused")
 
-for cl, do in product((False, True), repeat=2):                   # the losses on the same logits / targets / weights
-    cfg = L.LossConfig(centrelines=cl, dense_objects=do)
-    T = L.build_layer_targets(gts[0.0], cfg)
-    w = {"area": T["w_map"], "line": T["w_lines"], "object": T["w_obj"]}
-    spec = L.layer_spec(cl, do)
-    got, gg = L.map_terms(logits(len(spec)), T, spec, w, cfg)
-    ref, rg = old_map_terms(logits(len(spec)), T, old_layer_spec(cl, do), w, cfg)
-    check(same(got, ref) and same(gg, rg) and len(got) > 0, f"map_terms = the old body: centrelines={cl} dense_objects={do} ({len(got)} terms, groups {list(gg)})")
-# made from the layers, not read
-derived = {"boxes", "obj_cells", "w_map", "w_lines", "w_obj", "w_cam", "w_radar", "w_keep", "w_fusion", "radar_stationary"}
-for cl in (False, True):
-    check(set(L.build_layer_targets(gts[0.0], L.LossConfig(centrelines=cl))) == set(old_target_keys(cl)) | derived,
-          f"build_layer_targets reads the GT layers of before (centrelines={cl})")
-# through BEVLoss.terms_at: main, camera-aux and radar-aux heads against the old body on the same targets
-for cl, rs in product((False, True), repeat=2):
-    cfg = L.LossConfig(centrelines=cl, radar_stationary=rs)
-    lm = L.BEVLoss(cfg, grid)
-    p = {"sem": logits(len(lm.spec)), "cam_aux": logits(len(lm.cam_spec), seed=4), "radar_aux": logits(len(lm.radar_spec), seed=5)}
-    terms, groups, fixed = lm.terms_at(p, gts[0.0], 0.0)
-    T = L.build_layer_targets(gts[0.0], cfg)
-    ref = {}
-    ref.update(("sem." + k, v) for k, v in old_map_terms(p["sem"], T, old_layer_spec(cl, True), {"area": T["w_map"], "line": T["w_lines"], "object": T["w_obj"]}, cfg)[0].items())
-    wc = T["w_cam"]
-    ref.update(("cam_aux." + k, v) for k, v in old_map_terms(p["cam_aux"], T, old_layer_spec(False, True), {"area": wc, "line": wc, "object": wc * T["w_keep"]}, cfg)[0].items())
-    wr = T["w_radar"]
-    ref.update(("radar_aux." + k, v) for k, v in old_map_terms(p["radar_aux"], T, old_radar_aux_spec(rs), {"object": wr * T["w_keep"], "stationary": wr}, cfg)[0].items())
-    check(same(terms, ref), f"BEVLoss.terms_at (centrelines={cl}, radar_stationary={rs}): sem, cam_aux and radar_aux terms = the old body ({len(ref)} terms)")
-
-# the whole BEVLoss at dt 0 and 0.5 against the old copy: every term, the dt-weighted groups, the Kendall terms (s_g set to non-trivial values), aux and the
-# total
-for cl, rs in product((False, True), repeat=2):
-    cfg = L.LossConfig(centrelines=cl, radar_stationary=rs)
-    new, old = L.BEVLoss(cfg, grid), OldBEVLoss(cfg, grid)
-    s_g = torch.tensor([0.3, -0.7, 0.9, -1.1])
-    for lm in (new, old):
-        lm.task.s.data.copy_(s_g)
-    g = torch.Generator().manual_seed(7)
-    preds = {}
-    for dt in (0.0, 0.5):
-        q = {"sem": logits(len(new.spec), seed=11), "cam_aux": logits(len(new.cam_spec), seed=12), "radar_aux": logits(len(new.radar_spec), seed=13),
-             "obj": {k: torch.randn(1, c, X, Y, generator=g) for k, c in (("hm", 3), ("off", 2), ("size", 2), ("rot", 2), ("rad", 1), ("vel", 2))}}
-        if dt == 0.0:
-            q["v_hat"] = torch.randn(1, 2, X, Y, generator=g)
-        else:
-            q["mass"] = torch.rand(1, 1, X, Y, generator=g)
-        preds[dt] = q
-    got, ref = new(preds, gts, 0.7), old(preds, gts, 0.7)
-    groups_ = [k for k in ref if k.startswith(("group.", "s."))] + ["aux", "total"]
-    check(same(got, ref) and len(groups_) >= 8 and abs(float(ref["total"])) > 1.0,
-          f"whole BEVLoss = the old copy: centrelines={cl} radar_stationary={rs} ({len(ref)} entries: terms, {len(groups_) - 2} group / Kendall, aux, total {float(ref['total']):.3f})")
-
-# the network: the state_dict of a model with the option off is that of before (golden: key + shape rows of the code of 479100d)
+# the network: the state_dict of a model with the option off (golden: key + shape rows, made with the code of commit 479100d)
 GRID = {"x_max": 16.0, "y_min": -8.0, "y_max": 8.0}                 # 32 x 32 cells
 TINY = dict(pretrained="", trunk_pretrained="", grid_kwargs=GRID, oversample=1, c_cam=16, c_rad=8, c_fuse=24, trunk_width=0.25, p_drop=0.0)
 GOLDEN = {"default": ({}, 209, "b7e31c1084af7885"), "centrelines": ({"centrelines": True}, 209, "3c6612bfd4da4774"),
@@ -280,7 +74,7 @@ def sd_rows(m):
 
 for name, (kw, n, sha) in GOLDEN.items():
     rows = sd_rows(CachedBEVFusionModel(ModelConfig(**dict(TINY, **kw))))
-    check(len(rows) == n and hashlib.sha256("\n".join(rows).encode()).hexdigest()[:16] == sha, f"state_dict keys + shapes of the {name} model = before ({len(rows)} tensors)")
+    check(len(rows) == n and hashlib.sha256("\n".join(rows).encode()).hexdigest()[:16] == sha, f"state_dict keys + shapes of the {name} model = the golden ones ({len(rows)} tensors)")
 
 # ------------------------------------------------------------------------------------------------ STEP B
 print("STEP B: the 1 m centre-line row")

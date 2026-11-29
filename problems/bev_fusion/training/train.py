@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import torch
 
 from bev_fusion.net import netpath
-from bev_fusion.net.chain import REMOVED, ChainConfig, build, external, forward_loss, read_raw
+from bev_fusion.net.chain import ChainConfig, build, external, forward_loss, read_raw
 from bev_fusion.net.prep.augment import draw_jitter, flip_batch, jitter_seed
 from bev_fusion.net.prep.batches import ClipDataset, clip_step, collate_clips, make_datasets, val_subset
 from bev_fusion.net.prep.feature_cache import collate_cached
@@ -39,13 +39,9 @@ from trainkit.probe import ModuleProbe, StepProfiler, StepTimer, batch_tokens, d
 from trainkit.util import detach_tree, prepare_run_dir, resolve_device, seed_all
 
 # a resume may change these on top of the engine's (paths, workers, the cadence of logging and saving, the switches that only look); every other difference
-# is refused. The top-level options that left the code are among them: a checkpoint written before names them, today's config cannot (a removed option of
-# `model` / `loss` stays in its dict, chain.drop_removed, so the dicts of such a run still compare equal)
+# is refused
 RESUME_FREE = Config.RESUME_FREE + ("data_root", "feature_cache", "gt_cache", "feature_cache2", "radar_cache", "lane_images", "workers", "eval_batches",
-                                    "grad_diag_every", "probe", "pin_memory", "prefetch_factor", "profile_steps") + tuple(REMOVED[""])
-# switches a checkpoint from before them lacks: turning one on in the middle of a run changes the numbers (a freeze plan, the speed flags, the split clip,
-# the lr groups)
-RESUME_SWITCHES = ("train_only", "freeze", "cudnn_benchmark", "tf32", "grad_clip_split", "lr_groups", "student_anchor", "img_jitter")
+                                    "grad_diag_every", "probe", "pin_memory", "prefetch_factor", "profile_steps")
 
 
 @dataclass
@@ -53,7 +49,6 @@ class TrainConfig(ChainConfig, Config):
     """the fields of the engine (trainkit.config.Config: name, out_root, steps, lr, warmup, accum, amp, ema, clipping, lr_groups, logging / saving cadence,
     seed, init_from, device), the network's (chain.ChainConfig: data, caches, model, loss, the train-only loss terms) and the trainer's own, below"""
     RESUME_FREE = RESUME_FREE                    # not fields: the rules of a resume (trainkit.checkpoint.check_resume); BF_RESUME_ANY=1 overrides the refusal
-    RESUME_SWITCHES = RESUME_SWITCHES
     RESUME_ENV = "BF_RESUME_ANY"
     batch_size: int = 2
     workers: int = 2
@@ -255,15 +250,10 @@ def record_gt(out_dir, datasets):
     sig = sigs[0] if len(sigs) == 1 else sigs
     path = os.path.join(out_dir, "gt.json")
     # D29: the human key of the GT version (v5, ...) next to the signature; none for an unreleased source
-    try:
-        from GtGenerator import version_of_key
-        ver = [version_of_key(s) for s in sigs]
-        ver = None if None in ver else (ver[0] if len(ver) == 1 else ver)
-    except ImportError:
-        ver = None
+    from GtGenerator import version_of_key
+    ver = [version_of_key(s) for s in sigs]
+    ver = None if None in ver else (ver[0] if len(ver) == 1 else ver)
     rec = {"gt_signature": sig, **({"gt_version": ver} if ver else {})}
-    if not os.path.exists(path) and any(f.startswith("ckpt_") and f.endswith(".pt") for f in os.listdir(out_dir)):
-        rec["earlier"] = ["unknown: the run has checkpoints from before gt.json existed"]   # a resume of a run started before 2026-10-31
     if os.path.exists(path):
         with open(path) as f:
             old = json.load(f)

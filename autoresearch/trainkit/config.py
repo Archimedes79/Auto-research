@@ -47,7 +47,6 @@ class Config:
 
     # not fields (no annotation): the rules of a resume, read by checkpoint.check_resume; a project's config class overrides them
     RESUME_FREE = ("name", "out_root", "device", "log_every", "eval_every", "save_every", "keep", "slim_at_end", "max_bad_steps")   # fields a resume may change (paths, the cadence of logging and saving); every other difference is refused
-    RESUME_SWITCHES = ()                         # fields that a checkpoint from before them lacks and that change the numbers when turned on in the middle of a run
     RESUME_ENV = "TRAINKIT_RESUME_ANY"           # the environment variable that overrides the refusal (set to 1)
 
 

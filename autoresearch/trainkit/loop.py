@@ -92,7 +92,7 @@ def fit(cfg, model, loss, batches, step_fn, out_dir, device, evaluate=None, hook
     micro-batches into the row), ok = False when the loss is not finite (the step is skipped), extra = None or a dict that is added to the row and forces it to be written.
     evaluate(ema) -> {name: float}: a validation under the averaged weights (`with ema.applied(model):`), logged as {"step", "val"}; None = no evaluation.
     frozen: state keys whose average stays the value itself. external: state-key prefixes that are not in the checkpoints. stop_check(out_dir) -> reason or None (default:
-    control.stop_requested). The rules of a resume are the config class' (Config.RESUME_FREE, RESUME_SWITCHES, RESUME_ENV)."""
+    control.stop_requested). The rules of a resume are the config class' (Config.RESUME_FREE, RESUME_ENV)."""
     hooks = hooks or Hooks()
     stop_check = stop_check or control.stop_requested
     if cfg.keep < 1:                                            # cks[:-0] is nothing: keep 0 would prune nothing, and the run's newest checkpoint is what a resume continues from
@@ -123,9 +123,7 @@ def fit(cfg, model, loss, batches, step_fn, out_dir, device, evaluate=None, hook
     ident = batches.position_id() if positioned else {}         # what the position is valid for (the number of samples, the batch size)
     epoch, pos = data_pos.get("epoch", 0), data_pos.get("pos", 0)       # the pass over the data and the micro-batches taken from it
     if resumed is not None:                                     # a position that does not fit is said, never used silently
-        if positioned and not data_pos:
-            print("no data position in the checkpoint (it is from before the loader could resume a pass): pass 0 of the order of this seed starts again", flush=True)
-        elif positioned and any(data_pos.get(k) != v for k, v in ident.items()):
+        if positioned and any(data_pos.get(k) != v for k, v in ident.items()):
             print(f"the data position of the checkpoint {data_pos} does not fit these data {ident}: pass {epoch} starts again at its beginning", flush=True)
             pos = 0
         elif data_pos and not positioned:

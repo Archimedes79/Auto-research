@@ -4,7 +4,7 @@ Evaluation`).
 Without option (CPU, seconds, no data): the adapter contract (what `api.load_adapter` returns: bev_eval defines `defaults.REQUIRED` itself, the defaults of
 `Evaluation/defaults.py` add name / out / network / resolve, bev_eval's own identity wins), and the command line lists its methods. The interface itself is
 tested on a toy project by `python -m Evaluation.selftest`.
-With --real [RUN] (a finished run with a checkpoint made after D76, in the site's run root `netpath.site()/runs`, default runs/E27.t21_s0; D81: older runs are
+With --real [RUN] (a finished run with a checkpoint made after D76, in the site's run root `netpath.site()/runs`, default runs/E29.t21_s0; D81: older runs are
 not run any more; CPU, 4 frames,
 about 5 minutes; skips with a message without a checkpoint): the proof that the interface changes no number. On a copy of the run folder (config, GT identity,
 the checkpoint linked):
@@ -253,7 +253,7 @@ def real(run, scene, index):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--real", nargs="?", const="runs/E27.t21_s0", default=None, metavar="RUN")
+    ap.add_argument("--real", nargs="?", const="runs/E29.t21_s0", default=None, metavar="RUN")
     ap.add_argument("--scene", default="scene-0106")
     ap.add_argument("--index", type=int, default=3)
     a = ap.parse_args()

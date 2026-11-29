@@ -72,6 +72,7 @@ def record_dir(problem: str, rid: str, root: Optional[str] = None) -> str:
 
 # ------------------------------------------------------------------------------------------------ the machine
 MACHINE_KEYS = {"data": str, "runs": str, "python": dict, "gpu_slots": int}
+MACHINE_OPTIONAL = {"step_prefix": list}                         # a scheduler's words before a GPU step (worker.scheduled)
 
 
 def machine_file() -> str:
@@ -93,7 +94,10 @@ def machine() -> Dict[str, Any]:
     for key in ("data", "runs"):
         if not os.path.isabs(m[key]):
             raise ResearchError(f"{path}: '{key}' must be an absolute path")
-    unknown = set(m) - set(MACHINE_KEYS)
+    prefix = m.get("step_prefix", [])
+    if not isinstance(prefix, list) or not all(isinstance(w, str) for w in prefix):
+        raise ResearchError(f"{path}: 'step_prefix' must be a list of words")
+    unknown = set(m) - set(MACHINE_KEYS) - set(MACHINE_OPTIONAL)
     if unknown:
         raise ResearchError(f"{path}: unknown keys {sorted(unknown)}")
     return m

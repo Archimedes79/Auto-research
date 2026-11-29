@@ -12,7 +12,8 @@ README as tests see them (an imported weight never written; an open recipe where
 control (INVALID), a kill rule (also on a later row, in a step's own folder), stop and resume, a
 registration without a DONE verdict, a holdout read (also with the variables of a TEST run but no log row), an evaluation by hand, an edit of
 a protected file or the state folder without and with a grant (also with a broken gates.py), clean (a list, then exactly it under the
-decided row that names its hash), a forged verdict at adoption, a GPU step's device, and push-check against a bare remote."""
+decided row that names its hash), a forged verdict at adoption, a GPU step's device, a GPU step behind a scheduler (machine.json
+step_prefix), and push-check against a bare remote."""
 from __future__ import annotations
 
 import json
@@ -25,7 +26,7 @@ from types import SimpleNamespace
 from research.selftest.champion import adopt, register, reviewed_adopt
 from research.selftest.common import CORE, make_repo
 from research.selftest.guards import holdout, hook, installed, push_check, wrong_way
-from research.selftest.runs import clean, device, new_problem, runs_start, status, verdicts
+from research.selftest.runs import clean, device, new_problem, runs_start, scheduler, status, verdicts
 from research.selftest.units import parts
 
 
@@ -46,6 +47,7 @@ def chain(tmp: str) -> None:
     wrong_way(tmp, root, env, quick)
     new_problem(tmp, root, env, quick)
     push_check(tmp, root, env)
+    scheduler(c)                                     # last: it takes the next experiment number, the sections above name theirs
 
 
 def main(argv) -> int:

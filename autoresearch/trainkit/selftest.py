@@ -7,8 +7,11 @@ import io
 import json
 import math
 import os
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 
 import numpy as np
 import torch
@@ -74,6 +77,61 @@ def log_rows(tmp, name, file="log.jsonl"):
 
 def ckpts(tmp, name):
     return sorted(f for f in os.listdir(os.path.join(tmp, name)) if f.startswith("ckpt_"))
+
+
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+PREEMPTED = """import sys, torch
+sys.path.insert(0, sys.argv[2])
+from trainkit import control
+from trainkit.selftest import run, toy_data
+data = torch.utils.data.DataLoader(toy_data(), batch_size=None, num_workers=2, persistent_workers=True)
+run(sys.argv[1], "term", batches=data, steps=10**7, log_every=1, save_every=10**7)
+"""
+OUTSIDE_A_STEP = """import multiprocessing, sys, time
+sys.path.insert(0, sys.argv[2])
+from trainkit import control
+control.clear_stale(sys.argv[1])
+child = multiprocessing.Process(target=time.sleep, args=(600,), daemon=True)   # a forked helper still alive at the exit
+child.start()
+print("ready", flush=True)
+time.sleep(float(sys.argv[3]))
+"""
+
+
+def sigterm_cases(tmp):
+    """a SIGTERM to the trainer (as the research worker sends it): a trainer with data loader workers stops at its next step boundary with a
+    checkpoint and exit 75; a second SIGTERM ends a process at once; a forked helper does not keep the trainer from ending"""
+    proc = subprocess.Popen([sys.executable, "-c", PREEMPTED, tmp, HERE], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
+    log, end = os.path.join(tmp, "term", "log.jsonl"), time.time() + 120
+    while not (os.path.exists(log) and os.path.getsize(log) > 0) and proc.poll() is None and time.time() < end:
+        time.sleep(0.1)
+    os.kill(proc.pid, signal.SIGTERM)
+    try:
+        code, err = proc.wait(120), proc.stderr.read()
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        code, err = "hung", ""
+    stopped = os.path.join(tmp, "term", "STOPPED")
+    st = json.load(open(stopped)) if os.path.exists(stopped) else {"reason": "", "step": -1}
+    check(code == control.EXIT_STOPPED and st["reason"].startswith("SIGTERM") and ckpts(tmp, "term") == [f"ckpt_{st['step']:08d}.pt"],
+          f"stop: a SIGTERM to a trainer with data loader workers stops it at the next step boundary with a checkpoint and exit 75 (exit {code}) {err[-300:]}")
+    outside = os.path.join(tmp, "outside")
+    os.makedirs(outside)
+    proc = subprocess.Popen([sys.executable, "-c", OUTSIDE_A_STEP, outside, HERE, "60"], stdout=subprocess.PIPE, text=True)
+    assert proc.stdout.readline().strip() == "ready"
+    proc.send_signal(signal.SIGTERM)
+    time.sleep(0.5)
+    first = proc.poll()
+    proc.send_signal(signal.SIGTERM)
+    check(first is None and proc.wait(30) == -signal.SIGTERM, "stop: the first SIGTERM outside a step boundary only asks, the second ends the process at once")
+    proc = subprocess.Popen([sys.executable, "-c", OUTSIDE_A_STEP, outside, HERE, "0"], stdout=subprocess.PIPE, text=True)
+    try:
+        code = proc.wait(30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        code = None
+    check(code == 0, "stop: a forked helper alive at the exit ends with its default SIGTERM action: the trainer does not hang")
 
 
 def ended(fn):
@@ -225,6 +283,7 @@ def main():
             check(e.code == control.EXIT_STOPPED == 75, "stop: exit code 75, never 0")
         st = json.load(open(os.path.join(tmp, "stop", "STOPPED")))
         check(st["step"] == 6 and st["reason"] == "selftest" and os.path.exists(os.path.join(tmp, "stop", "ckpt_00000006.pt")), "stop: STOPPED names the step, the checkpoint is there")
+        sigterm_cases(tmp)
         try:                                             # the stop checkpoint prunes the older ones too: a checkpoint every 2 steps, keep 1, stop at step 7
             run(tmp, "keep", stop_check=stop_after(7), save_every=2, keep=1)
         except SystemExit:
@@ -306,6 +365,11 @@ def main():
             raise AssertionError("a changed `steps` must be refused")
         except SystemExit as e:
             check("steps" in str(e.code), "check_resume: another `steps` is refused (it would restart the cosine), another log_every is not")
+        try:
+            checkpoint.check_resume({k: v for k, v in ck.items() if k != "lr"}, cfg2, "x")
+            raise AssertionError("a checkpoint whose config lacks a key must be refused")
+        except SystemExit as e:
+            check("['lr']" in str(e.code), "check_resume: a config key the checkpoint does not have is refused")
         # too many skipped steps in a row end the run
         try:
             run(tmp, "bad", step_fn=lambda batch, info: ({}, False, None), max_bad_steps=3)
@@ -336,15 +400,6 @@ def main():
         plain_ref = resume_toy(tmp, "plain_ref", plain=True)
         resume_toy(tmp, "plain_stp", plain=True, stop=12)
         check(not same_run(plain_ref, resume_toy(tmp, "plain_stp", plain=True)), "resume: control, a plain shuffling DataLoader (global random stream, no position) is not the uninterrupted run")
-        resume_toy(tmp, "old", stop=12)
-        path = os.path.join(tmp, "old", "ckpt_00000012.pt")
-        ck = torch.load(path, weights_only=False)
-        del ck["extra"]["data"]                                                                              # a checkpoint from before the position was saved
-        torch.save(ck, path)
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            done = resume_toy(tmp, "old")
-        check(done is not None and "no data position in the checkpoint" in buf.getvalue(), "resume: a checkpoint without the position still resumes (from the start of pass 0) and says so")
         for what, kw in (("a dataset of another length", dict(n=36)), ("another batch size", dict(batch_size=2))):
             resume_toy(tmp, "fit_" + what[:7], stop=12)
             buf = io.StringIO()
