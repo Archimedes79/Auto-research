@@ -4,7 +4,9 @@ tests    the problem's own tests (problem.json "tests": modules of the problem, 
          training/architecture.json, the drawing check against the code (reporter/archdraw.py check), each with the problem's interpreter
          and module path (paths.module_path of the working tree) from its folder, in a session of its own; passed =
          exit 0 and no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints
-         an expected traceback fails); past the timeout the test and all it started are killed; after any change of the problem's code
+         an expected traceback fails); past the timeout the test and all it started are killed; after any change of the problem's code.
+         Once a champion is registered, also (adopt.checks): the base config against its recipe, champions/<problem>/README.md against
+         the records
 py       python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
          with -P
 anchor  a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out? (the champion's
@@ -30,7 +32,7 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional
 
-from research import gates, spec
+from research import adopt, gates, spec
 from research.launch import load_problem
 from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, interpreter, module_path, parse_run, problem_dir,
                             read_json, record_dir, rel, repo, runs_root, write_json)
@@ -49,9 +51,10 @@ def tests(problem: str, only: str = "", timeout: float = 3600) -> Dict[str, Any]
     if os.path.isfile(os.path.join(problem_dir(problem), DRAWING)):
         checks.append((f"archdraw check {DRAWING}", [os.path.join(CORE, "reporter", "archdraw.py"), "check", DRAWING]))
     checks = [(name, args) for name, args in checks if only in name]
-    if not checks:
+    own = [(name, wrong) for name, wrong in adopt.checks(problem) if only in name]       # the registered champion, looked at here
+    if not checks and not own:
         raise ResearchError(f"problem.json of {problem} lists no test{' matching ' + repr(only) if only else ''} (key \"tests\")")
-    rows = []
+    rows = [{"test": name, "passed": not wrong, "exit": int(bool(wrong)), "seconds": 0.0, "last": wrong[:600]} for name, wrong in own]
     for name, args in checks:
         t0 = time.time()
         start = [] if args[0].endswith(".py") else ["-P", "-m"]     # a module of the problem; a script: the drawing check

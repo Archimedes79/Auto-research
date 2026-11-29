@@ -38,7 +38,7 @@ number comes from, the TEST split, data, other chats' work and the owner's decis
 | `PROBLEM.md`, `DESIGN.md`, `HANDOVER.md` (<= 3 KB, rewritten, not appended) | the problem | the lead; `PROBLEM.md` only with the owner |
 | `DECISIONS.md` (decided rows `\| date \| D<n>: ... \|`, open questions) | the problem; the root for what concerns several | agents record, the owner decides |
 | `experiments/E###_slug/` (card, run records, verdict) and `ledger.csv` (generated) | the problem | see `research/README.md` |
-| `champions/<problem>/` | the root | `research adopt` / `register` |
+| `champions/<problem>/` | the root | `research adopt` (the whole champion change in one command: base config, facts, README) / `register` (facts and README; as champion after the base config holds its settings); `PROBLEM.md` points there and copies no champion numbers |
 
 ## Roles
 | role | modes |

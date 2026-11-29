@@ -7,7 +7,8 @@ The chain: new -> check -> start (snapshot, tag, workers) -> runs from the snaps
 refusals: code from outside the snapshot (the working tree raises while the runs go; a second root on the module path; an install ahead of a
 step's snapshot), a break of the package style at check, a card changed after its start, a standard rule changed since the snapshot (and
 its acceptance by hand under a decided decision), a score read the wrong way round, a second TEST of a run, an adoption whose anchor test or commit fails or whose run folder is gone (base config and
-champions/ put back), an untrained control (INVALID), a kill rule (also on a later row, in a step's own folder), stop and resume, a
+champions/ put back), the champion's recipe and README as tests see them (an imported weight never written; a registration as champion only
+on a base config that says what ran), an untrained control (INVALID), a kill rule (also on a later row, in a step's own folder), stop and resume, a
 registration without a DONE verdict, a holdout read (also with the variables of a TEST run but no log row), an evaluation by hand, an edit of
 a protected file or the state folder without and with a grant (also with a broken gates.py), clean (a list, then exactly it under the
 decided row that names its hash), a forged verdict at adoption, a GPU step's device, and push-check against a bare remote."""
@@ -43,6 +44,36 @@ def expect_error(fn, text: str, *a, **k):
 
 
 # ------------------------------------------------------------------------------------------------ parts
+def champion_recipe() -> None:
+    """what an adoption writes into the base config, and what counts as a difference between the base config and a champion's recipe"""
+    from research import adopt
+    named = ("head.run",)                                                # a bare run name: only the base config says that it takes weights
+    base = {"_about": "x", "_weights_from": list(named), "name": "n", "seed": 0, "out_root": "{runs}", "gpu_mb": {"train": 1}, "from": "",
+            "layers": 2, "extra": None, "head": {"width": 8, "run": None, "snap": "off", "workers": 4}, "pre": {"enabled": 0, "steps": 5}}
+    ran = dict(base, name="E1.a_s1", seed=1, gpu_mb={"train": 9}, **{"from": "runs/e1_s{seed}"})     # the run: its name, memory, imports
+    ran["head"] = {"width": 8, "run": "e2_c_s{seed}", "snap": "off", "workers": 2}
+    diff = lambda config, other: adopt.recipe_differences(config, other, "the champion", named)            # noqa: E731
+    assert diff(base, ran) == [], diff(base, ran)
+    off = dict(base, new=0, more={"a": None, "b": []}, later={"enabled": 0, "steps": 7}, pre={"enabled": 0, "steps": 9})
+    assert diff(off, ran) == [], ("a new option that is off, and a section that is switched off, change nothing", diff(off, ran))
+    differ = diff(dict(base, layers=3, new="on", head={"width": 8, "run": None}, pre={"enabled": 1, "steps": 5}), ran)
+    assert [d.split(":")[0] for d in differ] == ["head.snap", "layers", "new", "pre.enabled"], differ
+    assert adopt.recipe_differences(base, ran) != [], "a bare run name that no list names is a difference"
+    assert diff(dict(base, **{"from": "runs/mine"}), base), "an import written into the base config is a difference"
+    assert diff(dict(base, head=dict(base["head"], run="e9_s0")), base), "a named import written into the base config is a difference"
+    assert diff({k: v for k, v in base.items() if k != "layers"}, ran), "a setting the champion has is gone"
+    arm = {"set": {"layers": 3, "from": "runs/e1_s{seed}", "head": {"run": "e2_c_s{seed}", "width": 12}}}
+    expect_error(adopt._adopted_settings, "takes weights from a run (from, head.run)", arm, base, None)
+    assert adopt._adopted_settings(arm, base, "{}")[0] == {"layers": 3, "head": {"width": 12}}
+    assert adopt._adopted_settings(arm, base, '{"head": {"snap": "map"}}')[0] == {"layers": 3, "head": {"width": 12, "snap": "map"}}
+    assert adopt._adopted_settings({"set": {"layers": 4, "head": {"run": None}}}, base, None) == ({"layers": 4, "head": {"run": None}}, {})
+    for text, why in (("{", "not json"), ("[1]", "an object"), ('{"layer": 3}', "layer"), ('{"seed": 3}', "seed"), ('{"_weights_from": []}', "_weights_from"),
+                      ('{"from": "runs/x"}', "takes weights"), ('{"head": {"run": "e9_s0"}}', "takes weights")):
+        expect_error(adopt._adopted_settings, why, arm, base, text)
+    say("champion recipe: an import (by its value, or named by the base config) is never written, an arm with one needs --recipe; "
+        "differences between base config and recipe")
+
+
 def parts(tmp: str) -> None:
     from research import gates, hook, judge, spec, worker
     from research.paths import child_env, machine_file, parse_run, run_id
@@ -78,6 +109,7 @@ def parts(tmp: str) -> None:
     assert all(v in template for v in spec.PLACEHOLDERS.values()), "the placeholders are the template's texts"
     cfg = spec.compose(base, {"arms": {"a": {"set": {"width": 12}, "needs": {"data_root": "E3.b"}}}}, "a", 1, "E1.a_s1")
     assert cfg["width"] == 12 and cfg["seed"] == 1 and cfg["name"] == "E1.a_s1" and cfg["out_root"] == "{runs}" and cfg["data_root"] == "{runs}/E3.b_s1"
+    champion_recipe()
     assert parse_run(run_id("E12", "b2", 3)) == ("E12", "b2", 3)
     expect_error(run_id, "an arm is", "E1", "B", 0)
     # the standard rule
@@ -783,7 +815,8 @@ def chain(tmp: str) -> None:
     assert "anchor test of E1.a_s0 did not run" in died.stderr and open(base_json, encoding="utf-8").read() == before, died.stderr[-2000:]
     run_a1 = os.path.join(tmp, "runs", "toy", "E1.a_s1")
     os.replace(run_a1, run_a1 + ".away")                             # a seed's run folder is gone: refused before anything is written
-    assert "run folders of E1.a_s1 are gone" in research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway], env, ok=(1,)).stderr
+    gone = research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway], env, ok=(1,)).stderr
+    assert "run folders of E1.a_s1 are gone" in gone, gone[-2000:]
     os.replace(run_a1 + ".away", run_a1)
     branch = subprocess.run(["git", "symbolic-ref", "--short", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
     subprocess.run(["git", "checkout", "-q", "--detach"], cwd=root, check=True)       # the anchor test passes, the commit fails: all put back
@@ -798,6 +831,44 @@ def chain(tmp: str) -> None:
     assert "not a decided decision" in expect
     say("adopt: a failed anchor test, a missing run folder or a failed commit leave base config and champions/; anchor test passed, "
         "champions/toy/ written, the arm's settings in the base config, one commit; an undecided decision is refused")
+    # the champion as `research tests` sees it: base config = recipe, the README = what the records give
+    top = os.path.join(root, "champions", "toy")
+    page_path = os.path.join(top, "README.md")
+    page = open(page_path, encoding="utf-8").read()
+    facts = json.load(open(os.path.join(top, "E1.a", "network.json"), encoding="utf-8"))
+    assert facts["recipe"]["width"] == 12 and "_about" not in facts["recipe"] and ad["settings"]["width"] == 12, (facts["recipe"], ad)
+    assert "| champion | `E1.a` |" in page and "seg.iou" in page and "experiments/E001_width/experiment.md" in page and "its runs trained them" in page, page
+    log = subprocess.run(["git", "log", "-1", "--name-only", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
+    assert "champions/toy/README.md" in log and "problems/toy/training/configs/base.json" in log, log
+    own = lambda ok=(0,): research(["tests", "toy", "--only", "champion"], env, ok=ok)                    # noqa: E731
+    assert len(json.loads(own().stdout)["tests"]) == 2
+    adopted = open(base_json, encoding="utf-8").read()
+    json.dump(dict(json.loads(adopted), width=10), open(base_json, "w", encoding="utf-8"))
+    assert "width: 10 in the config, 12 in the champion" in own((1,)).stderr
+    assert "not committed" in research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway], env, ok=(1,)).stderr
+    network = os.path.join(top, "E1.a", "network.json")                      # facts of before the recipe was kept: the runs' configs stand for it
+    keep_net = open(network, encoding="utf-8").read()
+    json.dump({k: v for k, v in facts.items() if k != "recipe"}, open(network, "w", encoding="utf-8"))
+    assert "width: 10 in the config, 12 in the champion" in own((1,)).stderr
+    open(network, "w", encoding="utf-8").write(keep_net)
+    open(base_json, "w", encoding="utf-8").write(adopted)
+    open(page_path, "a", encoding="utf-8").write("edited by hand\n")
+    assert "not what the records give" in own((1,)).stderr
+    assert "not a decided" in research(["champions", "toy", "--decision", "D2"], env, ok=(1,)).stderr
+    assert json.loads(research(["champions", "toy", "--decision", "D1"], env).stdout)["commit"] == "", "the same text as committed: no commit"
+    assert open(page_path, encoding="utf-8").read() == page
+    own()
+    assert "layer" in research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway, "--recipe", '{"layer": 1}'], env, ok=(1,)).stderr
+    assert open(base_json, encoding="utf-8").read() == adopted
+    json.dump(dict(json.loads(adopted), keep=5), open(base_json, "w", encoding="utf-8"))       # the base config moved on since the runs
+    research(["commit", "problems/toy/training/configs/base.json", "-m", "keep more checkpoints"], env)
+    moved = research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway], env, ok=(1,)).stderr
+    assert "would not be what the runs of E1.a ran" in moved and "keep: 5 in the config, 1 in the runs" in moved, moved[-2000:]
+    again = json.loads(research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway, "--recipe", '{"keep": 3}'], env).stdout)
+    assert again["settings"]["keep"] == 3 and again["settings"]["width"] == 12, again
+    assert json.load(open(base_json, encoding="utf-8"))["keep"] == 3 and again["commit"], again
+    say("champion: facts hold the recipe, the README comes from the records; tests fail on a base config or a README that says something else; "
+        "an adoption refuses an open change of the base config and a base config the runs did not run, but for what --recipe names")
     # E2: an untrained control -> INVALID
     e2 = json.loads(research(["new", "toy", "broken_control", "a control that did not train"], env).stdout)["folder"]
     write_card(root, e2, {"id": "E2", "title": "broken control", "question": "q", "hypothesis": "h", "prediction": 0.1, "control": "c", "seeds": [0],
@@ -932,7 +1003,8 @@ def chain(tmp: str) -> None:
     assert "E1.a_s0" in st and "E4.m_s0" in st
     assert st["E5.s_s0"]["last"].startswith("stage step 20 total 0.9"), st["E5.s_s0"]      # the log of the step's own folder (dir)
     tr = json.loads(research(["tests", "toy"], env).stdout)
-    assert tr["passed"] and [t["test"] for t in tr["tests"]] == ["toy.tests.test_toy --quick", "archdraw check training/architecture.json"], tr
+    assert tr["passed"] and [t["test"] for t in tr["tests"]] == ["champion recipe: the base config against E1.a", "champion README against the records",
+                                                                 "toy.tests.test_toy --quick", "archdraw check training/architecture.json"], tr
     drawing = os.path.join(root, "problems", "toy", "training", "architecture.svg")
     keep_svg = open(drawing, encoding="utf-8").read()
     open(drawing, "a", encoding="utf-8").write("<!-- edited by hand -->\n")
@@ -987,6 +1059,33 @@ def chain(tmp: str) -> None:
     assert not os.path.exists(os.path.join(runs, "E2.a_s0")) and os.path.isdir(os.path.join(runs, "E2.c_s0")) and os.path.isdir(os.path.join(runs, "E4.m_s0"))
     say("clean: a list (a live step, KEEP and MEASURED experiments, the champion kept), then exactly that list under the decided row that names "
         "its hash, checked as a whole first and each run again; another decision, a list by hand and an unreadable champions.json refuse")
+    # register: as champion only when the base config is what the measured runs ran (E4: other settings); as comparison always
+    keep_base = open(base_json, encoding="utf-8").read()
+    kept_top = {path: open(path, "rb").read() for path in (os.path.join(root, "champions", "toy", f) for f in ("champions.json", "README.md"))}
+    refused = research(["register", "toy", "E4", "m", "--decision", "D1", "--role", "champion"], env, ok=(1,)).stderr
+    assert "is not what the runs of E4.m ran" in refused and "steps: 300 in the config, 4000 in the runs" in refused, refused[-2000:]
+    ran = json.load(open(os.path.join(root, e4, "runs", "E4.m_s0", "config.json"), encoding="utf-8"))
+    own_keys = ("name", "seed", "out_root", "gpu_mb")
+    json.dump(dict(json.loads(keep_base), **{k: v for k, v in ran.items() if k not in own_keys}), open(base_json, "w", encoding="utf-8"))
+    as_champion = ["register", "toy", "E4", "m", "--decision", "D1", "--role", "champion", "--no-commit"]
+    assert "not committed" in research(as_champion, env, ok=(1,)).stderr
+    research(["commit", "problems/toy/training/configs/base.json", "-m", "the settings of E4.m"], env)
+    research(as_champion, env)
+    now = json.load(open(champs, encoding="utf-8"))
+    assert now["champion"] == "E4.m" and "E1.a" in now["comparison"], now
+    assert json.load(open(os.path.join(root, "champions", "toy", "E4.m", "network.json"), encoding="utf-8"))["recipe"]["steps"] == 4000
+    again = research(["register", "toy", "E4", "m", "--decision", "D1", "--role", "comparison"], env, ok=(1,)).stderr
+    assert "would lose its recipe" in again, again[-2000:]
+    open(base_json, "w", encoding="utf-8").write(keep_base)                    # this registration was only looked at: taken back
+    research(["commit", "problems/toy/training/configs/base.json", "-m", "the champion's settings again"], env)
+    for path, data in kept_top.items():
+        open(path, "wb").write(data)
+    shutil.rmtree(os.path.join(root, "champions", "toy", "E4.m"))
+    comp = json.loads(research(["register", "toy", "E4", "m", "--decision", "D1", "--role", "comparison"], env).stdout)
+    page = open(os.path.join(root, "champions", "toy", "README.md"), encoding="utf-8").read()
+    assert comp["commit"] and "| comparison | `E4.m` |" in page and "| champion | `E1.a` |" in page, page
+    assert json.loads(research(["tests", "toy", "--only", "champion"], env).stdout)["passed"]
+    say("register: a champion only on a base config that says what ran, a comparison network beside it, both in the README")
     # a step of one GPU on a machine that shows two is bound to the device of its slot; a step of two GPUs sees what the machine shows
     e7 = json.loads(research(["new", "toy", "device", "the device of a slot"], env).stdout)["folder"]
     write_card(root, e7, {"id": "E7", "title": "device", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0],
