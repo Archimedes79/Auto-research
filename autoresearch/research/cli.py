@@ -130,18 +130,19 @@ def resume(problem: str, target: str, failed: bool = False) -> List[str]:
     """start the worker again for stopped runs (and failed ones with --failed); finished steps are skipped, a training resumes from its checkpoint"""
     if gates.hold_refusal(problem):
         raise ResearchError(gates.hold_refusal(problem))
+    runs = {rid: _run_record(problem, rid) for rid in _runs(problem, target)}
+    live = [rid for rid in runs if worker.step_alive(problem, rid)]
+    if live:                                                     # checked for all before any is touched
+        raise ResearchError(f"a step of {', '.join(live)} still runs (pid in the run folder's step.pid): stop it first; nothing was resumed")
     done = []
-    for rid in _runs(problem, target):
-        path = os.path.join(record_dir(problem, rid), "run.json")
-        run = _run_record(problem, rid)
-        if worker.step_alive(problem, rid):
-            raise ResearchError(f"{rid}: a step of it still runs (pid in {os.path.join(run_dir(problem, rid), 'step.pid')}): stop it first")
+    for rid, run in runs.items():
         orphan = run.get("status") == "running" and heartbeat_age(problem, rid) > STALE_S       # its worker died (a reboot, a killed WSL)
         if run.get("status") in ("stopped", "queued") or orphan or (failed and run.get("status") == "failed"):
             run.update(status="queued", resumed=time.strftime("%Y-%m-%d %H:%M:%S"))      # not a final state any more: the worker takes it from here
-            write_json(path, run)
-            launch.spawn_worker(problem, rid)
+            write_json(os.path.join(record_dir(problem, rid), "run.json"), run)
             done.append(rid)
+    for rid in done:                                             # every record first: a run that needs another finds it queued, not stopped
+        launch.spawn_worker(problem, rid)
     return done
 
 

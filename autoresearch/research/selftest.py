@@ -754,6 +754,17 @@ def chain(tmp: str) -> None:
     assert subprocess.run(["git", "log", "-1", "--format=%s"], cwd=root, capture_output=True, text=True).stdout.strip() == "a note"
     typo = research(["commit", "no/such.md", "-m", "a typo"], env, ok=(1,))
     assert "no such path" in typo.stdout + typo.stderr, typo
+    with open(os.path.join(root, "notes.md"), "a", encoding="utf-8") as f:         # another git command holds the index: nothing moves
+        f.write("a second line\n")
+    lock = os.path.join(root, ".git", "index.lock")
+    open(lock, "w").close()
+    busy = research(["commit", "notes.md", "-m", "a second line"], env, ok=(1,))
+    os.remove(lock)
+    assert "nothing committed" in busy.stdout + busy.stderr, busy
+    assert subprocess.run(["git", "log", "-1", "--format=%s"], cwd=root, capture_output=True, text=True).stdout.strip() == "a note"
+    research(["commit", "notes.md", "-m", "a second line"], env)
+    after = subprocess.run(["git", "status", "--porcelain", "--", "notes.md"], cwd=root, capture_output=True, text=True).stdout
+    assert after == "", f"the index must follow the commit: {after!r}"
     net_py = os.path.join(root, "problems", "toy", "net", "model", "net.py")
     keep = open(net_py, encoding="utf-8").read()
     open(net_py, "a", encoding="utf-8").write("# a half-done edit of another chat, which also breaks the package style\nimport sys\nsys.path.insert(0, 'x')\n")
@@ -1107,6 +1118,10 @@ def chain(tmp: str) -> None:
     for path, data in kept_top.items():
         open(path, "wb").write(data)
     shutil.rmtree(os.path.join(root, "champions", "toy", "E4.m"))
+    open(champs, "w").write("{")                                   # an unreadable champions.json refuses: never started afresh
+    torn = research(["register", "toy", "E4", "m", "--decision", "D1", "--role", "comparison"], env, ok=(1,)).stderr
+    assert "cannot be read" in torn and open(champs).read() == "{" and not os.path.exists(os.path.join(root, "champions", "toy", "E4.m")), torn[-2000:]
+    open(champs, "wb").write(kept_top[champs])
     comp = json.loads(research(["register", "toy", "E4", "m", "--decision", "D1", "--role", "comparison"], env).stdout)
     page = open(os.path.join(root, "champions", "toy", "README.md"), encoding="utf-8").read()
     assert comp["commit"] and "| comparison | `E4.m` |" in page and "| champion | `E1.a` |" in page, page

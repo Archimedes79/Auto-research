@@ -45,6 +45,18 @@ def _config_path(problem: str) -> str:
     return os.path.join(problem_dir(problem), load_problem(problem)["config"])
 
 
+def _index(problem: str) -> Dict[str, Any]:
+    """champions.json; a problem with none has nothing registered. One that cannot be read (a merge conflict, a cut write) refuses: started
+    afresh, the comparison networks and the history would be lost in the next commit"""
+    path = os.path.join(champions_dir(problem), "champions.json")
+    try:
+        return read_json(path)
+    except FileNotFoundError:
+        return {"champion": None, "comparison": [], "history": []}
+    except (OSError, ValueError) as e:
+        raise ResearchError(f"{rel(path)} cannot be read ({type(e).__name__}: {e}): repair it from git first") from None
+
+
 def _named(config: Dict[str, Any]) -> Tuple[str, ...]:
     """the settings a base config lists as taking weights from a stored run: "_weights_from": ["stage2.head_run", ...]"""
     return tuple(config.get("_weights_from", ()))
@@ -305,10 +317,7 @@ def _record(problem: str, facts: Dict[str, Any], role: str) -> List[str]:
     if os.path.isfile(drawing):
         shutil.copyfile(drawing, os.path.join(folder, "architecture.svg"))
     idx_path = os.path.join(base, "champions.json")
-    try:
-        idx = read_json(idx_path)
-    except (OSError, ValueError):
-        idx = {"champion": None, "comparison": [], "history": []}
+    idx = _index(problem)
     if role == "champion":
         if idx.get("champion") and idx["champion"] != facts["name"]:
             idx["comparison"] = [idx["champion"]] + [c for c in idx["comparison"] if c != idx["champion"]]
@@ -424,15 +433,17 @@ def adopt(problem: str, exp_id: str, arm: str, decision: str, by_hand: str = "",
         _judged_again(problem, exp_id, arm, verdict)
     tol = p["evaluate"].get("anchor_tolerance", 0.0) if tolerance is None else tolerance
     saved, done = _saved([cfg_path] + _champion_files(problem, f"{exp_id}.{arm}")), False
+    _index(problem)                                              # an unreadable champions.json refuses before the anchor test, not after it
     try:
-        write_json(cfg_path, spec.merged(read_json(cfg_path), settings))  # the code is committed (start checks it): these settings become the defaults
         checked = _anchor(problem, rids, tol) + "; the new defaults themselves were not run (a run of the base config shows them)"
         accepted = verdict.get("rule_changed")
         how = f"by hand: {by_hand}" if by_hand else "verdict KEEP"
         if accepted and not by_hand:
             how += f", judged by today's rule under {accepted.get('decision')}: {accepted.get('reason')}"
         facts = _facts(problem, exp_id, arm, card, decision, how)
-        facts["recipe"] = _as_recipe(read_json(cfg_path))
+        new_base = spec.merged(read_json(cfg_path), settings)    # the code is committed (start checks it): these settings become the defaults
+        facts["recipe"] = _as_recipe(new_base)
+        write_json(cfg_path, new_base)                           # only now, so the base config is not changed while the anchor test runs
         written = _record(problem, facts, "champion")
         paths_c = sorted({rel(cfg_path)} | {rel(x) for x in written})
         c = gitio.commit_paths(root, paths_c, f"adopt {exp_id}.{arm} ({problem}) as champion under {decision}\n\n{facts['how']}; the settings of {tag} "
@@ -454,7 +465,7 @@ def register(problem: str, exp_id: str, arm: str, decision: str, role: str, comm
     snap = gitio.tag_commit(repo(), f"{p['tag_prefix']}/{exp_id}")
     if not snap:
         raise ResearchError(f"{exp_id} has no snapshot {p['tag_prefix']}/{exp_id}: only a started measurement is registered")
-    card = load_card(problem, exp_id, at=snap)
+    card = dict(load_card(problem, exp_id, at=snap), seeds=load_card(problem, exp_id)["seeds"])     # the seeds the verdict covers, as judge takes them
     if card.get("kind") != "measure":
         raise ResearchError(f"{exp_id} is not a measurement: a compared arm becomes champion through adopt")
     try:
@@ -465,10 +476,9 @@ def register(problem: str, exp_id: str, arm: str, decision: str, role: str, comm
         raise ResearchError(f"{exp_id} has no DONE verdict with the arm {arm}: `research judge {problem} {exp_id} --write` first")
     _run_folders(problem, [f"{exp_id}.{arm}_s{s}" for s in card["seeds"]])
     cfg_path = _config_path(problem)
-    index = os.path.join(champions_dir(problem), "champions.json")
     if role == "champion":
         _committed(cfg_path)
-    elif os.path.isfile(index) and read_json(index).get("champion") == f"{exp_id}.{arm}":
+    elif _index(problem).get("champion") == f"{exp_id}.{arm}":
         raise ResearchError(f"{exp_id}.{arm} is the champion: registered as a comparison network it would lose its recipe")
     saved, done = _saved(_champion_files(problem, f"{exp_id}.{arm}")), False
     try:

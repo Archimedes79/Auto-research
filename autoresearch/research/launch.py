@@ -231,8 +231,8 @@ def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds
                                                     "commit": commit, "tag": c["tag"], "steps": {s: {"status": "pending"} for s in spec.steps_of(card, p)},
                                                     "status": "queued", "created": time.strftime("%Y-%m-%d %H:%M:%S")})
         started.append(rid)
-        if spawn:
-            spawn_worker(problem, rid)
+    for rid in started if spawn else []:                         # every record first: a run that needs another finds it queued, not missing
+        spawn_worker(problem, rid)
     return {"tag": c["tag"], "commit": commit[:12], "started": started, "skipped": skipped}
 
 

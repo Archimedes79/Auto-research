@@ -23,8 +23,8 @@ Code and text are in git; data and run outputs never: they are where the machine
   `research start` -> `research judge --write`; an adoption only on the owner's decision (`research adopt`).
 - After a change of a problem's code: `research tests <problem>` and `research anchor <problem> <champion run>` (for `lane_center` a change
   of the network is checked by a new run: the anchor only re-scores stored predictions).
-- Commit own paths only (`research commit <paths> -m ...`), never `git add -A` in this shared checkout; push only when asked, after
-  `research push-check`.
+- Commit own paths only (`research commit <paths> -m ...`), never `git add -A` in this shared checkout; push only when the owner says so
+  in the chat, after `research push-check` (a permission for one push is not a `DECISIONS.md` row).
 - Protected files change only under a grant of a decided decision (`research grant`), as far as that decision says; the hook
   `autoresearch/research/hook.py` refuses otherwise. A refusal is a question for the owner, never a reason to go around it.
 - An agent does not change the checks themselves, grant or not: the settings and the gate code (`METHOD.md` rule 2), nor loosen the

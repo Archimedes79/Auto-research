@@ -90,12 +90,18 @@ def commit_paths(root: str, paths: Sequence[str], message: str) -> str:
     if tree == git(root, "rev-parse", f"{parent}^{{tree}}"):
         return ""
     commit = git(root, "commit-tree", tree, "-p", parent, "-m", message)
-    git(root, "update-ref", "-m", f"research: {message.splitlines()[0][:80]}", f"refs/heads/{name}", commit, parent)
-    for p in paths:                                          # the shared index follows, for these paths only
-        if git(root, "ls-tree", "--name-only", commit, "--", p):
-            git(root, "reset", "-q", commit, "--", p)
-        else:
-            git(root, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", p)
+    # The shared index takes these paths first, then the branch moves. When another git command holds the index, nothing is committed
+    # and a second try works; the other order left the index on the old state, so a later `git commit` quietly undid this one.
+    kept = [p for p in paths if git(root, "ls-tree", "--name-only", commit, "--", p)]
+    gone = [p for p in paths if p not in kept]
+    try:
+        if kept:
+            git(root, "reset", "-q", commit, "--", *kept)
+        if gone:
+            git(root, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", *gone)
+        git(root, "update-ref", "-m", f"research: {message.splitlines()[0][:80]}", f"refs/heads/{name}", commit, parent)
+    except ResearchError as e:
+        raise ResearchError(f"nothing committed (the index may hold these paths staged as they are on disk): {e}") from None
     return commit
 
 
