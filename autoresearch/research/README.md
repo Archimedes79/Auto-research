@@ -6,7 +6,7 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
 `--json` before the verb prints json.
 
 ```
- agent writes experiment.md (card)          research new | check | start | status | stop | resume | judge | adopt | register | test
+ agent writes experiment.md (card)          research new | check | start | status | stop | resume | judge | review | adopt | register | test
         |
  start: gates -> ONE snapshot commit + tag <prefix>/E<n> -> per run: records config.json, run.json -> one worker per run
         |
@@ -19,21 +19,36 @@ in a process with the problem's interpreter. Exit 0 done, 1 refused or failed (`
         scored alike? -> paired scene bootstrap over the pooled seeds from the stored counts -> decide (standard rule, seeds, guards) ->
         verdict.json; one commit of the records   (the rule: judge.RULE and spec.RULE_SPEC)
         |
- adopt (the owner's decision): a KEEP must come out again, judged once more from the records (minutes; not by hand) -> the arm's settings
-        become the defaults of the base config (its code is committed, default off, before the start). A setting that takes weights from a
-        stored run is never written: such an arm needs --recipe '<json>', the settings a run of the base config needs to give this network.
-        The new base config must be what the runs ran, except in what --recipe names -> anchor: the evaluation step of the arm's runs
-        repeated with the working tree's code gives their numbers (the stored weights predict again, or - lane_center - the stored
-        predictions are scored again; the new defaults are not run: that needs a new run) -> champions/<problem>/ (facts with the recipe;
-        the README written from the records), one commit of base config and champion files (a failure before the commit leaves them as
-        they were)
- register (the owner's decision): a measured network (kind measure, verdict DONE) as champion or comparison network; as champion only
-        when the base config says what its runs ran
-        (adopt and register need the seeds' run folders; as champion both need a base config without uncommitted changes)
+ review: the reviewer's report on an arm (sections "## Numbers" and "## Pictures") and its verdict accept | doubt | reject, recorded
+        next to the experiment with the result records it looked at and the champion of that time
+        |
+ adopt (an accepting review, or the owner's decision): a KEEP must come out again, judged once more from the records (minutes; not by
+        hand) -> anchor: the evaluation step of the arm's runs repeated with the working tree's code gives their numbers (the stored
+        weights predict again, or - lane_center - the stored predictions are scored again; the new defaults are not run: that needs a new
+        run) -> the arm's settings become the defaults of the base config (its code is committed, default off, before the start); a
+        setting that takes weights from a stored run is never written, --recipe '<json>' names the settings a run of the base config
+        needs instead -> champions/<problem>/ (facts with the recipe and the review; the README written from the records), one commit
+        of base config and champion files (a failure before the commit leaves them as they were)
+ register (the same warrant): a measured network (kind measure, verdict DONE) as champion or comparison network
+        (adopt and register need the seeds' run folders)
 ```
 
+**Who declares a champion** (D171): the evaluation's numbers and a review of them, quantitative and qualitative, by the reviewer
+(`ar-critic`, mode champion, never what it wrote). An accept is enough: `adopt` (a KEEP) or `register` (a measured network) then need
+no decision. Every case of doubt is the owner's, `--decision D<n>`: no review; a doubt or a reject, which stands (no accept replaces
+it while verdict, records and champion are those it saw); a verdict, result records or a champion that changed since the review; for
+`adopt` a verdict that is no KEEP (also `--by-hand`). A review covers the seeds its verdict is over, and a card may only gain seeds.
+The review is a record like the verdict: that it is the reviewer's own rests on the discipline of the agents.
+
+**The files do not hold a champion up.** Where the base config cannot take the champion's settings truthfully (it has changes that are
+not committed; the arm takes weights from a run and no `--recipe` replaces them; with the arm's settings it is not what the runs ran),
+the champion is declared, the base config stays as it is, and the champion's facts and README say why the recipe is open; `tests` names
+it and does not fail on it, and `check` warns that a new card's base config is then not the champion's network. Closing it: commit the
+recipe to the base config, measure it and register it. What still refuses is about the numbers and the network: no DONE verdict over
+the card's seeds, an anchor test that does not give the records' numbers, missing run folders.
+
 **The champion.** Its state has one source, `champions/<problem>/`: a problem's `PROBLEM.md` points there and copies no numbers. The base
-config holds its recipe, and `tests` fails when the two say something else; a change of the recipe is measured and registered. A setting
+config holds its recipe (unless open), and `tests` fails when the two say something else; a change of the recipe is measured and registered. A setting
 only one of the two has must be off there (null, 0, false, empty, a section with `enabled` off), so a new option that enters the code
 default-off changes nothing. Not compared: `_about`, `_weights_from`, `name`, `seed`, `out_root`, `gpu_mb`, `workers` at any depth, a
 section both switch off, and a setting by which a champion's run took weights over while the base config takes none.
@@ -46,7 +61,7 @@ trains them. A base config that itself names a run (a warm start that belongs to
 | verb | what |
 |---|---|
 | `tests <p> [--only text]` | the problem's own tests (`problem.json` `tests`: modules of its package, started with `-P -m`) with its interpreter and module path and, when it has `training/architecture.json`, the drawing against the code; with a registered champion, the base config against its recipe and `champions/<p>/README.md` against the records; after any change of the problem's code |
-| `champions <p> --decision D<n>` | writes `champions/<p>/README.md` again from the records, when its form changed (`adopt` and `register` write it themselves) |
+| `champions <p>` | writes `champions/<p>/README.md` again from the records, when its form changed (`adopt` and `register` write it themselves) |
 | `py <p> [python arguments]` | python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from any folder (`py toy -m toy.tests.test_toy --quick`), with `-P`; a diagnostic, never a run |
 | `anchor <p> <run>` | a finished run's evaluation step run again with the working tree: do its numbers come out (`anchor_tolerance`)? It covers what that step runs: a problem that predicts in a step of its own (`lane_center`) re-scores the stored predictions, so a change of its network needs a new run |
 | `compare <p> <run> <run>` | two finished runs side by side: a diagnostic, never a verdict |
@@ -78,6 +93,7 @@ trains them. A base config that itself names a run (a warm start that belongs to
 | `runs/<run>/result.json` (`test.json`, written once) | the evaluation step (of `test`) | numbers, per-scene score, identities, where the counts and predictions are, what scored them (`evaluation`: ground truth and its signature, evaluator, the hash of the engine's files that shape a number `engine` (`evaluate.ENGINE`), torch / CUDA `runtime`, the source's `scenes_hash` when it names one) |
 | `verdict.json` | the judge | the verdict, effect and interval, control check, guards, the rule as frozen, the bootstrap draws (`boot`), the judge's own code (`judge_code`, with the hash of the rule), a rule accepted by hand (`rule_changed`: what changed, the reason, the decided decision) |
 | `ledger.csv` | `index` | generated from the above, never edited |
+| `review_<arm>.md`, `review_<arm>.json` (in the experiment) | `review` | the reviewer's report; its verdict, who, the champion and the hashes of the result records it looked at |
 | `champions/<problem>/` | `adopt`, `register` (the README also `champions`) | champion and comparison networks (`../../champions/README.md`) |
 
 ## Rules the code enforces

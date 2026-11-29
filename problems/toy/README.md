@@ -23,7 +23,8 @@ python3 -m research new toy width "width of the network"      # experiments/E001
 python3 -m research check toy E1 && python3 -m research start toy E1
 python3 -m research status toy E1
 python3 -m research judge toy E1 --write                      # verdict.json, ledger.csv, one commit
-python3 -m research adopt toy E1 a --decision D<n>            # the owner's decision: champions/toy/
+python3 -m research review toy E1 a --verdict accept --report <file> --by ar-critic   # (## Numbers, ## Pictures)
+python3 -m research adopt toy E1 a                            # champions/toy/ (a doubt, or no KEEP: --decision D<n>, the owner's)
 ```
 The data (`<data root>/toy/`) and the runs (`<runs root>/toy/`) lie where the machine file says, never in this folder. Tests:
 `python3 -m research tests toy`, or by hand `python3 -m research py toy -m toy.tests.test_toy` (`--quick`: no training). `research py toy ...`

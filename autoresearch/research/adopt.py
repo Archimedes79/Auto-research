@@ -1,29 +1,40 @@
-"""adopt: a winning arm becomes the problem's champion, on the owner's decided decision. One command makes the whole change.
+"""adopt: an arm becomes the problem's champion on the numbers and a review of them. One command makes the whole change.
 
-1. the arm's verdict is KEEP and comes out again when judged once more from the records (or the adoption is by hand, with a reason);
-2. the arm's settings become the defaults of the base config (its code is committed already: `start` refuses uncommitted code, and a new option
-   enters the code default-off). A setting that takes weights from a stored run is never written: such an arm needs `--recipe`, the settings
-   a run of the base config needs to give this network. Which settings take weights, a base config says in "_weights_from"; a value that
-   starts with runs/ or {runs}/ is one without being listed. The new base config must be what the arm's runs ran, except in what --recipe
-   names; it must have no change that is not committed;
-3. the anchor test: the arm's runs (their folders must still exist) are evaluated again with the working tree's code, into a fresh folder,
+What declares a champion (D171): the evaluation's numbers and a review of them, quantitative and qualitative. `review` records the
+reviewer's report (sections "## Numbers" and "## Pictures") and its verdict, accept, doubt or reject, with what it looked at: the result
+records of the arm's and the control's runs and the champion of that time. An accept of unchanged records is enough for an adoption of a
+KEEP (or the registration of a measured network). Every case of doubt is the owner's: no accept (a doubt or a reject stands), another
+verdict, other records or another champion since the review, for `adopt` a verdict that is no KEEP; then `--decision D<n>` names the
+owner's decided answer.
+
+adopt:
+1. the arm's verdict comes out again when judged once more from the records (not for an adoption by hand, with a reason);
+2. the anchor test: the arm's runs (their folders must still exist) are evaluated again with the working tree's code, into a fresh folder,
    and must give the numbers of their records (within problem.json evaluate.anchor_tolerance). It repeats what the evaluation step does (the
    stored weights predict again, or - a problem that predicts in a step of its own - the stored predictions are scored again; the commit
    message says which): the new defaults of the base config are not run, a run of them is a new experiment;
-4. champions/<problem>/ records the champion (its facts with the recipe, the base config as written; the old one stays as a comparison
-   network) and its README is written from the records; one commit of base config and champion files.
+3. the arm's settings become the defaults of the base config (its code is committed already: `start` refuses uncommitted code, and a new
+   option enters the code default-off). A setting that takes weights from a stored run is never written; `--recipe` names the settings a
+   run of the base config needs instead. Which settings take weights, a base config says in "_weights_from"; a value that starts with
+   runs/ or {runs}/ is one without being listed. Where the base config cannot take them truthfully (an open change of it, an import
+   without --recipe, settings that are not what the arm's runs ran), the champion is declared all the same, the base config stays as it
+   is and the champion's facts say why (`recipe_open`): the files do not hold up a champion, they say what is still to do;
+4. champions/<problem>/ records the champion (its facts with the recipe, the review; the old one stays as a comparison network) and its
+   README is written from the records; one commit of base config and champion files.
 Unless it gets through to that commit (a failed anchor test, an error, an interrupt), the base config and the champion files are put back
 as they were.
 
 register: the same facts for a network measured by an experiment of kind `measure` (an imported or re-measured network), without a code change;
-its verdict must be DONE (`research judge --write`) and its run folders must exist. As champion only when the committed base config says what
-the measured runs ran (it is the recipe).
+its verdict must be DONE (`research judge --write`) and its run folders must exist. As champion, the committed base config is its recipe
+when it says what the measured runs ran, else the recipe is open.
 
 `research tests` checks a registered champion (`checks`): the base config against its recipe, and the README against the records."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import time
@@ -33,6 +44,9 @@ from research import gates, gitio, spec
 from research.launch import load_card, load_problem
 from research.paths import ResearchError, experiment_dir, problem_dir, read_json, record_dir, rel, repo, run_dir, runs_root, write_json
 
+REVIEW_VERDICTS = ("accept", "doubt", "reject")                  # accept declares (`adopt`, `register`); the others are the owner's
+REVIEW_PARTS = ("## Numbers", "## Pictures")                       # what a review report holds: the quantitative and the qualitative look
+SEEN = {"judged": "the verdict", "champion": "the champion", "champion_facts": "the champion's facts", "runs": "the result records"}   # a review is tied to these
 NOT_RECIPE = ("_about", "_weights_from", "name", "seed", "out_root", "gpu_mb")   # top-level keys that say nothing about the network: text, the run, memory
 MACHINE_KNOBS = ("workers",)                                                        # at any depth: how a run uses the machine
 
@@ -113,10 +127,169 @@ def _as_recipe(config: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in config.items() if k not in ("_about", "_weights_from")}
 
 
-def _committed(path: str) -> None:
-    """the champion's recipe is the committed base config: an adoption or a registration neither takes along nor records an open change"""
-    if gitio.git(repo(), "status", "--porcelain", "--", rel(path)):
-        raise ResearchError(f"{rel(path)} has changes that are not committed: commit them (or put them aside) first")
+def _dirty(path: str) -> bool:
+    """has the file changes that are not committed? An adoption or a registration neither takes such a change along nor calls it a recipe"""
+    return bool(gitio.git(repo(), "status", "--porcelain", "--", rel(path)))
+
+
+def _base_config(problem: str) -> Tuple[Dict[str, Any], bool]:
+    """-> (the base config as committed, whether the file has changes that are not): an open change may be half written, and it is no recipe"""
+    path = _config_path(problem)
+    if not _dirty(path):
+        return read_json(path), False
+    try:
+        return json.loads(gitio.show(repo(), "HEAD", rel(path))), True
+    except ValueError as e:
+        raise ResearchError(f"{rel(path)} as committed cannot be read ({e})") from None
+
+
+def _card(problem: str, exp_id: str) -> Dict[str, Any]:
+    """the card of the experiment's snapshot, with the seeds the card has now (a card may only gain seeds after its start)"""
+    tag = f"{load_problem(problem)['tag_prefix']}/{exp_id}"
+    snap = gitio.tag_commit(repo(), tag)
+    if not snap:
+        raise ResearchError(f"{exp_id} has no snapshot {tag}: only a started experiment gives a champion")
+    frozen, now = load_card(problem, exp_id, at=snap), load_card(problem, exp_id)
+    if not spec.same_rule(frozen, now):
+        raise ResearchError(f"the card of {exp_id} changed since its snapshot {tag} (only seeds may be added)")
+    return dict(frozen, seeds=now["seeds"])
+
+
+def _verdict(problem: str, exp_id: str) -> Dict[str, Any]:
+    try:
+        return read_json(os.path.join(experiment_dir(problem, exp_id), "verdict.json"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _judged(problem: str, exp_id: str, arm: str, card: Dict[str, Any]) -> Dict[str, Any]:
+    """what verdict.json says of the arm, from a DONE verdict over exactly the card's seeds: its verdict, gain and seeds"""
+    got = _verdict(problem, exp_id)
+    arms = got.get("arms")
+    entry = arms.get(arm) if isinstance(arms, dict) else None
+    if got.get("verdict") != "DONE" or not isinstance(entry, dict):
+        raise ResearchError(f"{exp_id} has no DONE verdict with the arm {arm}: `research judge {problem} {exp_id} --write` first")
+    seeds = sorted(str(s) for s in (entry.get("seeds") or got.get("seeds") or []))
+    if seeds != sorted(str(s) for s in card["seeds"]):
+        raise ResearchError(f"the verdict of {exp_id} is over the seeds {', '.join(seeds) or '(none)'} and the card has "
+                            f"{', '.join(map(str, card['seeds']))}: `research judge {problem} {exp_id} --write` again")
+    return {"verdict": entry.get("verdict"), "gain": entry.get("gain"), "seeds": seeds}
+
+
+def _champion_now(problem: str) -> Tuple[str, str]:
+    """-> (the champion's name, a hash of its facts), ('', '') when none is registered; records that cannot be read refuse"""
+    path = os.path.join(champions_dir(problem), "champions.json")
+    if not os.path.exists(path):
+        return "", ""
+    try:
+        name = read_json(path).get("champion") or ""
+        if not name:
+            return "", ""
+        with open(os.path.join(champions_dir(problem), name, "network.json"), "rb") as f:
+            return name, hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()[:16]
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        raise ResearchError(f"champions/{problem} cannot be read ({type(e).__name__}: {e})") from None
+
+
+def _looked_at(problem: str, exp_id: str, arm: str, card: Dict[str, Any]) -> Dict[str, str]:
+    """what a review of an arm rests on: run -> hash of its result record, for the arm's runs and, in a comparison, the control's (the
+    stored runs of another experiment where an arm has `from`)"""
+    compared = card.get("kind", "compare") == "compare" and card.get("control") != arm
+    out = {}
+    for name in [arm] + ([card["control"]] if compared else []):
+        of = card["arms"][name].get("from") or f"{exp_id}.{name}"
+        for s in card["seeds"]:
+            rid = f"{of}_s{s}"
+            try:
+                with open(os.path.join(record_dir(problem, rid), "result.json"), "rb") as f:
+                    out[rid] = hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()[:16]
+            except (OSError, ResearchError) as e:
+                raise ResearchError(f"{rid}: no result record to review ({type(e).__name__}: {e})") from None
+    return out
+
+
+def _review_file(problem: str, exp_id: str, arm: str, kind: str) -> str:
+    return os.path.join(experiment_dir(problem, exp_id), f"review_{arm}.{kind}")
+
+
+def _stored_review(problem: str, exp_id: str, arm: str) -> Optional[Dict[str, Any]]:
+    path = _review_file(problem, exp_id, arm, "json")
+    if not os.path.exists(path):
+        return None
+    try:
+        got = read_json(path)
+    except (OSError, ValueError) as e:
+        raise ResearchError(f"{rel(path)} cannot be read ({type(e).__name__}: {e})") from None
+    if not isinstance(got, dict):
+        raise ResearchError(f"{rel(path)} is no review record")
+    return got
+
+
+def _seen_now(problem: str, exp_id: str, arm: str, card: Dict[str, Any]) -> Dict[str, Any]:
+    """what a review is tied to, as it is now: the arm's verdict, gain and seeds, the champion and its facts, the result records"""
+    champion, facts = _champion_now(problem)
+    return {"judged": _judged(problem, exp_id, arm, card), "champion": champion, "champion_facts": facts,
+            "runs": _looked_at(problem, exp_id, arm, card)}
+
+
+def review(problem: str, exp_id: str, arm: str, verdict: str, report: str, by: str, commit: bool = True) -> Dict[str, Any]:
+    """record the reviewer's report on an arm and its verdict next to the experiment, with what it looked at. A doubt or a reject stands:
+    no accept replaces it while the arm's verdict, records and champion are those it saw (the owner decides)"""
+    if verdict not in REVIEW_VERDICTS:
+        raise ResearchError(f"review: the verdict is one of {', '.join(REVIEW_VERDICTS)}")
+    card = _card(problem, exp_id)
+    if arm not in card["arms"]:
+        raise ResearchError(f"{exp_id} has no arm {arm}")
+    if card.get("kind", "compare") == "compare" and arm == card.get("control"):
+        raise ResearchError(f"{arm} is the control of {exp_id}: the review is of the arm that would replace something")
+    seen = _seen_now(problem, exp_id, arm, card)
+    before = _stored_review(problem, exp_id, arm)
+    if verdict == "accept" and before and before.get("verdict") != "accept" and all(before.get(k) == v for k, v in seen.items()):
+        raise ResearchError(f"the review of {exp_id}.{arm} by {before.get('by')} says {before.get('verdict')} of exactly these numbers and this "
+                            "champion, and it stands: the owner decides (an Open row in DECISIONS.md, then --decision D<n>)")
+    try:
+        with open(report, encoding="utf-8-sig") as f:
+            text = f.read().replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError) as e:
+        raise ResearchError(f"the report {report} cannot be read ({type(e).__name__}: {e})") from None
+    for part in REVIEW_PARTS:
+        found = re.search(rf"^{re.escape(part)}[ \t]*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+        if not found or not found.group(1).strip():
+            raise ResearchError(f"the report needs a section '{part}' that says what was looked at and found")
+    entry = {"experiment": exp_id, "arm": arm, "verdict": verdict, "by": by, "date": time.strftime("%Y-%m-%d %H:%M"), **seen,
+             "report": f"review_{arm}.md"}
+    paths = [_review_file(problem, exp_id, arm, k) for k in ("md", "json")]
+    saved, done = _saved(paths), False
+    try:
+        with open(paths[0], "w", encoding="utf-8", newline="\n") as f:
+            f.write(text.rstrip("\n") + "\n")
+        write_json(paths[1], entry)
+        c = gitio.commit_paths(repo(), [rel(x) for x in paths], f"review {exp_id}.{arm} ({problem}) by {by}: {verdict}") if commit else ""
+        done = True
+    finally:
+        if not done:
+            _put_back(saved)
+    return {"verdict": verdict, "report": rel(paths[0]), "commit": c}
+
+
+def _warrant(problem: str, exp_id: str, arm: str, card: Dict[str, Any], decision: str) -> Tuple[str, Optional[Dict[str, Any]]]:
+    """what declares this arm: the owner's decided decision, or an accepting review of what is there now. -> (the entry for the champion's
+    facts, the recorded review or None; under a decision it says whether it is `stale`)"""
+    if decision and decision not in gates.decided(problem):
+        raise ResearchError(f"{decision} is not a decided decision of {problem}")
+    stored = _stored_review(problem, exp_id, arm)
+    changed = [k for k, v in _seen_now(problem, exp_id, arm, card).items() if stored.get(k) != v] if stored else []
+    if decision:
+        return decision, dict(stored, stale=bool(changed)) if stored else None
+    ask = "the owner's: put the question into the Open table of DECISIONS.md and, once it is answered, run this with --decision D<n>"
+    if stored is None:
+        raise ResearchError(f"no review of {exp_id}.{arm}: record the reviewer's report (`research review {problem} {exp_id} {arm} "
+                            f"--verdict ... --report <file> --by <who>`); a declaration without a review is {ask}")
+    if stored.get("verdict") != "accept":
+        raise ResearchError(f"the review of {exp_id}.{arm} says {stored.get('verdict')}: a case of doubt is {ask}")
+    if changed:
+        raise ResearchError(f"the review of {exp_id}.{arm} is not of what is there now ({', '.join(SEEN[k] for k in changed)} changed): review again")
+    return f"review ({stored.get('by')})", stored
 
 
 def _run_config(problem: str, rid: str) -> Dict[str, Any]:
@@ -185,7 +358,7 @@ def readme(problem: str) -> str:
     """champions/<problem>/README.md as champions.json, the network.json files and the runs' records give it"""
     idx, nets = _registered(problem)
     top = champions_dir(problem)
-    named = _named(read_json(_config_path(problem)))
+    named = _named(_base_config(problem)[0])
     lines = [f"# {problem} champions", "",
              "Written by the research system from `champions.json`, the `network.json` files and the runs' records: by `research adopt` and",
              f"`register`, or again by `research champions {problem} --decision D<n>`. Not edited by hand.",
@@ -205,6 +378,9 @@ def readme(problem: str) -> str:
         took = _imported(net, named)
         weights = f"imported ({', '.join(f'`{p}`' for p in took)})" if took else "its runs trained them"
         lines.append(_row([role, f"`{name}`", link, f"`{net['tag']}`", net["decision"], net["how"], net["date"], weights]))
+    champion = idx.get("champion")
+    if champion and nets[champion].get("recipe_open"):
+        lines += ["", "## Open recipe", "", f"The base config does not give `{champion}` yet: {' '.join(str(nets[champion]['recipe_open']).split())}"]
     rows = [(name, seed, s, _result(problem, s["run"])) for name, net in nets.items() for seed, s in net["seeds"].items()]
     held = {k: None for _, _, s, _ in rows for k in s["numbers"]}
     metrics = list(spec.key_numbers(load_problem(problem), held))                 # the score, the guards, the control floor
@@ -235,7 +411,9 @@ def checks(problem: str) -> List[Tuple[str, str]]:
     try:
         idx, nets = _registered(problem)
         name = idx.get("champion")
-        if name:
+        if name and nets[name].get("recipe_open"):               # declared without a recipe: said, not failed (nothing to compare with)
+            out.append((f"champion recipe: open for {name} (the base config does not give it yet: {' '.join(str(nets[name]['recipe_open']).split())[:200]})", ""))
+        elif name:
             champ = nets[name]
             config = read_json(_config_path(problem))
             named = _named(config)
@@ -305,10 +483,12 @@ def _record(problem: str, facts: Dict[str, Any], role: str) -> List[str]:
     if os.path.isfile(drawing):
         shutil.copyfile(drawing, os.path.join(folder, "architecture.svg"))
     idx_path = os.path.join(base, "champions.json")
-    try:
-        idx = read_json(idx_path)
-    except (OSError, ValueError):
-        idx = {"champion": None, "comparison": [], "history": []}
+    idx = {"champion": None, "comparison": [], "history": []}
+    if os.path.exists(idx_path):                                 # a file that cannot be read is no empty one: the history is in it
+        try:
+            idx = read_json(idx_path)
+        except (OSError, ValueError) as e:
+            raise ResearchError(f"{rel(idx_path)} cannot be read ({type(e).__name__}: {e})") from None
     if role == "champion":
         if idx.get("champion") and idx["champion"] != facts["name"]:
             idx["comparison"] = [idx["champion"]] + [c for c in idx["comparison"] if c != idx["champion"]]
@@ -395,95 +575,120 @@ def _judged_again(problem: str, exp_id: str, arm: str, stored: Dict[str, Any]) -
                             f"`research judge {problem} {exp_id} --write`")
 
 
-def adopt(problem: str, exp_id: str, arm: str, decision: str, by_hand: str = "", tolerance: Optional[float] = None, commit: bool = True,
-          recipe: Optional[str] = None) -> Dict[str, Any]:
-    if decision not in gates.decided(problem):
-        raise ResearchError(f"{decision} is not a decided decision of {problem}: adopting a champion is the owner's decision")
-    root = repo()
-    p = load_problem(problem)
-    tag = f"{p['tag_prefix']}/{exp_id}"
-    snap = gitio.tag_commit(root, tag)
-    if not snap:
-        raise ResearchError(f"{exp_id} has no snapshot {tag}")
-    card = dict(load_card(problem, exp_id, at=snap), seeds=load_card(problem, exp_id)["seeds"])
-    verdict = read_json(os.path.join(experiment_dir(problem, exp_id), "verdict.json"))
-    v = verdict.get("arms", {}).get(arm, {}).get("verdict")
-    if v != "KEEP" and not by_hand:
-        raise ResearchError(f"the verdict of {exp_id}.{arm} is {v}: only a KEEP is adopted (or by hand, with a reason)")
+def _said(reviewed: Optional[Dict[str, Any]]) -> str:
+    """the part of a champion's `how` that a review of what is declared adds (a stale one adds nothing)"""
+    return f", review {reviewed.get('verdict')}" if reviewed and not reviewed.get("stale") else ""
+
+
+def open_recipe(problem: str) -> str:
+    """why the registered champion's recipe is open, '' when it is not (or nothing readable is registered)"""
+    try:
+        idx, nets = _registered(problem)
+        return str(nets[idx["champion"]].get("recipe_open") or "") if idx.get("champion") else ""
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+
+
+def _base_settings(problem: str, arm: Dict[str, Any], recipe: Optional[str], rids: List[str]) -> Tuple[Dict[str, Any], str]:
+    """-> (what the adoption writes into the base config, why the base config stays as it is, '' when it takes the settings). A wrong
+    --recipe is refused; the state of the files is not"""
     cfg_path = _config_path(problem)
-    _committed(cfg_path)
-    base = read_json(cfg_path)
-    settings, more = _adopted_settings(card["arms"][arm], base, recipe)
-    rids = [f"{exp_id}.{arm}_s{s}" for s in card["seeds"]]
-    _run_folders(problem, rids)
+    base, dirty = _base_config(problem)
+    took = _weight_settings(arm.get("set", {}), _named(base))
+    if recipe is None and took:
+        return {}, f"the arm takes weights from a run ({', '.join(took)}) and no --recipe says what a run of the base config needs instead"
+    settings, more = _adopted_settings(arm, base, recipe)
+    if dirty:
+        return {}, f"{rel(cfg_path)} had changes that are not committed"
     differ = _differ_from_runs(spec.merged(base, settings), [spec.merged(_run_config(problem, r), more) for r in rids], _named(base))
     if differ:
-        raise ResearchError(f"the base config after this adoption would not be what the runs of {exp_id}.{arm} ran ({'; '.join(differ)}): name "
-                            "in --recipe each setting in which the new base config is right, or run the arm on today's base config")
+        return {}, f"the base config with the arm's settings is not what its runs ran: {'; '.join(differ[:5])}"
+    return settings, ""
+
+
+def adopt(problem: str, exp_id: str, arm: str, decision: str = "", by_hand: str = "", tolerance: Optional[float] = None, commit: bool = True,
+          recipe: Optional[str] = None) -> Dict[str, Any]:
+    if decision and decision not in gates.decided(problem):
+        raise ResearchError(f"{decision} is not a decided decision of {problem}")
+    root = repo()
+    p = load_problem(problem)
+    card = _card(problem, exp_id)
+    if arm not in card["arms"]:
+        raise ResearchError(f"{exp_id} has no arm {arm}")
+    if by_hand and not decision:
+        raise ResearchError("an adoption by hand is a case of doubt: the owner's, with --decision D<n>")
+    v = _judged(problem, exp_id, arm, card)["verdict"]           # also by hand: nothing is declared without a verdict over its seeds
+    if v != "KEEP" and not by_hand:
+        raise ResearchError(f"the verdict of {exp_id}.{arm} is {v}: only a KEEP is adopted on it; anything else is the owner's "
+                            "(--decision D<n> --by-hand <reason>)")
+    _warrant(problem, exp_id, arm, card, decision)
+    rids = [f"{exp_id}.{arm}_s{s}" for s in card["seeds"]]
+    _run_folders(problem, rids)
+    verdict = _verdict(problem, exp_id)
     if not by_hand:                                              # an adoption by hand rests on its reason, not on the verdict
         _judged_again(problem, exp_id, arm, verdict)
+    cfg_path = _config_path(problem)
+    settings, recipe_open = _base_settings(problem, card["arms"][arm], recipe, rids)
     tol = p["evaluate"].get("anchor_tolerance", 0.0) if tolerance is None else tolerance
-    saved, done = _saved([cfg_path] + _champion_files(problem, f"{exp_id}.{arm}")), False
+    touched = [] if recipe_open else [cfg_path]
+    saved, done = _saved(touched + _champion_files(problem, f"{exp_id}.{arm}")), False
     try:
-        write_json(cfg_path, spec.merged(read_json(cfg_path), settings))  # the code is committed (start checks it): these settings become the defaults
+        if not recipe_open:                                      # the code is committed (start checks it): these settings become the defaults
+            write_json(cfg_path, spec.merged(read_json(cfg_path), settings))
         checked = _anchor(problem, rids, tol) + "; the new defaults themselves were not run (a run of the base config shows them)"
+        warrant, reviewed = _warrant(problem, exp_id, arm, card, decision)        # still so after the minutes of the anchor
         accepted = verdict.get("rule_changed")
-        how = f"by hand: {by_hand}" if by_hand else "verdict KEEP"
+        how = f"by hand: {by_hand}" if by_hand else "verdict KEEP" + _said(reviewed)
         if accepted and not by_hand:
             how += f", judged by today's rule under {accepted.get('decision')}: {accepted.get('reason')}"
-        facts = _facts(problem, exp_id, arm, card, decision, how)
-        facts["recipe"] = _as_recipe(read_json(cfg_path))
+        facts = _facts(problem, exp_id, arm, card, warrant, how)
+        facts["review"] = reviewed
+        facts["recipe"] = None if recipe_open else _as_recipe(read_json(cfg_path))
+        if recipe_open:
+            facts.update(recipe_open=recipe_open, **({"recipe_given": recipe} if recipe is not None else {}))
         written = _record(problem, facts, "champion")
-        paths_c = sorted({rel(cfg_path)} | {rel(x) for x in written})
-        c = gitio.commit_paths(root, paths_c, f"adopt {exp_id}.{arm} ({problem}) as champion under {decision}\n\n{facts['how']}; the settings of {tag} "
-                                              f"written as the defaults of the base config: {json.dumps(settings)}\n{checked}") if commit else ""
+        paths_c = sorted({rel(x) for x in touched + written})
+        said = f"the base config is unchanged, the recipe is open: {recipe_open}" if recipe_open else \
+            f"the settings of {facts['tag']} written as the defaults of the base config: {json.dumps(settings)}"
+        c = gitio.commit_paths(root, paths_c, f"adopt {exp_id}.{arm} ({problem}) as champion on {warrant}\n\n{how}; {said}\n{checked}") if commit else ""
         done = True
     finally:
         if not done:                                                            # whatever stopped it before the commit: the working tree as it was
             _put_back(saved)
-    return {"champion": facts["name"], "settings": settings, "commit": c}
+    return {"champion": facts["name"], "declared_on": warrant, "settings": settings, "recipe_open": recipe_open, "commit": c}
 
 
 def register(problem: str, exp_id: str, arm: str, decision: str, role: str, commit: bool = True) -> Dict[str, Any]:
-    """the facts of a measured network (an experiment of kind measure) as champion or comparison network, on the owner's decision"""
+    """the facts of a measured network (an experiment of kind measure) as champion or comparison network, on an accepting review
+    (decision '') or the owner's decision"""
     if role not in ("champion", "comparison"):
         raise ResearchError("role: champion or comparison")
-    if decision not in gates.decided(problem):
-        raise ResearchError(f"{decision} is not a decided decision of {problem}")
-    p = load_problem(problem)
-    snap = gitio.tag_commit(repo(), f"{p['tag_prefix']}/{exp_id}")
-    if not snap:
-        raise ResearchError(f"{exp_id} has no snapshot {p['tag_prefix']}/{exp_id}: only a started measurement is registered")
-    card = load_card(problem, exp_id, at=snap)
+    card = _card(problem, exp_id)
     if card.get("kind") != "measure":
         raise ResearchError(f"{exp_id} is not a measurement: a compared arm becomes champion through adopt")
-    try:
-        verdict = read_json(os.path.join(experiment_dir(problem, exp_id), "verdict.json"))
-    except (OSError, ValueError):
-        verdict = {}
-    if verdict.get("verdict") != "DONE" or arm not in verdict.get("arms", {}):
-        raise ResearchError(f"{exp_id} has no DONE verdict with the arm {arm}: `research judge {problem} {exp_id} --write` first")
+    _judged(problem, exp_id, arm, card)
+    warrant, reviewed = _warrant(problem, exp_id, arm, card, decision)
     _run_folders(problem, [f"{exp_id}.{arm}_s{s}" for s in card["seeds"]])
     cfg_path = _config_path(problem)
     index = os.path.join(champions_dir(problem), "champions.json")
-    if role == "champion":
-        _committed(cfg_path)
-    elif os.path.isfile(index) and read_json(index).get("champion") == f"{exp_id}.{arm}":
+    if role == "comparison" and os.path.isfile(index) and read_json(index).get("champion") == f"{exp_id}.{arm}":
         raise ResearchError(f"{exp_id}.{arm} is the champion: registered as a comparison network it would lose its recipe")
     saved, done = _saved(_champion_files(problem, f"{exp_id}.{arm}")), False
     try:
-        facts = _facts(problem, exp_id, arm, card, decision, f"registered as {role}")
-        if role == "champion":                                   # the base config is the champion's recipe: it must say what these runs ran
-            base = read_json(cfg_path)
-            facts["recipe"] = _as_recipe(base)
-            differ = _differ_from_runs(facts["recipe"], [s["config"] for s in facts["seeds"].values()], _named(base))
-            if differ:
-                raise ResearchError(f"the base config of {problem} is not what the runs of {exp_id}.{arm} ran ({'; '.join(differ)}): commit the "
-                                    "champion's settings to it first, then register")
+        facts = _facts(problem, exp_id, arm, card, warrant, f"registered as {role}" + _said(reviewed))
+        facts["review"] = reviewed
+        if role == "champion":                                   # the base config is the champion's recipe where it says what these runs ran
+            base, dirty = _base_config(problem)
+            differ = _differ_from_runs(_as_recipe(base), [s["config"] for s in facts["seeds"].values()], _named(base))
+            recipe_open = f"{rel(cfg_path)} had changes that are not committed" if dirty else \
+                f"the base config is not what these runs ran: {'; '.join(differ[:5])}" if differ else ""
+            facts["recipe"] = None if recipe_open else _as_recipe(base)
+            if recipe_open:
+                facts["recipe_open"] = recipe_open
         written = _record(problem, facts, role)
-        c = gitio.commit_paths(repo(), [rel(x) for x in written], f"register {exp_id}.{arm} ({problem}) as {role} under {decision}") if commit else ""
+        c = gitio.commit_paths(repo(), [rel(x) for x in written], f"register {exp_id}.{arm} ({problem}) as {role} on {warrant}") if commit else ""
         done = True
     finally:
         if not done:
             _put_back(saved)
-    return {"name": facts["name"], "role": role, "commit": c}
+    return {"name": facts["name"], "role": role, "declared_on": warrant, "recipe_open": facts.get("recipe_open", ""), "commit": c}
