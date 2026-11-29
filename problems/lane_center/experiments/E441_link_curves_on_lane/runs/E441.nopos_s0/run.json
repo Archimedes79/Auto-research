@@ -1,0 +1,44 @@
+{
+ "run": "E441.nopos_s0",
+ "problem": "lane_center",
+ "experiment": "E441",
+ "arm": "nopos",
+ "seed": 0,
+ "commit": "1cd52f3cfd8f2ea5f7fc47cb118b47ee294071cc",
+ "tag": "lane_center/E441",
+ "steps": {
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 1577.4,
+   "log": "stage2.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 4800,
+   "gpu_free_mb": 10625
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 148.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 5811
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 150.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 21:06:40",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 21:07:11",
+ "ended": "2026-11-29 22:54:14"
+}

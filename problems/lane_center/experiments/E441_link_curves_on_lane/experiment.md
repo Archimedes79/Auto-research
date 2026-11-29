@@ -103,4 +103,45 @@ inside the loss) unchanged: the labels still match tokens to GT nodes; the next 
 - After: `research judge`, `lateral_eval` of the four runs (and of `E436.champ`, done).
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Verdict (`research judge`, 2026-11-29, VAL, 22 scenes, 2 seeds; the judge warns that a scene bootstrap is narrow below about 30 scenes):
+- `curves` TIE: topo F1 +0.0025 pooled (interval [-0.0003, +0.0051]; seeds +0.0015 / +0.0034). One guard broken: junction F1 -0.0102 pooled
+  (band 0.01; seeds -0.0125 / -0.0080; the champion's own two seeds differ by 0.0124). The other guards hold (F1@1.0 +0.0006 / +0.0032, lanes found
+  -0.0007 / +0.0061, duplicates +0.0005 / +0.0050, vertices per 100 m -0.01 / +0.01).
+- `nopos` CUT: topo F1 -0.0124 pooled (interval [-0.0182, -0.0074]; seeds -0.0149 / -0.0099); guards broken: junction F1 -0.0469, vertices per
+  100 m +2.36.
+- The prediction (both arms TIE, no guard broken): the TIE hit for `curves`, missed for `nopos`; "no guard broken" missed for both.
+
+Mechanism (`evaluation/lateral_eval.py`, VAL, seed 0 / seed 1):
+- `curves` minus `nopos`, the drawn links' curves between the node head's positions and headings: median -0.1023 / -0.0967 m (bar -0.010), within
+  0.15 m +0.114 / +0.108 (bar +0.010): hit. Links drawn: 155413 / 158308 against 165962 / 166574.
+- `curves` minus `nopos`, the node head's per-node median across the line: -0.0973 / -0.0923 m (bar -0.005): hit.
+- `nopos` against `champ`, the node head's median: 0.3300 / 0.3223 m against 0.2440 / 0.2446 (+0.0860 / +0.0777, bar +0.010): REFUTED. Dropping
+  the point loss costs much more within 3000 steps than predicted, so most of the gain of `curves` over `nopos` is the recovery of that cost. The
+  refutation clause fires on this count.
+- Read against the champion directly (no card bar), `curves` puts the node head closer to the line than the point loss did: per node 0.2327 / 0.2300
+  m against 0.2440 / 0.2446 (-0.011 / -0.015; along an axis 0.215 / 0.212 against 0.226 / 0.226, on diagonals 0.431 / 0.419 against 0.441 / 0.430);
+  the drawn curves 0.2565 / 0.2569 against 0.2745 / 0.2779 (-0.018 / -0.021), within 0.15 m 0.334 / 0.330 against 0.317 / 0.313, above 0.5 m
+  0.291 / 0.290 against 0.307 / 0.308.
+- After the map snap (the delivered positions) the gain is small, as predicted: the delivered nodes 0.2125 / 0.2078 against 0.2141 / 0.2101 m, the
+  delivered curves 0.2308 / 0.2269 against 0.2337 / 0.2295 m (-0.003 / -0.003). `snap_along` median 0.173 / 0.159 against 0.197 / 0.200 m (events
+  0.211 / 0.208 against 0.216 / 0.219); unlinked 0.00004 / 0.00009.
+- The logged `curve` fell on both seeds: the mean of steps 1 - 200 0.389 / 0.440, of steps 2801 - 3000 0.315 / 0.413.
+- Reported beside it: F1@0.5 +0.0027 / +0.0027, heading error -0.32 / -0.17 deg; GT-node coverage at step 3000 0.983 / 0.982 (E438 0.982 / 0.982),
+  nearest-token distance 0.841 / 0.774 m (E438 0.854 / 0.793).
+- Junctions: precision falls (0.2183 / 0.2061 against 0.2303 / 0.2152), recall holds (0.5747 / 0.6135 against 0.5747 / 0.5982). The graph has more
+  points of degree 3 or more where the GT has no junction (the scorer matches junction points within 3 m, so this is not an along-line shift of the
+  event nodes). `nopos` shows the same pattern four times stronger (precision -0.048 / -0.041, recall +0.033 / +0.012).
+- Cost: no run was timed on a quiet host (`cost.quiet` 0). The change is a training loss and adds nothing at inference. The s/step of the logs
+  (0.39 against 0.51) ran under different loads and measures nothing.
+
+What it means: without any node position target, a loss on the links' curves puts the node head closer to the lane centre than the champion's point
+loss (about 0.01 m per node, about 0.02 m per drawn link). The graph stays the same inside the band (topo F1 +0.0025, F1@0.5 +0.003, heading
+-0.2 to -0.3 deg). D177's claim holds for stage 2: the GT's lines suffice for the positions. The one cost is false junctions: junction F1 -0.010,
+through precision. Dropping the point loss alone creates them four times as strongly, and the curves remove about four fifths of that. The cause is not
+tested. A likely one: without a target point per cell, neighbouring tokens drift so that extra short links make small forks; the read-out keeps a
+second successor more often.
+
+Per the card: a TIE with a broken guard (by 0.0002 pooled) and with the mechanism's null clause refuted is not the case "candidate for the base".
+Nothing was adopted. The owner decides (D171, D177 (5)): the curves as the base now, with the junction cost named, or a junction step first. What
+follows from D177: the false forks (the read-out's second successors at the false junction points, counted per frame), then the link and type labels
+from the GT lines, and the section-to-map assignment at link level.
