@@ -30,13 +30,6 @@ def foreign_code(tmp: str, root: str, env: dict, snap: str, rec_a0: str) -> None
                     dict(as_step, PYTHONPATH=os.pathsep.join([ahead, module_path(code, "toy")])), ok=(1,)).stderr
         assert said in leaked and named in leaked and open(rec_a0, "rb").read() == record, (ahead, leaked)
     assert sorted(glob.glob(os.path.join(run_a0, "eval", "**"), recursive=True)) == stored, "a refusal before the evaluation stores nothing"
-    # before a step of the problem the worker asks where the packages resolve for it (snapcheck.py): the snapshot alone passes, another tree
-    # ahead of it is named
-    where = [sys.executable, "-P", os.path.join(core, "research", "snapcheck.py"), code, "toy"]
-    assert sh(where, toy_code, dict(as_step, PYTHONPATH=module_path(code, "toy"))).stdout.strip() == "[]"
-    ahead = sh(where, toy_code, dict(as_step, PYTHONPATH=os.pathsep.join([core, module_path(code, "toy")])), ok=(1,)).stdout
-    assert f"research: {os.path.join(core, 'research', '__init__.py')}" in ahead \
-        and f"Evaluation: {os.path.join(core, 'Evaluation')}" in ahead, ahead
     # a module that only the working tree has is not importable from a step: not on the step's module path, and not with the working tree's
     # roots behind it either (a package is bound to one folder); ahead of it, it would be - the probe sees a leak when there is one
     only = os.path.join(root, "problems", "toy", "net", "model", "only_in_work.py")
@@ -79,8 +72,8 @@ def foreign_code(tmp: str, root: str, env: dict, snap: str, rec_a0: str) -> None
 
 
 def installed(tmp: str, root: str, env: dict, quick: dict) -> None:
-    """a step whose interpreter finds the core of the working tree ahead of the snapshot's (here: a .pth file of the user's site, as an
-    install leaves one) fails before it starts, with the place named"""
+    """a run whose interpreter finds the core of the working tree ahead of the snapshot's (here: a .pth file of the user's site, as an
+    install leaves one) gets no number: its evaluation step refuses, with the place named, and writes no result"""
     userbase = os.path.join(tmp, "userbase")
     site_dir = sh([sys.executable, "-c", "import site; print(site.getusersitepackages() if site.ENABLE_USER_SITE else '')"], tmp,
                   dict(env, PYTHONUSERBASE=userbase)).stdout.strip()
@@ -92,11 +85,13 @@ def installed(tmp: str, root: str, env: dict, quick: dict) -> None:
     write_card(root, e9, {"id": "E9", "title": "installed", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0],
                           "arms": {"m": {"set": quick}}})
     research(["start", "toy", "E9"], dict(env, PYTHONUSERBASE=userbase))
-    assert wait(root, e9, ["E9.m_s0"], seconds=120) == {"E9.m_s0": "failed"}, run_trace(tmp, root, e9, "E9.m_s0")
-    first = json.load(open(rec_path(root, e9, "E9.m_s0", "run.json"), encoding="utf-8"))["steps"]["prepare"]
-    assert first["status"] == "failed" and "outside its snapshot" in first["why"] \
-        and os.path.join(root, "autoresearch", "research") in first["why"], first
-    say("a step whose interpreter would import the core from outside the snapshot (an install's .pth) fails before it starts")
+    assert wait(root, e9, ["E9.m_s0"], seconds=300) == {"E9.m_s0": "failed"}, run_trace(tmp, root, e9, "E9.m_s0")
+    steps = json.load(open(rec_path(root, e9, "E9.m_s0", "run.json"), encoding="utf-8"))["steps"]
+    said = open(os.path.join(tmp, "runs", "toy", "E9.m_s0", "evaluate.log"), encoding="utf-8").read()
+    assert steps["train"]["status"] == "ok" and steps["evaluate"]["status"] == "failed", steps
+    assert "outside its snapshot" in said and os.path.join(root, "autoresearch") + os.sep in said, said[-1500:]
+    assert not os.path.exists(rec_path(root, e9, "E9.m_s0", "result.json")), "no number from code outside the snapshot"
+    say("a run whose interpreter imports the core from outside the snapshot (an install's .pth) gets no number: its evaluation refuses")
 
 
 def wrong_way(tmp: str, root: str, env: dict, quick: dict) -> None:

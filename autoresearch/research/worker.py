@@ -1,9 +1,8 @@
 """The worker of one run: its steps in order, from the run's snapshot, never from the working tree.
 
 The code is the snapshot commit unpacked once per commit into <runs>/<problem>/_code/<commit>/. A step is a command of problem.json (its
-words may name {python} {config} {run_dir} {data} {runs} {seed}) or the core's evaluation step. Before a step of the problem starts, its
-interpreter is asked where the problem's package and the shared ones resolve (`foreign`, snapcheck.py): a place outside the snapshot fails
-the step.
+words may name {python} {config} {run_dir} {data} {runs} {seed}) or the core's evaluation step, which refuses to score with code from
+outside the snapshot (snapcheck.py).
 A GPU step waits for as many of the machine's GPU slots as its `gpus` (`gpu_slots`); on a machine with several GPUs a step of one GPU sees
 the device of its slot (`gpu_env`); a step that declares a memory need (`spec.gpu_need`) then takes that memory as slots of its GPU and
 starts once it is also free now (`gpu_memory`). On a machine whose file names a `step_prefix` (a scheduler: `["srun", "--gpus={gpus}"]`) a
@@ -28,7 +27,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tupl
 
 from research import gitio, records, spec
 from research.launch import SNAPSHOT_PATHS
-from research.paths import (CORE, ResearchError, child_env, core_step, expand, experiment_dir, interpreter, machine, module_path, parse_run,
+from research.paths import (ResearchError, child_env, core_step, expand, experiment_dir, interpreter, machine, module_path, parse_run,
                             read_json, rel, repo, run_dir, runs_root, state_dir, write_json)
 
 EXIT_STOPPED = 75
@@ -446,23 +445,6 @@ class Worker:
         return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path),
                 **({"why": reason} if reason else {})}
 
-    def foreign(self, cmd: List[str], code: str, p: Dict[str, Any]) -> List[str]:
-        """where the step's interpreter, with the step's environment and folder, finds the problem's package and the shared ones outside the
-        snapshot (snapcheck.py of this core, so it serves every snapshot); [] for a command that is not the problem's interpreter"""
-        python = interpreter(p["python"])
-        if not cmd or cmd[0] != python:
-            return []
-        try:
-            r = subprocess.run([python, "-P", os.path.join(CORE, "research", "snapcheck.py"), code, self.problem],
-                               cwd=os.path.join(code, "problems", self.problem), env=self.env(code), capture_output=True,
-                               text=True, timeout=300)
-        except subprocess.TimeoutExpired:
-            return ["the check did not end within 300 s"]
-        try:
-            return [] if r.returncode == 0 else list(json.loads(r.stdout)) or ["(none named)"]
-        except ValueError:
-            return [f"the check did not run: {r.stderr.strip()[-500:]}"]
-
     def wait_needs(self, card_needs: Dict[str, str]) -> str:
         """'' when every run this one needs is finished, else why it cannot go on (see `needed`)"""
         for key, ref in card_needs.items():
@@ -545,11 +527,7 @@ class Worker:
             if not self.test:
                 self.run["steps"][name] = {"status": "running", "since": time.strftime("%Y-%m-%d %H:%M:%S")}
                 self.save()
-            # the evaluation step checks what it loaded itself
-            foreign = self.foreign(cmd, code, p) if step["run"] != "evaluate" else []
-            if foreign:
-                res = {"status": "failed", "why": f"the step could import code outside its snapshot: {'; '.join(foreign[:5])}"}
-            elif step.get("gpus", 0) > 0:
+            if step.get("gpus", 0) > 0:
                 try:
                     with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
                         need = spec.gpu_need(cfg, name, step)
