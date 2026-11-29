@@ -22,11 +22,10 @@ import time
 from contextlib import contextmanager, nullcontext
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from research import spec
+from research import gitio, records, spec
 from research.launch import SNAPSHOT_PATHS
-from research.paths import (CORE, ResearchError, child_env, core_step, expand, interpreter, machine, module_path, read_json, record_dir, repo, run_dir,
-                            runs_root, state_dir, write_json)
-from research import gitio
+from research.paths import (CORE, ResearchError, child_env, core_step, expand, experiment_dir, interpreter, machine, module_path, parse_run, read_json,
+                            rel, repo, run_dir, runs_root, state_dir, write_json)
 
 EXIT_STOPPED = 75
 BEAT_S = 15
@@ -307,7 +306,7 @@ class Kill:
 class Worker:
     def __init__(self, problem: str, rid: str, test: bool = False):
         self.problem, self.rid, self.test = problem, rid, test
-        self.rec = record_dir(problem, rid)
+        self.rec = records.opened(problem, rid)                  # the run root's records: a worker never writes into a checkout
         self.out = run_dir(problem, rid)
         self.run_path = os.path.join(self.rec, "run.json")
         self.run = read_json(self.run_path)
@@ -410,11 +409,10 @@ class Worker:
         """'' when every run this one needs is finished, else why it cannot go on (see `needed`)"""
         for key, ref in card_needs.items():
             other = f"{ref}_s{self.run['seed']}"
-            path = os.path.join(record_dir(self.problem, other), "run.json")
             while True:
                 try:
-                    st = read_json(path).get("status")
-                except (OSError, ValueError):
+                    st = read_json(records.path(self.problem, other, "run.json")).get("status")
+                except (OSError, ValueError, ResearchError):
                     st = "missing"
                 why = needed(other, st, self.stop_requested())
                 if why is None:
@@ -450,15 +448,16 @@ class Worker:
                 os.replace(path, f"{path}.{int(time.time())}")
 
     def _main(self) -> int:
-        if self.test and os.path.exists(os.path.join(self.rec, "test.json")):     # before any step: the evaluation step refuses too
+        if self.test and records.exists(self.problem, self.rid, "test.json"):     # before any step: the evaluation step refuses too
             raise ResearchError(f"{self.rid} has a TEST result already: a run's TEST is used once")
         self._rotate(self.out, ("CONTROL", "STOPPED", "STOP_REQUESTED"))
         code = ensure_code(self.problem, self.run["commit"])
         p = read_json(os.path.join(code, "problems", self.problem, "problem.json"))
         for d in sorted({s.get("dir", "") for s in p["steps"].values()} - {""}):
             self._rotate(os.path.join(self.out, d), ("CONTROL", "STOPPED"))
-        card = spec.parse_card(open(os.path.join(self.rec, "..", "..", "experiment.md"), encoding="utf-8").read())
-        frozen = spec.parse_card(gitio.show(repo(), self.run["commit"], os.path.relpath(os.path.join(self.rec, "..", "..", "experiment.md"), repo()).replace(os.sep, "/")))
+        card_path = os.path.join(experiment_dir(self.problem, parse_run(self.rid)[0]), "experiment.md")
+        card = spec.parse_card(open(card_path, encoding="utf-8").read())
+        frozen = spec.parse_card(gitio.show(repo(), self.run["commit"], rel(card_path)))
         if not spec.same_rule(frozen, card):
             raise ResearchError("the card in the working tree is not the card of the snapshot: the run follows the snapshot, and so must the records")
         self.split = p["holdout"][0] if self.test else spec.split_of(frozen, p)

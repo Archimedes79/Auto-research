@@ -34,7 +34,7 @@ import time
 import tokenize
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from research import gates, gitio, spec
+from research import gates, gitio, records, spec
 from research.launch import load_card, load_problem
 from research.paths import (CORE, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, read_json, record_dir, rel, repo, runs_root,
                             write_json)
@@ -114,7 +114,7 @@ def _results(problem: str, runs: Dict[str, str]) -> Tuple[Dict[str, Dict[str, An
     got, missing, killed = {}, [], []
     for seed, rid in runs.items():
         try:
-            run = read_json(os.path.join(record_dir(problem, rid), "run.json"))
+            run = read_json(records.path(problem, rid, "run.json"))
         except (OSError, ValueError, ResearchError):
             missing.append(f"{rid} (not started)")
             continue
@@ -123,7 +123,7 @@ def _results(problem: str, runs: Dict[str, str]) -> Tuple[Dict[str, Dict[str, An
             killed.append(f"{rid} ({why})")
             continue
         try:
-            res = read_json(os.path.join(record_dir(problem, rid), "result.json"))
+            res = read_json(records.path(problem, rid, "result.json"))
         except (OSError, ValueError):
             res = None
         if run.get("status") != "ok" or res is None:
@@ -394,9 +394,11 @@ def measure(problem: str, card: Dict[str, Any], p: Dict[str, Any], tag: str, com
 
 
 def write(problem: str, exp_id: str, verdict: Dict[str, Any], commit: bool = True) -> str:
-    """verdict.json, the ledger, and one commit of the experiment's records; -> the commit ('' when not committed)"""
+    """the experiment's run records copied from the run root into git (records.archive), verdict.json, the ledger, and one commit of the
+    experiment's records; -> the commit ('' when not committed)"""
     from research import index
     folder = experiment_dir(problem, exp_id)
+    records.archive(problem, records.runs(problem, exp_id))
     write_json(os.path.join(folder, "verdict.json"), verdict)
     ledger = index.write(problem)
     if not commit:

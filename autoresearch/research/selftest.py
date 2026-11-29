@@ -671,13 +671,20 @@ def write_card(root: str, folder: str, card: dict) -> None:
         f.write(card_text(card))
 
 
+def rec_path(root: str, folder: str, rid: str, name: str) -> str:
+    """a run's record as research/records.py finds it: in the run root (<tmp>/runs/<problem>/_records/E###_slug/runs/<run>/, the layout of
+    the checkout) while it is there, else in git"""
+    live = os.path.join(os.path.dirname(root), "runs", folder.split("/")[1], "_records", os.path.basename(folder), "runs", rid)
+    return os.path.join(live if os.path.isfile(os.path.join(live, "run.json")) else os.path.join(root, folder, "runs", rid), name)
+
+
 def wait(root: str, folder: str, rids, states=("ok", "failed", "killed", "stopped"), seconds=900) -> dict:
     end = time.time() + seconds
     got = {}
     while time.time() < end:
         for rid in rids:
             try:
-                got[rid] = json.load(open(os.path.join(root, folder, "runs", rid, "run.json"), encoding="utf-8"))["status"]
+                got[rid] = json.load(open(rec_path(root, folder, rid, "run.json"), encoding="utf-8"))["status"]
             except (OSError, ValueError, KeyError):
                 got[rid] = "none"
         if all(s in states for s in got.values()):
@@ -689,7 +696,7 @@ def wait(root: str, folder: str, rids, states=("ok", "failed", "killed", "stoppe
 def run_trace(tmp: str, root: str, folder: str, rid: str) -> str:
     """what a failed run left: its record and the tails of its logs (for an assertion message)"""
     out = []
-    for path in [os.path.join(root, folder, "runs", rid, "run.json")] + sorted(glob.glob(os.path.join(tmp, "runs", "toy", rid, "*.log"))):
+    for path in [rec_path(root, folder, rid, "run.json")] + sorted(glob.glob(os.path.join(tmp, "runs", "toy", rid, "*.log"))):
         try:
             out.append(f"--- {os.path.basename(path)}\n" + open(path, encoding="utf-8", errors="replace").read()[-1500:])
         except OSError as e:
@@ -757,7 +764,8 @@ def chain(tmp: str) -> None:
     open(net_py, "a", encoding="utf-8").write("raise RuntimeError('the working tree was imported')\n")
     st = wait(root, e1, started["started"])
     assert set(st.values()) == {"ok"}, (st, run_trace(tmp, root, e1, "E1.c_s0"))
-    rec_a0 = os.path.join(root, e1, "runs", "E1.a_s0", "result.json")
+    rec_a0 = rec_path(root, e1, "E1.a_s0", "result.json")
+    assert "_records" in rec_a0 and not os.path.exists(os.path.join(root, e1, "runs")), "the records stay in the run root until the verdict"
     res = json.load(open(rec_a0))
     assert res["identity"]["commit"] == snap and res["split"] == "val" and res["frames"] == 160 and "seg.iou" in res["numbers"], res
     say(f"start: one snapshot {started['tag']}, four runs from it while the working tree's network raises, results (E1.a_s0 IoU {res['score']['value']:.3f})")
@@ -793,7 +801,8 @@ def chain(tmp: str) -> None:
     assert by_hand["rule_changed"] == {"changed": ["judge.standard"], "reason": "the selftest accepts it", "decision": "D1"}, by_hand.get("rule_changed")
     assert by_hand["judge_code"]["rule"] != v["judge_code"]["rule"] and by_hand["arms"]["a"]["gain"] == arm["gain"]
     log = subprocess.run(["git", "log", "-1", "--name-only", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
-    assert "verdict" in log and "problems/toy/ledger.csv" in log and "verdict.json" in log, log
+    assert "verdict" in log and "problems/toy/ledger.csv" in log and "verdict.json" in log and "runs/E1.a_s0/result.json" in log, log
+    assert open(os.path.join(root, e1, "runs", "E1.a_s0", "result.json"), "rb").read() == open(rec_a0, "rb").read(), "the verdict's commit holds the records"
     assert json.loads(research(["index", "toy", "--check"], env).stdout)["current"]
     say(f"judge: {arm['verdict']} (gain {arm['gain']:+.3f} [{arm['interval'][0]:+.3f}, {arm['interval'][1]:+.3f}]), verdict.json, ledger, one commit; "
         "a standard rule other than the snapshot's refuses, by hand it judges with the reason in the verdict")
@@ -898,7 +907,7 @@ def chain(tmp: str) -> None:
     st3 = wait(root, e3, json.loads(research(["start", "toy", "E3"], env).stdout)["started"])
     assert st3 == {"E3.k_s0": "killed"}, st3
     assert wait(root, e5, ["E5.s_s0"], seconds=120) == {"E5.s_s0": "killed"}, run_trace(tmp, root, e5, "E5.s_s0")
-    s5 = json.load(open(os.path.join(root, e5, "runs", "E5.s_s0", "run.json")))["steps"]["stage"]
+    s5 = json.load(open(rec_path(root, e5, "E5.s_s0", "run.json")))["steps"]["stage"]
     assert s5["exit"] == 75 and "at step 20" in s5["why"], s5
     say("a kill rule stops the training and marks the run killed; also on a later row, in a step's own folder (log.jsonl and CONTROL there)")
     write_card(root, e4, {"id": "E4", "title": "long", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0],
@@ -966,7 +975,7 @@ def chain(tmp: str) -> None:
     assert "GUARD OPEN handed" in with_row["handed"] and "REFUSED set 'test': not one of" in with_row["handed"], with_row["handed"]
     assert "the holdout gate is" not in with_row["handed"] and "is a holdout split" not in with_row["handed"], with_row["handed"]
     assert "set 'test': not one of" in in_step and not any(t in in_step for t in ("TEST refused", "is a holdout split", "the holdout gate is")), in_step   # the step hands the gate over itself
-    assert not os.path.exists(os.path.join(root, e1, "runs", "E1.a_s0", "test.json"))
+    assert not any(os.path.exists(os.path.join(d, "test.json")) for d in (os.path.join(root, e1, "runs", "E1.a_s0"), os.path.dirname(rec_a0)))
     say("refused: an evaluation step by hand, TEST without a log row, a holdout read outside a TEST run, without the gate of the research core, with a gate of "
         "its own, or without a row of the TEST log; with all three the evaluation step opens it; a second TEST of a run (step and worker)")
     # the hook: a protected file without and with a grant
@@ -1072,7 +1081,7 @@ def chain(tmp: str) -> None:
     kept_top = {path: open(path, "rb").read() for path in (os.path.join(root, "champions", "toy", f) for f in ("champions.json", "README.md"))}
     refused = research(["register", "toy", "E4", "m", "--decision", "D1", "--role", "champion"], env, ok=(1,)).stderr
     assert "is not what the runs of E4.m ran" in refused and "steps: 300 in the config, 4000 in the runs" in refused, refused[-2000:]
-    ran = json.load(open(os.path.join(root, e4, "runs", "E4.m_s0", "config.json"), encoding="utf-8"))
+    ran = json.load(open(rec_path(root, e4, "E4.m_s0", "config.json"), encoding="utf-8"))
     own_keys = ("name", "seed", "out_root", "gpu_mb")
     json.dump(dict(json.loads(keep_base), **{k: v for k, v in ran.items() if k not in own_keys}), open(base_json, "w", encoding="utf-8"))
     as_champion = ["register", "toy", "E4", "m", "--decision", "D1", "--role", "champion", "--no-commit"]
@@ -1104,7 +1113,7 @@ def chain(tmp: str) -> None:
                           "arms": {"d": {"set": {"gpu_mb": {"one": 2}}}}, "steps": ["one", "all"]})
     research(["start", "toy", "E7"], dict(env, CUDA_VISIBLE_DEVICES="5,6"))
     assert wait(root, e7, ["E7.d_s0"], seconds=120) == {"E7.d_s0": "ok"}, run_trace(tmp, root, e7, "E7.d_s0")
-    steps = json.load(open(os.path.join(root, e7, "runs", "E7.d_s0", "run.json"), encoding="utf-8"))["steps"]
+    steps = json.load(open(rec_path(root, e7, "E7.d_s0", "run.json"), encoding="utf-8"))["steps"]
     seen = {name: open(os.path.join(runs, "E7.d_s0", f"{name}.txt")).read() for name in ("one", "all")}
     assert seen == {"one": "5", "all": "5,6"} and steps["one"]["gpu_device"] == "5" and "gpu_device" not in steps["all"], (seen, steps)
     assert "gpu_free_mb" in steps["one"] and "gpu_free_mb" not in steps["all"], steps       # the step with gpu_mb asked for the memory (null: no nvidia-smi)
@@ -1120,7 +1129,7 @@ def chain(tmp: str) -> None:
                           "arms": {"c": {"from": "E1.c"}, "a": {"set": {**quick, "steps": 300, "width": 12}}}, "rule": {"script": "judge.py", "boot": 250}})
     wait(root, e8, json.loads(research(["start", "toy", "E8"], env).stdout)["started"])
     # the control comes from E1 (`from`) with a record of before the engine's hash was kept: compared without it, with a warning, not INVALID
-    c_rec = os.path.join(root, e1, "runs", "E1.c_s0", "result.json")
+    c_rec = rec_path(root, e1, "E1.c_s0", "result.json")
     keep_c = open(c_rec, encoding="utf-8").read()
     older = json.loads(keep_c)
     older["evaluation"].pop("engine")
@@ -1220,7 +1229,7 @@ def installed(tmp: str, root: str, env: dict, quick: dict) -> None:
     write_card(root, e9, {"id": "E9", "title": "installed", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0], "arms": {"m": {"set": quick}}})
     research(["start", "toy", "E9"], dict(env, PYTHONUSERBASE=userbase))
     assert wait(root, e9, ["E9.m_s0"], seconds=120) == {"E9.m_s0": "failed"}, run_trace(tmp, root, e9, "E9.m_s0")
-    first = json.load(open(os.path.join(root, e9, "runs", "E9.m_s0", "run.json"), encoding="utf-8"))["steps"]["prepare"]
+    first = json.load(open(rec_path(root, e9, "E9.m_s0", "run.json"), encoding="utf-8"))["steps"]["prepare"]
     assert first["status"] == "failed" and "outside its snapshot" in first["why"] and os.path.join(root, "autoresearch", "research") in first["why"], first
     say("a step whose interpreter would import the core from outside the snapshot (an install's .pth) fails before it starts")
 
@@ -1245,7 +1254,7 @@ def wrong_way(tmp: str, root: str, env: dict, quick: dict) -> None:
         git("commit", "-qm", "the score read the right way again", "--", pj)
     assert wait(root, e11, started, seconds=300) == {"E11.m_s0": "failed"}, run_trace(tmp, root, e11, "E11.m_s0")
     log = open(os.path.join(tmp, "runs", "toy", "E11.m_s0", "evaluate.log"), encoding="utf-8").read()
-    assert "score.better is 'lower', but the metric says seg.iou is better when high" in log and not os.path.exists(os.path.join(root, e11, "runs", "E11.m_s0", "result.json")), log[-1500:]
+    assert "score.better is 'lower', but the metric says seg.iou is better when high" in log and not os.path.exists(rec_path(root, e11, "E11.m_s0", "result.json")), log[-1500:]
     v10 = json.loads(research(["judge", "toy", "E10"], env).stdout)
     assert v10["arms"]["a"]["verdict"] == "INVALID" and "score.better is 'lower'" in v10["arms"]["a"]["reason"], v10["arms"]["a"]
     say("problem.json reads the score the wrong way round: the evaluation step writes no record, the judge calls the comparison INVALID")

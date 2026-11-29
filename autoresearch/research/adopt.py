@@ -29,7 +29,7 @@ import stat
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from research import gates, gitio, spec
+from research import gates, gitio, records, spec
 from research.launch import load_card, load_problem
 from research.paths import ResearchError, experiment_dir, problem_dir, read_json, record_dir, rel, repo, run_dir, runs_root, write_json
 
@@ -133,7 +133,7 @@ def _committed(path: str) -> None:
 
 def _run_config(problem: str, rid: str) -> Dict[str, Any]:
     try:
-        return read_json(os.path.join(record_dir(problem, rid), "config.json"))
+        return read_json(records.path(problem, rid, "config.json"))
     except (OSError, ValueError) as e:
         raise ResearchError(f"{rid}: its config.json cannot be read ({type(e).__name__}: {e})") from None
 
@@ -172,7 +172,7 @@ def _registered(problem: str) -> Tuple[Dict[str, Any], Dict[str, Dict[str, Any]]
 def _result(problem: str, rid: str) -> Dict[str, Any]:
     """a run's result record, {} when it cannot be read"""
     try:
-        got = read_json(os.path.join(record_dir(problem, rid), "result.json"))
+        got = read_json(records.path(problem, rid, "result.json"))
         return got if isinstance(got, dict) else {}
     except (OSError, ValueError, ResearchError):
         return {}
@@ -292,14 +292,14 @@ def _facts(problem: str, exp_id: str, arm: str, card: Dict[str, Any], decision: 
     seeds = {}
     for s in card["seeds"]:
         rid = f"{exp_id}.{arm}_s{s}"
-        rec = record_dir(problem, rid)
+        rec = records.where(problem, rid)
         try:
             run, res, cfg = (read_json(os.path.join(rec, f)) for f in ("run.json", "result.json", "config.json"))
             ident = res["identity"]
             seeds[str(s)] = {"run": rid, "config": cfg, "weights": {"run_dir": f"{{runs}}/{rid}", "checkpoint": ident.get("checkpoint"),
                                                                     "sha256_16": ident.get("checkpoint_hash") or ident.get("sha1")},     # bev names it sha1
                              "split": res["split"], "frames": res["frames"], "scenes": res["scenes"],
-                             "numbers": spec.key_numbers(load_problem(problem), res["numbers"]), "result": rel(os.path.join(rec, "result.json")),
+                             "numbers": spec.key_numbers(load_problem(problem), res["numbers"]), "result": rel(os.path.join(record_dir(problem, rid), "result.json")),
                              "per_scene": res["per_scene"], "cost": res.get("cost"), "identity": ident, "commit": run["commit"]}
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise ResearchError(f"{rid}: its records cannot be read ({type(e).__name__}: {e}); only a finished, evaluated run becomes a champion") from None

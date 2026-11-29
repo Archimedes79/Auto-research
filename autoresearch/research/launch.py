@@ -3,8 +3,8 @@
 check = the card and problem.json against their schemas, a hold, the references, the rule script, the card against its snapshot; before
 the first start also the code: committed, and in the package style (pkgcheck.py).
 start = check -> the snapshot (one commit + tag <prefix>/E<n> per experiment; a later start of the same experiment reuses it and refuses a card
-that changed since) -> per run config.json and run.json in the records -> one worker process per run. Runs that exist are not started again
-(a stopped or failed run is continued with `resume`)."""
+that changed since) -> per run config.json and run.json in the records (in the run root until `judge --write`: records.py) -> one worker
+process per run. Runs that exist are not started again (a stopped or failed run is continued with `resume`)."""
 from __future__ import annotations
 
 import json
@@ -15,9 +15,9 @@ import sys
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from research import gates, gitio, spec
+from research import gates, gitio, records, spec
 from research.paths import (CORE, ResearchError, child_env, core_step, exp_number, experiment_dir, module_path, problem_dir, read_json,
-                            record_dir, rel, repo, run_dir, run_id, runs_root, write_json)
+                            rel, repo, run_dir, run_id, runs_root, write_json)
 
 SNAPSHOT_PATHS = ("autoresearch", "GtGenerator", "datasets")       # besides the problem's own folder: the code a run may import
 
@@ -222,10 +222,10 @@ def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds
     cfg = base_config(problem, p, at=commit)
     started, skipped = [], []
     for rid, arm, seed in todo:
-        rec = record_dir(problem, rid)
-        if os.path.exists(os.path.join(rec, "run.json")):
-            skipped.append(f"{rid} ({read_json(os.path.join(rec, 'run.json')).get('status')})")
+        if records.exists(problem, rid, "run.json"):
+            skipped.append(f"{rid} ({read_json(records.path(problem, rid, 'run.json')).get('status')})")
             continue
+        rec = records.live(problem, rid)                         # in the run root until `judge --write` copies it into git
         write_json(os.path.join(rec, "config.json"), spec.compose(cfg, card, arm, seed, rid))
         write_json(os.path.join(rec, "run.json"), {"run": rid, "problem": problem, "experiment": exp_id, "arm": arm, "seed": seed,
                                                     "commit": commit, "tag": c["tag"], "steps": {s: {"status": "pending"} for s in spec.steps_of(card, p)},
@@ -252,11 +252,10 @@ def test(problem: str, rid: str, spawn: bool = True) -> Dict[str, Any]:
     why = gates.test_refusal(problem, rid)
     if why:
         raise ResearchError(f"TEST refused: {why}")
-    rec = record_dir(problem, rid)
-    run = read_json(os.path.join(rec, "run.json"))
+    run = read_json(records.path(problem, rid, "run.json"))
     if run.get("status") != "ok":
         raise ResearchError(f"{rid} is {run.get('status')}: only a finished run is evaluated on TEST")
-    if os.path.exists(os.path.join(rec, "test.json")):
+    if records.exists(problem, rid, "test.json"):
         raise ResearchError(f"{rid} has a TEST result already: a TEST use is once")
     if spawn:
         spawn_worker(problem, rid, ["--test"])

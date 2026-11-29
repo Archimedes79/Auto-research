@@ -32,10 +32,10 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional
 
-from research import adopt, gates, spec
+from research import adopt, gates, records, spec
 from research.launch import load_problem
-from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, interpreter, module_path, parse_run, problem_dir,
-                            read_json, record_dir, rel, repo, runs_root, write_json)
+from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run, problem_dir,
+                            read_json, rel, repo, runs_root, write_json)
 from research.worker import step_alive
 
 DRAWING = "training/architecture.json"                                  # a problem's system drawing (reporter/archdraw.py)
@@ -102,7 +102,7 @@ def compare(problem: str, a: str, b: str, boot: int = 2000) -> Dict[str, Any]:
     ids = {}
     for rid in (a, b):
         try:
-            ids[rid] = read_json(os.path.join(record_dir(problem, rid), "result.json"))["evaluation"]["id"]
+            ids[rid] = read_json(records.path(problem, rid, "result.json"))["evaluation"]["id"]
         except (OSError, KeyError, ValueError):
             raise ResearchError(f"{rid} has no result.json") from None
     q = {"score": p["score"]["metric"], "guards": [g["metric"] for g in p.get("guards", [])], "boot": boot, "control": {"0": ids[a]}, "variant": {"0": ids[b]}}
@@ -178,8 +178,8 @@ def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> s
         if ref in refs:
             return f"the card of {refs[ref]} names {ref} (from, needs or a {{runs}} path)"
     try:
-        rec = record_dir(problem, rid)
-        status = read_json(os.path.join(rec, "run.json")).get("status")
+        status = read_json(records.path(problem, rid, "run.json")).get("status")
+        folder = experiment_dir(problem, exp)
     except (OSError, ValueError, ResearchError):
         return "no readable record (experiment folder, run.json)"
     if status not in FINISHED:
@@ -187,7 +187,7 @@ def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> s
     if step_alive(problem, rid):
         return "its step still runs (step.pid)"
     try:
-        verdict = read_json(os.path.join(os.path.dirname(os.path.dirname(rec)), "verdict.json"))
+        verdict = read_json(os.path.join(folder, "verdict.json"))
     except OSError:
         return f"{exp} has no verdict"
     except ValueError:

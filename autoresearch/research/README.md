@@ -17,10 +17,11 @@ python3 -m research adopt toy E1 a --decision D<n>     # the owner's decision: t
 ```
  start   gates -> ONE snapshot commit + tag <prefix>/E<n> -> per run config.json, run.json (records) -> one worker per run
  worker  the tag unpacked once (<runs>/<problem>/_code/<commit>) -> the run's steps in order (train, evaluate, ...) with the machine's GPU
-         slots, the card's kill rules on every row of a step's log.jsonl, stop = exit 75 -> outputs in <runs>/<problem>/<run>/ (not in git),
-         records in problems/<p>/experiments/E###_slug/runs/<run>/ (git)
+         slots, the card's kill rules on every row of a step's log.jsonl, stop = exit 75 -> outputs in <runs>/<problem>/<run>/, records in
+         <runs>/<problem>/_records/E###_slug/runs/<run>/: nothing is written into a checkout while it runs
  judge   card + problem.json read FROM THE TAG -> today's rule the tag's? -> every run ok? comparison valid? arms scored alike? -> paired
-         scene bootstrap of the pooled seeds from the stored counts -> KEEP / CUT / TIE / INCONCLUSIVE / INVALID -> verdict.json, one commit
+         scene bootstrap of the pooled seeds from the stored counts -> KEEP / CUT / TIE / INCONCLUSIVE / INVALID -> with --write the records
+         copied into git (problems/<p>/experiments/E###_slug/runs/<run>/), verdict.json, ledger, one commit
  adopt   the KEEP judged once more -> its settings become the base config's defaults -> anchor test -> champions/<problem>/, one commit
 ```
 The standard rule (gain, band, interval) is in `judge.py`, the steps of an adoption in `adopt.py`.
@@ -37,7 +38,7 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 | `adopt <p> E<n> <arm> --decision D<n> [--recipe json]` | a KEEP arm becomes the champion: base config, anchor test, `champions/<p>/`, one commit; a failure leaves them as they were. An arm that takes weights from a stored run needs `--recipe` |
 | `register <p> E<n> <arm> --decision D<n> --role champion\|comparison` | a measured network (kind `measure`, verdict DONE) as champion or comparison network |
 | `champions <p> --decision D<n>` | `champions/<p>/README.md` written again from the records |
-| `test <p> <run>` | a finished run evaluated once on the holdout split: only for a row of the problem's `TEST_LOG.md` under a decided decision |
+| `test <p> <run>` | a finished run evaluated once on the holdout split: only for a row of the problem's `TEST_LOG.md` under a decided decision. Its `test.json` reaches git with the next `judge --write` of its experiment |
 | `tests <p> [--only text] [--all]` | the problem's fast tests (`problem.json` `tests`), its drawing against the code and, with a champion, the base config against the champion's recipe: after any change of the problem's code. `--all` adds the slow ones (`tests_slow`): before a merge into `main` |
 | `anchor <p> <run>` | the run's evaluation step again with the working tree: do its numbers come out (`anchor_tolerance`)? A problem that predicts in a step of its own (`lane_center`) is re-scored only, so a change of its network needs a new run |
 | `py <p> [python arguments]` | python as a test gets it (`py toy -m toy.tests.test_toy --quick`): a diagnostic, never a run |
@@ -62,6 +63,10 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 | `experiments/E###_slug/experiment.md` | the card: a fenced `json card` block (`spec.py`, `CARD_KEYS`; template `../templates/experiment.md`), then the text |
 
 ## Records (one fact, one file, one writer)
+A run's records lie in the run root (`<runs>/<p>/_records/E###_slug/runs/<run>/`, the checkout's layout) until `judge --write` copies them
+into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's copy when there is one, else git's (`records.py`). `clean`
+deletes run folders, never `_records/`.
+
 | file | writer | holds |
 |---|---|---|
 | `experiment.md` | the agent | question, arms, rule; the conclusion after the verdict |
@@ -74,8 +79,8 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 
 ## What the code guarantees
 - **A run executes its snapshot**, never the working tree. `start` refuses uncommitted code of the problem and the core (records and
-  `literature/` are not code), only a run's worker writes its records, and a step that could import code from outside its snapshot
-  fails (`snapcheck.py`). Code is never installed: every process gets the module path of one tree (`paths.module_path`).
+  `literature/` are not code), only a run's worker writes its records (in the run root, not in a checkout), and a step that could import
+  code from outside its snapshot fails (`snapcheck.py`). Code is never installed: every process gets the module path of one tree (`paths.module_path`).
 - **The rule is the snapshot's**: card and `problem.json` are read from the tag, so later edits do not count.
 - **Arms are compared only when scored alike** (split, frames, ground truth signature, evaluator, metrics, engine, torch / CUDA, scene
   list), else INVALID; the score's direction must be the metric's own.

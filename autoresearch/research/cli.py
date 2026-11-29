@@ -11,18 +11,16 @@ import time
 from typing import Any, Dict, List
 
 from research import adopt as adopt_mod
-from research import gates, index, judge, launch, worker
-from research.paths import (RUN_ID, ResearchError, experiment_dir, machine, machine_file, parse_run, problem_dir, read_json, record_dir, rel,
-                            repo, run_dir, write_json)
+from research import gates, index, judge, launch, records, worker
+from research.paths import ResearchError, machine, machine_file, parse_run, problem_dir, read_json, rel, repo, run_dir, write_json
 
 
 def _runs(problem: str, target: str) -> List[str]:
-    """the run ids a target names: one run, or every run of an experiment (other entries of its runs/ folder are no runs)"""
+    """the run ids a target names: one run, or every run of an experiment with records (in git or in the run root)"""
     if "." in target:
         parse_run(target)
         return [target]
-    folder = os.path.join(experiment_dir(problem, target), "runs")
-    return sorted(d for d in os.listdir(folder) if RUN_ID.match(d)) if os.path.isdir(folder) else []
+    return records.runs(problem, target)
 
 
 def _step_dirs(problem: str, commit: str, cache: Dict[str, Dict[str, str]]) -> Dict[str, str]:
@@ -60,8 +58,8 @@ def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
     for exp in exps:
         for rid in _runs(problem, target if target and "." in target else exp):
             try:
-                run = read_json(os.path.join(record_dir(problem, rid), "run.json"))
-            except (OSError, ValueError):
+                run = read_json(records.path(problem, rid, "run.json"))
+            except (OSError, ValueError, ResearchError):
                 continue
             beat = ""
             try:
@@ -75,7 +73,7 @@ def status(problem: str, target: str = "") -> List[Dict[str, Any]]:
 
 
 def _run_record(problem: str, rid: str) -> Dict[str, Any]:
-    path = os.path.join(record_dir(problem, rid), "run.json")
+    path = records.path(problem, rid, "run.json")
     if not os.path.isfile(path):
         raise ResearchError(f"no run {rid}: {rel(path)} is missing (`research status {problem}` lists the runs)")
     return read_json(path)
@@ -139,7 +137,7 @@ def resume(problem: str, target: str, failed: bool = False) -> List[str]:
         orphan = run.get("status") == "running" and heartbeat_age(problem, rid) > STALE_S       # its worker died (a reboot, a killed WSL)
         if run.get("status") in ("stopped", "queued") or orphan or (failed and run.get("status") == "failed"):
             run.update(status="queued", resumed=time.strftime("%Y-%m-%d %H:%M:%S"))      # not a final state any more: the worker takes it from here
-            write_json(os.path.join(record_dir(problem, rid), "run.json"), run)
+            write_json(os.path.join(records.opened(problem, rid), "run.json"), run)
             done.append(rid)
     for rid in done:                                             # every record first: a run that needs another finds it queued, not stopped
         launch.spawn_worker(problem, rid)

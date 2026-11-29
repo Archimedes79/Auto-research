@@ -10,7 +10,8 @@ import json
 import os
 import sys
 
-from research.paths import ResearchError, read_json, record_dir
+from research import records
+from research.paths import ResearchError, read_json
 
 
 def main(problem: str) -> int:
@@ -19,7 +20,7 @@ def main(problem: str) -> int:
     ev = Evaluation(project=os.getcwd())
     done = []
     for it in items:
-        res = read_json(os.path.join(record_dir(problem, it["run"]), "result.json"))
+        res = read_json(records.path(problem, it["run"], "result.json"))
         try:
             picture = ev.draw_frame(res["evaluation"]["id"], it["frame"], it.get("view", "overview"), it["out"])
         except EvaluationError as e:
