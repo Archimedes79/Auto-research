@@ -91,4 +91,35 @@ is measured before an adoption. R6: the training is unchanged (E425). DESIGN.md 
 - Runs: predict and evaluate of the three arms, both seeds (6 runs). TEST is not touched.
 
 ## Conclusion
-(after the verdict)
+**Verdicts** (`research judge`, 2026-11-29, `verdict.json`): `skipgap` **KEEP**, topo F1 +0.0357 [+0.0298, +0.0425] (seeds +0.0326 /
++0.0387); `fork` **KEEP**, +0.0350 [+0.0287, +0.0423]; no guard broken. VAL 873 frames in 22 scenes (scene bootstrap, 2000 draws; fewer than
+30 scenes: the interval is likely too narrow). TEST not touched. Nothing adopted.
+
+| metric (means of the seeds) | champ | skipgap | fork |
+|---|---|---|---|
+| topo F1 | 0.7023 | 0.7379 | 0.7372 |
+| topo precision / recall | 0.734 / 0.673 | 0.797 / 0.687 | 0.814 / 0.674 |
+| junction F1 | 0.322 | 0.378 | 0.405 |
+| junction precision / recall | 0.223 / 0.586 | 0.324 / 0.452 | 0.397 / 0.415 |
+| lanes found (former champion: 0.7223) | 0.7139 | 0.7204 | 0.7088 |
+| F1@0.5 / F1@1.0 | 0.682 / 0.854 | 0.678 / 0.854 | 0.677 / 0.851 |
+| heading error deg | 8.99 | 9.35 | 8.99 |
+| duplicates | 0.062 | 0.018 | 0.014 |
+| vertices per 100 m | 17.4 | 15.0 | 14.2 |
+
+- **Validity:** `champ` repeats E435.champ exactly (18 graph numbers, the 22 per-scene scores, both seeds). Of the layered arms' dumps the
+  node positions, p_none, type probabilities, kept nodes and cells equal `champ`'s on every frame; only the delivered headings differ (the
+  output snap's chord blend reads the link probabilities after the layers), as stated before the runs.
+- **Predictions:** topo F1 gains above the prediction (+0.036 against +0.025); junction F1 +0.055 / +0.083; junction recall fell more than
+  predicted (-0.13 / -0.17 against -0.10 / -0.12); lanes found within the predicted range; F1@0.5 -0.0047 (`skipgap`) and -0.0058 (`fork`,
+  just outside); heading +0.37 deg for `skipgap` (outside the +0.3 predicted), +0.01 for `fork`. Missed connectors did not rise (link
+  diagnosis, seed 0: up to 3 m 90.9 -> 93.4 %, 8 - 20 m 60.1 -> 60.9 %, over 20 m 42.5 -> 43.1 % found); links that jump ahead 1.7 -> 0.7 %.
+- **Cost:** per frame on an idle GPU, interleaved with the champion's head, seed 0 (diagnostic): the head 6.25 ms, with skip + gap +2.07 ms,
+  with skip + gap + fork +2.59 ms (paired medians); peak memory unchanged. Within the card's limit of 3 ms. The runs' own times are not quiet
+  (`cost.quiet` = 0: the runs shared the GPU).
+- **Candidate per the card:** `skipgap`. Beside it: `fork` has the same topo F1 within 0.001, higher junction F1 and meets the R3 budget of
+  14.3 vertices per 100 m, at 0.012 lower lanes found and 0.04 lower junction recall than `skipgap`.
+- Learned: the two fixed soft steps and the layers add up (the layers' gain on the adopted champion, +0.036, is close to their +0.039 on the
+  former one). The gain comes from precision (false and duplicate links); the missing junction branches stay. A reason for them is in the
+  training loss: a source with several GT successors is satisfied by any one of them (E437 tests the change).
+- Follows: the owner's call on an adoption of `skipgap` (R1: fixed soft steps; R3: +2 ms).
