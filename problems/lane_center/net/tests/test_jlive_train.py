@@ -740,18 +740,21 @@ def runs(T, w, tmp):
         p = np.asarray(it["table"]["pos"], float)
         g = dict(pieces=[QT._piece("A", np.linspace(p[0], p[1], 9))], events=[], sample=it["token"])
         mitems.append(dict(it, **MST.map_item(g, MS.make_map(g, "exact"))))
+    # an assignment loss of exactly 7 that carries the graph of the head's distribution (the real one is checked by hand in test_lane_net): its share of the
+    # step's loss is read from the log
     seen_a, real_nll = [], T.LJ.assign_nll
-    T.LJ.assign_nll = lambda *a: seen_a.append(1) or real_nll(*a)
+    T.LJ.assign_nll = lambda P, tgt, dust, wl: (seen_a.append(tuple(P.shape)) or (P.sum() * 0.0 + 7.0), 0.5)
     try:
         with Built(T, [LLD.collate(mitems)]):
             T.train(T.parse_args(cli(w, "am", 1, steps=2, extra=["--assign-map", "1"])), runs=tmp, ckpt_every=500)
     finally:
         T.LJ.assign_nll = real_nll
-    assert len(seen_a) == 2, seen_a
+    assert len(seen_a) == 2 and seen_a[0][:2] == (2, KT), seen_a
     ma = torch.load(os.path.join(tmp, "am", "model.pt"), weights_only=False)
     assert ma["args"]["assign_map"] == 1 and any(k.startswith("amap_asg.") for k in ma["state"]), ma["args"].get("assign_map")
     last = [json.loads(x) for x in open(os.path.join(tmp, "am", "log.jsonl"))][-1]
-    assert math.isfinite(last["asg"]) and 0 <= last["asg_acc"] <= 1, last
+    want = sum(ma["rec"]["h"]) / 2 + ma["args"]["b_weight"] * sum(ma["rec"]["b"]) / 2 + 7.0
+    assert abs(last["total"] - want) < 1e-2 and last["asg"] == 7.0 and last["asg_acc"] == 0.5, ("every step's loss holds the assignment loss at weight 1", last["total"], want)
     j0, _ = T.build(T.resolve(T.parse_args(cli(w, "am0", 1, extra=["--assign-map", "1"])), tmp), tmp)
     assert all(torch.equal(v, j0.b.menc.state_dict()[k]) for k, v in j0.head.amap_enc.state_dict().items()), "the map encoder does not start as B''s"
     # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them

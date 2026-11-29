@@ -93,7 +93,7 @@ class Assigner(nn.Module):
         dust = -(self.c_bin + self.dust(tok_i))
         return torch.cat([logit, dust], -1)
 
-    def forward(self, node_tok, node_pos, node_dir, node_w, node_valid, mp, enc, rounds=2):
+    def forward(self, node_tok, node_pos, node_dir, node_w, node_valid, mp, enc, rounds=2, road=True):
         B, A, _ = node_tok.shape
         tmask = mp["tmask"]
         mpos0, mtan0 = mp["map_pos"], mp["map_tan"]
@@ -124,6 +124,8 @@ class Assigner(nn.Module):
         P_tok = P
         K = mp["map_pfeat"].shape[1]
         P_piece = torch.cat([P_tok[..., :T] @ enc["onehot"].transpose(1, 2), P_tok[..., T:]], -1)                                 # (B, A, K + 1)
+        if not road:                                                                            # (no road level: no host sync for its size)
+            return dict(P_tok=P_tok, P_piece=P_piece, shift=u, yaw=th)
         R_n = int(mp["map_road"].max().item()) + 1 if mp["map_road"].numel() else 1
         road1h = torch.zeros(B, K, max(R_n, 1), device=P.device)
         ok = mp["map_road"] >= 0

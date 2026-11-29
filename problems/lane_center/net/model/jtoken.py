@@ -283,7 +283,7 @@ class JTokenHead(nn.Module):
             enc = self.amap_enc(mp["map_pos"].float(), mp["map_tan"].float(), mp["map_frac"].float(), mp["map_pidx"], mp["map_pfeat"].float(), mp["map_adj"],
                                 mp["kmask"], mp["tmask"])
             A = self.amap_asg(xn.float(), pos, dirv, (1.0 - pt[..., 0]).detach(), valid, dict(mp, map_pos=mp["map_pos"].float(), map_tan=mp["map_tan"].float()),
-                              enc)
+                              enc, road=False)
         return dict(assign=A["P_piece"], map_shift=A["shift"], map_yaw=A["yaw"])
 
     def read_types(self, x):
