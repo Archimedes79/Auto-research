@@ -159,76 +159,79 @@ def fit(cfg, model, loss, batches, step_fn, out_dir, device, evaluate=None, hook
         return item
     params = [p for g in opt.param_groups for p in g["params"]]
     bad, n_overflow, t0, step0, last = 0, 0, time.time(), step, {}
-    while step < cfg.steps:
-        reason = stop_check(out_dir)                    # `research stop`: the worker writes CONTROL
-        if reason is not None:
-            save(step)
-            checkpoint.prune_checkpoints(out_dir, cfg.keep, keep_steps)
-            control.mark_stopped(out_dir, step, reason)
-            print(f"step {step}: stop requested ({reason}), checkpoint saved, exit {control.EXIT_STOPPED}", flush=True)
-            raise SystemExit(control.EXIT_STOPPED)
-        f = schedule.lr_factor(step, cfg.warmup, cfg.steps, cfg.lr_min_frac)
-        for g in opt.param_groups:
-            g["lr"] = schedule.scheduled_lr(g, step, cfg, f)
-        opt.zero_grad(set_to_none=True)
-        acc, finite, forced, prow = {}, True, False, {}
-        pstep = hooks.begin_step(step + 1)               # a probe only on a step that is logged
-        for m in range(cfg.accum):                       # effective batch = batch size * accum
-            with hooks.data_wait():                      # the wait for the data loader
-                item = next_batch()
-            hooks.batch(item)
-            out, ok, extra = step_fn(item, StepInfo(step, step / max(1, cfg.steps), m, cfg.accum, scaler))
-            if not ok:
-                finite = False
-                break
-            for k, v in out.items():
-                acc[k] = acc.get(k, 0.0) + v / cfg.accum
-            if extra:
-                acc.update(extra)
-                forced = True
-        if finite:                                       # the probe's gradient norm per module comes BEFORE clipping (a blow-up must not hide behind the clip), with the weights before the step
-            gn, status = optim.optimizer_step(opt, params, cfg.grad_clip, scaler, before_clip=pstep.grads if pstep is not None else None, split=clip_split)
-        else:
-            gn, status = None, "nonfinite"
+    try:                                                        # the loader's workers end in order, also on a stop or an error
+        while step < cfg.steps:
+            reason = stop_check(out_dir)                    # `research stop`: the worker writes CONTROL
+            if reason is not None:
+                save(step)
+                checkpoint.prune_checkpoints(out_dir, cfg.keep, keep_steps)
+                control.mark_stopped(out_dir, step, reason)
+                print(f"step {step}: stop requested ({reason}), checkpoint saved, exit {control.EXIT_STOPPED}", flush=True)
+                raise SystemExit(control.EXIT_STOPPED)
+            f = schedule.lr_factor(step, cfg.warmup, cfg.steps, cfg.lr_min_frac)
+            for g in opt.param_groups:
+                g["lr"] = schedule.scheduled_lr(g, step, cfg, f)
             opt.zero_grad(set_to_none=True)
-        skipped = status != "ok"
-        if status == "nonfinite" and gn is None:                              # a non-finite LOSS (any amp mode): the forward may have written inf / nan into the batch-norm statistics (a NaN input, an fp16 overflow)
-            poisoned = optim.poisoned_buffers(model)
-            if poisoned:                                                      # later losses look finite again (train mode uses batch statistics) while the EMA and every checkpoint carry NaN
-                raise RuntimeError(f"step {step}: the forward pass left non-finite batch-norm statistics ({len(poisoned)} buffers, e.g. {poisoned[:3]}): a non-finite input or, under fp16, an overflow "
-                                   "of the activations (above 65504), which no loss scale cures; resume from the last checkpoint (under fp16 with amp bf16 or off)")
-        was_bad, bad = bad, optim.bad_steps_after(status, bad, scaler)
-        n_overflow = _skip_report(step, status, gn, bad, was_bad, n_overflow, scaler)
-        if skipped and status != "overflow":
-            hooks.skipped(step, "loss" if gn is None else "gradient", gn, acc, step / max(1, cfg.steps))
-        if skipped:
-            if bad >= cfg.max_bad_steps:
-                raise RuntimeError("too many non-finite steps in a row")
-        else:
-            ema.update(model, step)
-            if pstep is not None:
-                prow = pstep.finish()
-        step += 1
-        trow = hooks.end_step()
-        if not skipped and (step % cfg.log_every == 0 or step == 1 or forced):
-            rec = {"step": step, "t": time.time(), "lr": cfg.lr * f, "grad_norm": float(gn),
-                   "s_per_step": (time.time() - t0) / max(1, step - step0), **acc, **prow, **trow}
-            rec.update({f"lr.{g['lr_group']}": g["lr"] for g in opt.param_groups if "lr_group" in g})          # the own learning rate of every lr_groups prefix
-            if device.startswith("cuda"):
-                rec["gpu_gb"] = torch.cuda.max_memory_allocated() / 1e9
-            if scaler is not None:
-                rec["loss_scale"], rec["fp16_overflows"] = scaler.get_scale(), n_overflow
-            last = rec
-            log.write(json.dumps(rec) + "\n")
-            log.flush()
-            print(f"step {step}: total {rec['total']:.4f} lr {rec['lr']:.2e} grad {rec['grad_norm']:.2f}", flush=True)
-        if cfg.save_every and step % cfg.save_every == 0:       # before the evaluation (and also after a skipped step): an evaluation
-            save(step)                                          # that dies no longer costs the steps since the last save
-            checkpoint.prune_checkpoints(out_dir, cfg.keep, keep_steps)
-        if evaluate is not None and cfg.eval_every and step % cfg.eval_every == 0:
-            validate(step)
-    hooks.close()                                               # a run shorter than the profiler's warm-up + window writes what it has (before the final save: its wall time must not hold the checkpoint write)
-    save(step, slim=cfg.slim_at_end or was_slim)
-    checkpoint.prune_checkpoints(out_dir, 1 if (cfg.slim_at_end or was_slim) else cfg.keep, keep_steps)        # a finished run: the final weights only
-    log.close()
-    return model, loss, ema, last
+            acc, finite, forced, prow = {}, True, False, {}
+            pstep = hooks.begin_step(step + 1)               # a probe only on a step that is logged
+            for m in range(cfg.accum):                       # effective batch = batch size * accum
+                with hooks.data_wait():                      # the wait for the data loader
+                    item = next_batch()
+                hooks.batch(item)
+                out, ok, extra = step_fn(item, StepInfo(step, step / max(1, cfg.steps), m, cfg.accum, scaler))
+                if not ok:
+                    finite = False
+                    break
+                for k, v in out.items():
+                    acc[k] = acc.get(k, 0.0) + v / cfg.accum
+                if extra:
+                    acc.update(extra)
+                    forced = True
+            if finite:                                       # the probe's gradient norm per module comes BEFORE clipping (a blow-up must not hide behind the clip), with the weights before the step
+                gn, status = optim.optimizer_step(opt, params, cfg.grad_clip, scaler, before_clip=pstep.grads if pstep is not None else None, split=clip_split)
+            else:
+                gn, status = None, "nonfinite"
+                opt.zero_grad(set_to_none=True)
+            skipped = status != "ok"
+            if status == "nonfinite" and gn is None:                              # a non-finite LOSS (any amp mode): the forward may have written inf / nan into the batch-norm statistics (a NaN input, an fp16 overflow)
+                poisoned = optim.poisoned_buffers(model)
+                if poisoned:                                                      # later losses look finite again (train mode uses batch statistics) while the EMA and every checkpoint carry NaN
+                    raise RuntimeError(f"step {step}: the forward pass left non-finite batch-norm statistics ({len(poisoned)} buffers, e.g. {poisoned[:3]}): a non-finite input or, under fp16, an overflow "
+                                       "of the activations (above 65504), which no loss scale cures; resume from the last checkpoint (under fp16 with amp bf16 or off)")
+            was_bad, bad = bad, optim.bad_steps_after(status, bad, scaler)
+            n_overflow = _skip_report(step, status, gn, bad, was_bad, n_overflow, scaler)
+            if skipped and status != "overflow":
+                hooks.skipped(step, "loss" if gn is None else "gradient", gn, acc, step / max(1, cfg.steps))
+            if skipped:
+                if bad >= cfg.max_bad_steps:
+                    raise RuntimeError("too many non-finite steps in a row")
+            else:
+                ema.update(model, step)
+                if pstep is not None:
+                    prow = pstep.finish()
+            step += 1
+            trow = hooks.end_step()
+            if not skipped and (step % cfg.log_every == 0 or step == 1 or forced):
+                rec = {"step": step, "t": time.time(), "lr": cfg.lr * f, "grad_norm": float(gn),
+                       "s_per_step": (time.time() - t0) / max(1, step - step0), **acc, **prow, **trow}
+                rec.update({f"lr.{g['lr_group']}": g["lr"] for g in opt.param_groups if "lr_group" in g})          # the own learning rate of every lr_groups prefix
+                if device.startswith("cuda"):
+                    rec["gpu_gb"] = torch.cuda.max_memory_allocated() / 1e9
+                if scaler is not None:
+                    rec["loss_scale"], rec["fp16_overflows"] = scaler.get_scale(), n_overflow
+                last = rec
+                log.write(json.dumps(rec) + "\n")
+                log.flush()
+                print(f"step {step}: total {rec['total']:.4f} lr {rec['lr']:.2e} grad {rec['grad_norm']:.2f}", flush=True)
+            if cfg.save_every and step % cfg.save_every == 0:       # before the evaluation (and also after a skipped step): an evaluation
+                save(step)                                          # that dies no longer costs the steps since the last save
+                checkpoint.prune_checkpoints(out_dir, cfg.keep, keep_steps)
+            if evaluate is not None and cfg.eval_every and step % cfg.eval_every == 0:
+                validate(step)
+        hooks.close()                                               # a run shorter than the profiler's warm-up + window writes what it has (before the final save: its wall time must not hold the checkpoint write)
+        save(step, slim=cfg.slim_at_end or was_slim)
+        checkpoint.prune_checkpoints(out_dir, 1 if (cfg.slim_at_end or was_slim) else cfg.keep, keep_steps)        # a finished run: the final weights only
+        log.close()
+        return model, loss, ema, last
+    finally:
+        control.close_loader(it)
