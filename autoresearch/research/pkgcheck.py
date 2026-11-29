@@ -1,6 +1,7 @@
 """The style of a problem that is a package, checked: `check(problem_dir)` lists what breaks it ([] = clean). `research check` and `start`
 run it (`python -P -m research.pkgcheck <problem folder>` with the problem's interpreter: the violations as json); a problem's own layering
-test calls it too and adds its layer table (`imports` gives the edges) and the check of what is loaded (`identity_errors`). Standard library only.
+test calls it too and adds its layer table (`imports` gives the edges) and the check of what is loaded (`identity_errors`). Standard library
+only.
 
 P1 packages      every folder from a module up to the problem folder holds an __init__.py, and it is empty; a step is
                  `{python} -P -m <problem>.<module> ...`, a test `<problem>.<module> [args]`
@@ -93,7 +94,8 @@ def _at_import(tree: ast.Module) -> Iterator[ast.AST]:
     todo = list(tree.body)
     while todo:
         node = todo.pop()
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) or (isinstance(node, ast.If) and "__main__" in ast.unparse(node.test)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) \
+                or (isinstance(node, ast.If) and "__main__" in ast.unparse(node.test)):
             continue
         yield node
         todo.extend(ast.iter_child_nodes(node))
@@ -130,7 +132,8 @@ def _path_work(tree: ast.Module) -> Iterator[tuple]:
             if full in ("sys.path", "runpy.run_path") or full.endswith(".sys.path") or full.rsplit(".", 1)[-1] in LOADERS:
                 yield node.lineno, full
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc:
-            yield from ((node.lineno, f"the environment name {word}") for word in ENV_NAMES if node.value == word or f"{word}=" in node.value)
+            yield from ((node.lineno, f"the environment name {word}") for word in ENV_NAMES
+                        if node.value == word or f"{word}=" in node.value)
         elif isinstance(node, ast.keyword) and node.arg in ENV_NAMES:
             yield node.value.lineno, f"the environment name {node.arg} (a keyword)"
     for node in _at_import(tree):
@@ -143,7 +146,8 @@ def _scan(problem_dir: str, skip: Sequence[str]):
     name = os.path.basename(os.path.abspath(problem_dir))
     py = files(problem_dir, skip)
     modules = {dotted(name, f) for f in py if os.path.basename(f) != "__init__.py"}
-    packages = {k.rsplit(".", n)[0] for k in modules for n in range(1, k.count(".") + 1)}      # the folders above them (P1 says which lack an __init__.py)
+    # the folders above them (P1 says which lack an __init__.py)
+    packages = {k.rsplit(".", n)[0] for k in modules for n in range(1, k.count(".") + 1)}
     known = modules | packages
     base = os.path.dirname(os.path.abspath(problem_dir))
     others = {d for d in os.listdir(base) if d != name and os.path.isfile(os.path.join(base, d, "problem.json"))}
@@ -159,7 +163,8 @@ def _scan(problem_dir: str, skip: Sequence[str]):
                 why = "relative"
             elif top == name:
                 lost = [f"{module}.{t}" for t in (taken or []) if module in packages and t != "*" and f"{module}.{t}" not in known]
-                why = "no such module" if module not in known or lost else ""       # a name taken from a package (its __init__.py is empty) is a module
+                # a name taken from a package (its __init__.py is empty) is a module
+                why = "no such module" if module not in known or lost else ""
                 mine |= {f"{module}.{t}" if f"{module}.{t}" in known else module for t in (taken or [""])} if not why else set()
             elif top in ("problems", "autoresearch"):
                 why = "through the repository (the roots are problems/ and autoresearch/ themselves)"
@@ -174,8 +179,8 @@ def _scan(problem_dir: str, skip: Sequence[str]):
             if why:
                 errs.append(f"{f}:{line}: import of {'.' * level}{module} is {why}: {WHY.format(name=name)}")
         uses[f] = sorted(mine)
-        errs += [f"{f}:{line}: {what}: the module path is the roots `research` gives, a module is loaded by its name (a line that must: `{MARK} <why>`)"
-                 for line, what in _path_work(tree) if MARK not in lines[line - 1]]
+        errs += [f"{f}:{line}: {what}: the module path is the roots `research` gives, a module is loaded by its name "
+                 f"(a line that must: `{MARK} <why>`)" for line, what in _path_work(tree) if MARK not in lines[line - 1]]
     return errs, uses
 
 
@@ -203,15 +208,18 @@ def identity_errors(problem_dir: str, skip: Sequence[str] = SKIP) -> List[str]:
     loaded: Dict[str, Dict[int, str]] = {}                                                    # file -> the module objects made from it
     errs = []
     for mod_name, mod in sorted(sys.modules.items()):
-        file = os.path.realpath(getattr(mod, "__dict__", {}).get("__file__") or os.devnull)   # read, not asked: a lazy module imports on a question
+        # read, not asked: a lazy module imports on a question
+        file = os.path.realpath(getattr(mod, "__dict__", {}).get("__file__") or os.devnull)
         inside, named = file.startswith(here + os.sep), mod_name.split(".")[0] == name
         if inside:
             loaded.setdefault(file, {})[id(mod)] = mod_name
-        if inside and not named and mod is not sys.modules.get("__main__"):                    # multiprocessing names the started module __mp_main__ as well
+        # multiprocessing names the started module __mp_main__ as well
+        if inside and not named and mod is not sys.modules.get("__main__"):
             errs.append(f"{file} is loaded as {mod_name}, not as {name}.<...>")
         elif named and not inside and file != os.devnull:
             errs.append(f"{mod_name} is loaded from {file}, outside {here}")
-    return errs + [f"{file} is loaded as {' and '.join(sorted(names.values()))}" for file, names in sorted(loaded.items()) if len(names) > 1]
+    return errs + [f"{file} is loaded as {' and '.join(sorted(names.values()))}" for file, names in sorted(loaded.items())
+                   if len(names) > 1]
 
 
 if __name__ == "__main__":

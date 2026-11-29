@@ -1,25 +1,25 @@
 """tests, py, anchor, compare, clean: the upkeep of a problem's code and runs.
 
-tests    the problem's own tests (problem.json "tests", with --all also "tests_slow": modules of the problem, started with -P -m) and, when it has a
-         training/architecture.json, the drawing check against the code (reporter/archdraw.py check), each with the problem's interpreter
-         and module path (paths.module_path of the working tree) from its folder, in a session of its own; passed =
-         exit 0 and no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints
-         an expected traceback fails); past the timeout the test and all it started are killed; after any change of the problem's code.
+tests    the problem's own tests (problem.json "tests", with --all also "tests_slow": modules of the problem, started with -P -m) and,
+         when it has a training/architecture.json, the drawing check against the code (reporter/archdraw.py check), each with the problem's
+         interpreter and module path (paths.module_path of the working tree) from its folder, in a session of its own; passed = exit 0 and
+         no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints an
+         expected traceback fails); past the timeout the test and all it started are killed; after any change of the problem's code.
          Once a champion is registered, also (adopt.checks): the base config against its recipe, champions/<problem>/README.md against
          the records
 py       python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
          with -P
-anchor  a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out? (the champion's
-         check after any change of the problem's code; research/anchor.py does the work with the problem's interpreter)
+anchor  a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out?
+         (the champion's check after any change of the problem's code; research/anchor.py does the work with the problem's interpreter)
 compare  two finished runs side by side: the paired scene bootstrap of the score and the guards (a diagnostic, never a verdict)
 clean    the run folders that nothing needs any more (hard rule 5, D154; their records stay in git). `clean <p>` writes the list (run ids,
          sizes, the time, a hash) into a list file in the problem's run root; the owner confirms exactly that list with a decided row that
-         names its hash (the first 12 hex), and `clean <p> --delete <list file> --decision D<n>` checks the whole list, then deletes its runs,
-         each checked again just before. A run stays while it is not finished (ok, failed, killed), its step lives, its experiment has no
-         verdict or an arm KEEP, INCONCLUSIVE, TIE or MEASURED (an adoption, a registration or another seed needs it), a card names it (`from`,
-         `needs`, or a `{runs}/<run>` path in its settings), or it is a seed of a champion or comparison network; an unreadable champions.json
-         or network.json, or a card that cannot be read, refuses. Folders that are no run (imported networks, caches, the code snapshots) are
-         never touched."""
+         names its hash (the first 12 hex), and `clean <p> --delete <list file> --decision D<n>` checks the whole list, then deletes its
+         runs, each checked again just before. A run stays while it is not finished (ok, failed, killed), its step lives, its experiment has
+         no verdict or an arm KEEP, INCONCLUSIVE, TIE or MEASURED (an adoption, a registration or another seed needs it), a card names it
+         (`from`, `needs`, or a `{runs}/<run>` path in its settings), or it is a seed of a champion or comparison network; an unreadable
+         champions.json or network.json, or a card that cannot be read, refuses. Folders that are no run (imported networks, caches, the
+         code snapshots) are never touched."""
 from __future__ import annotations
 
 import hashlib
@@ -34,9 +34,9 @@ from typing import Any, Dict, List, Optional
 
 from research import adopt, gates, records, spec
 from research.launch import load_problem
-from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run, problem_dir,
-                            read_json, rel, repo, runs_root, write_json)
-from research.worker import step_alive
+from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run,
+                            problem_dir, read_json, rel, repo, runs_root, write_json)
+from research.worker import worker_alive
 
 DRAWING = "training/architecture.json"                                  # a problem's system drawing (reporter/archdraw.py)
 
@@ -60,8 +60,8 @@ def tests(problem: str, only: str = "", timeout: float = 3600, slow: bool = Fals
     for name, args in checks:
         t0 = time.time()
         start = [] if args[0].endswith(".py") else ["-P", "-m"]     # a module of the problem; a script: the drawing check
-        proc = subprocess.Popen([interpreter(p["python"]), *start, *args], cwd=problem_dir(problem), env=_env(problem), stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        proc = subprocess.Popen([interpreter(p["python"]), *start, *args], cwd=problem_dir(problem), env=_env(problem),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             out, code = proc.communicate(timeout=timeout)[0].decode("utf-8", "replace"), proc.returncode
         except subprocess.TimeoutExpired:                            # the test and everything it started (trainers, loaders) end
@@ -105,9 +105,10 @@ def compare(problem: str, a: str, b: str, boot: int = 2000) -> Dict[str, Any]:
             ids[rid] = read_json(records.path(problem, rid, "result.json"))["evaluation"]["id"]
         except (OSError, KeyError, ValueError):
             raise ResearchError(f"{rid} has no result.json") from None
-    q = {"score": p["score"]["metric"], "guards": [g["metric"] for g in p.get("guards", [])], "boot": boot, "control": {"0": ids[a]}, "variant": {"0": ids[b]}}
-    r = subprocess.run(core_step(p["python"], "research.compute"), cwd=problem_dir(problem), env=_env(problem), input=json.dumps(q).encode(),
-                       capture_output=True)
+    q = {"score": p["score"]["metric"], "guards": [g["metric"] for g in p.get("guards", [])], "boot": boot, "control": {"0": ids[a]},
+         "variant": {"0": ids[b]}}
+    r = subprocess.run(core_step(p["python"], "research.compute"), cwd=problem_dir(problem), env=_env(problem),
+                       input=json.dumps(q).encode(), capture_output=True)
     if r.returncode != 0:
         raise ResearchError(f"the comparison failed: {r.stderr.decode('utf-8', 'replace')[-1500:]}")
     return {"control": a, "variant": b, "by": "research compare (a diagnostic, never a verdict)", **json.loads(r.stdout.decode())}
@@ -136,8 +137,8 @@ def kept_runs(problem: str) -> List[str]:
         names = [n for n in [idx.get("champion")] + list(idx.get("comparison", [])) if n]
         return [s["run"] for n in names for s in read_json(os.path.join(base, n, "network.json"))["seeds"].values()]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-        raise ResearchError(f"champions/{problem} cannot be read ({type(e).__name__}: {e}): without it nothing is known to be kept, so nothing "
-                            "is listed or deleted") from None
+        raise ResearchError(f"champions/{problem} cannot be read ({type(e).__name__}: {e}): without it nothing is known to be kept, "
+                            "so nothing is listed or deleted") from None
 
 
 RUN_PATH = re.compile(r"\{runs\}/(E\d+\.[a-z][a-z0-9]*_s\d+)")
@@ -166,7 +167,8 @@ def referenced(problem: str) -> Dict[str, str]:
 
 
 FINISHED = ("ok", "failed", "killed")
-OPEN = ("KEEP", "INCONCLUSIVE", "TIE", "MEASURED")                     # arms whose runs an adoption (TIE: by hand), a registration or a seed needs
+# arms whose runs an adoption (TIE: by hand), a registration or a seed needs
+OPEN = ("KEEP", "INCONCLUSIVE", "TIE", "MEASURED")
 
 
 def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> str:
@@ -178,26 +180,29 @@ def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> s
         if ref in refs:
             return f"the card of {refs[ref]} names {ref} (from, needs or a {{runs}} path)"
     try:
-        status = read_json(records.path(problem, rid, "run.json")).get("status")
+        run = read_json(records.path(problem, rid, "run.json"))
         folder = experiment_dir(problem, exp)
     except (OSError, ValueError, ResearchError):
         return "no readable record (experiment folder, run.json)"
-    if status not in FINISHED:
-        return f"not finished ({status})"
-    if step_alive(problem, rid):
-        return "its step still runs (step.pid)"
+    if run.get("status") not in FINISHED:
+        return f"not finished ({run.get('status')})"
+    if worker_alive(problem, rid, run.get("host", "")):
+        return "its worker still runs (worker.lock)"
     try:
         verdict = read_json(os.path.join(folder, "verdict.json"))
     except OSError:
         return f"{exp} has no verdict"
     except ValueError:
         return f"the verdict.json of {exp} cannot be read"
-    open_arms = [f"{a} {v.get('verdict')}" for a, v in sorted(verdict.get("arms", {}).items()) if isinstance(v, dict) and v.get("verdict") in OPEN]
-    return f"the verdict of {exp} has {', '.join(open_arms)}: an adoption, a registration or another seed needs its runs" if open_arms else ""
+    open_arms = [f"{a} {v.get('verdict')}" for a, v in sorted(verdict.get("arms", {}).items())
+                 if isinstance(v, dict) and v.get("verdict") in OPEN]
+    return f"the verdict of {exp} has {', '.join(open_arms)}: an adoption, a registration or another seed needs its runs" \
+        if open_arms else ""
 
 
 def _list_hash(lst: Dict[str, Any]) -> str:
-    return hashlib.sha256(json.dumps({k: lst.get(k) for k in ("problem", "made", "runs", "bytes")}, sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps({k: lst.get(k) for k in ("problem", "made", "runs", "bytes")},
+                                     sort_keys=True).encode()).hexdigest()[:16]
 
 
 def clean(problem: str, delete: str = "", decision: str = "") -> Dict[str, Any]:
@@ -221,15 +226,18 @@ def _confirmed(problem: str, list_path: str, decision: str) -> Dict[str, Any]:
         lst = read_json(list_path)
     except (OSError, ValueError) as e:
         raise ResearchError(f"the list {list_path}: {e}") from None
-    if not isinstance(lst, dict) or lst.get("problem") != problem or not isinstance(lst.get("runs"), list) or lst.get("hash") != _list_hash(lst):
+    if not isinstance(lst, dict) or lst.get("problem") != problem or not isinstance(lst.get("runs"), list) \
+            or lst.get("hash") != _list_hash(lst):
         raise ResearchError(f"{list_path} is no list of `research clean {problem}`, or it was changed after the listing")
-    bad = [i for i in lst["runs"] if not isinstance(i, dict) or not RUN_ID.match(str(i.get("run", ""))) or not isinstance(i.get("bytes"), int)]
+    bad = [i for i in lst["runs"]
+           if not isinstance(i, dict) or not RUN_ID.match(str(i.get("run", ""))) or not isinstance(i.get("bytes"), int)]
     if bad:
         raise ResearchError(f"{list_path} holds entries that are no runs ({bad[:3]}): nothing is deleted")
     row = gates.decided_rows(problem).get(decision)
     if row is None or lst["hash"][:12] not in row.lower():
-        raise ResearchError(f"{decision!r} is {'not a decided decision' if row is None else 'decided, but its row does not name this list'}: the owner "
-                            f"confirms the list with a decided row that holds its hash, e.g. `{confirm_text(lst)}`")
+        raise ResearchError(f"{decision!r} is "
+                            f"{'not a decided decision' if row is None else 'decided, but its row does not name this list'}: "
+                            f"the owner confirms the list with a decided row that holds its hash, e.g. `{confirm_text(lst)}`")
     return lst
 
 
@@ -248,7 +256,8 @@ def _list(problem: str, keep: List[str], refs: Dict[str, str]) -> Dict[str, Any]
     path = os.path.join(root, f"clean_{time.strftime('%Y%m%d_%H%M%S')}.json") if items else ""
     if path:
         write_json(path, lst)
-    return {"list": path, **lst, "kept": kept, **({"confirm": f"the owner's decided row names the hash: {confirm_text(lst)}"} if path else {})}
+    return {"list": path, **lst, "kept": kept,
+            **({"confirm": f"the owner's decided row names the hash: {confirm_text(lst)}"} if path else {})}
 
 
 def _delete(problem: str, list_path: str, lst: Dict[str, Any], decision: str, keep: List[str], refs: Dict[str, str]) -> Dict[str, Any]:

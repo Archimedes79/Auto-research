@@ -1,5 +1,6 @@
-"""Pictures from STORED predictions: a frame's raw data and ground truth come from the problem's source, the prediction from the run's stored
-result set; no network runs (`Evaluation.draw_frame`). Started by `research report` with the problem's interpreter from the problem folder:
+"""Pictures from STORED predictions: a frame's raw data and ground truth come from the problem's source, the prediction from the run's
+stored result set; no network runs (`Evaluation.draw_frame`). Started by `research report` with the problem's interpreter from the problem
+folder:
 
     python -m research.draw <problem> < [{"run": "E1.a_s0", "frame": "val_003/2", "view": "overview", "out": "/abs/path.png"}, ...]
 

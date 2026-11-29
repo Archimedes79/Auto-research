@@ -2,9 +2,9 @@
 
 The report folder (in git: a problem's reports/<name>/, or an experiment's report/) holds report.json and the author's parts (the format of
 autoresearch/reporter). Its report.json may add "draw": [{"run", "frame", "view", "as"}]: pictures drawn from the run's STORED predictions,
-its raw data and ground truth (research/draw.py, no network runs); "as" is the name the parts use (e.g. "media/e1a.png"). The build is a copy of
-the report folder in <runs>/<problem>/reports/<name>/ (outside git) with the pictures drawn into it, report.html and media/; the copy's
-report.json names the folder it came from ("origin"), where the reporter reads what lies outside the report folder."""
+its raw data and ground truth (research/draw.py, no network runs); "as" is the name the parts use (e.g. "media/e1a.png"). The build is a
+copy of the report folder in <runs>/<problem>/reports/<name>/ (outside git) with the pictures drawn into it, report.html and media/; the
+copy's report.json names the folder it came from ("origin"), where the reporter reads what lies outside the report folder."""
 from __future__ import annotations
 
 import glob
@@ -15,7 +15,8 @@ import subprocess
 from typing import Any, Dict
 
 from research.launch import load_problem
-from research.paths import CORE, ResearchError, child_env, core_step, interpreter, module_path, problem_dir, read_json, repo, runs_root, write_json
+from research.paths import (CORE, ResearchError, child_env, core_step, interpreter, module_path, problem_dir, read_json, repo, runs_root,
+                            write_json)
 
 REPORTER = os.path.join(CORE, "reporter", "reporter.py")
 
@@ -31,7 +32,8 @@ def build(problem: str, folder: str, strict: bool = False) -> Dict[str, Any]:
     if os.path.exists(out):
         shutil.rmtree(out)
     shutil.copytree(src, out)
-    draw = [{"run": d["run"], "frame": d["frame"], "view": d.get("view", "overview"), "out": os.path.join(out, d["as"])} for d in spec.pop("draw", [])]
+    draw = [{"run": d["run"], "frame": d["frame"], "view": d.get("view", "overview"), "out": os.path.join(out, d["as"])}
+            for d in spec.pop("draw", [])]
     env = child_env(RESEARCH_REPO=repo(), RESEARCH_RUNS=runs_root(problem), PYTHONPATH=module_path(repo(), problem))
     if draw:
         r = subprocess.run(core_step(p["python"], "research.draw", problem), cwd=problem_dir(problem), env=env,

@@ -2,14 +2,16 @@
 
 check = the card and problem.json against their schemas, a hold, the references, the rule script, the card against its snapshot; before
 the first start also the code: committed, and in the package style (pkgcheck.py).
-start = check -> the snapshot (one commit + tag <prefix>/E<n> per experiment; a later start of the same experiment reuses it and refuses a card
-that changed since) -> per run config.json and run.json in the records (in the run root until `judge --write`: records.py) -> one worker
-process per run. Runs that exist are not started again (a stopped or failed run is continued with `resume`)."""
+start = check -> the snapshot (one commit + tag <prefix>/E<n> per experiment; a later start of the same experiment reuses it and refuses a
+card that changed since) -> per run config.json and run.json in the records (in the run root until `judge --write`: records.py) -> one
+worker process per run. Runs that exist are not started again (a stopped or failed run is continued with `resume`)."""
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -86,8 +88,8 @@ def _numbers_elsewhere(base: str, tag_prefix: str) -> List[int]:
     names = [n for r in refs if not r.endswith("/HEAD")
              for n in gitio.git(root, "ls-tree", "--name-only", r, "--", folder + "/", check=False).splitlines()]
     names += [t[len(tag_prefix) + 1:] for t in gitio.git(root, "tag", "--list", f"{tag_prefix}/E*", check=False).splitlines()]
-    trees = [_worktree_path(line[len("worktree "):]) for line in gitio.git(root, "worktree", "list", "--porcelain", check=False).splitlines()
-             if line.startswith("worktree ")]
+    trees = [_worktree_path(line[len("worktree "):])
+             for line in gitio.git(root, "worktree", "list", "--porcelain", check=False).splitlines() if line.startswith("worktree ")]
     names += [d for t in trees for there in [os.path.join(t, folder)] if os.path.isdir(there) for d in os.listdir(there)]
     return [exp_number(m.group(1)) for n in names for m in [re.match(r"^(?:.*/)?(E\d+)(_|$)", n)] if m]
 
@@ -108,6 +110,44 @@ def _new_folder(base: str, n: int, slug: str) -> str:
         return path
     finally:
         os.rmdir(claim)
+
+
+def new_problem(name: str, decision: str) -> Dict[str, Any]:
+    """a new problem from the toy under a decided decision of the root DECISIONS.md (it writes the new problem's protected files): the toy's
+    code and texts without its records, the package renamed (`toy.`, `"toy"`, `research py toy` -> the new name; `toy` in its texts), its
+    name, tag prefix and data root set, an empty TEST log. -> the folder and what is left to do"""
+    if not re.match(r"^[a-z][a-z0-9_]*$", name):
+        raise ResearchError(f"problem name {name!r}: lower-case letters, digits and _, a letter first")
+    if decision not in gates.decided():
+        raise ResearchError(f"{decision} is not a decided decision of the root DECISIONS.md: a new problem adds protected files")
+    dest = os.path.join(repo(), "problems", name)
+    if os.path.exists(dest):
+        raise ResearchError(f"{rel(dest)} exists")
+    shutil.copytree(problem_dir("toy"), dest,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "experiments", "ledger.csv", "reports", "temp"))
+    for path in glob.glob(os.path.join(dest, "**", "*.*"), recursive=True):
+        ext = os.path.splitext(path)[1]
+        if ext not in (".py", ".json", ".md"):
+            continue
+        text = open(path, encoding="utf-8").read()
+        if ext == ".md":
+            new_text = re.sub(r"\btoy\b", name, text)
+        else:
+            new_text = re.sub(r"\btoy\.", f"{name}.", text).replace('"toy"', f'"{name}"').replace("research py toy", f"research py {name}")
+        if new_text != text:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(new_text)
+    p = read_json(os.path.join(dest, "problem.json"))
+    write_json(os.path.join(dest, "problem.json"), dict(p, name=name, tag_prefix=name))
+    cfg = os.path.join(dest, p["config"])
+    write_json(cfg, dict(read_json(cfg), name=name, data_root=f"{{data}}/{name}"))
+    with open(os.path.join(dest, "TEST_LOG.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"# TEST log of {name}\n\nA TEST evaluation is `research test {name} <run>` for a run named below under a decided "
+                "decision.\n\n## Runs\n| date | run | decision | note |\n|---|---|---|---|\n")
+    return {"folder": rel(dest), "decision": decision,
+            "next": ["the data, ground truth, network, loss, metric and their tests in place of the disc (EXTENDING.md, 'A new problem')",
+                     "README.md, and PROBLEM.md, DESIGN.md, DECISIONS.md, HANDOVER.md from the templates",
+                     f"research tests {name}, then research commit problems/{name} -m ..."]}
 
 
 def new(problem: str, title: str, slug: str) -> str:
@@ -131,7 +171,8 @@ def new(problem: str, title: str, slug: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ check
-def runs_of(card: Dict[str, Any], arms: Optional[Sequence[str]] = None, seeds: Optional[Sequence[int]] = None) -> List[Tuple[str, str, int]]:
+def runs_of(card: Dict[str, Any], arms: Optional[Sequence[str]] = None,
+            seeds: Optional[Sequence[int]] = None) -> List[Tuple[str, str, int]]:
     """(run id, arm, seed) of the runs this experiment makes (arms with 'from' reuse stored runs and make none)"""
     arms = list(arms or card["arms"])
     seeds = list(seeds if seeds is not None else card["seeds"])
@@ -166,25 +207,27 @@ def check(problem: str, exp_id: str) -> Dict[str, Any]:
     if commit:
         try:
             if not spec.same_rule(load_card(problem, exp_id, at=commit), card):
-                errors.append(f"the card changed since its snapshot {tag}: the rule is what the tag holds (only seeds may be added); a changed experiment is a new experiment")
+                errors.append(f"the card changed since its snapshot {tag}: the rule is what the tag holds (only seeds may be added); "
+                              "a changed experiment is a new experiment")
         except ResearchError as e:
             errors.append(f"the snapshot {tag}: {e}")
     else:
         dirty = uncommitted_code(problem)
         if dirty:
-            errors.append("the code is not committed (a run executes a commit, and an experiment's code is committed default-off before its start): "
-                          + ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else ""))
+            errors.append("the code is not committed (a run executes a commit, and an experiment's code is committed default-off "
+                          "before its start): " + ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else ""))
         errors += style_errors(problem, p)
     from research import adopt                                       # adopt reads cards through this module
     why = adopt.open_recipe(problem)
-    warnings = [f"the champion's recipe is open: the base config an arm starts from is not the champion's network ({why[:300]})"] if why else []
+    warnings = [f"the champion's recipe is open: the base config an arm starts from is not the champion's network "
+                f"({why[:300]})"] if why else []
     return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12],
             **({"warnings": warnings} if warnings else {})}
 
 
 def style_errors(problem: str, p: Dict[str, Any]) -> List[str]:
-    """the breaks of the package style in the problem's code (research/pkgcheck.py, static), checked by the problem's interpreter: the python
-    that runs the code parses it"""
+    """the breaks of the package style in the problem's code (research/pkgcheck.py, static), checked by the problem's interpreter: the
+    python that runs the code parses it"""
     r = subprocess.run(core_step(p["python"], "research.pkgcheck", problem_dir(problem)), cwd=problem_dir(problem),
                        env=child_env(PYTHONPATH=module_path(repo(), problem)), capture_output=True, text=True)
     try:
@@ -205,11 +248,13 @@ def code_paths(problem: str) -> List[str]:
 def uncommitted_code(problem: str) -> List[str]:
     """files of the code that differ from HEAD or are new (ignored files aside): another chat's half-done edit never becomes a run's code"""
     out = gitio.git(repo(), "status", "--porcelain", "--untracked-files=all", "--", *code_paths(problem))
-    return [ln.split(maxsplit=1)[1] for ln in out.splitlines() if ln.strip()]     # git() strips: the first line may have lost its leading blank
+    # git() strips: the first line may have lost its leading blank
+    return [ln.split(maxsplit=1)[1] for ln in out.splitlines() if ln.strip()]
 
 
 # ------------------------------------------------------------------------------------------------ start
-def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds: Optional[Sequence[int]] = None, spawn: bool = True) -> Dict[str, Any]:
+def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds: Optional[Sequence[int]] = None,
+          spawn: bool = True) -> Dict[str, Any]:
     c = check(problem, exp_id)
     if c["errors"]:
         raise ResearchError("refused:\n  " + "\n  ".join(c["errors"]))
@@ -219,10 +264,12 @@ def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds
     commit = gitio.tag_commit(root, c["tag"])
     if not commit:                                               # HEAD (the code is committed: check) plus the experiment's own folder
         commit = gitio.snapshot(root, [rel(experiment_dir(problem, exp_id))],
-                                f"{exp_id} ({problem}): {card['title']}\n\nsnapshot of research start; the runs execute this commit", c["tag"])
+                                f"{exp_id} ({problem}): {card['title']}\n\nsnapshot of research start; the runs execute this commit",
+                                c["tag"])
     p = load_problem(problem, at=commit)                         # from here on everything is read from the snapshot
     seeds_now = card["seeds"]
-    card = dict(load_card(problem, exp_id, at=commit), seeds=seeds_now)      # the rule of the snapshot; only added seeds come from the working card
+    # the rule of the snapshot; only added seeds come from the working card
+    card = dict(load_card(problem, exp_id, at=commit), seeds=seeds_now)
     cfg = base_config(problem, p, at=commit)
     started, skipped = [], []
     for rid, arm, seed in todo:
@@ -232,7 +279,8 @@ def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds
         rec = records.live(problem, rid)                         # in the run root until `judge --write` copies it into git
         write_json(os.path.join(rec, "config.json"), spec.compose(cfg, card, arm, seed, rid))
         write_json(os.path.join(rec, "run.json"), {"run": rid, "problem": problem, "experiment": exp_id, "arm": arm, "seed": seed,
-                                                    "commit": commit, "tag": c["tag"], "steps": {s: {"status": "pending"} for s in spec.steps_of(card, p)},
+                                                    "commit": commit, "tag": c["tag"],
+                                                    "steps": {s: {"status": "pending"} for s in spec.steps_of(card, p)},
                                                     "status": "queued", "created": time.strftime("%Y-%m-%d %H:%M:%S")})
         started.append(rid)
     for rid in started if spawn else []:                         # every record first: a run that needs another finds it queued, not missing
@@ -246,8 +294,8 @@ def spawn_worker(problem: str, rid: str, extra: Sequence[str] = ()) -> None:
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ, RESEARCH_REPO=repo(), PYTHONPATH=CORE)
     with open(os.path.join(out, "worker.log"), "ab") as log:
-        subprocess.Popen([sys.executable, "-m", "research", "worker", problem, rid, *extra], cwd=CORE, env=env, stdout=log, stderr=subprocess.STDOUT,
-                         stdin=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen([sys.executable, "-m", "research", "worker", problem, rid, *extra], cwd=CORE, env=env, stdout=log,
+                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
 
 
 # ------------------------------------------------------------------------------------------------ TEST

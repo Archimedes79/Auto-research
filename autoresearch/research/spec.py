@@ -1,5 +1,5 @@
-"""The two things an author writes: problem.json (what the problem is and how a result counts) and the card of an experiment (the json block in
-experiment.md). Both are checked here, strictly: an unknown key is a typo until it is in the schema.
+"""The two things an author writes: problem.json (what the problem is and how a result counts) and the card of an experiment (the json
+block in experiment.md). Both are checked here, strictly: an unknown key is a typo until it is in the schema.
 
 A card's arms change settings of the base config only; a setting the base config does not have is refused, so a new option enters the code
 default-off in the base config first (and the experiment's snapshot holds both)."""
@@ -19,29 +19,37 @@ PROBLEM_KEYS = {
     "data": (str, False), "first_experiment": (int, False), "test_steps": (list, False), "tests": (list, False),
     "tests_slow": (list, False), "note": (str, False),
 }
-# data: read by no code (a note of the file that names the problem's data); kept because lane_center's problem.json and its snapshots carry it
-# test_steps: the steps a TEST evaluation of a finished run runs (default ["evaluate"]; a problem that predicts in a step of its own names it too)
-# tests: the problem's own tests, "<problem>.<folders>.<module> [args]" (`research tests`: each with the problem's interpreter and module path,
-# started with -P -m), or "script.py [args]" relative to its folder; tests_slow: the same, run by `research tests --all` only
+# data: read by no code (a note of the file that names the problem's data); kept because lane_center's problem.json and its snapshots
+# carry it
+# test_steps: the steps a TEST evaluation of a finished run runs (default ["evaluate"]; a problem that predicts in a step of its own
+# names it too)
+# tests: the problem's own tests, "<problem>.<folders>.<module> [args]" (`research tests`: each with the problem's interpreter and module
+# path, started with -P -m), or "script.py [args]" relative to its folder; tests_slow: the same, run by `research tests --all` only
 CONFIG_KEYS = ("name", "seed", "out_root")                 # every base config has them: the run's name, its seed and where it writes
-CORE_SETTINGS = ("gpu_mb",)                                  # config keys only the core reads: a base config may list them, arms may set them, no step sees them
+# config keys only the core reads: a base config may list them, arms may set them, no step sees them
+CORE_SETTINGS = ("gpu_mb",)
 STEP_KEYS = {"run": ((list, str), True), "gpus": (int, False), "gpu_mb": (int, False), "dir": (str, False), "note": (str, False)}
-# dir: the step's own folder inside the run folder, where it writes log.jsonl (the kill rules) and reads CONTROL (default "": the run folder)
+# dir: the step's own folder inside the run folder, where it writes log.jsonl (the kill rules) and reads CONTROL (default "": the run
+# folder)
 SCORE_KEYS = {"metric": (str, True), "better": (str, True), "band": ((int, float), True)}
-EVALUATE_KEYS = {"split": (str, True), "metrics": (list, True), "device": (str, False), "frames": (str, False), "anchor_tolerance": ((int, float), False)}
+EVALUATE_KEYS = {"split": (str, True), "metrics": (list, True), "device": (str, False), "frames": (str, False),
+                 "anchor_tolerance": ((int, float), False)}
 # frames: which frames of the split are scored (an Evaluation frame spec such as "spread:1000:val"; default: the whole split);
-# anchor_tolerance: how far an evaluation repeated with the same weights may differ (0 = bit for bit; a GPU that is not deterministic needs more)
+# anchor_tolerance: how far an evaluation repeated with the same weights may differ (0 = bit for bit; a GPU that is not deterministic
+# needs more)
 GUARD_KEYS = {"metric": (str, True), "min": ((int, float), False), "max": ((int, float), False), "max_drop": ((int, float), False)}
 # a guard has no direction of its own: max_drop is "worse" in the direction of its metric (Metric.direction)
 DIRECTION = {"higher": "high", "lower": "low"}             # problem.json score.better -> a metric's direction
-RULE_SPEC = ("DIRECTION", "direction_error", "min_effect")  # what of this file is part of the judge's rule (judge.RULE): frozen with a snapshot
+# what of this file is part of the judge's rule (judge.RULE): frozen with a snapshot
+RULE_SPEC = ("DIRECTION", "direction_error", "min_effect")
 
 CARD_KEYS = {
     "id": (str, True), "title": (str, True), "question": (str, True), "hypothesis": (str, True), "prediction": ((int, float), False),
-    "kind": (str, False), "control": (str, False), "arms": (dict, True), "seeds": (list, True), "rule": (dict, False), "steps": (list, False),
-    "kill": (list, False), "split": (str, False), "note": (str, False),
+    "kind": (str, False), "control": (str, False), "arms": (dict, True), "seeds": (list, True), "rule": (dict, False),
+    "steps": (list, False), "kill": (list, False), "split": (str, False), "note": (str, False),
 }
-KINDS = ("compare", "measure")                              # compare: arms against the control, a verdict; measure: the numbers of each arm, no verdict
+# compare: arms against the control, a verdict; measure: the numbers of each arm, no verdict
+KINDS = ("compare", "measure")
 PLACEHOLDERS = {"title": "<title>", "question": "the one question this experiment answers",   # templates/experiment.md: a card that
                 "hypothesis": "what you expect and why (the mechanism)"}                      # still holds one of these was not written
 ARM_KEYS = {"set": (dict, False), "from": (str, False), "needs": (dict, False), "note": (str, False)}
@@ -77,8 +85,10 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "") -> List[str]:
         if isinstance(step, dict) and isinstance(step.get("run"), str) and step["run"] not in CORE_STEPS:
             errs.append(f"problem.json steps.{name}: 'run' is a list of words, or one of {sorted(CORE_STEPS)}")
         mb = step.get("gpu_mb") if isinstance(step, dict) else None
-        if isinstance(mb, int) and not isinstance(mb, bool) and (mb <= 0 or not isinstance(step.get("gpus", 0), int) or step.get("gpus", 0) < 1):
-            errs.append(f"problem.json steps.{name}.gpu_mb: the MiB of GPU memory the step needs before it starts, above 0 and only with 'gpus' above 0")
+        if isinstance(mb, int) and not isinstance(mb, bool) and (mb <= 0 or not isinstance(step.get("gpus", 0), int)
+                                                                 or step.get("gpus", 0) < 1):
+            errs.append(f"problem.json steps.{name}.gpu_mb: the MiB of GPU memory the step needs before it starts, above 0 and only with "
+                        "'gpus' above 0")
         d = step.get("dir") if isinstance(step, dict) else None
         if isinstance(d, str) and (d.startswith(("/", "\\")) or ":" in d or ".." in d.replace("\\", "/").split("/")):
             errs.append(f"problem.json steps.{name}.dir: a subfolder of the run folder, got {d!r}")
@@ -91,7 +101,8 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "") -> List[str]:
     errs += _check(p["evaluate"], EVALUATE_KEYS, "problem.json evaluate")
     for i, g in enumerate(p.get("guards", [])):
         if isinstance(g, dict) and "better" in g:
-            errs.append(f"problem.json guards[{i}]: no 'better': a guard is worse in the direction of its metric (the metric says it), remove the key")
+            errs.append(f"problem.json guards[{i}]: no 'better': a guard is worse in the direction of its metric (the metric says it), "
+                        "remove the key")
             g = {k: v for k, v in g.items() if k != "better"}
         errs += _check(g, GUARD_KEYS, f"problem.json guards[{i}]")
         if isinstance(g, dict) and sum(k in g for k in ("min", "max", "max_drop")) != 1:
@@ -103,8 +114,8 @@ def problem_errors(p: Dict[str, Any], folder_name: str = "") -> List[str]:
             first = t.split(" ")[0] if isinstance(t, str) else ""
             module = first == p["name"] or first.startswith(p["name"] + ".")
             if not (module or first.endswith(".py")) or first.startswith(("/", "..")):
-                errs.append(f"problem.json {key}: a module of the problem ({p['name']}.<folders>.<module>) or a script relative to its folder, "
-                            f"and its arguments, got {t!r}")
+                errs.append(f"problem.json {key}: a module of the problem ({p['name']}.<folders>.<module>) or a script relative "
+                            f"to its folder, and its arguments, got {t!r}")
     return errs
 
 
@@ -155,7 +166,8 @@ def card_errors(card: Dict[str, Any], problem: Dict[str, Any], base_config: Opti
             errs.append("card: a comparison needs a prediction (the expected gain of the score over the control)")
     elif not card["arms"]:
         errs.append("card: a measurement needs at least one arm")
-    if not card["seeds"] or not all(isinstance(s, int) and not isinstance(s, bool) and s >= 0 for s in card["seeds"]) or len(set(card["seeds"])) != len(card["seeds"]):
+    if not card["seeds"] or not all(isinstance(s, int) and not isinstance(s, bool) and s >= 0 for s in card["seeds"]) \
+            or len(set(card["seeds"])) != len(card["seeds"]):
         errs.append("card: seeds are distinct integers >= 0")
     for name, arm in card["arms"].items():
         if not re.match(r"^[a-z][a-z0-9]*$", name):
@@ -170,7 +182,8 @@ def card_errors(card: Dict[str, Any], problem: Dict[str, Any], base_config: Opti
                 errs.append(f"card arms.{name}: an arm with 'from' reuses stored runs and sets nothing")
         if base_config is not None:
             for key in unknown_settings(arm.get("set", {}), base_config):
-                errs.append(f"card arms.{name}.set: {key!r} is not a setting of the base config (a new option goes into the base config, default off)")
+                errs.append(f"card arms.{name}.set: {key!r} is not a setting of the base config "
+                            "(a new option goes into the base config, default off)")
             for key in arm.get("needs", {}):
                 if key not in base_config:
                     errs.append(f"card arms.{name}.needs: {key!r} is not a setting of the base config")
@@ -190,7 +203,8 @@ def card_errors(card: Dict[str, Any], problem: Dict[str, Any], base_config: Opti
             errs.append(f"card kill[{i}]: exactly one of above, below")
     split = card.get("split", problem.get("evaluate", {}).get("split"))
     if split in problem.get("holdout", []):
-        errs.append(f"card: the split {split!r} is a holdout split; the verdict of an experiment is made on {problem['evaluate']['split']!r}")
+        errs.append(f"card: the split {split!r} is a holdout split; the verdict of an experiment is made on "
+                    f"{problem['evaluate']['split']!r}")
     errs += [f"card: {k!r} is still the template's text" for k, v in PLACEHOLDERS.items() if card.get(k) == v]
     if base_config is not None and kind == "compare" and card.get("control") in card["arms"]:
         errs += _same_as_control(card, base_config)
@@ -269,7 +283,8 @@ def merged(base: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def same_rule(frozen: Dict[str, Any], current: Dict[str, Any]) -> bool:
-    """does the card in the working tree say what the frozen card says? Only more seeds may be added (an INCONCLUSIVE verdict asks for one)"""
+    """does the card in the working tree say what the frozen card says? Only more seeds may be added (an INCONCLUSIVE verdict asks for
+    one)"""
     strip = lambda c: {k: v for k, v in c.items() if k != "seeds"}      # noqa: E731
     return strip(frozen) == strip(current) and set(frozen.get("seeds", [])) <= set(current.get("seeds", [])) and \
         list(current.get("seeds", []))[:len(frozen.get("seeds", []))] == list(frozen.get("seeds", []))
@@ -283,8 +298,8 @@ def key_numbers(problem: Dict[str, Any], numbers: Dict[str, Any]) -> Dict[str, A
 
 
 def compose(base: Dict[str, Any], card: Dict[str, Any], arm: str, seed: int, rid: str) -> Dict[str, Any]:
-    """the config of one run: the base config, the arm's settings, the seed and the run's place ({runs}: the machine's run root of the problem).
-    `needs` become the folder of the named run of the same seed"""
+    """the config of one run: the base config, the arm's settings, the seed and the run's place ({runs}: the machine's run root of the
+    problem). `needs` become the folder of the named run of the same seed"""
     a = card["arms"][arm]
     cfg = merged(base, a.get("set", {}))
     for key, ref in a.get("needs", {}).items():

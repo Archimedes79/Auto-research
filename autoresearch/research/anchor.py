@@ -27,10 +27,11 @@ def main(problem: str, rid: str, tolerance: float = 0.0) -> int:
         from Evaluation import Evaluation
         p = read_json(os.path.join(os.getcwd(), "problem.json"))
         ev = Evaluation(project=os.getcwd())
-        done = ev.run(run_dir(problem, rid), rec["evaluation"].get("frames", rec["split"]), metrics=tuple(rec["evaluation"]["metrics"]), device=p["evaluate"].get("device", "cuda"),
-                      workers=0, progress=0)
+        done = ev.run(run_dir(problem, rid), rec["evaluation"].get("frames", rec["split"]), metrics=tuple(rec["evaluation"]["metrics"]),
+                      device=p["evaluate"].get("device", "cuda"), workers=0, progress=0)
         now = ev.show_numbers(done["id"])["numbers"]
-        predicted = done.get("frames_predicted", 0)                # 0: the evaluation step re-scored stored predictions, the network did not run
+        # 0: the evaluation step re-scored stored predictions, the network did not run
+        predicted = done.get("frames_predicted", 0)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     then = rec["numbers"]

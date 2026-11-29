@@ -23,11 +23,13 @@ The standard rule (gain, band, interval) is in `judge.py`, the review and the st
 ## Verbs
 | verb | what |
 |---|---|
+| `new-problem <name> --decision D<n>` | a new problem folder from the toy (without its records; package, name, tag prefix and data root renamed; an empty TEST log), under a decided row of the root, since it writes protected files (`../EXTENDING.md`) |
 | `new <p> <slug> "<title>"` | the next experiment folder with the card template; a number taken in another worktree, on a local or fetched branch or by a snapshot tag is skipped (another clone's unfetched numbers are not seen) |
 | `check <p> E<n>` | the card and `problem.json` against their schemas, the references, a hold; before the first start also the code: committed and in the package style (`pkgcheck.py`) |
 | `start <p> E<n> [--arms a,b] [--seeds 0,1]` | check, the snapshot, a worker per new run. A second start reuses the snapshot: more seeds are appended to the card's `seeds` |
 | `status <p> [E<n> or run]` | the runs: state, steps, heartbeat, last log row |
 | `stop <p> <target>` / `resume <p> <target> [--failed]` | runs stop at their next checkpoint (exit 75) / their workers start again: finished steps are skipped, a training resumes from its checkpoint |
+| `recover` | after a reboot: every run of every problem whose record says it runs or waits but whose worker is gone (its `worker.lock` is free; on another host: a stale heartbeat) is resumed; a problem on hold, or with a step that still runs, is named and left |
 | `judge <p> E<n> [--write]` | the verdict. When today's rule is not the snapshot's it refuses; `--rule-changed "<why>" --decision D<n>` judges with today's rule by hand, both in the verdict |
 | `review <p> E<n> <arm> --verdict accept\|doubt\|reject --report <file> --by <who>` | the reviewer's report (`## Numbers`, `## Pictures`) and verdict, recorded next to the experiment |
 | `adopt <p> E<n> <arm> [--decision D<n>] [--recipe json]` | a KEEP arm becomes the champion on an accepting review (in every case of doubt: `--decision`): anchor test, base config, `champions/<p>/`, one commit; a failure leaves them as they were. For an arm that takes weights from a stored run `--recipe` names the settings instead, else the recipe stays open |
@@ -110,6 +112,11 @@ deletes run folders, never `_records/`.
 absolute paths: records write `{data}` and `{runs}`. GPU slots, holds and grants live next to it (`state/`); only the research commands
 write there. With several GPUs a step of one GPU sees the device of its slot.
 
+## After a reboot
+A reboot (or a killed WSL) ends the workers; their runs keep the status `running`. `python3 -m research recover` starts them again: a
+training resumes from its last checkpoint, finished steps are skipped. To have it done at every logon, a Windows task can run it:
+`wsl.exe --cd <checkout>/autoresearch python3 -m research recover` (Task Scheduler, trigger "At log on").
+
 ## On a cluster
 `research` and the workers stay on the node where it is called (a login node, or a node of an allocation where long processes on login
 nodes are not allowed); the data and runs roots lie on the shared file system. What is ready:
@@ -120,8 +127,8 @@ nodes are not allowed); the data and runs roots lie on the shared file system. W
   system), the kill.
 - **A stop by signal**: a trainer on `trainkit/control.py` takes a SIGTERM as a stop request: checkpoint, exit 75, `research resume` goes
   on; a second SIGTERM ends it at once. The worker sends it to the step's own process only.
-- **Liveness**: `step.host` names the host of `step.pid`; from another login node a step counts as running while its worker's heartbeat
-  is fresh.
+- **Liveness**: a step dies with its worker, so a run runs while its worker holds `worker.lock`; from another login node, while its
+  heartbeat is fresh.
 
 Not done: a scheduler's preemption signals every process of the job, and a trainer with data loader workers then fails instead of
 stopping (its workers die; an orderly shutdown of the loader before the exit would be needed); a step behind the prefix that outlived its
