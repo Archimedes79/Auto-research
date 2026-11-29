@@ -99,6 +99,9 @@ MUTANTS = [
     ("the reachability loss is not added", "            loss = loss + reach * loss_r\n", "            pass\n"),
     ("the assignment loss does not reach the loss (D172)", "            loss = loss + loss_a\n", "            pass\n"),
     ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
+    ("the curve loss does not reach the loss (D177)", "            loss = loss + curve_w * loss_c\n", "            pass\n"),
+    ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
+    ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"], tk[\"dirv\"], b[\"lines\"])", "LCV.curve_loss(out, tk[\"pos\"].detach(), tk[\"dirv\"], b[\"lines\"])"),
     ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no, b[\"targets\"]) if node_pos else"),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
@@ -634,7 +637,8 @@ def runs(T, w, tmp):
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
               thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16,
-              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v)
+              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
+              curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link")
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -757,6 +761,41 @@ def runs(T, w, tmp):
     assert abs(last["total"] - want) < 1e-2 and last["asg"] == 7.0 and last["asg_acc"] == 0.5, ("every step's loss holds the assignment loss at weight 1", last["total"], want)
     j0, _ = T.build(T.resolve(T.parse_args(cli(w, "am0", 1, extra=["--assign-map", "1"])), tmp), tmp)
     assert all(torch.equal(v, j0.b.menc.state_dict()[k]) for k, v in j0.head.amap_enc.state_dict().items()), "the map encoder does not start as B''s"
+    # D177: --assign-level link: the links (per source and class the TOP successors) are assigned, not the tokens; the model keeps the option; without
+    # --assign-map it is refused
+    seen_a[:] = []
+    T.LJ.assign_nll = lambda P, tgt, dust, wl: (seen_a.append(tuple(P.shape)) or (P.sum() * 0.0 + 7.0), 0.5)
+    try:
+        with Built(T, [LLD.collate(mitems)]):
+            T.train(T.parse_args(cli(w, "al", 1, steps=2, extra=["--assign-map", "1", "--assign-level", "link"])), runs=tmp, ckpt_every=500)
+    finally:
+        T.LJ.assign_nll = real_nll
+    assert len(seen_a) == 2 and seen_a[0][:2] == (2, 2 * KT * T.LCV.TOP), seen_a
+    assert torch.load(os.path.join(tmp, "al", "model.pt"), weights_only=False)["args"]["assign_level"] == "link"
+    refuses(lambda: T.parse_args(cli(w, "al0", 1, extra=["--assign-level", "link"])), "needs --assign-map 1")
+    # D177: --curve-weight W with --node-pos none: the items carry their GT centre lines, the curve loss runs in every step on the live tokens (a stub of
+    # exactly 5 that carries the graph of the positions: its share of the step's loss is read from the log), B''s node loss has no position term
+    citems = []
+    for it in w["items"][2:]:
+        p = np.asarray(it["table"]["pos"], float)
+        d = (p[-1] - p[0]) / max(np.linalg.norm(p[-1] - p[0]), 1e-9)
+        citems.append(dict(it, g05=np.linspace(p[0], p[-1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32)))
+    cb = LLD.collate(citems)
+    assert len(cb["lines"]) == 2 and cb["lines"][0][0].shape == (40, 2)
+    seen_c, seen_pos, real_cl = [], [], T.LCV.curve_loss
+    T.LCV.curve_loss = lambda out, pos, dirv, lines: (seen_c.append((tuple(pos.shape), pos.requires_grad, len(lines))) or (pos.sum() * 0.0 + 5.0, dict(curve=5.0)))
+    T.LQG.node_loss = lambda no, tg, **k: seen_pos.append(k.get("pos", "l1")) or real_nl(no, tg, **k)
+    try:
+        with Built(T, [cb]):
+            T.train(T.parse_args(cli(w, "cv", 1, steps=2, extra=["--curve-weight", "2", "--node-pos", "none"])), runs=tmp, ckpt_every=500)
+    finally:
+        T.LCV.curve_loss, T.LQG.node_loss = real_cl, real_nl
+    assert seen_pos == ["none", "none"] and len(seen_c) == 2 and seen_c[0] == ((2, KT, 2), True, 2), (seen_pos, seen_c)
+    mc = torch.load(os.path.join(tmp, "cv", "model.pt"), weights_only=False)
+    last = [json.loads(x) for x in open(os.path.join(tmp, "cv", "log.jsonl"))][-1]
+    want = sum(mc["rec"]["h"]) / 2 + mc["args"]["b_weight"] * sum(mc["rec"]["b"]) / 2 + 2 * 5.0
+    assert abs(last["total"] - want) < 1e-2 and last["curve"] == 5.0 and mc["args"]["curve_weight"] == 2.0, ("every step's loss holds the curve loss at its weight", last["total"], want)
+    assert last["b_off"] == 0.0, last["b_off"]
     # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them
     with Built(T, [w["B"]]):
         T.train(T.parse_args(cli(w, "px", 1, steps=2, extra=["--pix", "1"])), runs=tmp, ckpt_every=500)

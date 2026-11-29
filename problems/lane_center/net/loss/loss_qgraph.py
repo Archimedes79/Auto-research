@@ -49,8 +49,9 @@ def pixel_loss(P, batch, pos="l1"):
 
 # what the position term of the node loss measures (`node_loss` pos=): "l1" the offset to the target point (both axes, the E273 loss); "lateral" (D172, D175) the
 # distance perpendicular to the GT line through the target point (its tangent `dirv`), so the node may sit anywhere along the line inside its cell; an event
-# node (a flag: stop, exit, split, merge, start, end, window) keeps the full L1, its place along the line matters
-NODE_POS = ("l1", "lateral")
+# node (a flag: stop, exit, split, merge, start, end, window) keeps the full L1, its place along the line matters; "none" (D177) no position term at all: the
+# positions move only through the losses that read them (the curve loss of the token head's links, `curves`)
+NODE_POS = ("l1", "lateral", "none")
 
 
 def node_loss(no, batch, pos="l1"):
@@ -66,6 +67,8 @@ def node_loss(no, batch, pos="l1"):
     off_t = batch["offset"].to(dev).float()
     if pos == "l1":
         l_o = ((no["off"].float() - off_t).abs().sum(1) * m).sum() / npos
+    elif pos == "none":
+        l_o = no["off"].float().sum() * 0.0
     else:
         err, t = no["off"].float() - off_t, batch["dirv"].to(dev).float()
         lat = (err[:, 0] * t[:, 1] - err[:, 1] * t[:, 0]).abs()                                # (B, n, n): across the line, in metres

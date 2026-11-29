@@ -1232,7 +1232,19 @@ def test_lateral():
     s = LE.stats(lat[ok], diag[ok])
     assert s["all"]["n"] == 4 and abs(s["all"]["median"] - 0.2) < 1e-6 and s["all"]["within_015"] == 0.5 and s["axis"]["over_05"] == 0.0
     assert s["diag"]["n"] == 2 and abs(s["diag"]["median"] - 0.15) < 1e-6 and s["axis"]["n"] == 2 and LE.stats(lat[:0], diag[:0])["diag"] == dict(n=0)
-    print("lateral: across the line by hand, the angle bins, the match and the shares: ok")
+    # D177: the drawn links (a short link at 0.3, a long one at 0.2, both ends kept) and their curves' distance to the line
+    K = 4
+    lp = torch.full((1, 2, K, K + 1), -30.0)
+    lp[0, 0, 0, 1], lp[0, 1, 1, 2], lp[0, 0, 2, 3] = float(np.log(0.31)), float(np.log(0.21)), float(np.log(0.29))   # short 0 -> 1 drawn, long 1 -> 2 drawn, 2 -> 3 below 0.3
+    out = dict(logp=lp, cand=torch.ones(1, 2, K, K, dtype=torch.bool), scale=torch.full((1, K, K, 2), 0.25))
+    i, j, ab = LE.links(out, np.array([True, True, True, True]))
+    assert sorted(zip(i.tolist(), j.tolist())) == [(0, 1), (1, 2)] and np.allclose(sorted(ab[:, 0].tolist()), [0.25, 1 / 3]), (i, j, ab)
+    assert len(LE.links(out, np.array([True, False, True, True]))[0]) == 0, "a link to or from a dropped token is drawn"
+    G, TG = (torch.as_tensor(x, dtype=torch.float32) for x in LE.truth(dict(pts=[np.array([[0.0, -10.0], [0.0, 10.0]])]), step=0.25))
+    pos, up = torch.tensor([[0.0, 0.0], [0.0, 2.0], [0.2, 0.0], [0.2, 2.0]]), torch.tensor([0.0, 1.0]).expand(K, 2)
+    d = LE.curve_dist(pos, up, torch.tensor([0, 2]), torch.tensor([1, 3]), torch.full((2, 2), 1 / 3), G, TG)
+    assert abs(float(d[0])) < 1e-3 and abs(float(d[1]) - 0.2) < 1e-3, d
+    print("lateral: across the line by hand, the angle bins, the match and the shares; the drawn links and their curves' distance: ok")
 
 
 TESTS = [test_keep_rule, test_decode_fork, test_decode_variant, test_decode_perclass, test_dump_roundtrip, test_writer_no_gt, test_numbers, test_timing,

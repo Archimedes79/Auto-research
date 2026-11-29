@@ -1355,9 +1355,67 @@ def test_champion():
           f"the champion recipe: first loss {got[0]:.6f}, last {got[1]:.6f}, the log row and the weights as recorded; {_twin_step()}: ok")
 
 
+def test_curve():
+    """D177, `curves` by hand: one frame of 6 tokens, a GT lane along y at x = 0 (points every 0.5 m, tangent +y). A link on the line in its direction
+    costs ~0; the same tokens 0.2 m across: 0.2; against the travel direction: DIR_W x 2; far off: CAP; a source with two successors of cost 0 and CAP
+    costs CAP / 2, the same with half the mass on `none` too (no pull towards none); the gradient on the positions points across the line only; the
+    successor choice moves towards the cheap link; a curve between two tokens off the line at both ends (a half-circle bow is not a line) costs more"""
+    from lane_center.net.loss import curves as LCV
+    K = 6
+    G = np.stack([np.zeros(41), np.arange(-10.0, 10.01, 0.5)], 1)
+    TG = np.tile([0.0, 1.0], (len(G), 1))
+    lines = [(G, TG)]
+
+    def out_of(p_rows, valid=None):
+        """p_rows {(class, source): {dst or 'none': p}} -> the head's output dict with those probabilities (the rest none)"""
+        lp = torch.full((1, 2, K, K + 1), -1e4)
+        lp[..., K] = 0.0
+        for (c, i), row in p_rows.items():
+            lp[0, c, i] = -1e4
+            for j, v in row.items():
+                lp[0, c, i, K if j == "none" else j] = math.log(v)
+        cand = torch.ones(1, 2, K, K, dtype=torch.bool) & ~torch.eye(K, dtype=torch.bool)
+        return dict(logp=lp.requires_grad_(True), cand=cand, scale=torch.full((1, K, K, 2), 1.0 / 3.0), valid=torch.ones(1, K, dtype=torch.bool) if valid is None else valid)
+
+    up = torch.tensor([0.0, 1.0])
+    pos = torch.tensor([[0.0, 0.0], [0.0, 2.0], [0.0, 4.0], [5.0, 0.0], [5.0, 2.0], [0.0, -2.0]])
+    dirv = up.expand(K, 2).clone()
+    one = lambda i, j, P=pos, D=dirv: LCV.curve_loss(out_of({(0, i): {j: 1.0}}), P[None], D[None], lines)[0].item()  # noqa: E731
+    assert one(0, 1) < 1e-3, one(0, 1)
+    sh = pos + torch.tensor([0.2, 0.0])
+    assert abs(one(0, 1, sh) - 0.2) < 1e-3, one(0, 1, sh)
+    assert abs(one(1, 0, pos, -dirv) - 2 * LCV.DIR_W) < 1e-3, one(1, 0, pos, -dirv)
+    assert abs(one(3, 4) - LCV.CAP) < 1e-3, one(3, 4)
+    l_half = LCV.curve_loss(out_of({(0, 0): {1: 0.5, 3: 0.5}}), pos[None], dirv[None], lines)[0].item()
+    l_none = LCV.curve_loss(out_of({(0, 0): {1: 0.25, 3: 0.25, "none": 0.5}}), pos[None], dirv[None], lines)[0].item()
+    cost03 = LCV.curve_loss(out_of({(0, 0): {3: 1.0}}), pos[None], dirv[None], lines)[0].item()
+    assert abs(l_half - cost03 / 2) < 1e-3 and abs(l_none - l_half) < 1e-4, (l_half, l_none, cost03)
+    # two sources: their costs are weighted by their link mass
+    two = LCV.curve_loss(out_of({(0, 0): {1: 1.0}, (0, 3): {4: 1.0}}), pos[None], dirv[None], lines)[0].item()
+    assert abs(two - LCV.CAP / 2) < 1e-3, two
+    # the gradient: positions across the line only (the y components zero); the cheap successor gains
+    P = sh.clone().requires_grad_(True)
+    loss, info = LCV.curve_loss(out_of({(0, 0): {1: 1.0}}), P[None], dirv[None], lines)
+    loss.backward()
+    assert float(P.grad[:, 1].abs().max()) < 1e-6 and float(P.grad[0, 0]) > 0 and float(P.grad[1, 0]) > 0, P.grad
+    o = out_of({(0, 0): {1: 0.5, 3: 0.5}})
+    LCV.curve_loss(o, pos[None], dirv[None], lines)[0].backward()
+    g = o["logp"].grad[0, 0, 0]
+    assert float(g[1]) < 0 < float(g[3]), g
+    # a bow: both ends on the line with headings across it draws a curve off the line
+    side = torch.tensor([1.0, 0.0])
+    D = dirv.clone()
+    D[0], D[1] = side, -side
+    assert one(0, 1, pos, D) > 0.2, one(0, 1, pos, D)
+    # a padded source is not measured; no link at all: a zero loss that still has a graph
+    z, iz = LCV.curve_loss(out_of({(0, 0): {1: 1.0}}, valid=torch.tensor([[False] + [True] * (K - 1)])), pos[None], dirv[None], lines)
+    assert float(z) == 0.0 and iz["curve_links"] == 0.0 and z.requires_grad
+    print(f"curve: on the line ~0, 0.2 m across = 0.2, against the direction {2 * LCV.DIR_W}, far off {LCV.CAP}, the conditional mean (no pull to none), the gradient across the line only: ok")
+
+
 TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
-         test_live_inputs, test_head_seed, test_champion]
+         test_live_inputs, test_head_seed, test_champion, test_curve]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]
     assert all(n in {t.__name__ for t in TESTS} for n in want), want

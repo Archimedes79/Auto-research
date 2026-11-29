@@ -478,7 +478,8 @@
    "row": 7,
    "code": [
     "net/loss/loss_jtoken.py::jtoken_loss",
-    "net/loss/reach.py::reach_loss"
+    "net/loss/reach.py::reach_loss",
+    "net/loss/curves.py::curve_loss"
    ],
    "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55)",
    "w": 2,
@@ -760,6 +761,9 @@
   "net/tests/test_lane_train.py": "test of the stage entry (lane_train.py) and the base config: every trainer setting is a key a card can set",
   "net/tests/test_net_layering.py": "test of the layers: net/prep < net/model < net/loss < training | evaluation, every import (DESIGN R13)",
   "net/tests/test_foundation.py": "test of the foundation extraction and its check (net/prep/foundation)",
-  "net/tests/test_qgraph_train.py": "test of stage 0 (qgraph_train.py, qgates.py) and of the step tokens"
+  "net/tests/test_qgraph_train.py": "test of stage 0 (qgraph_train.py, qgates.py) and of the step tokens",
+  "net/prep/map_store.py": "D172, off in the champion: the stored VAL maps and the labels of the head's map assignment (stage2.assign_map)",
+  "evaluation/assign_eval.py": "a diagnostic beside a run's record: how its delivered nodes are assigned to the map's pieces (D172)",
+  "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)"
  }
 }
