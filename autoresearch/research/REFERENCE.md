@@ -117,8 +117,7 @@ nodes are not allowed); the data and runs roots lie on the shared file system. W
   prefix (`worker.scheduled`; `{gpu_mb}` names the step's GPU-memory need for a cluster that can ask for it, e.g. by a GPU type - not
   `--mem`, which is host memory). `gpu_slots` then caps how many GPU steps run at once; the scheduler gives the device (no binding, no
   `nvidia-smi` check here). The prefix process is the step for the worker: its pid, the stop request (`CONTROL` on the shared file
-  system), the kill. *The machine file takes the key once `paths.py` lists it as an optional key (the owner's edit); until then the
-  selftest says SKIPPED for it.*
+  system), the kill.
 - **A stop by signal**: a trainer on `trainkit/control.py` takes a SIGTERM as a stop request: checkpoint, exit 75, `research resume` goes
   on; a second SIGTERM ends it at once. The worker sends it to the step's own process only.
 - **Liveness**: `step.host` names the host of `step.pid`; from another login node a step counts as running while its worker's heartbeat

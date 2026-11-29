@@ -41,12 +41,13 @@ def chain(tmp: str) -> None:
         env.pop(k, None)
     quick = {"steps": 60, "eval_every": 60, "save_every": 30, "log_every": 10, "threads": 1}
     c = SimpleNamespace(tmp=tmp, root=root, env=env, core=core, machine=machine, quick=quick)
-    for section in (runs_start, adopt, verdicts, holdout, hook, status, clean, register, device, reviewed_adopt, scheduler):
+    for section in (runs_start, adopt, verdicts, holdout, hook, status, clean, register, device, reviewed_adopt):
         section(c)
     installed(tmp, root, env, quick)
     wrong_way(tmp, root, env, quick)
     new_problem(tmp, root, env, quick)
     push_check(tmp, root, env)
+    scheduler(c)                                     # last: it takes the next experiment number, the sections above name theirs
 
 
 def main(argv) -> int:

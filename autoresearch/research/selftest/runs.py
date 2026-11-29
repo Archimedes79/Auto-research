@@ -260,11 +260,6 @@ def scheduler(c) -> None:
     os.makedirs(os.path.dirname(machine))
     json.dump(dict(json.load(open(c.machine)), step_prefix=["env", "SCHEDULED={run}.{step}.{gpus}.{gpu_mb}"]), open(machine, "w"))
     env = dict(c.env, RESEARCH_MACHINE=machine)
-    taken = research(["machine"], env, ok=(0, 1))
-    if taken.returncode:
-        assert "unknown keys ['step_prefix']" in taken.stdout + taken.stderr, (taken.stdout, taken.stderr)
-        say("SKIPPED a step behind a scheduler: the machine file does not take step_prefix yet (paths.py, the owner's edit)")
-        return
     folder = json.loads(research(["new", "toy", "scheduler", "a step behind a scheduler"], env).stdout)["folder"]
     n = int(os.path.basename(folder)[1:4])
     write_card(root, folder, {"id": f"E{n}", "title": "scheduler", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0],
@@ -277,8 +272,12 @@ def scheduler(c) -> None:
     log = open(os.path.join(runs, rid, "one.log"), encoding="utf-8").read()
     assert step["scheduler"] == "env" and step["gpu_slots"] == [0] and step["gpu_need_mb"] == 2 and f"env SCHEDULED={rid}.one.1.2 " in log, (step, log[-500:])
     assert open(os.path.join(runs, rid, "one.txt")).read() == "5,6" and "gpu_device" not in step and "gpu_free_mb" not in step, step
+    bad = dict(json.load(open(machine)), step_prefix="srun")
+    json.dump(bad, open(machine, "w"))
+    refused = research(["machine"], env, ok=(1,))
+    assert "'step_prefix' must be a list of words" in refused.stdout + refused.stderr, (refused.stdout, refused.stderr)
     say("a GPU step behind a scheduler (machine.json step_prefix): the prefix with the run, step, GPUs and memory before its command; "
-        "no device binding and no memory check of its own")
+        "no device binding and no memory check of its own; a prefix that is no list of words is refused")
 
 
 def new_problem(tmp: str, root: str, env: dict, quick: dict) -> None:
