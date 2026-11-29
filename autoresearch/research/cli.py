@@ -6,12 +6,13 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from typing import Any, Dict, Iterator, List, Tuple
 
 from research import adopt as adopt_mod
-from research import champions, gates, index, judge, launch, records, review, worker
+from research import champions, gates, gitio, index, judge, launch, records, review, worker
 from research.paths import ResearchError, machine, machine_file, parse_run, problem_dir, read_json, rel, repo, run_dir, write_json
 
 
@@ -175,6 +176,44 @@ def machine_init(data: str, runs: str, python: List[str], gpu_slots: int) -> str
     return path
 
 
+TORCH = ("import sys\nv = 'python ' + sys.version.split()[0]\ntry:\n    import torch\n"
+         "    v += ', torch ' + torch.__version__ + (', CUDA' if torch.cuda.is_available() else ', no CUDA')\n"
+         "except ImportError:\n    v += ', no torch'\nprint(v)")
+
+
+def machine_check() -> List[Dict[str, str]]:
+    """is this machine ready, read only: the machine file, its interpreters, the data and runs roots, the GPUs, git's identity and push
+    credentials -> rows (what, state ok | warn | FAIL, detail)"""
+    rows: List[Dict[str, str]] = []
+    add = lambda what, ok, detail, bad="FAIL": rows.append({"what": what, "state": "ok" if ok else bad, "detail": detail})  # noqa: E731
+    try:
+        m = machine()
+    except ResearchError as e:
+        add("machine file", False, str(e))
+        return rows
+    add("machine file", True, machine_file())
+    for name, py in sorted(m["python"].items()):
+        try:
+            r = subprocess.run([py, "-c", TORCH], capture_output=True, text=True, timeout=120)
+            add(f"python {name}", r.returncode == 0, f"{py}: {(r.stdout if r.returncode == 0 else r.stderr).strip()[-200:]}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            add(f"python {name}", False, f"{py}: {e}")
+    for key in ("data", "runs"):
+        ok = os.path.isdir(m[key]) and os.access(m[key], os.W_OK)
+        add(f"{key} root", ok, m[key] + ("" if ok else ": missing or not writable"))
+    if m.get("step_prefix"):
+        add("GPUs", True, f"behind {' '.join(m['step_prefix'])}; {m['gpu_slots']} slots")
+    else:
+        gpu = worker.gpu_model(dict(os.environ))
+        add("GPUs", gpu, f"{gpu or 'nvidia-smi gives none'}; {m['gpu_slots']} slots", "warn")
+    top = repo()
+    name, mail = (gitio.git(top, "config", k, check=False) for k in ("user.name", "user.email"))
+    add("git identity", name and mail, name or "no user.name / user.email: research commits need both")
+    helper = gitio.git(top, "config", "credential.helper", check=False)
+    add("push credentials", helper, helper or "no credential.helper: push from a shell that has credentials", "warn")
+    return rows
+
+
 def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="research", description=__doc__)
     ap.add_argument("--json", action="store_true", help="print the result as json")
@@ -249,8 +288,8 @@ def build() -> argparse.ArgumentParser:
     s = sub.add_parser("grant", help="allow edits of a protected path for some hours under a decided decision")
     s.add_argument("path"), s.add_argument("--decision", required=True), s.add_argument("--hours", type=float, default=2.0), \
         s.add_argument("--note", required=True)
-    s = sub.add_parser("machine", help="show the machine file, or write it (init)")
-    s.add_argument("action", nargs="?", default="show", choices=("show", "init"))
+    s = sub.add_parser("machine", help="show the machine file, write it (init), or check that the machine is ready (exit 1 on a FAIL)")
+    s.add_argument("action", nargs="?", default="show", choices=("show", "init", "check"))
     s.add_argument("--data", default=""), s.add_argument("--runs", default=""), s.add_argument("--python", action="append", default=[])
     s.add_argument("--gpu-slots", type=int, default=2)
     s = sub.add_parser("commit", help="commit the working-tree state of these paths only (what other chats edit or stage stays out)")
@@ -325,13 +364,11 @@ def run(a: argparse.Namespace) -> Any:
             return upkeep.compare(a.problem, a.control, a.variant, a.boot)
         return upkeep.clean(a.problem, a.delete, a.decision)
     if v == "commit":
-        from research import gitio
         trailer = "\n\nCo-Authored-By: " + os.environ["RESEARCH_COAUTHOR"] if os.environ.get("RESEARCH_COAUTHOR") else ""
         top = gitio.git(os.getcwd(), "rev-parse", "--show-toplevel")
         c = gitio.commit_paths(top, [_repo_path(top, p) for p in a.paths], a.message + trailer)
         return {"commit": c or "nothing changed"}
     if v == "push-check":
-        from research import gitio
         res = gitio.push_problems(gitio.git(os.getcwd(), "rev-parse", "--show-toplevel"), a.upstream, tags=not a.no_tags)
         if isinstance(res["private"], str):                      # a check that did not look must say so where it is seen
             print(f"warning: private patterns {res['private']}", file=sys.stderr)
@@ -353,6 +390,11 @@ def run(a: argparse.Namespace) -> Any:
     if v == "machine":
         if a.action == "init":
             return {"written": machine_init(a.data, a.runs, a.python, a.gpu_slots)}
+        if a.action == "check":
+            rows = machine_check()
+            if any(r["state"] == "FAIL" for r in rows):
+                raise ResearchError("the machine is not ready:\n" + show(rows))
+            return rows
         return {"file": machine_file(), **machine()}
     if v == "worker":
         sys.exit(worker.main(a.problem, a.run, a.test))

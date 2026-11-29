@@ -215,6 +215,9 @@ def parts(tmp: str) -> None:
         assert cli._grant_path("problems/x/problem.json") == "problems/x/problem.json" and cli._grant_path("champions") == "champions/"
         assert cli._grant_path(os.path.join(root, "problems", "x", "TEST_LOG.md")) == "problems/x/TEST_LOG.md"
         expect_error(cli._grant_path, "not a path inside", "../elsewhere.md")
+        # machine check: a root that is missing fails, an interpreter that starts passes
+        ready = {r["what"]: r["state"] for r in cli.machine_check()}
+        assert ready["machine file"] == ready["python gcar"] == "ok" and ready["data root"] == ready["runs root"] == "FAIL", ready
         # GPU memory as slots: a step with `gpu_mb` takes that memory as slots of its GPU and goes once it is also free now; a stop
         # request ends the wait; a machine whose nvidia-smi cannot be asked gates nothing
         quiet, never = (lambda text="": None), (lambda: True)                                                       # noqa: E731

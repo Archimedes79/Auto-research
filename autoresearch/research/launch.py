@@ -115,7 +115,8 @@ def _new_folder(base: str, n: int, slug: str) -> str:
 def new_problem(name: str, decision: str) -> Dict[str, Any]:
     """a new problem from the toy under a decided decision of the root DECISIONS.md (it writes the new problem's protected files): the toy's
     code and texts without its records, the package renamed (`toy.`, `"toy"`, `research py toy` -> the new name; `toy` in its texts), its
-    name, tag prefix and data root set, an empty TEST log. -> the folder and what is left to do"""
+    name, tag prefix and data root set, an empty TEST log, PROBLEM.md from the template and a DESIGN.md to fill. -> the folder and what
+    is left to do"""
     if not re.match(r"^[a-z][a-z0-9_]*$", name):
         raise ResearchError(f"problem name {name!r}: lower-case letters, digits and _, a letter first")
     if decision not in gates.decided():
@@ -141,13 +142,31 @@ def new_problem(name: str, decision: str) -> Dict[str, Any]:
     write_json(os.path.join(dest, "problem.json"), dict(p, name=name, tag_prefix=name))
     cfg = os.path.join(dest, p["config"])
     write_json(cfg, dict(read_json(cfg), name=name, data_root=f"{{data}}/{name}"))
-    with open(os.path.join(dest, "TEST_LOG.md"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(f"# TEST log of {name}\n\nA TEST evaluation is `research test {name} <run>` for a run named below under a decided "
-                "decision.\n\n## Runs\n| date | run | decision | note |\n|---|---|---|---|\n")
+    problem_md = open(os.path.join(CORE, "templates", "problem.md"), encoding="utf-8").read().replace("<name>", name)
+    texts = {"TEST_LOG.md": f"# TEST log of {name}\n\nA TEST evaluation is `research test {name} <run>` for a run named below under a "
+                            "decided decision.\n\n## Runs\n| date | run | decision | note |\n|---|---|---|---|\n",
+             "PROBLEM.md": problem_md, "DESIGN.md": DESIGN.format(name=name)}
+    for file, text in texts.items():
+        with open(os.path.join(dest, file), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
     return {"folder": rel(dest), "decision": decision,
-            "next": ["the data, ground truth, network, loss, metric and their tests in place of the disc (REFERENCE.md, 'Extending')",
-                     "README.md, and PROBLEM.md, DESIGN.md, DECISIONS.md, HANDOVER.md from the templates",
+            "next": ["PROBLEM.md with the owner (goal, chain, metrics, gaps), DESIGN.md (the modules and their rules), README.md",
+                     "the data, ground truth, network, loss, metric and their tests in place of the disc (REFERENCE.md, 'Extending')",
                      f"research tests {name}, then research commit problems/{name} -m ..."]}
+
+
+DESIGN = """# DESIGN - {name}
+
+The modules of the product and the rules they obey. A card names the rows it changes (its Design delta); a verdict updates them.
+
+## The chain
+| module | job | code |
+|---|---|---|
+
+## Rules
+| rule | why | open to attack when |
+|---|---|---|
+"""
 
 
 def new(problem: str, title: str, slug: str) -> str:

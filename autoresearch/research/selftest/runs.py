@@ -329,6 +329,8 @@ def new_problem(tmp: str, root: str, env: dict, quick: dict) -> None:
     named = [p for p in glob.glob(os.path.join(new, "**", "*.*"), recursive=True)
              if p.endswith((".py", ".json")) and re.search(r"\btoy\.|\"toy\"", open(p).read())]
     assert not named and "| E" not in open(os.path.join(new, "TEST_LOG.md")).read(), named
+    assert open(os.path.join(new, "PROBLEM.md")).read().startswith("# PROBLEM - disc") \
+        and "## Rules" in open(os.path.join(new, "DESIGN.md")).read(), "the two pages a problem is read by"
     research(["new-problem", "disc", "--decision", "D1"], env, ok=(1,))                   # it exists: refused
     for cmd in (["git", "add", "problems/disc"], ["git", "commit", "-qm", "a second problem"]):
         subprocess.run(cmd, cwd=root, check=True, capture_output=True)

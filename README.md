@@ -26,7 +26,8 @@ distribution). The system before the restructure of 2026-11-27, with its experim
   data ([`datasets/nuscenes/`](datasets/nuscenes/README.md));
 - a git identity in the checkout the research system commits in (`git config user.name` / `user.email`, readable by WSL's git);
 - a machine file, from `autoresearch/`:
-  `python3 -m research machine init --data <dir> --runs <dir> --python gcar=<interpreter> --gpu-slots 2`;
+  `python3 -m research machine init --data <dir> --runs <dir> --python gcar=<interpreter> --gpu-slots 2`, then
+  `python3 -m research machine check` (what is missing);
 - the agent roles, from the top: `python3 autoresearch/agents/install.py` (copies them into `.claude/agents/`).
 
 The edit hook (`.claude/settings.json`) calls `wsl.exe`: on a machine without Windows it guards nothing.

@@ -25,7 +25,7 @@ The standard rule (gain, band, interval) is in `research/judge.py`, the review i
 ## Verbs
 | verb | what |
 |---|---|
-| `new-problem <name> --decision D<n>` | a new problem folder from the toy (without its records; package, name, tag prefix and data root renamed; an empty TEST log), under a decided row of the root, since it writes protected files ("Extending") |
+| `new-problem <name> --decision D<n>` | a new problem folder from the toy (without its records; package, name, tag prefix and data root renamed; an empty TEST log, `PROBLEM.md` and `DESIGN.md` to fill), under a decided row of the root, since it writes protected files ("Extending") |
 | `new <p> <slug> "<title>"` | the next experiment folder with the card template; a number taken in another worktree, on a local or fetched branch or by a snapshot tag is skipped (another clone's unfetched numbers are not seen) |
 | `check <p> E<n>` | the card and `problem.json` against their schemas, the references; before the first start also the code: committed and in the package style (`research/pkgcheck.py`); a warning when the champion's recipe is open |
 | `start <p> E<n> [--arms a,b] [--seeds 0,1]` | check, the snapshot, a worker per new run. A second start reuses the snapshot: more seeds are appended to the card's `seeds` |
@@ -47,7 +47,7 @@ The standard rule (gain, band, interval) is in `research/judge.py`, the review i
 | `grant <path> --decision D<n> --note "..." [--hours h]` | a protected path (a folder ends with `/`) may be edited for some hours |
 | `commit <paths> -m "..."` | these paths only, through a temporary index: other chats' changes stay out. When another git command holds the index, nothing is committed; try again |
 | `push-check [--no-tags]` | what a push would publish that never belongs into git: data, weights, pictures, logs, files over 1 MB, `temp/`, matches of `.private_patterns` (one regular expression a line, at the top of the checkout, not in git; a match is never printed) |
-| `machine [init]` | show or write the machine file |
+| `machine [init\|check]` | show or write the machine file; check: is the machine ready ("Machine file") |
 
 ## The champion (D171)
 - **Who declares it**: the evaluation's numbers and a review of them, by numbers and pictures, by the reviewer (`ar-critic`, mode
@@ -112,7 +112,9 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
 ```json
 {"data": "<data root>", "runs": "<runs root>", "python": {"gcar": "<interpreter>"}, "gpu_slots": 2}
 ```
-`research machine init ...` writes it; `RESEARCH_MACHINE` names another file (the tests use a throw-away one). It is the only place with
+`research machine init ...` writes it, `research machine check` says whether the machine is ready (the file, each interpreter with torch
+and CUDA, the roots writable, the GPU model, git's identity, push credentials; exit 1 on a FAIL, a warning does not fail);
+`RESEARCH_MACHINE` names another file (the tests use a throw-away one). It is the only place with
 absolute paths: records write `{data}` and `{runs}`. GPU slots and grants live next to it (`state/`); only the research commands write
 there. With several GPUs a step of one GPU sees the device of its slot. Optional: `step_prefix` (a scheduler, "On a cluster").
 
@@ -153,7 +155,7 @@ Then change: `problem.json` (steps, score, guards, control floor, splits, `prote
 `dataset/` and `gt/` (the data recipe and its manifest: `python3 -m research py <name> -m <name>.dataset.make_data manifest`; the dataset
 name in `evaluation/adapter.py`), `net/`, `training/`, `evaluation/`, `tests/` (a new code folder gets an empty `__init__.py`; a renamed
 test also in `tests`), `training/architecture.json` (then `python3 reporter/archdraw.py render ../problems/<name>/training/architecture.json`),
-`README.md`, `PROBLEM.md` (`templates/problem.md`) and `DESIGN.md`. The first commands: `research tests <name>`, `research commit
+`README.md`, and fill `PROBLEM.md` (with the owner) and `DESIGN.md`, which the command wrote. The first commands: `research tests <name>`, `research commit
 problems/<name> DECISIONS.md -m "new problem <name>"`, then `new`, `check` and `start` as in `README.md`.
 
 **A new metric.** Counts per frame that add up and numbers reduced from the summed counts (`Evaluation/EXTENSIONS.md`, section 3). In the
