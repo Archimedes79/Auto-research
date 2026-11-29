@@ -1,9 +1,10 @@
 """Trainer of E372 (stage S4 of the token champion, D113): the JOINT fine-tune of the champion token head with B' in the loop (`net/model/lane_net.LaneNet`: B''s tokens and the labels made live in every step). A run starts it through the research worker (`training/train/lane_train.py stage2`).
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
-        [--thin-max 3.0] [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--reach-weight 1.0] [--pix 1] [--fork-loss all]
+        [--thin-max 3.0] [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--reach-weight 1.0] [--pix 1] [--fork-loss all] [--node-pos lateral]
 
-The options of the last line (all off by default): --fork-loss all: a source with several GT successors learns each of them (`loss_jtoken` fork='all', the
+The options of the last line (all off by default): --node-pos lateral (D172): B''s node loss measures a node's position across the GT line only (`loss_qgraph.node_loss`
+pos='lateral'; event nodes keep the full offset); --fork-loss all: a source with several GT successors learns each of them (`loss_jtoken` fork='all', the
 live labels split by successor: `lane_live_data.successor_groups`); without it any one of them satisfies the loss; --thin-max R: in every step each frame's tokens are thinned at a spacing drawn in [0, R] m before the head
 and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels are made on the table contracted to the nodes
 with a token of their own, `lane_live_data.assigned_tables`, so a link goes on over every other node); --token-nms: the
@@ -65,9 +66,9 @@ from lane_center.net.model import qthin as QTH
 from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
-          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight", "pix", "deliver_nms", "fork_loss")
+          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight", "pix", "deliver_nms", "fork_loss", "node_pos")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0, output_layers=None,       # E393's / E425's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
-                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0, pix=0, deliver_nms=None, fork_loss=None)
+                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0, pix=0, deliver_nms=None, fork_loss=None, node_pos=None)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -112,6 +113,7 @@ def parse_args(argv=None):
     ap.add_argument("--output-snap", default=None, choices=sorted(QS.PRESETS), dest="output_snap", help="the model delivers its nodes moved onto the pixel map (qsnap.PRESETS); no loss reads it")
     ap.add_argument("--reach-weight", type=float, default=0.0, dest="reach_weight", help="the weight of the reachability loss through junctions (net/loss/reach.py); 0 = off")
     ap.add_argument("--fork-loss", default=None, choices=("all",), dest="fork_loss", help="'all': a source with several GT successors learns each of them (loss_jtoken fork='all'); off = any one of them satisfies the loss")
+    ap.add_argument("--node-pos", default=None, choices=("lateral",), dest="node_pos", help="D172: B''s node loss measures the position across the GT line only (loss_qgraph node_loss pos='lateral'; event nodes keep the full offset); off = the offset to the target point")
     ap.add_argument("--pix", type=int, choices=(0, 1), default=0, help="1: the head also reads the pyramid's pixel maps (qpix); its new parts start at zero")
     ap.add_argument("--deliver-nms", default=None, choices=sorted(QTH.PRESETS), dest="deliver_nms", help="the model delivers WITH the named close-token step (qthin.PRESETS); the training runs without it")
     a = ap.parse_args(argv)
@@ -342,7 +344,7 @@ def flag(run, key, step, text):
 
 def make_loss(run, joint, args, hook):
     """the loss of one step (module docstring) with the kill rules and the log; the head's loss and its log lines (first loss, clock, peak memory) are `jtoken_train.make_loss`'s"""
-    fork = args.get("fork_loss") or "any"
+    fork, node_pos = args.get("fork_loss") or "any", args.get("node_pos")
     base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork)
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
     thin, reach = args.get("thin_max") or 0.0, args.get("reach_weight") or 0.0
@@ -385,7 +387,7 @@ def make_loss(run, joint, args, hook):
             return torch.full((), float("nan")), dict(overflow=float(len(m.rec["overflow"])))
         loss_h, info = base(Ran(m.head, out), lb)
         with torch.autocast(device_type=no["e"].device.type, enabled=False), torch.set_grad_enabled(tn):
-            loss_b, info_b = LQG.node_loss(no, b["targets"])
+            loss_b, info_b = LQG.node_loss(no, b["targets"], pos=node_pos) if node_pos else LQG.node_loss(no, b["targets"])
         assert loss_b.dtype == torch.float32, f"B''s node loss in {loss_b.dtype}, not float32"
         if not (math.isfinite(float(loss_h)) and math.isfinite(float(loss_b))):
             raise Kill(f"step {i}: a loss is not finite (the head's {float(loss_h)}, B''s node loss {float(loss_b)})")
@@ -486,6 +488,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"steps on top: thin_max {a.thin_max} m, token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}, reach_weight {a.reach_weight}")
     if a.fork_loss:
         run.log(f"wiring loss at forks: '{a.fork_loss}' (every GT successor of a source counts)")
+    if a.node_pos:
+        run.log(f"B''s node position loss: '{a.node_pos}' (across the GT line; event nodes keep the full offset)")
     hook = StepHook(run, joint)
     handle = register_optimizer_step_pre_hook(hook)
     try:

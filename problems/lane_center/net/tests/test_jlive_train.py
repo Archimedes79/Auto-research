@@ -97,7 +97,8 @@ MUTANTS = [
     ("the thinned labels are not bridged", "                tables = LLD.assigned_tables(LLD.host_tokens(tk), b[\"table\"], m.K)", "                tables = b[\"table\"]"),
     ("the training thinning draws the same in every step", "thin, args[\"head_seed\"], i)", "thin, args[\"head_seed\"], 0)"),
     ("the reachability loss is not added", "            loss = loss + reach * loss_r\n", "            pass\n"),
-    ("the fork loss does not reach the loss (E437)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
+    ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no, b[\"targets\"]) if node_pos else"),
+    ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
     ("the recipe lacks the thinning", "(\"thin_max\", \"token_nms\",", "(\"token_nms\","),
@@ -631,7 +632,7 @@ def runs(T, w, tmp):
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
               thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16,
-              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all")
+              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral")
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -712,6 +713,20 @@ def runs(T, w, tmp):
         LLD.label_batch, LJ.jtoken_loss = real_lb, real_jl
     mfk = torch.load(os.path.join(tmp, "fk", "model.pt"), weights_only=False)
     assert mfk["args"]["fork_loss"] == "all" and all(math.isfinite(x) for x in mfk["rec"]["h"]), mfk["args"].get("fork_loss")
+    # D172: --node-pos lateral: B''s node loss is called with pos='lateral' in every step, the model's args keep the option; a run without it calls the default
+    seen_pos, real_nl = [], T.LQG.node_loss
+    T.LQG.node_loss = lambda no, tg, **k: seen_pos.append(k.get("pos", "l1")) or real_nl(no, tg, **k)
+    try:
+        with Built(T, [w["B"]]):
+            T.train(T.parse_args(cli(w, "np", 1, steps=2, extra=["--node-pos", "lateral"])), runs=tmp, ckpt_every=500)
+        assert seen_pos == ["lateral", "lateral"], seen_pos
+        del seen_pos[:]
+        with Built(T, [w["B"]]):
+            T.train(T.parse_args(cli(w, "np0", 1, steps=1)), runs=tmp, ckpt_every=500)
+        assert seen_pos == ["l1"], seen_pos
+    finally:
+        T.LQG.node_loss = real_nl
+    assert torch.load(os.path.join(tmp, "np", "model.pt"), weights_only=False)["args"]["node_pos"] == "lateral"
     # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them
     with Built(T, [w["B"]]):
         T.train(T.parse_args(cli(w, "px", 1, steps=2, extra=["--pix", "1"])), runs=tmp, ckpt_every=500)

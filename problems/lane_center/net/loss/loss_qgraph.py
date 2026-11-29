@@ -47,7 +47,14 @@ def pixel_loss(P, batch):
     return l1 + l_ev + l_ln + l_rd, info
 
 
-def node_loss(no, batch):
+# what the position term of the node loss measures (`node_loss` pos=): "l1" the offset to the target point (both axes, the E273 loss); "lateral" (D172) the
+# distance perpendicular to the GT line through the target point (its tangent `dirv`), so the node may sit anywhere along the line inside its cell; an event
+# node (a flag: stop, exit, split, merge, start, end, window) keeps the full L1, its place along the line matters
+NODE_POS = ("l1", "lateral")
+
+
+def node_loss(no, batch, pos="l1"):
+    assert pos in NODE_POS, f"pos {pos!r}: one of {NODE_POS}"
     dev = no["e"].device
     ex = batch["exists"].to(dev).float()
     m = ex > 0.5
@@ -57,7 +64,12 @@ def node_loss(no, batch):
     fl = batch["flags"].to(dev).float()
     l_f = (F.binary_cross_entropy_with_logits(no["flags"].float(), fl, reduction="none", pos_weight=torch.tensor(6.0, device=dev)) * m[:, None]).sum() / npos
     off_t = batch["offset"].to(dev).float()
-    l_o = ((no["off"].float() - off_t).abs().sum(1) * m).sum() / npos
+    if pos == "l1":
+        l_o = ((no["off"].float() - off_t).abs().sum(1) * m).sum() / npos
+    else:
+        err, t = no["off"].float() - off_t, batch["dirv"].to(dev).float()
+        lat = (err[:, 0] * t[:, 1] - err[:, 1] * t[:, 0]).abs()                                # (B, n, n): across the line, in metres
+        l_o = (torch.where((fl > 0.5).any(1), err.abs().sum(1), lat) * m).sum() / npos
     dr = QN.unit(no["dir_raw"].float())
     l_d = ((1 - (dr * batch["dirv"].to(dev).float()).sum(1)) * m).sum() / npos
     l_s = (F.binary_cross_entropy_with_logits(no["s"].float(), batch["sstart"].to(dev).float(), reduction="none",

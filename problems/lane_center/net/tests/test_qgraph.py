@@ -82,7 +82,48 @@ def main():
         assert not frozen_got, f"mnms, phase {phase}: frozen stage {frozen_got} got a gradient"
     assert {n for n in PHASE_TRAIN[9]} == {"nodes", "links", "menc", "asg"} and PHASE_FROZEN[9] == ("pyr",)
     print("E292 Matrix-NMS layer ok: every phase finite incl. phase 9, the gradient reaches the trainable groups, none the pyramid")
+    node_pos_lateral()
     print("test_qgraph ok")
+
+
+def node_pos_lateral():
+    """D172: the position term of the node loss with pos='lateral' is the distance across the GT line through the target point (its tangent), by hand; an
+    event node keeps the full L1; the default is the L1 of before; the gradient points across the line only"""
+    from lane_center.net.loss.loss_qgraph import node_loss
+    n = 4
+    tg = dict(exists=torch.zeros(1, n, n), flags=torch.zeros(1, 8, n, n), offset=torch.zeros(1, 2, n, n), dirv=torch.zeros(1, 2, n, n), sstart=torch.zeros(1, n, n),
+              uout=torch.zeros(1, n, n), uin=torch.zeros(1, n, n))
+    c = 0.6 ** 0.5, 0.4 ** 0.5                                                                  # the tangent of the line at both nodes (unit)
+    for i, j in ((1, 1), (2, 3)):
+        tg["exists"][0, i, j] = 1.0
+        tg["dirv"][0, :, i, j] = torch.tensor(c)
+    tg["flags"][0, 3, 2, 3] = 1.0                                                               # the node (2, 3) is a merge
+    off = torch.zeros(1, 2, n, n)
+    along, across = 0.3, 0.2
+    step = along * torch.tensor(c) + across * torch.tensor([-c[1], c[0]])                       # 0.3 m along the tangent, 0.2 m across it
+    off[0, :, 1, 1] = off[0, :, 2, 3] = step
+    off.requires_grad_(True)
+    no = dict(e=torch.zeros(1, n, n), flags=torch.zeros(1, 8, n, n), off=off, dir_raw=tg["dirv"].clone() + 1e-3, s=torch.zeros(1, n, n), uout=torch.zeros(1, n, n),
+              uin=torch.zeros(1, n, n))
+    _, i1 = node_loss(no, tg)
+    _, il = node_loss(no, tg, pos="lateral")
+    l1 = float(step.abs().sum())
+    assert abs(i1["off"] - l1) < 1e-5, (i1["off"], l1)                                         # both nodes: the L1 of the offset error
+    assert abs(il["off"] - (across + l1) / 2) < 1e-5, (il["off"], (across + l1) / 2)            # the lane point: 0.2 across; the merge: the full L1
+    tg["flags"].zero_()
+    loss, il2 = node_loss(no, tg, pos="lateral")
+    assert abs(il2["off"] - across) < 1e-5, il2["off"]
+    off.grad = None
+    loss.backward()
+    gr = off.grad[0, :, 1, 1]
+    assert abs(float(gr @ torch.tensor(c))) < 1e-6 and float(gr.norm()) > 0, gr                 # no pull along the line
+    try:
+        node_loss(no, tg, pos="cross")
+    except AssertionError:
+        pass
+    else:
+        raise RuntimeError("an unknown position loss was accepted")
+    print("node_pos lateral ok: across the line by hand, events keep the L1, the default is the L1, the gradient points across the line only")
 
 
 if __name__ == "__main__":
