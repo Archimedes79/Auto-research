@@ -8,6 +8,8 @@
               mark_stopped(run_dir, step, why)   after saving a checkpoint; the trainer then exits with EXIT_STOPPED
     loader:   loader_worker_init                 worker_init_fn of a data loader: its workers outlive one SIGTERM, as a scheduler that
                                                  preempts a job signals every process of it; the trainer reaches its step boundary
+              sigterm_held()                     SIGTERM held back while a loader starts its workers (`fit` opens every pass in it): a
+                                                 worker gets it only once loader_worker_init has run
               close_loader(iterator)             the loader's workers ended in order (`fit` does it at its end, its stop and an error), so
                                                  the exit never has to terminate them: a worker that took one SIGTERM would hold it up
 
@@ -16,6 +18,7 @@ place that implements the contract. A CONTROL written before the trainer's start
 ends the trainer at once (a phase without step boundaries, an evaluation after the fit, never stops by itself). Any other process the
 trainer forks keeps the default SIGTERM action.
 """
+import contextlib
 import json
 import os
 import signal
@@ -24,26 +27,45 @@ import time
 
 CONTROL, STOPPED, EXIT_STOPPED = "CONTROL", "STOPPED", 75      # 75 = EX_TEMPFAIL
 _SIGNALLED = []                                                  # the SIGTERM that asked this process to stop, once one came
-_FORK_HOOK = []                                                  # register_at_fork is called once per process
+_OWNER = []                                                      # the process that took SIGTERM as a request (a forked child inherits
+                                                                 # the handler, not the role: in it a SIGTERM acts as it always did)
 
 
 def _on_sigterm(signum, frame):
-    if _SIGNALLED:                                               # the second one: the default action, at once
+    if _SIGNALLED or os.getpid() not in _OWNER:                  # the second one, or a forked child: the default action, at once
         signal.signal(signum, signal.SIG_DFL)
         os.kill(os.getpid(), signum)
         return
     _SIGNALLED.append(signum)
 
 
-def _default_in_child():
-    if signal.getsignal(signal.SIGTERM) is _on_sigterm:         # a forked child is no trainer: a SIGTERM ends it as it always did
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+def _take_sigterm():
+    """from now on a SIGTERM of this process is a request (the main thread only can set a signal handler)"""
+    if threading.current_thread() is threading.main_thread():
+        _SIGNALLED.clear()
+        _OWNER[:] = [os.getpid()]
+        signal.signal(signal.SIGTERM, _on_sigterm)
 
 
 def loader_worker_init(worker_id=None):
-    """worker_init_fn of a data loader (or called in the problem's own): the first SIGTERM is taken and ignored, the second ends the worker"""
-    _SIGNALLED.clear()
-    signal.signal(signal.SIGTERM, _on_sigterm)
+    """worker_init_fn of a data loader (or called in the problem's own): the first SIGTERM is taken and ignored, the second ends the worker;
+    a SIGTERM held back while the worker started (sigterm_held) arrives now"""
+    _take_sigterm()
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+
+
+@contextlib.contextmanager
+def sigterm_held():
+    """SIGTERM held back while a data loader starts its workers (`fit` opens every pass so): a worker that starts now gets it only once
+    loader_worker_init has run - before, it would die of it and fail the trainer -, the trainer right after the block"""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
 
 
 def close_loader(iterator):
@@ -84,11 +106,7 @@ def clear_stale(run_dir):
             os.replace(p, p + ".old")
             moved.append(n)
     _SIGNALLED.clear()
-    if threading.current_thread() is threading.main_thread():
-        signal.signal(signal.SIGTERM, _on_sigterm)
-        if not _FORK_HOOK:
-            os.register_at_fork(after_in_child=_default_in_child)
-            _FORK_HOOK.append(True)
+    _take_sigterm()
     return moved
 
 

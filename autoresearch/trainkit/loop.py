@@ -144,7 +144,8 @@ def fit(cfg, model, loss, batches, step_fn, out_dir, device, evaluate=None, hook
     model.train()
 
     def open_pass():                                            # any other re-iterable starts a pass afresh (its order is not ours to restore)
-        return batches.iter_from(epoch, pos) if positioned else iter(batches)
+        with control.sigterm_held():                            # a loader's new workers must not die of a SIGTERM before they can take it
+            return batches.iter_from(epoch, pos) if positioned else iter(batches)
     it = open_pass()
 
     def next_batch():

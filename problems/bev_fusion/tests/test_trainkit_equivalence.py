@@ -2,7 +2,7 @@
 synthetic clips, and must give the pinned losses, run record and weights bit for bit. The run skips a step with a non-finite loss (an incident dump), is stopped
 (CONTROL file: checkpoint, STOPPED, exit 75) and resumed. A changed value means that the trainer, the engine, the network or the loss changed what this config
 does; when that is meant, pin the new values (--pin prints them) and say why in the commit. After the golden run it runs the engine's own rules
-(trainkit.selftest).
+(trainkit.selftest) and checks that the loaders of train.py hand their workers control.loader_worker_init (the golden run has none).
 
     python -P -m bev_fusion.tests.test_trainkit_equivalence [--pin]      (from the problem folder, with its module path; CPU, 2 threads, about half a minute)
 """
@@ -91,6 +91,13 @@ def golden_run():
                 "run record": hashlib.sha256(json.dumps([files, rows, dumps, config], sort_keys=True).encode()).hexdigest()[:16], "weights": weights.hexdigest()[:16]}
 
 
+def loader_workers_survive_sigterm():
+    """the training and the validation loader with 2 workers: their worker_init_fn is the stop protocol's (a preemption's SIGTERM stops the run at a step
+    boundary, the workers live on until the trainer ends them); building a loader starts no worker"""
+    cfg = T.TrainConfig(**{**CONFIG, "workers": 2})
+    return all(T.make_loader(Keyframes(4), cfg, train).worker_init_fn is control.loader_worker_init for train in (True, False))
+
+
 def main(argv):
     torch.set_num_threads(2)                                     # the pinned bits are those of two threads
     got = golden_run()
@@ -102,6 +109,9 @@ def main(argv):
     bad = [k for k in got if got[k] != GOLDEN.get(k)]
     for k, v in got.items():
         print(f"  {'FAIL' if k in bad else 'ok  '} {k}: {v}" + (f"   pinned: {GOLDEN.get(k)}" if k in bad else ""))
+    hooked = loader_workers_survive_sigterm()
+    print(f"  {'ok  ' if hooked else 'FAIL'} loader workers: worker_init_fn is control.loader_worker_init")
+    bad += [] if hooked else ["loader workers"]
     print("TRAINKIT EQUIVALENCE (golden BEV training): " + (f"FAIL ({', '.join(bad)})" if bad else "PASS"))
     return 1 if bad else 0
 

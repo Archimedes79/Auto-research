@@ -31,6 +31,7 @@ from bev_fusion.net.prep.batches import ClipDataset, clip_step, collate_clips, m
 from bev_fusion.net.prep.feature_cache import collate_cached
 from bev_fusion.net.prep.nuscenes_dataset import collate
 from bev_fusion.training import freeze as freeze_mod
+from trainkit import control
 from trainkit.config import Config
 from trainkit.data import EpochLoader
 from trainkit.loop import Hooks, fit
@@ -104,7 +105,9 @@ def make_loader(ds, cfg, train, workers=None, generator=None):
     and its own generator: a worker that builds a missing GT loads the map files, and t7_rgb_s1 died of ENOMEM in validation worker 4 at
     its first evaluation (2026-10-31); with the generator an evaluation no longer draws from the training's random stream.
     The training loader (train, no generator given) is a trainkit EpochLoader: the order of a pass is a function of (cfg.seed, epoch), so a resumed run
-    sees the pass it was in from the batch it stopped at (and the order of a new run is no longer drawn from the global random stream)."""
+    sees the pass it was in from the batch it stopped at (and the order of a new run is no longer drawn from the global random stream).
+    The workers of both outlive one SIGTERM (control.loader_worker_init): a scheduler's preemption signals every process of the job, the trainer stops at its
+    next step boundary."""
     fn = collate_cached if cfg.feature_cache else collate
     if cfg.seq_len > 1:
         fn = functools.partial(collate_clips, fn=fn)
@@ -114,7 +117,8 @@ def make_loader(ds, cfg, train, workers=None, generator=None):
         extra["pin_memory"] = True
     if cfg.prefetch_factor > 0 and n > 0:
         extra["prefetch_factor"] = cfg.prefetch_factor
-    common = dict(batch_size=cfg.batch_size, num_workers=n, collate_fn=fn, drop_last=train, persistent_workers=train and n > 0, **extra)
+    common = dict(batch_size=cfg.batch_size, num_workers=n, collate_fn=fn, drop_last=train, persistent_workers=train and n > 0,
+                  worker_init_fn=control.loader_worker_init, **extra)
     if train and generator is None:
         return EpochLoader(ds, seed=cfg.seed, **common)
     return torch.utils.data.DataLoader(ds, shuffle=train, generator=generator, **common)

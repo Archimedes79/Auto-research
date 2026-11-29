@@ -133,19 +133,34 @@ def sigterm_cases(tmp):
     check(code == 0, f"stop: a trainer whose loader workers outlive one SIGTERM ends at its normal end without waiting for them (exit {code}) {err[-300:]}")
     outside = os.path.join(tmp, "outside")
     os.makedirs(outside)
-    proc = subprocess.Popen([sys.executable, "-c", OUTSIDE_A_STEP, outside, HERE, "60"], stdout=subprocess.PIPE, text=True)
-    assert proc.stdout.readline().strip() == "ready"
-    proc.send_signal(signal.SIGTERM)
-    time.sleep(0.5)
-    first = proc.poll()
-    proc.send_signal(signal.SIGTERM)
-    check(first is None and proc.wait(30) == -signal.SIGTERM, "stop: the first SIGTERM outside a step boundary only asks, the second ends the process at once")
-    proc = subprocess.Popen([sys.executable, "-c", OUTSIDE_A_STEP, outside, HERE, "0"], stdout=subprocess.PIPE, text=True)
+
+    def helper_case(seconds):                            # its own session, no inherited output: a helper left behind holds nothing up
+        return subprocess.Popen([sys.executable, "-c", OUTSIDE_A_STEP, outside, HERE, seconds], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+
+    def end_group(proc):                                 # the helper of a process that died at once lives on: ended here
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    proc = helper_case("60")
+    try:
+        assert proc.stdout.readline().strip() == "ready"
+        proc.send_signal(signal.SIGTERM)
+        time.sleep(0.5)
+        first = proc.poll()
+        proc.send_signal(signal.SIGTERM)
+        check(first is None and proc.wait(30) == -signal.SIGTERM,
+              "stop: the first SIGTERM outside a step boundary only asks, the second ends the process at once")
+    finally:
+        end_group(proc)
+    proc = helper_case("0")
     try:
         code = proc.wait(30)
     except subprocess.TimeoutExpired:
-        proc.kill()
         code = None
+    finally:
+        end_group(proc)
     check(code == 0, "stop: a forked helper alive at the exit ends with its default SIGTERM action: the trainer does not hang")
 
 
