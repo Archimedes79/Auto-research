@@ -50,7 +50,7 @@ LR = {1: 1e-3, 2: 1e-3, 3: 1e-3, 4: 1e-3, 5: 5e-4, 6: 1e-3, 7: 2e-4, 9: 2e-4}
 CKPT_EVERY = {1: 400}                                                       # the other phases: 500
 GATE_EXIT = 3                                                               # the exit code of a failed gate
 # what makes the weights (the gates may change on a resume)
-RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke")
+RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos")
 
 
 def parse_args(argv=None):
@@ -72,6 +72,9 @@ def parse_args(argv=None):
                     help="only a failed gate of these phases stops the stage (default: every phase; an empty list: none)")
     ap.add_argument("--gate-node-prec", type=float, default=None, dest="gate_node_prec", help="the node gate also needs this node precision within 2 m")
     ap.add_argument("--gate-node-rec", type=float, default=None, dest="gate_node_rec", help="the node gate also needs this node recall within 2 m")
+    ap.add_argument("--pos", default="l1", choices=GL.POS,
+                    help="D175: what the position terms of the grid head, the pixel map and the node head measure: 'l1' the offset to the GT point, 'lateral' the "
+                         "distance across the GT line (event nodes keep their point); the node gate then reads the error across the line")
     ap.add_argument("--smoke", action="store_true", help="20 steps per phase, 8 VAL frames, gates only reported")
     a = ap.parse_args(argv)
     a.steps = [20] * len(a.phases) if a.smoke else (a.steps or [STEPS[k] for k in a.phases])
@@ -129,7 +132,7 @@ def check_start(args, folder):
     """before anything is written: a folder that already holds a part (also a finished one) is only RESUMED (the same recipe), never another one's"""
     p = os.path.join(folder, "recipe.json")
     if os.path.exists(p):
-        old = json.load(open(p, encoding="utf-8"))
+        old = {"pos": "l1", **json.load(open(p, encoding="utf-8"))}                  # a recipe written before D175 has no pos: the L1
         if old != {k: args[k] for k in RECIPE}:
             raise LaneError(f"{folder} holds another recipe ({old}): use another --name")
 
@@ -150,10 +153,10 @@ def build(a):
     return model, what
 
 
-def phase_loss(k, dev):
+def phase_loss(k, dev, pos="l1"):
     if k == 1:
-        return lambda m, b: GL.grid_loss(m(b["x"].to(dev, non_blocking=True).float()), {n: b[n].to(dev) for n in ("g05", "t05", "m05")}, per100=GL.PER100)
-    return lambda m, b: LQG.qgraph_loss(m, b, k)
+        return lambda m, b: GL.grid_loss(m(b["x"].to(dev, non_blocking=True).float()), {n: b[n].to(dev) for n in ("g05", "t05", "m05")}, per100=GL.PER100, pos=pos)
+    return lambda m, b: LQG.qgraph_loss(m, b, k, pos=pos)
 
 
 def phase_params(model, k):
@@ -201,7 +204,7 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
     ds = GD.GridData("train") if a.phases == [1] else LD.QData("train", map_mode="train", map_seed=0)
     part.log(f"stage 0 {a.name}: {what}; train frames {len(ds)}" + (f" (missing lane GT: {ds.missing})" if hasattr(ds, "missing") else "") + f", seed {a.seed}")
     name = os.path.basename(os.path.normpath(a.name))
-    gate = lambda k, log: QGt.gate(model.to(dev), k, BP.resolve(a.head), gate_n, a.gate_node_prec, a.gate_node_rec, log, workers, fit_n)  # noqa: E731
+    gate = lambda k, log: QGt.gate(model.to(dev), k, BP.resolve(a.head), gate_n, a.gate_node_prec, a.gate_node_rec, log, workers, fit_n, pos=a.pos)  # noqa: E731
     for k, sk in zip(a.phases, a.steps):
         stopped(step, k)
         run = PhaseRun(f"{a.name}/p{k}", runs, step, name, k)
@@ -224,14 +227,17 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
             dl = (GD.loader(ds, workers=workers, batches=order) if k == 1 else
                   torch.utils.data.DataLoader(ds, batch_sampler=order, num_workers=workers, collate_fn=LD.collate, persistent_workers=workers > 0,
                                               prefetch_factor=2 if workers > 0 else None))
-            run.log(f"phase {k}: {sk} steps from step {start}, lr {LR[k]}, batch {a.bs}, trainable {sum(p.numel() for p in ps) / 1e6:.3f} M, seed {a.seed}")
-            T.fit(model, phase_loss(k, dev), run, steps=sk, loader=dl, lr=LR[k], ckpt_every=CKPT_EVERY.get(k, 500), seed=a.seed, args=args, params=ps,
+            run.log(f"phase {k}: {sk} steps from step {start}, lr {LR[k]}, batch {a.bs}, trainable {sum(p.numel() for p in ps) / 1e6:.3f} M, seed {a.seed}, "
+                    f"position loss {a.pos}")
+            T.fit(model, phase_loss(k, dev, a.pos), run, steps=sk, loader=dl, lr=LR[k], ckpt_every=CKPT_EVERY.get(k, 500), seed=a.seed, args=args, params=ps,
                   device=dev,
                   config=dict(design="qgraph", phase=k, width=a.width), control_dir=step.dir)
             res = gate(k, run.log)
             run.status(gate=res)
         run.log("GATE", json.dumps(res, default=float))
-        step_row(step, name, k, dict(step=sk, gate_pass=float(bool(res.get("pass", True)))))
+        # the gate's own numbers too (gate_node_f1, ...): a card's kill rule can stop a run on them
+        nums = {"gate_" + key: float(v) for key, v in res.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        step_row(step, name, k, dict(nums, step=sk, gate_pass=float(bool(res.get("pass", True)))))
         if not res.get("pass", True) and not a.smoke and (a.gate_phases is None or k in a.gate_phases):
             run.log(f"gate of phase {k} FAILED: {res.get('why')}; exit {GATE_EXIT}")
             raise SystemExit(GATE_EXIT)

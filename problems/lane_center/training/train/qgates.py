@@ -10,7 +10,7 @@ Phase 2  centre-pixel F1 of the 1 m centre channel (recall of the cells within 0
          head's own; road / intersection IoU reported.
 Phase 3  node F1 against the lane points (a node counts when a GT lane point lies within 2 m, a GT lane point every 4 m is found when a node lies within 2 m)
          not more than 0.05 below that of the E271 read-out (`read_out` at the threshold of 11.2 vertices per 100 m of GT lane, fitted on 300 TRAIN frames:
-         `fit_threshold`), median position error of the nodes in cells with a GT node <= 0.5 m, and, when given, node precision >= prec_min and recall >=
+         `fit_threshold`), median position error of the nodes in cells with a GT node <= 0.5 m (across the GT line when the stage trains `pos` 'lateral', D175), and, when given, node precision >= prec_min and recall >=
          rec_min within 2 m of the true node positions (E292 a: 0.75 / 0.5); flag recall reported.
 Phase 4  link precision / recall / F1 on the GT-linked cells: numbers only.
 Phase 5  the most probable section start is the right node for >= 95 % of the GT nodes.
@@ -164,9 +164,11 @@ def e271_vertex_f1(ref, n, workers):
     return _f1(float(np.mean(prec)), float(np.mean(rec)))
 
 
-def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None):
+def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None, pos="l1"):
+    """pos="lateral" (D175): the position error the gate reads is the distance across the GT line through the target point (its tangent), what the loss trains;
+    both errors are reported"""
     dev = _dev(model)
-    prec, rec, prec2, rec2, err, rec_flag, n_flag = [], [], [], [], [], np.zeros(8), np.zeros(8)
+    prec, rec, prec2, rec2, err, err_lat, rec_flag, n_flag = [], [], [], [], [], [], np.zeros(8), np.zeros(8)
     centres = QN.cell_centres("cpu")[0]
     with torch.no_grad():
         for b in val_batches("exact", n, workers=workers):
@@ -174,20 +176,22 @@ def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None):
             no = model(b, upto="nodes")["no"]
             for i in range(b["x"].shape[0]):
                 m = no["e"][i].sigmoid() > 0.5
-                pos = no["pos"][i].permute(1, 2, 0)[m].cpu().numpy()
+                xy = no["pos"][i].permute(1, 2, 0)[m].cpu().numpy()
                 gm = b["g05"][i][b["m05"][i] > 0].numpy()
                 if len(gm) == 0:
                     continue
-                prec.append((cKDTree(gm).query(pos)[0] <= 2.0).mean() if len(pos) else 0.0)
-                rec.append((cKDTree(pos).query(gm[::8])[0] <= 2.0).mean() if len(pos) else 0.0)
+                prec.append((cKDTree(gm).query(xy)[0] <= 2.0).mean() if len(xy) else 0.0)
+                rec.append((cKDTree(xy).query(gm[::8])[0] <= 2.0).mean() if len(xy) else 0.0)
                 ex = b["exists"][i] > 0.5
                 tp = (b["offset"][i] + centres)[:, ex].T.numpy()                               # the true node positions (cell centre + offset)
                 if ex.any():                                                                   # nothing delivered on a frame with nodes: 0, not skipped
-                    prec2.append((cKDTree(tp).query(pos)[0] <= 2.0).mean() if len(pos) else 0.0)
-                    rec2.append((cKDTree(pos).query(tp)[0] <= 2.0).mean() if len(pos) else 0.0)
+                    prec2.append((cKDTree(tp).query(xy)[0] <= 2.0).mean() if len(xy) else 0.0)
+                    rec2.append((cKDTree(xy).query(tp)[0] <= 2.0).mean() if len(xy) else 0.0)
                 both = ex & m.cpu()
                 if both.any():
-                    err.append(float((no["pos"][i].cpu() - (b["offset"][i] + centres))[:, both].norm(dim=0).median()))
+                    e, t = (no["pos"][i].cpu() - (b["offset"][i] + centres))[:, both], b["dirv"][i][:, both]
+                    err.append(float(e.norm(dim=0).median()))
+                    err_lat.append(float((e[0] * t[1] - e[1] * t[0]).abs().median()))
                 fl = no["flags"][i].sigmoid().cpu() > 0.5
                 for f in range(8):
                     t = (b["flags"][i, f] > 0.5) & ex
@@ -196,15 +200,17 @@ def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None):
     p, r = float(np.mean(prec)), float(np.mean(rec))
     f, f_ref = _f1(p, r), e271_vertex_f1(ref, n, workers)
     pos_err = float(np.median(err)) if err else float("nan")
+    pos_err_lat = float(np.median(err_lat)) if err_lat else float("nan")
     p2, r2 = (float(np.mean(prec2)) if prec2 else float("nan")), (float(np.mean(rec2)) if rec2 else float("nan"))
-    ok = f >= f_ref - 0.05 and pos_err <= 0.5
-    why = f"node F1 {f:.3f} vs E271 {f_ref:.3f} - 0.05; median position error {pos_err:.2f} m <= 0.5"
+    read = pos_err_lat if pos == "lateral" else pos_err
+    ok = f >= f_ref - 0.05 and read <= 0.5
+    why = f"node F1 {f:.3f} vs E271 {f_ref:.3f} - 0.05; median position error{' across the line' if pos == 'lateral' else ''} {read:.2f} m <= 0.5"
     if prec_min is not None:
         ok, why = ok and p2 >= prec_min, why + f"; node precision within 2 m {p2:.3f} >= {prec_min}"
     if rec_min is not None:
         ok, why = ok and r2 >= rec_min, why + f"; node recall within 2 m {r2:.3f} >= {rec_min}"
     flags = {k: float(rec_flag[i] / max(n_flag[i], 1)) for i, k in enumerate(("stop", "exit", "split", "merge", "start", "end", "win_in", "win_out"))}
-    return dict(node_f1=f, node_prec=p, node_rec=r, node_prec_2m=p2, node_rec_2m=r2, e271_f1=f_ref, pos_err_med=pos_err, flag_recall=flags,
+    return dict(node_f1=f, node_prec=p, node_rec=r, node_prec_2m=p2, node_rec_2m=r2, e271_f1=f_ref, pos_err_med=pos_err, pos_err_lat_med=pos_err_lat, flag_recall=flags,
                 **{"pass": bool(ok), "why": why})
 
 
@@ -283,18 +289,18 @@ def gate_assign(model, ref, n, workers):
 GATES = {1: gate_grid, 2: gate_pixels, 3: gate_nodes, 4: gate_links, 5: gate_sections, 6: gate_assign}
 
 
-def gate(model, phase, ref, n=150, prec_min=None, rec_min=None, log=print, workers=2, fit_n=FIT_FRAMES):
+def gate(model, phase, ref, n=150, prec_min=None, rec_min=None, log=print, workers=2, fit_n=FIT_FRAMES, pos="l1"):
     """the gate of `phase` on the model in eval mode (its mode is restored afterwards) -> dict(pass, why, numbers); ref = the path of the E271 head, fit_n = the
-    TRAIN frames of its threshold"""
+    TRAIN frames of its threshold, pos = the stage's position loss (`gate_nodes`)"""
     was = model.training
     model.eval()
     try:
         if phase in (7, 9):
-            res = {f"p{k}": {kk: vv for kk, vv in gate(model, k, ref, n, log=log, workers=workers, fit_n=fit_n).items() if kk != "pass"}
+            res = {f"p{k}": {kk: vv for kk, vv in gate(model, k, ref, n, log=log, workers=workers, fit_n=fit_n, pos=pos).items() if kk != "pass"}
                    for k in ((2, 3, 4, 5, 6) if phase == 7 else (3, 4, 5, 6))}
             return dict(res, **{"pass": True, "why": f"phase {phase}: numbers only"})
         r = reference(ref, _dev(model), phase == 3, fit_n, workers) if phase in (2, 3) else None
-        extra = dict(prec_min=prec_min, rec_min=rec_min) if phase == 3 else {}
+        extra = dict(prec_min=prec_min, rec_min=rec_min, pos=pos) if phase == 3 else {}
         return GATES[phase](model, r, n, workers, **extra)
     except Exception as e:                                                                 # fail CLOSED: a gate that cannot be read stops the stage
         log("gate error", traceback.format_exc()[-800:])

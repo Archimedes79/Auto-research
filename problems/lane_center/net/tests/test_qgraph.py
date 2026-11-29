@@ -83,7 +83,62 @@ def main():
     assert {n for n in PHASE_TRAIN[9]} == {"nodes", "links", "menc", "asg"} and PHASE_FROZEN[9] == ("pyr",)
     print("E292 Matrix-NMS layer ok: every phase finite incl. phase 9, the gradient reaches the trainable groups, none the pyramid")
     node_pos_lateral()
+    grid_pos_lateral()
+    qgraph_loss_pos(m, b)
     print("test_qgraph ok")
+
+
+def grid_pos_lateral():
+    """D175: the offset term of the pixel map's loss (`losses.sparse_terms`, the grid head and the pyramid's centre map) with pos='lateral' is the distance across
+    the GT line through the nearest point, by hand: zero for an offset slid along the line, the shift for one moved across it; its gradient points across the
+    line only; the default is the clipped L1 of before"""
+    from lane_center.net.loss import losses as GL
+    from lane_center.net.prep import targets as TG
+    s = torch.arange(-30.0, 30.0, 0.5)
+    c = torch.tensor([0.8, 0.6])                                                                 # a straight lane at an angle to the grid, unit tangent c
+    g = (s[:, None] * c + torch.tensor([0.3, -0.2]))[None]
+    t = c.expand(len(s), 2)[None].clone()
+    m05 = torch.ones(1, len(s))
+    d, off_t, head_t, _ = TG.cell_targets(g, t)
+    nrm = torch.stack([-c[1], c[0]])
+    sp = torch.zeros(1, 5, 100, 100)
+    terms = lambda o, pos: GL.sparse_terms(torch.cat([sp[:, :3], o], 1), d, off_t, g, t, m05, head_t=head_t, pos=pos)["off"]  # noqa: E731
+    along = off_t + 0.2 * c[:, None, None]
+    across = off_t + 0.2 * nrm[:, None, None]
+    assert float(terms(along, "lateral")) < 1e-5 and abs(float(terms(across, "lateral")) - 0.2) < 1e-4, (float(terms(along, "lateral")), float(terms(across, "lateral")))
+    l1 = TG.heat(d, GL.SIGMA)
+    l1 = float((((along - off_t.clamp(-0.5, 0.5)).abs().sum(1)) * l1 / l1.sum()).sum())
+    assert abs(float(terms(along, "l1")) - l1) < 1e-4 and float(terms(along, "l1")) > 0.1, (float(terms(along, "l1")), l1)
+    o = (off_t + 0.1 * torch.randn_like(off_t)).requires_grad_(True)
+    terms(o, "lateral").backward()
+    assert float((o.grad * c[:, None, None]).sum(1).abs().max()) < 1e-6 and float(o.grad.abs().sum()) > 0, "the lateral offset term pulls along the line"
+    try:
+        GL.sparse_terms(sp, d, off_t, g, t, m05, pos="lateral")
+    except AssertionError:
+        pass
+    else:
+        raise RuntimeError("pos 'lateral' without the tangents was accepted")
+    print("grid pos lateral ok: zero along the line, the shift across it, the gradient across the line only, the default is the L1")
+
+
+def qgraph_loss_pos(m, b):
+    """D175: qgraph_loss(pos=) reaches the position terms of its phases: the pixel map's (phases 2, 7) and the node head's (3, 5, 7, 9); the default is the L1"""
+    from lane_center.net.loss import loss_qgraph as LQG
+    from lane_center.net.loss import losses as GL
+    seen, keep_g, keep_n = [], GL.grid_loss, LQG.node_loss
+    spy = lambda fn, what: lambda *a, **kw: seen.append((what, kw.get("pos", "l1"))) or fn(*a, **kw)  # noqa: E731
+    try:
+        GL.grid_loss, LQG.node_loss = spy(keep_g, "pixel"), spy(keep_n, "node")
+        for phase, want in ((2, {"pixel"}), (3, {"node"}), (5, {"node"}), (7, {"pixel", "node"}), (9, {"node"})):
+            seen.clear()
+            LQG.qgraph_loss(m, b, phase, pos="lateral")
+            assert {w for w, _ in seen} == want and all(p == "lateral" for _, p in seen), (phase, seen)
+        seen.clear()
+        LQG.qgraph_loss(m, b, 7)
+        assert seen and all(p == "l1" for _, p in seen), seen
+    finally:
+        GL.grid_loss, LQG.node_loss = keep_g, keep_n
+    print("qgraph_loss pos ok: 'lateral' reaches the pixel map's and the node head's position terms of every phase that has them")
 
 
 def node_pos_lateral():

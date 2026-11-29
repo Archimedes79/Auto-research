@@ -1218,9 +1218,26 @@ def test_live_gt_free():
           f"there), records and meta bit for bit ({sum(int(f['keep'].sum()) for f in b['frames'])} kept nodes): ok")
 
 
+def test_lateral():
+    """lateral_eval (D175) by hand: the distance across the line, the 20 - 70 deg bin, the match (within 2 m, heading cosine above 0.8) and the shares"""
+    from lane_center.evaluation import lateral_eval as LE
+    G1, T1 = LE.truth(dict(pts=[np.array([[0.0, -10.0], [0.0, 10.0]]), np.array([[20.0, 0.0], [40.0, 20.0]])]))
+    assert abs(np.linalg.norm(T1, axis=1) - 1).max() < 1e-9 and len(G1) == 201 + 284, len(G1)
+    c = np.sqrt(0.5)
+    pos = np.array([[0.1, 2.0], [-0.4, 5.0], [30.0 - 0.3 * c, 10.0 + 0.3 * c], [3.0, 0.0], [0.05, -3.0], [25.0, 5.0]])
+    dirv = np.array([[0, 1], [0, 1], [c, c], [0, 1], [0, -1], [c, c]], float)
+    ok, lat, diag, t = LE.across(pos, dirv, G1, T1)
+    assert ok.tolist() == [True, True, True, False, False, True], ok                   # 3 m off: no match; heading against the line: no match
+    assert np.allclose(lat[[0, 1, 2, 5]], [0.1, 0.4, 0.3, 0.0], atol=1e-6) and diag.tolist() == [False, False, True, False, False, True], (lat, diag)
+    s = LE.stats(lat[ok], diag[ok])
+    assert s["all"]["n"] == 4 and abs(s["all"]["median"] - 0.2) < 1e-6 and s["all"]["within_015"] == 0.5 and s["axis"]["over_05"] == 0.0
+    assert s["diag"]["n"] == 2 and abs(s["diag"]["median"] - 0.15) < 1e-6 and s["axis"]["n"] == 2 and LE.stats(lat[:0], diag[:0])["diag"] == dict(n=0)
+    print("lateral: across the line by hand, the angle bins, the match and the shares: ok")
+
+
 TESTS = [test_keep_rule, test_decode_fork, test_decode_variant, test_decode_perclass, test_dump_roundtrip, test_writer_no_gt, test_numbers, test_timing,
          test_sweep, test_every, test_score_max,
-         test_graphs, test_ref_run, test_choose_cell, test_live, test_live_gt_free]
+         test_graphs, test_ref_run, test_choose_cell, test_live, test_live_gt_free, test_lateral]
 
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]

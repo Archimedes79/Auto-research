@@ -5,7 +5,8 @@ out:   head output (B, 6, 100, 100) (`head.GridHead`); sparse = `soft_lines.spar
 
 L_p     BCE against the soft centre-lane target exp(-d^2 / 2 sigma^2) (sigma 1 m, d = cell centre to the nearest lane point) + soft Dice
 L_dir   (1 - cos) between the heading and the tangent of the nearest lane point, weighted by the target
-L_off   L1 of the sub-cell offset against nearest point - cell centre (cells, clipped to +-0.5), weighted by the target
+L_off   L1 of the sub-cell offset against nearest point - cell centre (cells, clipped to +-0.5), weighted by the target; pos="lateral" (D175): the
+        distance of the offset position across the GT line through the nearest point (its tangent), so the GT gives the line, not a point on it
 L_cov   coverage of the GT points by the vertex weights, noisy-or: C(g) = 1 - prod_c (1 - w_c K(g, c)), K = exp(-across^2 / 2 (1 m)^2 - along^2 / 2 (4
         m)^2) in the frame of the GT tangent, cell position = centre + offset; loss = mean(1 - C): a vertex pays for itself where it covers lane that nobody
         else covers
@@ -23,16 +24,22 @@ from lane_center.net.prep import targets as TG
 W = dict(p=1.0, dice=1.0, dir=0.5, off=1.0, cov=2.0, prec=1.0, bud=1.0)
 SIGMA = 1.0
 PER100 = 12.0           # the budget the loss asks for (vertices per 100 m of GT lane); the read-out threshold is fixed separately on TRAIN
+POS = ("l1", "lateral")  # what L_off measures (module docstring)
 
 
-def sparse_terms(sp, d, off_t, g05, t05, m05, per100=PER100, k_along=4.0, k_across=1.0):
+def sparse_terms(sp, d, off_t, g05, t05, m05, per100=PER100, k_along=4.0, k_across=1.0, head_t=None, pos="l1"):
     """the terms that act on a SPARSE map sp (B, 5, n, n) [w, cos, sin, ox, oy]: the head's own, or the fused map of the hold: offset, coverage (noisy-or),
     precision, vertex budget. d (B, n, n) distance of the cell centres to the nearest GT point, off_t the offset target (cells), g05 / t05 / m05 the padded GT
-    points, tangents and mask -> dict of tensors"""
+    points, tangents and mask, head_t (B, 2, n, n) the tangent at the nearest point (pos="lateral" only) -> dict of tensors"""
+    assert pos in POS and (pos == "l1" or head_t is not None), f"pos {pos!r}: one of {POS}, 'lateral' with head_t"
     B = sp.shape[0]
     wt = TG.heat(d, SIGMA)
     wt = wt / (wt.sum((1, 2), keepdim=True) + 1e-6)
-    l_off = ((sp[:, 3:5] - off_t.clamp(-0.5, 0.5)).abs().sum(1) * wt).sum((1, 2))
+    if pos == "l1":
+        l_off = ((sp[:, 3:5] - off_t.clamp(-0.5, 0.5)).abs().sum(1) * wt).sum((1, 2))
+    else:
+        err = sp[:, 3:5] - off_t                                                    # cells; the target unclipped: only its part across the line counts
+        l_off = ((err[:, 0] * head_t[:, 1] - err[:, 1] * head_t[:, 0]).abs() * wt).sum((1, 2))
     wv = sp[:, 0]
     pos = SL.positions(sp, 1.0, (-50.0, -50.0)).flatten(2)                       # (B, 2, n*n) metres
     pts = g05[:, ::2]                                                           # one lane point per metre
@@ -52,8 +59,8 @@ def sparse_terms(sp, d, off_t, g05, t05, m05, per100=PER100, k_along=4.0, k_acro
     return dict(off=l_off.mean(), cov=torch.stack(l_cov).mean(), prec=l_prec.mean(), bud=l_bud.mean())
 
 
-def grid_loss(out, batch, w=W, per100=PER100, sigma=SIGMA, k_along=4.0, k_across=1.0):
-    """-> (loss, dict of floats)"""
+def grid_loss(out, batch, w=W, per100=PER100, sigma=SIGMA, k_along=4.0, k_across=1.0, pos="l1"):
+    """-> (loss, dict of floats); pos: what L_off measures (POS)"""
     with torch.autocast(device_type="cuda", enabled=False):
         out = out.float()
         g05, t05, m05 = batch["g05"].float(), batch["t05"].float(), batch["m05"].float()
@@ -69,7 +76,7 @@ def grid_loss(out, batch, w=W, per100=PER100, sigma=SIGMA, k_along=4.0, k_across
         h = out[:, 1:3] / torch.sqrt((out[:, 1:3] ** 2).sum(1, keepdim=True) + 1e-6)
         l_dir = ((1 - (h * head_t).sum(1)) * wt).sum((1, 2))
         sp = SL.sparsify(out)
-        st = sparse_terms(sp, d, off_t, g05, t05, m05, per100, k_along, k_across)
+        st = sparse_terms(sp, d, off_t, g05, t05, m05, per100, k_along, k_across, head_t=head_t, pos=pos)
         l_off, l_cov, l_prec, l_bud = st["off"], st["cov"], st["prec"], st["bud"]
         wv, lines_m = sp[:, 0], m05.sum(1) * 0.5
         terms = dict(p=l_p, dice=dice.mean(), dir=l_dir.mean(), off=l_off.mean(), cov=l_cov.mean(), prec=l_prec.mean(), bud=l_bud.mean())

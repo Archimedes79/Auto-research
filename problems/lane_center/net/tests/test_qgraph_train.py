@@ -78,6 +78,38 @@ def test_phases():
         want = {n for n, _ in m.named_parameters() if n.split(".")[0] in V1_TRAIN[k]}
         assert got == want, f"phase {k}: the modules of v1's table {V1_TRAIN[k]}: no gradient on {sorted(want - got)[:5]}, one outside them on {sorted(got - want)[:5]}"
         print(f"phase {k}: loss {float(loss):.3f}, a gradient on every tensor of {V1_TRAIN[k]} ({len(want)}) and no other")
+    test_pos(grid, b, gb, qb)
+
+
+def test_pos(grid, b, gb, qb):
+    """D175: --pos lateral reaches the position terms of every phase (the grid head's L_off in phase 1; qgraph_loss, whose own test follows it into the pixel
+    map and the node head); a recipe written before D175 (no pos) is the L1's"""
+    seen, keep_g, keep_q = [], QT.GL.grid_loss, LQG.qgraph_loss
+    spy = lambda fn, what: lambda *a, **kw: seen.append((what, kw.get("pos", "l1"))) or fn(*a, **kw)  # noqa: E731
+    try:
+        QT.GL.grid_loss, LQG.qgraph_loss = spy(keep_g, "grid"), spy(keep_q, "qgraph")
+        assert QT.parse_args(["--name", "x"]).pos == "l1"
+        for k in (1, 2, 3, 9):
+            m, batch = (grid, gb) if k == 1 else (b, qb)
+            QT.phase_params(m, k)
+            for pos in ("lateral", "l1"):
+                seen.clear()
+                QT.phase_loss(k, "cpu", QT.parse_args(["--name", "x", "--pos", pos]).pos)(m, batch)
+                # phase 1: the grid head's loss; the others: qgraph_loss (which calls the pixel map's grid_loss in phases 2 and 7)
+                assert seen[0] == ("grid" if k == 1 else "qgraph", pos) and {p for _, p in seen} == {pos}, (k, pos, seen)
+    finally:
+        QT.GL.grid_loss, LQG.qgraph_loss = keep_g, keep_q
+    with tempfile.TemporaryDirectory() as d:
+        a = vars(QT.parse_args(["--name", "x"]))
+        with open(os.path.join(d, "recipe.json"), "w", encoding="utf-8") as fh:
+            json.dump({k: a[k] for k in QT.RECIPE if k != "pos"}, fh)
+        QT.check_start(a, d)
+        try:
+            QT.check_start(dict(a, pos="lateral"), d)
+            raise RuntimeError("a part written with the L1 was resumed with the lateral loss")
+        except LaneError as e:
+            assert "another recipe" in str(e), e
+    print("pos: 'lateral' reaches the loss of phases 1, 2, 3, 9; an old recipe without pos is the L1's")
 
 
 def test_order():
@@ -120,23 +152,29 @@ def test_stage0(tmp):
         assert trained == ["E1.stop_s0/stage0/e271", "E1.stop_s0/stage0/e273"] and not os.path.exists(os.path.join(BP.RUNS, "E1.stop_s0", "stage0", "e273", "p2", "ckpt.pt"))
         assert os.path.exists(os.path.join(BP.RUNS, "E1.stop_s0", "stage0", "STOPPED")), "the stop between two parts was not obeyed"
         stop_after[0], trained[:] = None, []
-        expect_exit(QT.GATE_EXIT, lambda: run_stage0(tmp, small_cfg("E1.s0_s0", dict(gate_phases=[3], gate_node_prec=1.01))))
+        # E292 with the lateral position loss (D175): the config's pos reaches the part, its recipe and its node gate
+        expect_exit(QT.GATE_EXIT, lambda: run_stage0(tmp, small_cfg("E1.s0_s0", dict(gate_phases=[3], gate_node_prec=1.01, pos="lateral"))))
         run = os.path.join(BP.RUNS, "E1.s0_s0", "stage0")
         assert not os.path.exists(os.path.join(run, "model.pt")) and not os.path.exists(os.path.join(run, "e292", "model.pt")), "a failed gate wrote a model"
         status = os.path.join(run, "e292", "p3", "status.json")
-        assert "node precision within 2 m" in json.load(open(status))["gate"]["why"]
+        g3 = json.load(open(status))["gate"]
+        assert "node precision within 2 m" in g3["why"] and "across the line" in g3["why"] and "pos_err_lat_med" in g3, g3
+        assert json.load(open(os.path.join(run, "e292", "recipe.json")))["pos"] == "lateral" and json.load(open(os.path.join(run, "e273", "recipe.json")))["pos"] == "l1"
+        assert "position loss lateral" in open(os.path.join(run, "e292", "p3", "log.txt")).read()
         rows = [json.loads(line) for line in open(os.path.join(run, "log.jsonl"))]
         assert {(r["part"], r["phase"]) for r in rows} == {("e271", 1)} | {("e273", k) for k in range(2, 8)} | {("e292", 3)} and any(r.get("e292.p3.gate_pass") == 0.0 for r in rows)
+        gr = next(r for r in rows if "e292.p3.gate_pass" in r)                               # the gate's numbers in the row (a card's kill rule reads them)
+        assert gr["e292.p3.gate_node_f1"] == g3["node_f1"] and "e292.p3.gate_pos_err_lat_med" in gr, gr
         assert all(isinstance(r["e273.p7.total"], float) for r in rows if (r["part"], r["phase"]) == ("e273", 7) and "e273.p7.gate_pass" not in r), "a row's numbers are keyed <part>.p<phase>"
         st = json.load(open(status))
         st["gate"] = {"pass": False, "why": QGt.UNREAD + ": planted (an OOM in the gate)"}
         json.dump(st, open(status, "w"))
         mtime = os.path.getmtime(os.path.join(run, "e273", "p7", "model.pt"))
-        assert run_stage0(tmp, small_cfg("E1.s0_s0", dict(gate_phases=[]))) == 0
+        assert run_stage0(tmp, small_cfg("E1.s0_s0", dict(gate_phases=[], pos="lateral"))) == 0
         assert trained == ["E1.s0_s0/stage0/" + p for p in LT.STAGE0] + ["E1.s0_s0/stage0/e292"], trained
         assert os.path.getmtime(os.path.join(run, "e273", "p7", "model.pt")) == mtime, "a finished part was trained again"
         assert not json.load(open(status))["gate"]["why"].startswith(QGt.UNREAD), "a gate that could not be read was not read again on the restart"
-        refused = small_cfg("E1.s0_s0", dict(gate_phases=[]))
+        refused = small_cfg("E1.s0_s0", dict(gate_phases=[], pos="lateral"))
         refused["stage0"]["e292"]["bs"] = 3
         try:
             QT.train(QT.parse_args(LT.stage0_args(refused, "e292")), BP.RUNS, **SMALL)
@@ -147,6 +185,7 @@ def test_stage0(tmp):
         QT.main = keep
     ck = LN.load_checkpoint(os.path.join(run, "model.pt"))
     assert sorted(ck) == ["args", "state", "steps"] and ck["steps"] == {3: 1, 4: 1, 5: 1, 6: 1, 9: 1} and ck["args"]["soft_nms"] == ["mnms", 1.75, 0.1]
+    assert ck["args"]["pos"] == "lateral"
     net = LN.LaneNet(LN.load_b(run), K=512)                                                   # load_b: strict
     assert net.b.mnms == (1.75, 0.1) and set(net.b.state_dict()) == set(ck["state"])
     with open(os.path.join(run, "e292", "model.pt"), "rb") as a, open(os.path.join(run, "model.pt"), "rb") as b:
@@ -160,12 +199,12 @@ def test_resume(tmp, head):
     loss = LQG.qgraph_loss
 
     def recording(stop_dir=None, at=None):
-        def fn(m, b, k):
+        def fn(m, b, k, **kw):
             calls[0] += 1
             rows.setdefault(stop_dir, []).append(b["row"].tolist())
             if calls[0] == at:
                 control.request_stop(stop_dir, "test")
-            return loss(m, b, k)
+            return loss(m, b, k, **kw)
         return fn
 
     argv = lambda name: ["--name", name, "--phases", "6", "--steps", "4", "--bs", "2", "--width", "16", "--workers", "0", "--head", head, "--gate-phases"]  # noqa: E731

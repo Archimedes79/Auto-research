@@ -29,10 +29,10 @@ def dice(logit, y, eps=1.0):
     return (1 - (2 * inter + eps) / (p.sum((-2, -1)) + y.sum((-2, -1)) + eps)).mean()
 
 
-def pixel_loss(P, batch):
+def pixel_loss(P, batch, pos="l1"):
     dev = P["centre1"].device
     info = {}
-    l1, i1 = GL.grid_loss(P["centre1"][:, :6], dict(g05=batch["g05"].to(dev), t05=batch["t05"].to(dev), m05=batch["m05"].to(dev)))
+    l1, i1 = GL.grid_loss(P["centre1"][:, :6], dict(g05=batch["g05"].to(dev), t05=batch["t05"].to(dev), m05=batch["m05"].to(dev)), pos=pos)
     info["centre"] = float(l1)
     ev, evt = P["centre1"][:, 6:12].float(), batch["events1"].to(dev).float()
     l_ev = F.binary_cross_entropy_with_logits(ev, evt, pos_weight=torch.tensor(20.0, device=dev)) + dice(ev, evt)
@@ -47,7 +47,7 @@ def pixel_loss(P, batch):
     return l1 + l_ev + l_ln + l_rd, info
 
 
-# what the position term of the node loss measures (`node_loss` pos=): "l1" the offset to the target point (both axes, the E273 loss); "lateral" (D172) the
+# what the position term of the node loss measures (`node_loss` pos=): "l1" the offset to the target point (both axes, the E273 loss); "lateral" (D172, D175) the
 # distance perpendicular to the GT line through the target point (its tangent `dirv`), so the node may sit anywhere along the line inside its cell; an event
 # node (a flag: stop, exit, split, merge, start, end, window) keeps the full L1, its place along the line matters
 NODE_POS = ("l1", "lateral")
@@ -166,14 +166,16 @@ def assign_loss(A, L, batch):
     return l_a + 0.3 * l_fp + 0.5 * l_r + 0.5 * l_st, info
 
 
-def qgraph_loss(model, batch, phase):
+def qgraph_loss(model, batch, phase, pos="l1"):
+    """pos (D175): what the position terms of the pixel map and the node head measure: 'l1' the offset to the GT point, 'lateral' the distance across the GT
+    line (`losses.grid_loss`, `node_loss`)"""
     out = model(batch, upto=PHASE_UPTO[phase], frozen=PHASE_FROZEN[phase])
     loss, info = 0.0, {}
     if phase in (2, 7):
-        l, i = pixel_loss(out["P"], batch)
+        l, i = pixel_loss(out["P"], batch, pos=pos)
         loss, info = loss + W["pix"] * l, {**info, **{"px_" + k: v for k, v in i.items()}}
     if phase in (3, 5, 7, 9):
-        l, i = node_loss(out["no"], batch)
+        l, i = node_loss(out["no"], batch, pos=pos)
         loss, info = loss + W["node"] * l, {**info, **{"n_" + k: v for k, v in i.items()}}
     if phase in (4, 7, 9):
         l, i = link_loss(out["L"], batch)
