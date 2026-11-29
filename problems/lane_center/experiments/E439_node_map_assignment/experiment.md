@@ -96,21 +96,26 @@ Assignment (`evaluation/assign_eval.py`, VAL 873 frames; seed 0 / seed 1):
 | system | geometric | 0.9530 / 0.9531 | 0.9485 / 0.9479 | 0.6402 / 0.6420 | 0.9626 / 0.9605 |
 | system | tuned | 0.9559 / 0.9559 | 0.9274 / 0.9263 | 0.7350 / 0.7386 | 0.9612 / 0.9601 |
 
-- Refuted: learned lane accuracy -0.0010 / -0.0001 (`assign`) and -0.0010 / +0.0008 (`system`) against the geometric on the same nodes (bar +0.01 on
-  each seed). The trained geometry alone (tuned: sigma, lambda, c_bin) gives +0.003 and the dustbin recall 0.64 -> 0.74; the learned term adds nothing
-  over it (learned is below tuned in lane accuracy, dustbin recall and purity on every run; only its dustbin precision is higher, on seed 1). The dustbin precision falls 0.948 -> 0.922 - 0.929: below the card's floor (geometric - 0.02) on
-  seed 0 in both arms (0.9218 and 0.9216 against 0.928), above it on seed 1.
+- Refuted: learned lane accuracy -0.0010 / -0.0000 (`assign`) and -0.0010 / +0.0008 (`system`) against the geometric on the same nodes (bar +0.01 on
+  each seed). Also missed: learned lane accuracy 0.952 - 0.954 against the predicted 0.97, dustbin recall 0.732 - 0.735 against 0.75. The trained
+  geometry alone (tuned: sigma, lambda, c_bin) gives +0.0025 - 0.0030 and the dustbin recall 0.64 -> 0.74; the learned term adds nothing
+  over it (learned is below tuned in lane accuracy, dustbin recall and purity on every run; only its dustbin precision is higher, on seed 1). The dustbin precision falls 0.948 -> 0.922 - 0.929: against the floor of the
+  same run's geometric - 0.02 it is below on seed 0 in both arms (0.9218 / 0.9216 against 0.9278 / 0.9285) and just above on seed 1 (0.9286 / 0.9293
+  against 0.9277 / 0.9279); against the champion's geometric (the Baseline, floor 0.929) `assign` seed 1 is below too.
 - The ceiling (scratch `temp/lane_qual/asg_oracle.py`): the geometric assigner on the GT's own lane points (every 2 m, the GT tangent: perfect nodes)
   with the store's maps reaches lane_acc 0.9606 (3.9 % on a wrong piece, 0.06 % to the dustbin; points on a piece the map lacks go to the dustbin 58 %
-  of the time); with an exact map 0.9999. The system's nodes reach 0.953: the node positions cost 0.008, the map's errors 0.039. The card's bar (0.963)
-  lay above what perfect nodes reach with the starting geometry.
-- Where the map errors come from: the wrong pieces grow with the map's shift (2.8 % below 1.25 m, 3.4 / 4.5 % between, 5.2 % above 1.75 m): the soft
-  registration leaves part of the shift. They are spread over the frames (80 % of the frames have some, 19 % more than 5 %, 1 % more than 20 %, none
+  of the time); with an exact map 0.9999. The system's nodes reach 0.953. Roughly (the readings are on different bases: e-weighted kept nodes against
+  unweighted GT points; the exact map also holds the 10441 points of the dropped pieces) the node positions cost about 0.008 and the map's errors about
+  0.039. The card's bar (0.963) lay above what perfect nodes reach with the starting geometry.
+- Where the map errors come from: the errors (wrong piece or dustbin) grow with the map's simulated shift (2.8 % below 1.25 m, 3.4 / 4.5 % between,
+  5.2 % above 1.75 m). Inferred, not measured: the soft registration leaves part of the shift (the residual shift after the registration is not
+  measured; yaw, thinning and dropped pieces are not separated from it). They are spread over the frames (80 % of the frames have some, 19 % more than 5 %, 1 % more than 20 %, none
   more than half). By relation to the right piece: 27 % its left / right neighbour, 8 % its successor / predecessor, 65 % no direct relation.
-- The graph: the head with the map does not touch the wiring (test); `assign` is a TIE on topo F1 and on every guard.
+- The graph: the head with the map does not touch the wiring (test); `assign` is a TIE on topo F1 and on every guard. `system` loses junction F1
+  -0.0103 on seed 1 (pooled -0.0056, inside the guard).
 - Cost: no run was timed on a quiet host (`cost.quiet` 0); the map encoder and the assigner add 0.12 M parameters.
 
 What it means: the nodes are assigned to the map pieces end to end and trained (D172), and the graph does not suffer, but training gives nothing beyond
-re-tuning three numbers of the geometry. What limits the assignment is the map's registration (its residual shift), not the token features: the next
-step is the registration (more rounds or a finer search, or a learned registration from all nodes of the frame), measured on the perfect-node ceiling
+re-tuning three numbers of the geometry. What limits the assignment is most likely the map's registration (the errors follow the map's shift), not the token features:
+the next step is the registration (more rounds or a finer search, or a learned registration from all nodes of the frame), measured on the perfect-node ceiling
 first. Not tested: a wrong map. An adoption is the owner's (D171).

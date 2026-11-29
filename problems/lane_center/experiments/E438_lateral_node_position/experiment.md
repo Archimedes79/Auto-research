@@ -77,22 +77,26 @@ R1 unaffected (a loss).
 
 ## Conclusion
 Verdict (`research judge`, 2026-11-29): `lateral` TIE, topo F1 -0.0021 pooled (interval [-0.0032, -0.0012]; seeds -0.0031 / -0.0010), no guard
-broken. The prediction is refuted on both counts:
-- F1@0.5 -0.0002 / -0.0006 (bar +0.002 on each seed); F1@1.0 -0.0011 / -0.0005, heading -0.08 / -0.02 deg, vertices per 100 m +0.01 / -0.06,
-  duplicates -0.0015 / +0.0007.
+broken (the pooled interval lies wholly below zero and both seeds are negative: a small, consistent loss inside the band). `prediction_hit` in
+verdict.json concerns the topo F1 prediction (+0.002 within the band). The refutation clause: its first count holds, the second does not:
+- F1@0.5 -0.0002 / -0.0006 (bar +0.002 on each seed): refuted. F1@1.0 -0.0011 / -0.0005, heading -0.08 / -0.02 deg, vertices per 100 m
+  +0.01 / -0.06, duplicates -0.0015 / +0.0007.
 - Mechanism (scratch `temp/lane_qual/lat_stage.py`, VAL, the card's selection, 91.7 / 91.5 % of the kept nodes matched): the node head's median
-  across-line distance 0.2440 -> 0.2362 m (seed 0, -0.0078) and 0.2446 -> 0.2344 m (seed 1, -0.0102); the null E437.forkall -0.0002 / -0.0001.
-  Nodes more than 0.5 m off: 27.8 -> 27.0 % and 28.0 -> 27.0 %. By angle the gain is NOT larger on lines 20 - 70 deg to the grid axes (12 % of the nodes): axis-aligned
-  -0.0081 / -0.0106 m, diagonal -0.0051 / -0.0016 m. The hypothesis (the along-line error of an L1 in grid axes competes with the across-line one)
-  is refuted.
+  across-line distance 0.2440 -> 0.2362 m (seed 0, -0.0078) and 0.2446 -> 0.2344 m (seed 1, -0.0102); the null E437.forkall +0.0002 / -0.0001. So
+  the node head IS lower than the null (the clause's second count does not refute), but the mechanism prediction misses its 0.01 m bar on seed 0.
+  Nodes more than 0.5 m off: 27.8 -> 27.0 % and 28.0 -> 27.0 %. By angle the gain is NOT larger on lines 20 - 70 deg to the grid axes (12 % of the
+  nodes): axis-aligned -0.0081 / -0.0106 m, diagonal -0.0051 / -0.0015 m: the angle condition misses on both seeds. In stage 2 the hypothesis's
+  mechanism (the along-line error of an L1 in grid axes competes with the across-line one) is not supported; stage 0, where the node head and B''s
+  pixel map learned with that L1, is not tested.
 - After the map snap (the delivered nodes) the gain is gone: 0.2141 -> 0.2133 m and 0.2101 -> 0.2094 m (-0.0008 / -0.0007). The output snap moves the
   nodes onto B''s pixel centre map (frozen in stage 2), so the node head's offset barely decides the delivered position.
 - The named risk did not occur: GT-node coverage 0.982 at step 3000 as `E429.retrain` on both seeds; nearest-token distance 0.854 / 0.793 m against
   0.791 / 0.841 m.
 - Cost: no run of the comparison was timed on a quiet host (`cost.quiet` 0 everywhere); the change is a training loss and adds nothing at inference.
 
-What it means: in stage 2 the loss across the line reaches the node head (4 % closer) but not the graph, because the map snap decides where a delivered
-node lies. The diagonal weakness is real (after the snap 0.41 m on diagonal lines against 0.19 m along an axis) but is not caused by the grid-axis L1.
+What it means: in stage 2 the loss across the line reaches the node head (3 - 4 % closer) but not the graph, because the map snap decides where a
+delivered node lies. The diagonal weakness is real (after the snap 0.41 m on diagonal lines against 0.19 - 0.20 m along an axis) and the stage-2 loss
+does not remove it.
 Pulling the delivered nodes onto the line needs the loss where the position is decided: on the snapped positions (the pixel centre map of B', i.e. the
 pyramid, trained) or a snap that follows the node head, or the loss in stage 0. Per the card a TIE without a broken guard is a candidate for the base
 recipe (D172 makes the loss the design); the owner decides (D171).
