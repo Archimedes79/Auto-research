@@ -27,8 +27,8 @@ Code and text are in git; data and run outputs never: they are where the machine
   `research push-check`.
 - Protected files change only under a grant of a decided decision (`research grant`), as far as that decision says; the hook
   `autoresearch/research/hook.py` refuses otherwise. A refusal is a question for the owner, never a reason to go around it.
-- The checks themselves (the settings and the gate code, `METHOD.md` rule 2) an agent does not change, grant or not: it hands the owner
-  the exact edit (file, old text, new text).
+- An agent does not change the checks themselves, grant or not: the settings and the gate code (`METHOD.md` rule 2), nor loosen the
+  `holdout` and `protected` lists of a `problem.json`. It hands the owner the exact edit (file, old text, new text).
 
 ## Pitfalls
 - PowerShell 5.1 has no `&&`; `wsl bash -c` re-parses `$` and backticks: run scripts from files. Git Bash has no python: use WSL.
