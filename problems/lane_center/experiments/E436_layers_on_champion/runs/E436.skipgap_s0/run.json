@@ -1,0 +1,33 @@
+{
+ "run": "E436.skipgap_s0",
+ "problem": "lane_center",
+ "experiment": "E436",
+ "arm": "skipgap",
+ "seed": 0,
+ "commit": "3918c83b8b93750fb6bfe9f88cf686c4df8fd319",
+ "tag": "lane_center/E436",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 129.2,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 9982
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 185.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 02:47:23",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 02:47:53",
+ "ended": "2026-11-29 02:55:28"
+}
