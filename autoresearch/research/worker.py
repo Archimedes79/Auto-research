@@ -5,7 +5,9 @@ may name {python} {config} {run_dir} {data} {runs} {seed}) or the core's evaluat
 is asked where the problem's package and the shared ones resolve (`foreign`, snapcheck.py): a place outside the snapshot fails the step.
 A GPU step waits for as many of the machine's GPU slots as its `gpus` (`gpu_slots`); on a machine with several GPUs a step of one GPU sees
 the device of its slot (`gpu_env`); a step that declares a memory need (`spec.gpu_need`) then takes that memory as slots of its GPU and
-starts once it is also free now (`gpu_memory`).
+starts once it is also free now (`gpu_memory`). On a machine whose file names a `step_prefix` (a scheduler: `["srun", "--gpus={gpus}"]`) a
+GPU step runs as that prefix before its command (`scheduled`): the slots still cap how many run at once, the scheduler gives the device
+(no binding, no memory check here). The prefix process (srun) is the step for the worker: its pid, the stop request, the kill.
 Exit 0 = done; 75 = stopped (trainkit's stop protocol; `research resume` continues); anything else = failed. A kill rule of the card that fires
 stops the training and marks the run killed; a step's log.jsonl and CONTROL lie in its folder (problem.json step "dir", default the run
 folder). run.json (in the records) changes at step boundaries only; the heartbeat lies in the run folder."""
@@ -235,11 +237,56 @@ def ensure_code(problem: str, commit: str) -> str:
     return dest
 
 
-def step_alive(problem: str, rid: str) -> bool:
-    """does the process group of the run's current step (step.pid in the run folder) still exist?"""
+def scheduled(prefix: List[str], cmd: List[str], gpus: int, gpu_mb: int, run: str, step: str) -> List[str]:
+    """the command of a GPU step handed to a scheduler: the machine file's `step_prefix` before it; its words may name {gpus} {gpu_mb}
+    {run} {step}"""
+    names = {"gpus": str(gpus), "gpu_mb": str(gpu_mb), "run": run, "step": step}
     try:
-        with open(os.path.join(run_dir(problem, rid), "step.pid"), encoding="utf-8") as f:
+        return [w.format(**names) for w in prefix] + list(cmd)
+    except (KeyError, IndexError, ValueError, AttributeError) as e:
+        raise ResearchError(f"machine.json step_prefix {prefix}: unknown placeholder {e}") from None
+
+
+def end_step(proc: subprocess.Popen, grace: float) -> None:
+    """SIGTERM to the step's own process only (a trainer on trainkit saves and exits 75; its data loader's workers, which a SIGTERM would
+    end, are not signalled), then, after it ended or `grace` seconds, SIGKILL to what is left of its process group"""
+    os.kill(proc.pid, signal.SIGTERM)
+    try:
+        proc.wait(grace)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)                      # the group outlives its reaped leader only while a member lives
+    except ProcessLookupError:
+        pass
+
+
+STALE_S = 600                                                    # a heartbeat older than this: the worker is gone
+
+
+def heartbeat_age(problem: str, rid: str) -> float:
+    try:
+        with open(os.path.join(run_dir(problem, rid), "heartbeat"), encoding="utf-8") as f:
+            return time.time() - float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return float("inf")
+
+
+def step_alive(problem: str, rid: str) -> bool:
+    """does the run's current step still run? step.pid in the run folder holds its process group, step.host the host it runs on: on this
+    host the group is asked; a step started on another host (a second login node of a cluster) counts as running while its worker's
+    heartbeat is fresh (a step behind a scheduler that outlived its worker is not seen: ask the scheduler before a resume)"""
+    folder = run_dir(problem, rid)
+    try:
+        with open(os.path.join(folder, "step.pid"), encoding="utf-8") as f:
             pid = int(f.read().strip())
+        try:
+            with open(os.path.join(folder, "step.host"), encoding="utf-8") as f:
+                host = f.read().strip()
+        except OSError:
+            host = ""
+        if host and host != socket.gethostname():
+            return heartbeat_age(problem, rid) <= STALE_S
         os.killpg(pid, 0)
         return True
     except (OSError, ValueError):
@@ -318,8 +365,10 @@ class Worker:
         write_json(self.run_path, self.run)
 
     def beat(self, text: str = "") -> None:
-        with open(os.path.join(self.out, "heartbeat"), "w", encoding="utf-8") as f:
+        path = os.path.join(self.out, "heartbeat")
+        with open(path + ".tmp", "w", encoding="utf-8") as f:     # replaced whole: a reader on another host never sees it empty
             f.write(f"{time.time():.0f} {text}\n")
+        os.replace(path + ".tmp", path)
 
     def stop_requested(self) -> bool:
         return os.path.exists(os.path.join(self.out, "STOP_REQUESTED"))
@@ -346,7 +395,7 @@ class Worker:
     def execute(self, name: str, cmd: List[str], code: str, kill: Optional[Kill], where: str, device: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         """one step; `where` is its folder (CONTROL goes there), `device` the environment that binds it to its GPU"""
         log_path = os.path.join(self.out, f"{name}.log")
-        pid_path = os.path.join(self.out, "step.pid")
+        pid_path, host_path = os.path.join(self.out, "step.pid"), os.path.join(self.out, "step.host")
         control = os.path.join(where, "CONTROL")
         t0 = time.time()
         with open(log_path, "ab") as log:
@@ -354,6 +403,8 @@ class Worker:
             log.flush()
             proc = subprocess.Popen(cmd, cwd=os.path.join(code, "problems", self.problem), env={**self.env(code), **(device or {})}, stdout=log,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+            with open(host_path, "w") as f:
+                f.write(socket.gethostname())
             with open(pid_path, "w") as f:
                 f.write(str(proc.pid))
             reason, asked = "", 0.0
@@ -368,23 +419,17 @@ class Worker:
                         write_json(control, {"cmd": "stop", "by": "research worker", "reason": reason})
                         asked = asked or time.time()
                     if asked and time.time() - asked > 600:      # a step that ignores the stop protocol is ended
-                        os.killpg(proc.pid, signal.SIGTERM)
-                        time.sleep(30)
-                        if proc.poll() is None:
-                            os.killpg(proc.pid, signal.SIGKILL)
+                        end_step(proc, 30)
                     for _ in range(BEAT_S):
                         if proc.poll() is not None:
                             break
                         time.sleep(1)
             finally:
                 if proc.poll() is None:                          # the worker itself fails: its step must not run on alone
-                    os.killpg(proc.pid, signal.SIGTERM)
-                    try:
-                        proc.wait(60)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                if os.path.exists(pid_path):
-                    os.remove(pid_path)
+                    end_step(proc, 60)
+                for path in (pid_path, host_path):
+                    if os.path.exists(path):
+                        os.remove(path)
         code_ = proc.returncode
         status = "ok" if code_ == 0 and not reason else ("killed" if reason.startswith("kill rule") else "stopped" if reason or code_ == EXIT_STOPPED else "failed")
         return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path), **({"why": reason} if reason else {})}
@@ -492,15 +537,19 @@ class Worker:
             elif step.get("gpus", 0) > 0:
                 try:
                     with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
-                        device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}       # a step of several GPUs sees them all
                         need = spec.gpu_need(cfg, name, step)
-                        held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
-                        with held as free:
-                            res = {**self.execute(name, cmd, code, kill, where, device), "gpu_slots": slots}
-                        if device:
-                            res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
-                        if need > 0:
-                            res.update(gpu_need_mb=need, gpu_free_mb=free)                          # free: what it saw before it started (null: not asked)
+                        if self.m.get("step_prefix"):                # a scheduler gives the device
+                            cmd = scheduled(self.m["step_prefix"], cmd, step["gpus"], need, self.rid, name)
+                            res = {**self.execute(name, cmd, code, kill, where), "gpu_slots": slots, "scheduler": cmd[0], "gpu_need_mb": need}
+                        else:
+                            device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}   # a step of several GPUs sees them all
+                            held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
+                            with held as free:
+                                res = {**self.execute(name, cmd, code, kill, where, device), "gpu_slots": slots}
+                            if device:
+                                res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
+                            if need > 0:
+                                res.update(gpu_need_mb=need, gpu_free_mb=free)                      # free: what it saw before it started (null: not asked)
                 except Stopped:
                     res = {"status": "stopped", "why": "stop requested while it waited for GPU slots or for GPU memory"}
             else:

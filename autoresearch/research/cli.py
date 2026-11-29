@@ -113,17 +113,6 @@ def _grant_path(path: str) -> str:
     return p.rstrip("/") + ("/" if folder else "")
 
 
-STALE_S = 600                                                  # a heartbeat older than this: the worker is gone
-
-
-def heartbeat_age(problem: str, rid: str) -> float:
-    try:
-        with open(os.path.join(run_dir(problem, rid), "heartbeat"), encoding="utf-8") as f:
-            return time.time() - float(f.read().split()[0])
-    except (OSError, ValueError, IndexError):
-        return float("inf")
-
-
 def resume(problem: str, target: str, failed: bool = False) -> List[str]:
     """start the worker again for stopped runs (and failed ones with --failed); finished steps are skipped, a training resumes from its checkpoint"""
     if gates.hold_refusal(problem):
@@ -134,7 +123,7 @@ def resume(problem: str, target: str, failed: bool = False) -> List[str]:
         raise ResearchError(f"a step of {', '.join(live)} still runs (pid in the run folder's step.pid): stop it first; nothing was resumed")
     done = []
     for rid, run in runs.items():
-        orphan = run.get("status") == "running" and heartbeat_age(problem, rid) > STALE_S       # its worker died (a reboot, a killed WSL)
+        orphan = run.get("status") == "running" and worker.heartbeat_age(problem, rid) > worker.STALE_S     # its worker died (a reboot, a killed WSL)
         if run.get("status") in ("stopped", "queued") or orphan or (failed and run.get("status") == "failed"):
             run.update(status="queued", resumed=time.strftime("%Y-%m-%d %H:%M:%S"))      # not a final state any more: the worker takes it from here
             write_json(os.path.join(records.opened(problem, rid), "run.json"), run)

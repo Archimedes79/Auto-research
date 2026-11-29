@@ -1,4 +1,4 @@
-"""the chain's runs: start and judge, verdicts, kill and resume, status, clean, a GPU step's device, a new problem"""
+"""the chain's runs: start and judge, verdicts, kill and resume, status, clean, a GPU step's device and a step behind a scheduler, a new problem"""
 from __future__ import annotations
 
 import glob
@@ -251,6 +251,34 @@ def device(c) -> None:
     given = json.load(open(os.path.join(runs, "E7.d_s0", "config.json"), encoding="utf-8"))
     assert "gpu_mb" not in given and "name" in given, given                                  # the core's key: the steps do not get it
     say("a GPU step on a machine with two devices: one GPU sees the device of its slot, two see all")
+
+
+def scheduler(c) -> None:
+    """a machine whose file names a step_prefix (a scheduler such as srun): a GPU step runs behind it, unbound and without the memory check"""
+    tmp, root = c.tmp, c.root
+    machine = os.path.join(tmp, "machine_s", "machine.json")
+    os.makedirs(os.path.dirname(machine))
+    json.dump(dict(json.load(open(c.machine)), step_prefix=["env", "SCHEDULED={run}.{step}.{gpus}.{gpu_mb}"]), open(machine, "w"))
+    env = dict(c.env, RESEARCH_MACHINE=machine)
+    taken = research(["machine"], env, ok=(0, 1))
+    if taken.returncode:
+        assert "unknown keys ['step_prefix']" in taken.stdout + taken.stderr, (taken.stdout, taken.stderr)
+        say("SKIPPED a step behind a scheduler: the machine file does not take step_prefix yet (paths.py, the owner's edit)")
+        return
+    folder = json.loads(research(["new", "toy", "scheduler", "a step behind a scheduler"], env).stdout)["folder"]
+    n = int(os.path.basename(folder)[1:4])
+    write_card(root, folder, {"id": f"E{n}", "title": "scheduler", "question": "q", "hypothesis": "h", "kind": "measure", "seeds": [0],
+                              "arms": {"s": {"set": {"gpu_mb": {"one": 2}}}}, "steps": ["one"]})
+    rid = f"E{n}.s_s0"
+    research(["start", "toy", f"E{n}"], dict(env, CUDA_VISIBLE_DEVICES="5,6"))
+    assert wait(root, folder, [rid], seconds=120) == {rid: "ok"}, run_trace(tmp, root, folder, rid)
+    step = json.load(open(rec_path(root, folder, rid, "run.json"), encoding="utf-8"))["steps"]["one"]
+    runs = os.path.join(tmp, "runs", "toy")
+    log = open(os.path.join(runs, rid, "one.log"), encoding="utf-8").read()
+    assert step["scheduler"] == "env" and step["gpu_slots"] == [0] and step["gpu_need_mb"] == 2 and f"env SCHEDULED={rid}.one.1.2 " in log, (step, log[-500:])
+    assert open(os.path.join(runs, rid, "one.txt")).read() == "5,6" and "gpu_device" not in step and "gpu_free_mb" not in step, step
+    say("a GPU step behind a scheduler (machine.json step_prefix): the prefix with the run, step, GPUs and memory before its command; "
+        "no device binding and no memory check of its own")
 
 
 def new_problem(tmp: str, root: str, env: dict, quick: dict) -> None:
