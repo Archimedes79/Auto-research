@@ -154,24 +154,58 @@ def assigned_graph(tn, t, K):
     return a, flags
 
 
-def label_batch(tk, tables, token, row, K, allowed=None):
+def successor_groups(tn, table, gt_id, K):
+    """the target pairs of `lane_tokcache.label_frame` split by the GT successor they stand for (the stage-2 loss `fork='all'`): tn = one frame's tokens (pos,
+    dirv, valid; the same as the label step's), table its GT table, gt_id (K,) the labels' one-to-one assignment -> (K, K) uint8, bit g of [i, j] = token j is
+    a target of token i for the g-th contracted GT successor of i's node that has one (the 8th bit takes the further ones). The matching and the contraction
+    are the label step's own (`near_matrix`, `sub_table` over the covered nodes), so the result is non-zero exactly at its target pairs"""
+    from lane_center.net.prep.lane_tok_data import sub_table
+    near, _ = LC.near_matrix(tn["pos"], tn["dirv"], tn["valid"], table["pos"], table["dirv"])
+    covered = near[:K].any(0)
+    sub = sub_table(table, covered)
+    kept = np.flatnonzero(covered)
+    tok_of = -np.ones(len(table["pos"]), int)
+    got = np.asarray(gt_id) >= 0
+    tok_of[np.asarray(gt_id)[got]] = np.flatnonzero(got)
+    bits, n_succ = np.zeros((K, K), np.uint8), np.zeros(K, int)
+    for a, b in zip(sub["src"], sub["dst"]):
+        i = int(tok_of[kept[a]])
+        if i < 0:
+            continue
+        js = np.flatnonzero(near[:K, kept[b]])
+        js = js[js != i]
+        if len(js):                                                             # one bit per successor node with a target token
+            bits[i, js] |= np.uint8(1 << min(int(n_succ[i]), 7))
+            n_succ[i] += 1
+    return bits
+
+
+def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
     """the label side of a live batch from the DETACHED tokens `tk` (numpy: `label_frame`, `densify`) and the GT tables of the frames -> (the dict `lane_ptok_data.collate` makes of the items: valid, ytype, y, ylong, yscale, gt_out, token, row, tokens_np, label;
     the label dicts of `lane_tokcache.label_frame`; the seconds of the per-frame CPU loop). `allowed` = the pair gate (B, K, K) bool of the tokens (`lane_net.pair_gate`) or None; it only feeds statistics (`ypair_gate`, `n_reach` of the label
-    dicts: y, ylong, yscale, valid, ytype and the rest are the same without it). A frame over PMAX target pairs raises `LabelOverflow`"""
+    dicts: y, ylong, yscale, valid, ytype and the rest are the same without it). groups=True adds ygroup (B, K, K) uint8 (`successor_groups`: the targets per GT successor).
+    A frame over PMAX target pairs raises `LabelOverflow`"""
     tn = host_tokens(tk)
-    items, labs, t0 = [], [], time.perf_counter()
+    items, labs, bits, t0 = [], [], [], time.perf_counter()
     for b in range(len(tables)):
         try:
             lab = LC.label_frame({k: tn[k][b] for k in ("pos", "dirv", "valid", "e_p")}, tables[b], K=K, allowed=None if allowed is None else allowed[b])
         except LC.PairOverflow as e:
             raise LabelOverflow(token[b], e.pairs) from e
+        if groups:
+            bits.append(successor_groups({k: tn[k][b] for k in ("pos", "dirv", "valid")}, tables[b], lab["gt_id"], K))
         y, _, ys = LP.densify(lab["ypair"], lab["ypair_long"], lab["ypair_scale"], K)
+        if groups:                                                              # the groups are a split of the target pairs, or the loss would train another target
+            assert np.array_equal(bits[-1] > 0, y > 0), f"frame {token[b]}: the successor groups are not the label step's target pairs"
         tnp = tokens_np(tn, b)
         items.append(dict(valid=tn["valid"][b], ytype=lab["gt_type"].astype(np.int64), y=y, ylong=LP.chord_long(y, tnp["pos"]), yscale=ys,
                           gt_out=int(lab["gt_out"]), token=token[b], row=int(row[b]), tokens_np=tnp,
                           label=dict(gt_id=lab["gt_id"], gd=lab["gd"], gt_flags=lab["gt_flags"], gt_aux=lab["gt_aux"])))
         labs.append(lab)
-    return LP.collate(items), labs, time.perf_counter() - t0
+    batch = LP.collate(items)
+    if groups:
+        batch["ygroup"] = torch.from_numpy(np.stack(bits))
+    return batch, labs, time.perf_counter() - t0
 
 
 def head_inputs(tk):
@@ -181,9 +215,9 @@ def head_inputs(tk):
     return {k: tk[k] for k in GRAPH_KEYS + ("valid",)}
 
 
-def live_batch(tk, tables, token, row, K, allowed=None):
+def live_batch(tk, tables, token, row, K, allowed=None, groups=False):
     """the batch of `lane_ptok_data` from the live tokens `tk` of a live B': the token inputs with the graph, the labels as constants (module docstring)"""
-    lb, labs, secs = label_batch(tk, tables, token, row, K, allowed)
+    lb, labs, secs = label_batch(tk, tables, token, row, K, allowed, groups)
     batch = head_inputs(tk)
     batch.update({k: v.to(tk["pos"].device) if torch.is_tensor(v) else v for k, v in lb.items()})
     return dict(batch, lab=labs, label_s=secs)

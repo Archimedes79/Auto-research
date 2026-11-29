@@ -28,20 +28,47 @@ def source_rows(out):
     return out["cand"].any(-1) & out["valid"][:, None]
 
 
-def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0):
+# what the likelihood of a source with several GT successors asks for (`jtoken_loss` fork=)
+FORKS = ("any", "all")
+
+
+def _fork_nll(lp, G, bits, nll):
+    """fork='all': per source and class the mean over its GT successors g of -log sum_{g's targets in the class} p; bits (B, K, K) uint8, bit g = a target of
+    the g-th GT successor (`lane_live_data.successor_groups`). A source with one successor in a class keeps the value of `_source_nll` (the same set); one
+    without keeps the none term of `nll`"""
+    K = G.shape[-1]
+    total, n = torch.zeros_like(nll), torch.zeros_like(nll)
+    top = int(bits.max())
+    for g in range(8):
+        if (1 << g) > top:
+            break
+        H = G & ((bits & (1 << g)) > 0)[:, None]
+        has = H.any(-1)
+        term = -torch.logsumexp(lp[..., :K].masked_fill(~H, NEG), -1)
+        total = total + torch.where(has, term, torch.zeros_like(term))
+        n = n + has
+    return torch.where(n > 0, total / n.clamp_min(1), nll)
+
+
+def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"):
     """the likelihood of the module docstring -> (loss, info); batch: y (B, K, K), ylong (B, K, K), yscale (B, K, K, 2), ytype (B, K). info: nll_s, nll_l, ce1,
     ce3, scale_l1 and the counts gt_links, pos_pairs (in-gate GT links), gt_outside (links with no gate), gt_class (in the gate, but `ylong` disagrees with the
     token chord: a statistic, the class of a link is the token chord's). The long scale target is the fitted yscale of the long-class links (finite where the
     cache fitted one). none_weight W (default 1): multiplies (i) the loss of the sources whose G(i) is empty (their target is the none slot), in both classes,
     and (ii) the type cross-entropy of the tokens whose type is none (class 0 weight W, the six others 1, normalised by the sum of the weights of the valid
     tokens of the frame, as torch's weighted mean).
+    fork 'any' (default): a source with several GT successors is satisfied by the sum of their probabilities, so by any one of them; 'all': by each of them,
+    -log of every successor's probability, averaged (`_fork_nll`; needs batch ygroup (B, K, K)).
     scale_w = 0: no scale term, `yscale` is not read"""
+    assert fork in FORKS, f"fork {fork!r}: one of {FORKS}"
     dev, cand, lp, valid = out["logp"].device, out["cand"], out["logp"], out["valid"]
     y, yl = batch["y"].to(dev) > 0, batch["ylong"].to(dev).bool()
     # (B, 2, K, K): the in-gate GT successors of each class (the class of a pair = its token chord)
     G = y[:, None] & cand
     yt = batch["ytype"].to(dev).long()
     nll = _source_nll(lp, G, none_weight)
+    if fork == "all":
+        nll = _fork_nll(lp, G, batch["ygroup"].to(dev), nll)
     rows = source_rows(out)
     nll_s, nll_l = (_frame_mean(nll[:, c], rows[:, c]) for c in range(2))
     wt = torch.where(yt == 0, none_weight, 1.0) if none_weight != 1.0 else None

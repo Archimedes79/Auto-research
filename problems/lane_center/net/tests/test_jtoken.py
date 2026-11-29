@@ -24,6 +24,7 @@ gradient finite, the none slot never emptied). The tests of the removed switches
 head) are in the tag v1.
 """
 import contextlib
+import inspect
 import json
 import math
 import os
@@ -225,6 +226,135 @@ def test_none_weight():
           "the sum of the weights), W = 1 = the loss of before, "
           "mutants (the weight on the non-empty sources too, no weight on the none sources, the CE divided by the token count) fail, a source with a GT "
           "successor is untouched: ok")
+
+
+def _fork_hand(f, groups, z, zn, w):
+    """per class the frame mean of the 'all' likelihood by hand: a source with targets of GT successors in the class: the mean over those successors of
+    -log of the sum of p over the successor's targets in the class; a source without: the none term x w; None when the class has no source"""
+    res = []
+    for c, cs in enumerate((f["short"], f["long"])):
+        rows = []
+        for i, js in cs.items():
+            den = lse(*[z[c][i][j] for j in js], zn[c][i])
+            sets = [[j for j in g if j in js] for g in groups.get(i, [])]
+            terms = [-(lse(*[z[c][i][j] for j in s]) - den) for s in sets if s]
+            rows.append(sum(terms) / len(terms) if terms else -w * (zn[c][i] - den))
+        res.append(sum(rows) / len(rows) if rows else None)
+    return res
+
+
+# the GT successors of the hand frames as groups of target tokens: frame 1 source 0 has three successors (one stood for by the tokens 1 and 2, one by 3, one
+# by 4: a long candidate), source 3 one whose token is no candidate; frame 2 source 0 has one
+FORK_GROUPS = ({0: [[1, 2], [3], [4]], 3: [[0]]}, {0: [[1]]})
+
+
+def _fork_bits(frames, groups):
+    bits = torch.zeros(len(frames), frames[0]["K"], frames[0]["K"], dtype=torch.uint8)
+    for b, gs in enumerate(groups):
+        for i, lst in gs.items():
+            for g, js in enumerate(lst):
+                for j in js:
+                    bits[b, i, j] |= 1 << g
+    return bits
+
+
+def _check_fork_hand(out, batch, frames, groups, w=1.0):
+    z, zn = (x.detach().tolist() for x in (out["z"], out["zn"]))
+    per = [_fork_hand(f, g, z[b], zn[b], w) for b, (f, g) in enumerate(zip(frames, groups))]
+    want = [(lambda v: sum(v) / len(v))([p[k] for p in per if p[k] is not None]) for k in range(2)]
+    info = LJK.jtoken_loss(out, batch, none_weight=w, fork="all")[1]
+    assert abs(info["nll_s"] - want[0]) < 1e-5 and abs(info["nll_l"] - want[1]) < 1e-5, (info["nll_s"], info["nll_l"], want)
+
+
+def test_fork_all():
+    """fork='all' (E437): a source with several GT successors learns each of them. By hand on the two hand frames; one successor per source = the default loss;
+    at a fork whose mass sits on one branch the default gives the other branch next to no pull, 'all' a strong one; the labels' groups
+    (`lane_live_data.successor_groups`, through the live label step)"""
+    out, b, frames = _hand()
+    out = _with_logp(out)
+    bg = dict(b, ygroup=_fork_bits(frames, FORK_GROUPS))
+    assert torch.equal((bg["ygroup"] > 0), b["y"] > 0), "the hand groups hold exactly the hand targets"
+    _check_fork_hand(out, bg, frames, FORK_GROUPS)
+    _check_fork_hand(out, bg, frames, FORK_GROUPS, 0.5)
+    # the default does not read the groups: the loss of before, bit for bit
+    assert float(LJK.jtoken_loss(out, bg)[0]) == float(LJK.jtoken_loss(out, b)[0]) == float(LJK.jtoken_loss(out, bg, fork="any")[0])
+    assert float(LJK.jtoken_loss(out, bg, fork="all")[0]) > float(LJK.jtoken_loss(out, bg)[0]) + 1e-3, "three successors: 'all' asks for more than any one"
+    # one successor per source (every target in bit 0): the same likelihood as the default
+    one = dict(b, ygroup=(b["y"] > 0).to(torch.uint8))
+    assert abs(float(LJK.jtoken_loss(out, one, fork="all")[0]) - float(LJK.jtoken_loss(out, b)[0])) < 1e-6
+    # mutants: the groups merged (any one again), the sum over the successors instead of their mean
+    must_fail(_check_fork_hand, out, one, frames, FORK_GROUPS)
+
+    def summed(lp, G, bits, nll):
+        total = torch.zeros_like(nll)
+        for g in range(8):
+            H = G & ((bits & (1 << g)) > 0)[:, None]
+            term = -torch.logsumexp(lp[..., :G.shape[-1]].masked_fill(~H, JK.NEG), -1)
+            total = total + torch.where(H.any(-1), term, torch.zeros_like(term))
+        return torch.where(G.any(-1), total, nll)
+
+    must_fail(patched, LJK, "_fork_nll", summed, _check_fork_hand, out, bg, frames, FORK_GROUPS)
+    # the gradient at a fork whose mass sits on one branch: source 0, short class, successors {1} and {3}
+    z = torch.zeros(1, 2, 5, 5)
+    z[0, 0, 0, 1] = 8.0
+    cand = torch.zeros(1, 2, 5, 5, dtype=torch.bool)
+    cand[0, 0, 0, [1, 2, 3]] = True
+    y = torch.zeros(1, 5, 5)
+    y[0, 0, [1, 3]] = 1
+    base = dict(cand=cand, chord=torch.full((1, 5, 5), 3.0), valid=torch.ones(1, 5, dtype=torch.bool), scale=torch.full((1, 5, 5, 2), 0.4),
+                types=torch.zeros(1, 5, 7), types1=torch.zeros(1, 5, 7))
+    batch = dict(y=y, ylong=torch.zeros(1, 5, 5), ytype=torch.zeros(1, 5, dtype=torch.long),
+                 ygroup=_fork_bits([dict(K=5)], ({0: [[1], [3]]},)))
+    grads = {}
+    for mode in ("any", "all"):
+        zz = z.clone().requires_grad_()
+        zn = torch.zeros(1, 2, 5)
+        LJK.jtoken_loss(dict(base, logp=JK.wiring_logp(zz, zn, cand)), batch, type_w=0.0, scale_w=0.0, fork=mode)[0].backward()
+        grads[mode] = zz.grad[0, 0, 0]
+    assert abs(float(grads["any"][3])) < 1e-3 and float(grads["all"][3]) < -0.05 and float(grads["all"][1]) > 0, grads
+    _check_fork_labels()
+    # mutants of the grouping: no contraction over uncovered nodes, a shared token keeps its last successor only, the third successor joins the second
+    from lane_center.net.prep import lane_live_data as LLD
+    for old, new in (("covered = near[:K].any(0)", "covered = np.ones(len(table[\"pos\"]), bool)"), ("bits[i, js] |= ", "bits[i, js] = "),
+                     ("min(int(n_succ[i]), 7)", "min(int(n_succ[i]), 1)")):
+        src = inspect.getsource(LLD.successor_groups)
+        assert src.count(old) == 1, old
+        space = dict(vars(LLD))
+        exec(src.replace(old, new), space)
+        must_fail(patched, LLD, "successor_groups", space["successor_groups"], _check_fork_labels)
+    print("fork_all: by hand on two frames (three successors, one held by two tokens, one in the long class; none weight 0.5 too), one successor per source = "
+          "the default loss, the default ignores the groups, mutants (groups merged, the sum instead of the mean) fail, the weak branch of a fork gets a pull "
+          "only with 'all'; the labels' groups of a live batch of two frames split exactly the target pairs, one bit per GT successor (four successors, one "
+          "reached over an uncovered node, a token that serves two), mutants (no contraction, the last successor only, the third merged) fail: ok")
+
+
+def _fork_table(pos, links):
+    n, m = len(pos), len(links)
+    return dict(pos=np.array(pos, float), dirv=np.tile([1.0, 0.0], (n, 1)), flags=np.zeros((n, 8), bool), sstart=np.zeros(n, bool), src=np.array([a for a, _ in links]),
+                dst=np.array([b for _, b in links]), long=np.zeros(m, bool), conn=np.zeros(m, bool), scale=np.full((m, 2), np.nan), cell=np.zeros(n, np.int16),
+                piece=np.zeros(n, np.int32))
+
+
+def _check_fork_labels():
+    """the groups through the live label step (`label_batch(groups=True)`) on two frames: frame A a source with four GT successors (1, 2, 4 direct, 6 over the
+    node 5 that no token covers), a token (6) near two of them; frame B a source with two successors"""
+    from lane_center.net.prep import lane_live_data as LLD
+    a = _fork_table([[0, 0], [4, 2.5], [4, -2.5], [8, 3], [4, 0], [4, 6], [8, 6]], [(0, 1), (0, 2), (0, 4), (0, 5), (5, 6), (1, 3)])
+    b = _fork_table([[0, 0], [4, 2.5], [4, -2.5]], [(0, 1), (0, 2)])
+    pa = [[0, 0.1], [4, 2.5], [4, -2.4], [4, 0], [8, 6], [8, 3], [4, 1.25], [30, 30]]
+    pb = [[0, 0], [30, 30], [4, -2.5], [30, 30], [4, 2.5], [30, 30], [30, 30], [30, 30]]
+    pos = torch.tensor([pa, pb], dtype=torch.float32)
+    tk = dict(pos=pos, dirv=torch.tensor([1.0, 0.0]).expand(2, 8, 2).clone(), valid=torch.ones(2, 8, dtype=torch.bool), e_p=torch.full((2, 8), 0.9),
+              cell=torch.zeros(2, 8, dtype=torch.int16), flags_p=torch.zeros(2, 8, 8), s_p=torch.zeros(2, 8))
+    batch = LLD.label_batch(tk, [a, b], ["a", "b"], [0, 1], 8, groups=True)[0]
+    assert "ygroup" not in LLD.label_batch(tk, [a, b], ["a", "b"], [0, 1], 8)[0], "groups only when asked for"
+    bits, y = batch["ygroup"].numpy(), batch["y"].numpy()
+    assert np.array_equal(bits > 0, y > 0), "the groups' union is the target pairs"
+    one = [int(bits[0, 0, j]) for j in (1, 2, 3, 4)]
+    assert sorted(one) == [1, 2, 4, 8], ("four successors, four bits", one)
+    assert int(bits[0, 0, 6]) == one[0] | one[2], ("the shared token serves both successors", int(bits[0, 0, 6]), one)
+    assert set(bits[0, 1][bits[0, 1] > 0].tolist()) == {1} and bits[0, 5].max() == 0 == bits[0, 7].max(), "one successor: bit 0; no successor: nothing"
+    assert sorted((int(bits[1, 0, 4]), int(bits[1, 0, 2]))) == [1, 2] and int((bits[1] > 0).sum()) == 2, "frame B: its own two groups"
 
 
 def _skip_brute(q, hops):
@@ -1225,7 +1355,7 @@ def test_champion():
           f"the champion recipe: first loss {got[0]:.6f}, last {got[1]:.6f}, the log row and the weights as recorded; {_twin_step()}: ok")
 
 
-TESTS = [test_likelihood, test_none_weight, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
+TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
          test_live_inputs, test_head_seed, test_champion]
 if __name__ == "__main__":

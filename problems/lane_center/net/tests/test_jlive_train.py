@@ -97,6 +97,7 @@ MUTANTS = [
     ("the thinned labels are not bridged", "                tables = LLD.assigned_tables(LLD.host_tokens(tk), b[\"table\"], m.K)", "                tables = b[\"table\"]"),
     ("the training thinning draws the same in every step", "thin, args[\"head_seed\"], i)", "thin, args[\"head_seed\"], 0)"),
     ("the reachability loss is not added", "            loss = loss + reach * loss_r\n", "            pass\n"),
+    ("the fork loss does not reach the loss (E437)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
     ("the recipe lacks the thinning", "(\"thin_max\", \"token_nms\",", "(\"token_nms\","),
@@ -630,7 +631,7 @@ def runs(T, w, tmp):
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
               thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16,
-              deliver_nms=lambda v: {"along": 1.0})
+              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all")
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -693,6 +694,24 @@ def runs(T, w, tmp):
     assert not called and all(torch.equal(a_[k][x], mdn[k][x]) for k in ("state", "b_state") for x in a_[k]), "delivering with the step changes the training"
     assert mdn["args"]["token_nms"] == QTH.PRESETS["dir14"] and LN.LaneNet.from_checkpoint(os.path.join(tmp, "dn", "model.pt"))[0].nms == QTH.PRESETS["dir14"], "the model delivers with the step"
     _reach_by_hand()
+    # E437: --fork-loss all: the live labels carry the successor groups, the loss reads fork='all', two finite steps, the model's args keep the option; a
+    # run without it builds no groups
+    from lane_center.net.loss import loss_jtoken as LJ
+    grouped, forks, real_lb, real_jl = [], [], LLD.label_batch, LJ.jtoken_loss
+    LLD.label_batch = lambda *a, **k: grouped.append(a[6] if len(a) > 6 else k.get("groups", False)) or real_lb(*a, **k)
+    LJ.jtoken_loss = lambda *a, **k: forks.append(k.get("fork", "any")) or real_jl(*a, **k)
+    try:
+        with Built(T, [w["B"]]):
+            T.train(T.parse_args(cli(w, "fk", 1, steps=2, extra=["--fork-loss", "all"])), runs=tmp, ckpt_every=500)
+        assert grouped == [True, True] and forks == ["all", "all"], (grouped, forks)
+        del grouped[:], forks[:]
+        with Built(T, [w["B"]]):
+            T.train(T.parse_args(cli(w, "fk0", 1, steps=1)), runs=tmp, ckpt_every=500)
+        assert grouped == [False] and forks == ["any"], (grouped, forks)
+    finally:
+        LLD.label_batch, LJ.jtoken_loss = real_lb, real_jl
+    mfk = torch.load(os.path.join(tmp, "fk", "model.pt"), weights_only=False)
+    assert mfk["args"]["fork_loss"] == "all" and all(math.isfinite(x) for x in mfk["rec"]["h"]), mfk["args"].get("fork_loss")
     # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them
     with Built(T, [w["B"]]):
         T.train(T.parse_args(cli(w, "px", 1, steps=2, extra=["--pix", "1"])), runs=tmp, ckpt_every=500)

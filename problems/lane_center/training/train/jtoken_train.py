@@ -57,16 +57,16 @@ def check_start(args, folder):
         assert c.get("design") == "jtoken" and old == {k: args.get(k, LN.ARCH_DEFAULTS.get(k)) for k in RECIPE}, f"{folder} holds {held} of another run ({c.get('design')}, {old}): use another --name"
 
 
-def make_loss(run, none_weight=1.0):
+def make_loss(run, none_weight=1.0, fork="any"):
     """`loss_jtoken.jtoken_loss` + what the log needs: every step the peak GPU memory; at the first call the loss of the start weights; at call 50 and every 100
-    calls a clock line (seconds per step since the last line)"""
+    calls a clock line (seconds per step since the last line); fork = the loss's `fork` ('all' needs batches with ygroup: the stage-2 trainer's live ones)"""
     n, mark = [0], [time.time(), 0]
     gb = lambda f: f() / 1e9 if torch.cuda.is_available() else 0.0  # noqa: E731
 
     def loss_fn(m, b):
         n[0] += 1
         b = LN.to_device(b, next(m.parameters()).device)
-        loss, info = LJK.jtoken_loss(m(b), b, none_weight=none_weight)
+        loss, info = LJK.jtoken_loss(m(b), b, none_weight=none_weight, fork=fork)
         info.update(gpu_gb=gb(torch.cuda.max_memory_allocated), gpu_res_gb=gb(torch.cuda.max_memory_reserved))
         if n[0] == 1 and run is not None:                                       # the loss of the start weights (before the first update)
             run.log(f"first loss of this process: {float(loss):.4f} (head step {m._step_py - 1} at this forward; before any update of this process)")
