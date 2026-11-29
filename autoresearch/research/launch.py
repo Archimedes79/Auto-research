@@ -175,7 +175,11 @@ def check(problem: str, exp_id: str) -> Dict[str, Any]:
             errors.append("the code is not committed (a run executes a commit, and an experiment's code is committed default-off before its start): "
                           + ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else ""))
         errors += style_errors(problem, p)
-    return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12]}
+    from research import adopt                                       # adopt reads cards through this module
+    why = adopt.open_recipe(problem)
+    warnings = [f"the champion's recipe is open: the base config an arm starts from is not the champion's network ({why[:300]})"] if why else []
+    return {"errors": errors, "runs": [r for r, _, _ in runs_of(card)] if not errors else [], "tag": tag, "snapshot": commit[:12],
+            **({"warnings": warnings} if warnings else {})}
 
 
 def style_errors(problem: str, p: Dict[str, Any]) -> List[str]:

@@ -12,7 +12,8 @@ python3 -m research check toy E1                       # everything start would 
 python3 -m research start toy E1                       # one snapshot commit + tag, one worker per run
 python3 -m research status toy                         # state, heartbeat and last log row of every run
 python3 -m research judge toy E1 --write               # the verdict by the snapshot's rule, one commit of the records
-python3 -m research adopt toy E1 a --decision D<n>     # the owner's decision: the arm becomes the champion
+python3 -m research review toy E1 a --verdict accept --report review.md --by ar-critic    # the reviewer's report on the winner
+python3 -m research adopt toy E1 a                     # on that accept the arm becomes the champion
 ```
 ```
  start   gates -> ONE snapshot commit + tag <prefix>/E<n> -> per run config.json, run.json (records) -> one worker per run
@@ -22,9 +23,12 @@ python3 -m research adopt toy E1 a --decision D<n>     # the owner's decision: t
  judge   card + problem.json read FROM THE TAG -> today's rule the tag's? -> every run ok? comparison valid? arms scored alike? -> paired
          scene bootstrap of the pooled seeds from the stored counts -> KEEP / CUT / TIE / INCONCLUSIVE / INVALID -> with --write the records
          copied into git (problems/<p>/experiments/E###_slug/runs/<run>/), verdict.json, ledger, one commit
- adopt   the KEEP judged once more -> its settings become the base config's defaults -> anchor test -> champions/<problem>/, one commit
+ review  the reviewer's report on an arm ("## Numbers", "## Pictures") and its verdict accept | doubt | reject, with the result records
+         it looked at and the champion of that time
+ adopt   on an accept (else the owner's decision): the KEEP judged once more -> anchor test -> its settings become the base config's
+         defaults -> champions/<problem>/, one commit (register: the same for a measured network)
 ```
-The standard rule (gain, band, interval) is in `judge.py`, the steps of an adoption in `adopt.py`.
+The standard rule (gain, band, interval) is in `judge.py`, the review and the steps of an adoption in `adopt.py`.
 
 ## Verbs
 | verb | what |
@@ -35,9 +39,10 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 | `status <p> [E<n> or run]` | the runs: state, steps, heartbeat, last log row |
 | `stop <p> <target>` / `resume <p> <target> [--failed]` | runs stop at their next checkpoint (exit 75) / their workers start again: finished steps are skipped, a training resumes from its checkpoint |
 | `judge <p> E<n> [--write]` | the verdict. When today's rule is not the snapshot's it refuses; `--rule-changed "<why>" --decision D<n>` judges with today's rule by hand, both in the verdict |
-| `adopt <p> E<n> <arm> --decision D<n> [--recipe json]` | a KEEP arm becomes the champion: base config, anchor test, `champions/<p>/`, one commit; a failure leaves them as they were. An arm that takes weights from a stored run needs `--recipe` |
-| `register <p> E<n> <arm> --decision D<n> --role champion\|comparison` | a measured network (kind `measure`, verdict DONE) as champion or comparison network |
-| `champions <p> --decision D<n>` | `champions/<p>/README.md` written again from the records |
+| `review <p> E<n> <arm> --verdict accept\|doubt\|reject --report <file> --by <who>` | the reviewer's report (`## Numbers`, `## Pictures`) and verdict, recorded next to the experiment |
+| `adopt <p> E<n> <arm> [--decision D<n>] [--recipe json]` | a KEEP arm becomes the champion on an accepting review (in every case of doubt: `--decision`): anchor test, base config, `champions/<p>/`, one commit; a failure leaves them as they were. For an arm that takes weights from a stored run `--recipe` names the settings instead, else the recipe stays open |
+| `register <p> E<n> <arm> [--decision D<n>] --role champion\|comparison` | a measured network (kind `measure`, verdict DONE) as champion or comparison network, on the same warrant |
+| `champions <p>` | `champions/<p>/README.md` written again from the records |
 | `test <p> <run>` | a finished run evaluated once on the holdout split: only for a row of the problem's `TEST_LOG.md` under a decided decision. Its `test.json` reaches git with the next `judge --write` of its experiment |
 | `tests <p> [--only text] [--all]` | the problem's fast tests (`problem.json` `tests`), its drawing against the code and, with a champion, the base config against the champion's recipe: after any change of the problem's code. `--all` adds the slow ones (`tests_slow`): before a merge into `main` |
 | `anchor <p> <run>` | the run's evaluation step again with the working tree: do its numbers come out (`anchor_tolerance`)? A problem that predicts in a step of its own (`lane_center`) is re-scored only, so a change of its network needs a new run |
@@ -51,6 +56,20 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 | `commit <paths> -m "..."` | these paths only, through a temporary index: other chats' changes stay out. When another git command holds the index, nothing is committed; try again |
 | `push-check [--no-tags]` | what a push would publish that never belongs into git: data, weights, pictures, logs, files over 1 MB, `temp/`, matches of `.private_patterns` (one regular expression a line, at the top of the checkout, not in git; a match is never printed) |
 | `machine [init]` | show or write the machine file |
+
+## The champion (D171)
+- **Who declares it**: the evaluation's numbers and a review of them, by numbers and pictures, by the reviewer (`ar-critic`, mode
+  champion, never what it wrote). An accept is enough for `adopt` (a KEEP) and `register` (a measured network). Every case of doubt is
+  the owner's (`--decision D<n>`): no review; a doubt or a reject, which stands; a verdict, result records or champion that changed since
+  the review; for `adopt` a verdict that is no KEEP (also `--by-hand`).
+- **One source**: `champions/<p>/`; `PROBLEM.md` points there. The base config holds the champion's recipe and `tests` fails when the two
+  differ (a setting only one of them has must be off in it; what is not compared: `NOT_RECIPE` and `MACHINE_KNOBS` in `adopt.py`).
+- **The files do not hold it up**: where the base config cannot take the recipe truthfully (open changes; weights taken from a run and no
+  `--recipe`; not what the runs ran) the champion is declared with an open recipe, the base config stays, `tests` names it without failing
+  and `check` warns. It is closed by committing the recipe, measuring it and registering it. What still refuses: no DONE verdict over the
+  card's seeds, an anchor test that does not give the records' numbers, missing run folders.
+- **Settings that take weights** from a stored run are those the base config lists in `_weights_from` and every value that starts with
+  `runs/` or `{runs}/`; a problem lists a new such option in the commit that adds it. They are never written into the base config.
 
 ## Files a problem writes
 | file | what |
@@ -75,6 +94,7 @@ deletes run folders, never `_records/`.
 | `runs/<run>/result.json` (`test.json`: once) | the evaluation step | numbers, per-scene score, identities, where counts and predictions are, what scored them (ground truth signature, evaluator, engine, torch / CUDA, scene list) |
 | `verdict.json` | the judge | verdict, effect and interval, control check, guards, the frozen rule, the judge's code, a rule accepted by hand |
 | `ledger.csv` | `index` | generated from the above, never edited |
+| `review_<arm>.md`, `review_<arm>.json` (in the experiment) | `review` | the reviewer's report; its verdict, who, the champion and the hashes of the result records it looked at |
 | `champions/<p>/` | `adopt`, `register`, `champions` | champion and comparison networks with their recipes; the README is generated, and `PROBLEM.md` points there instead of copying numbers |
 
 ## What the code guarantees
@@ -86,7 +106,6 @@ deletes run folders, never `_records/`.
   list), else INVALID; the score's direction must be the metric's own.
 - **A KEEP needs two seeds that agree in sign**, else it is INCONCLUSIVE. A control below the floor, or with seeds further apart than the
   card allows, makes the verdict INVALID; a broken guard turns a KEEP into a TIE.
-- **The champion has one source**, `champions/<p>/`. The base config holds its recipe; `tests` fails when the two disagree.
 - **GPU**: a step takes all its GPU slots at once (no deadlock). With a memory need (`gpu_mb` in the run's config or the step) it also
   takes that memory as slots of 512 MiB of its GPU (the GPU less 2,000 MiB for the display; a step alone may use it all) and goes once
   that much is free now, which holds it back behind a job outside the system (`worker.gpu_memory`). Waiting has no order: a large need

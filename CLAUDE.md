@@ -20,7 +20,8 @@ Code and text are in git; data and run outputs never: they are where the machine
 - Commands run under WSL (Ubuntu, conda env `gcar`) from `autoresearch/`: `python3 -m research <verb>`; a problem's own scripts with
   `~/miniconda3/envs/gcar/bin/python` from the problem folder, with the module path of its `problem.json`.
 - An experiment: `research new` -> the card -> `ar-critic` (cards) -> code default-off, committed, with its test -> `research check` ->
-  `research start` -> `research judge --write`; an adoption only on the owner's decision (`research adopt`).
+  `research start` -> `research judge --write`. A champion is declared on a review of numbers and pictures that accepts (`ar-critic`
+  champion, `research review`, then `research adopt` / `register`); in doubt ask the owner (D171).
 - After a change of a problem's code: `research tests <problem>` (the fast tests; `--all` with the slow ones before a merge into `main`)
   and `research anchor <problem> <champion run>` (for `lane_center` a change of the network is checked by a new run: the anchor only
   re-scores stored predictions).

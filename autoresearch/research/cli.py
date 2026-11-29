@@ -181,13 +181,19 @@ def build() -> argparse.ArgumentParser:
     s.add_argument("--rule-changed", default="", metavar="WHY",
                    help="judge with today's rule although the snapshot's differs (by hand, with --decision: both go into the verdict)")
     s.add_argument("--decision", default="", help="the decided decision that allows --rule-changed")
-    s = sub.add_parser("adopt", help="a KEEP arm becomes the champion (the owner's decision)")
-    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm"), s.add_argument("--decision", required=True)
+    s = sub.add_parser("review", help="record the reviewer's report on an arm (sections '## Numbers' and '## Pictures') and its verdict")
+    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm")
+    s.add_argument("--verdict", choices=("accept", "doubt", "reject"), required=True), s.add_argument("--report", required=True, metavar="FILE")
+    s.add_argument("--by", required=True, help="who reviewed (ar-critic)"), s.add_argument("--no-commit", action="store_true")
+    s = sub.add_parser("adopt", help="a KEEP arm becomes the champion (on an accepting review, or the owner's decision)")
+    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm")
+    s.add_argument("--decision", default="", help="the owner's decided decision, for every case of doubt; without it an accepting review declares")
     s.add_argument("--by-hand", default=""), s.add_argument("--tolerance", type=float, default=None, help="default: problem.json evaluate.anchor_tolerance"), s.add_argument("--no-commit", action="store_true")
     s.add_argument("--recipe", default=None, metavar="JSON",
-                   help="settings (as an arm's \"set\") a run of the base config needs to give this network; required when the arm takes weights from a run")
-    s = sub.add_parser("register", help="a measured network as champion or comparison network (the owner's decision)")
-    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm"), s.add_argument("--decision", required=True)
+                   help="settings (as an arm's \"set\") a run of the base config needs to give this network, for an arm that takes weights from a run; without it the recipe stays open")
+    s = sub.add_parser("register", help="a measured network as champion or comparison network (on an accepting review, or the owner's decision)")
+    s.add_argument("problem"), s.add_argument("experiment"), s.add_argument("arm")
+    s.add_argument("--decision", default="", help="the owner's decided decision, for every case of doubt; without it an accepting review declares")
     s.add_argument("--role", choices=("champion", "comparison"), required=True), s.add_argument("--no-commit", action="store_true")
     s = sub.add_parser("champions", help="write champions/<problem>/README.md again from the records (a decided decision)")
     s.add_argument("problem"), s.add_argument("--decision", required=True), s.add_argument("--no-commit", action="store_true")
@@ -253,6 +259,8 @@ def run(a: argparse.Namespace) -> Any:
         if a.write and res["verdict"] == "DONE":
             res["records_commit"] = judge.write(a.problem, a.experiment, res, commit=not a.no_commit)
         return res
+    if v == "review":
+        return adopt_mod.review(a.problem, a.experiment, a.arm, a.verdict, a.report, a.by, commit=not a.no_commit)
     if v == "adopt":
         return adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit, recipe=a.recipe)
     if v == "register":
