@@ -5,10 +5,10 @@ of this checkout and no machine state is touched).
 
 The chain: new -> check -> start (snapshot, tag, workers) -> runs from the snapshot -> judge (verdict, ledger, commit) -> adopt (anchor) and
 the refusals: code from outside the snapshot (the working tree raises while the runs go; a second root on the module path; an install ahead
-of a step's snapshot), a break of the package style at check, a card changed after its start, a standard rule changed since the snapshot
-(and its acceptance by hand under a decided decision), a score read the wrong way round, a second TEST of a run, an adoption whose anchor
-test or commit fails or whose run folder is gone (base config and champions/ put back), a champion declared on an accepting review (and not
-on a doubt, a stale review or none), the champion's recipe and README as tests see them (an imported weight never written; an open recipe
+of a run's snapshot gets no number), a break of the package style at check, a card changed after its start, a standard rule changed since
+the snapshot (and its acceptance by hand under a decided decision), a score read the wrong way round, a second TEST of a run, an adoption
+whose anchor test or commit fails or whose run folder is gone (base config and champions/ put back), a champion declared on an accepting
+review (and not on a doubt, a stale review or none), the champion's recipe as tests see it (an imported weight never written; an open recipe
 where the base config does not say what ran), an untrained control (INVALID), a kill rule (also on a later row, in a step's own folder),
 stop and resume, a registration without a DONE verdict, a holdout read (also with the variables of a TEST run but no log row), an evaluation
 by hand, an edit of a protected file or the state folder without and with a grant (also with a broken gates.py), clean (a list, then exactly

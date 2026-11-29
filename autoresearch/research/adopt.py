@@ -28,7 +28,8 @@ register: the same facts for a network measured by an experiment of kind `measur
 change; its verdict must be DONE (`research judge --write`) and its run folders must exist. As champion, the committed base config is its
 recipe when it says what the measured runs ran, else the recipe is open.
 
-`research tests` checks a registered champion (`checks`): the base config against its recipe, and the README against the records."""
+`research tests` checks a registered champion (`checks`): the base config against its recipe. The README is written by these commands only
+(champions/ is protected); after a change of its form `research champions` writes it again."""
 from __future__ import annotations
 
 import hashlib
@@ -448,14 +449,6 @@ def checks(problem: str) -> List[Tuple[str, str]]:
             said = f" (weights imported through {', '.join(took)}: no run shows that the base config trains them)" if took else ""
             out.append((f"champion recipe: the base config against {name}{said}", "" if not differ else
                         "; ".join(differ[:3]) + more + ". A change of the recipe is measured and registered (`research register`)"))
-        on_disk = os.path.join(champions_dir(problem), "README.md")
-        text = ""
-        if os.path.isfile(on_disk):
-            with open(on_disk, encoding="utf-8") as f:
-                text = f.read()
-        out.append(("champion README against the records", "" if text == readme(problem) else
-                    f"champions/{problem}/README.md is not what the records give: "
-                    f"`research champions {problem} --decision D<n>` writes it"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ResearchError) as e:
         out.append(("champion records", f"champions/{problem} cannot be read ({type(e).__name__}: {e})"))
     return out

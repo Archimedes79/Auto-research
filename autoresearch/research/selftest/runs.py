@@ -184,7 +184,7 @@ def status(c) -> None:
     assert st["E5.s_s0"]["last"].startswith("stage step 20 total 0.9"), st["E5.s_s0"]      # the log of the step's own folder (dir)
     tr = json.loads(research(["tests", "toy"], env).stdout)
     assert tr["passed"] and [t["test"] for t in tr["tests"]] == ["champion recipe: the base config against E1.a",
-                                                                 "champion README against the records", "toy.tests.test_toy --quick",
+                                                                 "toy.tests.test_toy --quick",
                                                                  "archdraw check training/architecture.json"], tr
     drawing = os.path.join(root, "problems", "toy", "training", "architecture.svg")
     keep_svg = open(drawing, encoding="utf-8").read()

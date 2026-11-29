@@ -52,7 +52,7 @@ def adopt(c) -> None:
     assert "not a decided decision" in expect
     say("adopt: a failed anchor test, a missing run folder or a failed commit leave base config and champions/; anchor test passed, "
         "champions/toy/ written, the arm's settings in the base config, one commit; an undecided decision is refused")
-    # the champion as `research tests` sees it: base config = recipe, the README = what the records give
+    # the champion as `research tests` sees it: base config = recipe; the README as the records give it
     top = os.path.join(root, "champions", "toy")
     page_path = os.path.join(top, "README.md")
     page = open(page_path, encoding="utf-8").read()
@@ -63,7 +63,7 @@ def adopt(c) -> None:
     log = subprocess.run(["git", "log", "-1", "--name-only", "--format=%s"], cwd=root, capture_output=True, text=True).stdout
     assert "champions/toy/README.md" in log and "problems/toy/training/configs/base.json" in log, log
     own = lambda ok=(0,): research(["tests", "toy", "--only", "champion"], env, ok=ok)                    # noqa: E731
-    assert len(json.loads(own().stdout)["tests"]) == 2
+    assert len(json.loads(own().stdout)["tests"]) == 1
     adopted = open(base_json, encoding="utf-8").read()
     json.dump(dict(json.loads(adopted), width=10), open(base_json, "w", encoding="utf-8"))
     assert "width: 10 in the config, 12 in the champion" in own((1,)).stderr
@@ -74,8 +74,7 @@ def adopt(c) -> None:
     assert "width: 10 in the config, 12 in the champion" in own((1,)).stderr
     open(network, "w", encoding="utf-8").write(keep_net)
     open(base_json, "w", encoding="utf-8").write(adopted)
-    open(page_path, "a", encoding="utf-8").write("edited by hand\n")
-    assert "not what the records give" in own((1,)).stderr
+    open(page_path, "a", encoding="utf-8").write("edited by hand\n")                 # `research champions` writes it again
     assert "not a decided" in research(["champions", "toy", "--decision", "D2"], env, ok=(1,)).stderr
     assert json.loads(research(["champions", "toy", "--decision", "D1"], env).stdout)["commit"] == "", \
         "the same text as committed: no commit"
@@ -119,8 +118,9 @@ def adopt(c) -> None:
     again = json.loads(research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway, "--recipe", '{"keep": 3}'], env).stdout)
     assert again["settings"]["keep"] == 3 and again["settings"]["width"] == 12 and not again["recipe_open"], again
     assert json.load(open(base_json, encoding="utf-8"))["keep"] == 3 and again["commit"], again
-    say("champion: facts hold the recipe, the README comes from the records; tests fail on a base config or a README that says "
-        "something else; an adoption on a base config the runs did not run declares the champion with an open recipe and leaves the file")
+    say("champion: facts hold the recipe, the README comes from the records (`research champions` writes it again); tests fail on a "
+        "base config that says something else; an adoption on a base config the runs did not run declares the champion with an open "
+        "recipe and leaves the file")
     c.base_json = base_json
 
 
