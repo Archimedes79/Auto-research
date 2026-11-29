@@ -122,13 +122,29 @@ def memory_units(need: int, total: int) -> Tuple[int, int]:
     return min(have, -(-need // UNIT_MB)), have
 
 
+def smi(fields: str) -> str:
+    """nvidia-smi's rows of these fields (csv), "" when it cannot be asked"""
+    try:
+        r = subprocess.run(["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                           timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
 def listed_gpus() -> List[str]:
     """the GPU numbers nvidia-smi lists, [] when it cannot be asked"""
-    try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"], capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return [x for x in r.stdout.split() if x.isdigit()] if r.returncode == 0 else []
+    return [x for x in smi("index").split() if x.isdigit()]
+
+
+def gpu_model(env: Dict[str, str], query: Callable[[str], str] = smi) -> Optional[str]:
+    """the model and driver of the GPUs a step with this environment sees ("NVIDIA GeForce RTX 4070, driver 560.94"; several joined by
+    " + "), None when nvidia-smi cannot be asked. Numbers in CUDA_VISIBLE_DEVICES pick nvidia-smi's GPUs; anything else shows them all"""
+    rows = [[c.strip() for c in line.split(",")] for line in query("index,name,driver_version").splitlines()]
+    shown = [d.strip() for d in env.get("CUDA_VISIBLE_DEVICES", "").split(",") if d.strip()]
+    pick = set(shown) if shown and all(d.isdigit() for d in shown) else None
+    seen = sorted({f"{name}, driver {driver}" for i, name, driver in (r for r in rows if len(r) == 3) if pick is None or i in pick})
+    return " + ".join(seen) or None
 
 
 def gpu_env(slot: int, env: Dict[str, str], listed: Callable[[], List[str]] = listed_gpus) -> Dict[str, str]:
@@ -150,12 +166,7 @@ def gpu_env(slot: int, env: Dict[str, str], listed: Callable[[], List[str]] = li
 
 def gpu_free_mb() -> Dict[str, Tuple[int, int]]:
     """GPU number -> (its free memory, its whole memory) in MiB as nvidia-smi reports them; {} when it cannot be asked"""
-    try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.free,memory.total", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.TimeoutExpired):
-        return {}
-    return parse_free(r.stdout) if r.returncode == 0 else {}
+    return parse_free(smi("index,memory.free,memory.total"))
 
 
 def parse_free(text: str) -> Dict[str, Tuple[int, int]]:
@@ -449,7 +460,8 @@ class Worker:
                 device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}
                 held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
                 with held as free:
-                    res = {**self.execute(name, cmd, self.code, kill, where, device), "gpu_slots": slots}
+                    res = {**self.execute(name, cmd, self.code, kill, where, device), "gpu_slots": slots,
+                           "gpu": gpu_model({**os.environ, **device})}         # judge warns when the arms ran on different ones
                 if device:
                     res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
                 if need > 0:

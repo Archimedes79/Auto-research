@@ -131,8 +131,16 @@ def _results(problem: str, runs: Dict[str, str]) -> Tuple[Dict[str, Dict[str, An
         if run.get("status") != "ok" or res is None:
             missing.append(f"{rid} ({run.get('status')}{', no result' if res is None else ''})")
             continue
-        got[seed] = {"run": rid, "result": res, "commit": run.get("commit", "")}
+        got[seed] = {"run": rid, "result": res, "commit": run.get("commit", ""),
+                     "gpu": " + ".join(sorted({s["gpu"] for s in run.get("steps", {}).values() if s.get("gpu")}))}
     return got, missing, killed
+
+
+def other_gpus(runs: List[Dict[str, Any]]) -> List[str]:
+    """a warning when the runs of one comparison ran on different GPU models (their speed differs, and so may float sums); a run of before
+    the model was recorded, or behind a scheduler, names none"""
+    seen = {r["run"]: r["gpu"] for r in runs if r.get("gpu")}
+    return [f"the runs ran on different GPUs: {seen}"] if len(set(seen.values())) > 1 else []
 
 
 # ------------------------------------------------------------------------------------------------ the rule (RULE)
@@ -363,7 +371,7 @@ def judge(problem: str, exp_id: str, rule_changed: str = "", decision: str = "")
         arm_out = {"verdict": d["verdict"], "reason": d["reason"], "gain": d["gain"], "interval": d["interval"], "seeds": seeds,
                    "numbers": num, "prediction": d["prediction"], "prediction_hit": d["prediction_hit"],
                    "guards_broken": d["guards_broken"]}
-        old = unrecorded(results)
+        old = unrecorded(results) + other_gpus(results)
         if old:
             arm_out["warnings"] = old
         out["arms"][a] = arm_out

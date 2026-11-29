@@ -415,6 +415,13 @@ def parts(tmp: str) -> None:
     # an older record: the identity's hash of every engine file
     old_engine = {"run": "E1.c_s0", "result": dict(r, identity={"engine": "e2"})}
     assert judge.incomparable([old_engine, {"run": "E1.a_s0", "result": dict(r, evaluation=dict(r["evaluation"], engine="e1"))}]) == []
+    # the GPU model a step saw (its devices when nvidia-smi numbers them), and judge's warning when the runs of a comparison differ in it
+    smi = lambda fields: "0, RTX 4070, 560.94\n1, A100, 550.1\nnot a row\n"                                                    # noqa: E731
+    assert worker.gpu_model({}, smi) == "A100, driver 550.1 + RTX 4070, driver 560.94"
+    assert worker.gpu_model({"CUDA_VISIBLE_DEVICES": "1"}, smi) == "A100, driver 550.1" and worker.gpu_model({}, lambda f: "") is None
+    on = lambda rid, gpu: {"run": rid, "gpu": gpu}                                                                   # noqa: E731
+    assert judge.other_gpus([on("E1.a_s0", "A100"), on("E1.c_s0", "A100"), on("E1.c_s1", "")]) == []
+    assert "E1.c_s0" in judge.other_gpus([on("E1.a_s0", "A100"), on("E1.c_s0", "RTX 4070")])[0]
     # a GPU slot's device: with several GPUs slot k takes device k modulo their number; with one or none the environment stays as it is
     two = {"CUDA_VISIBLE_DEVICES": "2,3"}
     assert [worker.gpu_env(k, two) for k in (0, 1, 2)] == [{"CUDA_VISIBLE_DEVICES": d} for d in ("2", "3", "2")]
@@ -466,15 +473,16 @@ def parts(tmp: str) -> None:
         too_long += [f"{name}:{i}" for i, line in enumerate(src.split("\n"), 1) if len(line) > 140 and i not in skip]
     assert len(files) > 20 and not too_long, f"lines over 140 characters (wrap them by hand): {too_long}"
     core_shape(files)
+    docs_match()
     for tool, said in (("topic_table.py --selftest", "topic_table selftest passed"), ("code_digest.py selftest", "selftest ok")):
         name, *args = tool.split()
         r = subprocess.run([sys.executable, os.path.join(CORE, "literature", name), *args], capture_output=True, text=True, timeout=300)
         assert r.returncode == 0 and said in r.stdout, (tool, r.stdout[-1500:], r.stderr[-1500:])
     say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, decisions, the TEST "
         "log, protected paths, stream names, a step's environment, the references clean keeps, experiment numbers, a test past its "
-        "timeout, a GPU slot's device, GPU memory as slots, the snapshot's card, the module path of a package and of a problem that is "
-        "none yet, the style check of a package (every planted violation found), the core's line length, its imports one way and nothing "
-        "unused, the literature tools' own tests")
+        "timeout, a GPU slot's device, its model, GPU memory as slots, the snapshot's card, the module path of a package and of a "
+        "problem that is none yet, the style check of a package (every planted violation found), the core's line length, its imports "
+        "one way and nothing unused, the docs' commands against the CLI, the literature tools' own tests")
 
 
 # the core's modules from the bottom up: a module imports only modules of the layers below its own (a lazy import too)
@@ -521,6 +529,45 @@ def core_shape(files) -> None:
                     unused.append(f"{name}: {named}")
     assert not up, f"imports against the layers of the core (selftest/units.py LAYERS): {up}"
     assert not unused, f"unused in the core: {unused}"
+
+
+def docs_match() -> None:
+    """the system's pages say what the CLI does: every `python3 -m research ...` command in them parses (placeholders `<x>` filled,
+    `[optional]` parts dropped, `a|b` the first), every `research <word>` names a verb, and REFERENCE.md's table lists exactly the verbs"""
+    import contextlib
+    import io
+    import re
+    import shlex
+    from research import cli
+    ap = cli.build()
+    verbs = set(next(a for a in ap._actions if a.dest == "verb").choices) - {"worker"}       # worker: internal
+    pages = [os.path.join(REPO, n) for n in ("CLAUDE.md", "README.md", os.path.join("problems", "README.md"))]
+    pages += glob.glob(os.path.join(CORE, "**", "*.md"), recursive=True)
+    pages += glob.glob(os.path.join(REPO, "problems", "toy", "**", "*.md"), recursive=True)
+    wrong, table = [], set()
+    for page in pages:
+        name, block, in_verbs = os.path.relpath(page, REPO).replace(os.sep, "/"), False, False
+        for i, line in enumerate(open(page, encoding="utf-8").read().replace("\\|", "|").split("\n"), 1):
+            block ^= line.startswith("```")
+            in_verbs = line == "## Verbs" or (in_verbs and not line.startswith("#"))
+            spans = [line] if block else re.findall(r"`([^`]+)`", line)
+            if in_verbs and name == "autoresearch/REFERENCE.md" and line.startswith("| `"):
+                table |= {s.split()[0] for s in re.findall(r"`([^`]+)`", line.split(" | ")[0])}
+            for span in spans:
+                said = re.findall(r"(?:^|\s)research ([a-z][a-z-]*)", span.split("python3 -m research")[0])
+                wrong += [f"{name}:{i}: no verb '{w}'" for w in said if w not in verbs]
+                if "python3 -m research " not in span or "<verb>" in span:
+                    continue
+                for cmd in span.split("python3 -m research ")[1:]:
+                    cmd = re.sub(r"\[[^\]]*\]", "", re.sub(r"\b(\w+)(\|\w+)+", r"\1", cmd.split("&&")[0]))
+                    try:
+                        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                            ap.parse_args(shlex.split(re.sub(r"<[^>]*>", "1", cmd), comments=True))
+                    except SystemExit as e:
+                        if e.code:
+                            wrong.append(f"{name}:{i}: {cmd.strip()}")
+    assert len(pages) > 10 and not wrong, f"the docs and the CLI disagree: {wrong}"
+    assert table == verbs, f"REFERENCE.md, Verbs: missing {sorted(verbs - table)}, not a verb {sorted(table - verbs)}"
 
 
 def packages(tmp: str) -> None:

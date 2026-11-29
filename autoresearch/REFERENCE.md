@@ -83,7 +83,7 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
 |---|---|---|
 | `experiment.md` | the agent | question, arms, rule; the conclusion after the verdict |
 | `runs/<run>/config.json` | `start` | the composed config of the run |
-| `runs/<run>/run.json` | `start`, `resume`, the worker | state, steps with exit codes and times, commit, tag, host |
+| `runs/<run>/run.json` | `start`, `resume`, the worker | state, steps with exit codes, times and the GPU model, commit, tag, host |
 | `runs/<run>/result.json` (`test.json`: once) | the evaluation step | numbers, per-scene score, identities, where counts and predictions are, what scored them (ground truth signature, evaluator, engine, torch / CUDA, scene list) |
 | `verdict.json` | the judge | verdict, effect and interval, control check, guards, the frozen rule, the judge's code, a rule accepted by hand |
 | `ledger.csv` | `index` | generated from the above, never edited |
@@ -136,8 +136,8 @@ nodes are not allowed); the data and runs roots lie on the shared file system. W
   heartbeat is fresh.
 
 Not done: a step behind the prefix that outlived its worker is not seen (ask the scheduler, `squeue -n <run>.<step>`, before a resume);
-its `seconds` include the time it waited in the queue; the GPU model is not part of a run's record (arms on different GPU types are not
-told apart); the locks (`flock`) are not proved on the cluster's file system.
+its `seconds` include the time it waited in the queue; its GPU model is not recorded (a local GPU step's is, and `judge` warns when the
+runs of a comparison ran on different models); the locks (`flock`) are not proved on the cluster's file system.
 
 ## Extending
 **A new problem.** The toy (`../problems/toy/`) is the template. A new problem adds protected files (`problem.json`, `TEST_LOG.md`) and a
