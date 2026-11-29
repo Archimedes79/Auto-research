@@ -1,0 +1,62 @@
+{
+ "experiment": "E29",
+ "problem": "bev_fusion",
+ "tag": "bev_fusion/E29",
+ "snapshot": "dec536a15f1453c4dd2ae9183d9e6d4e72568b4f",
+ "kind": "measure",
+ "score": "board.board7",
+ "arms": {
+  "t21": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E29.t21_s0",
+     "numbers": {
+      "board.board7": 0.46307545892820035,
+      "seg.fov/dt+0.00/drivable_area/all/all/iou@0.5": 0.8498361303659375,
+      "det.dt+0.00/mean/all/mAP": 0.3481032036070313
+     },
+     "frames": 1000,
+     "cost": {
+      "median_ms": 140.4360189990257,
+      "n": 1000
+     },
+     "result": "problems/bev_fusion/experiments/E029_networks_new_evaluator/runs/E29.t21_s0/result.json"
+    },
+    "1": {
+     "run": "E29.t21_s1",
+     "numbers": {
+      "board.board7": 0.463509338055703,
+      "seg.fov/dt+0.00/drivable_area/all/all/iou@0.5": 0.84624619833809,
+      "det.dt+0.00/mean/all/mAP": 0.3464785384869975
+     },
+     "frames": 1000,
+     "cost": {
+      "median_ms": 131.5955659993051,
+      "n": 1000
+     },
+     "result": "problems/bev_fusion/experiments/E029_networks_new_evaluator/runs/E29.t21_s1/result.json"
+    }
+   }
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "26e8984ef56c",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-11-29 01:14",
+ "verdict": "DONE"
+}

@@ -1,0 +1,31 @@
+{
+ "run": "E29.t21_s0",
+ "problem": "bev_fusion",
+ "experiment": "E29",
+ "arm": "t21",
+ "seed": 0,
+ "commit": "dec536a15f1453c4dd2ae9183d9e6d4e72568b4f",
+ "tag": "bev_fusion/E29",
+ "steps": {
+  "import": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 11.0,
+   "log": "import.log"
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 1106.5,
+   "log": "evaluate.log",
+   "gpu_slots": [
+    0
+   ]
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 00:20:11",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 00:20:20",
+ "ended": "2026-11-29 00:38:57"
+}

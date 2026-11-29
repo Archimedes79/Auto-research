@@ -1,4 +1,7 @@
 experiment,run,arm,seed,status,score_metric,score,verdict,reason,commit,started,ended,scored_by,comparable
-E27,E27.t21_s0,t21,0,ok,board.board7,0.463076,MEASURED,,5d45ce8a500c,2026-11-27 02:06:48,2026-11-27 02:39:23,12f994ed301d / v13,yes
-E27,E27.t21_s1,t21,1,ok,board.board7,0.463498,MEASURED,,5d45ce8a500c,2026-11-27 02:06:48,2026-11-27 02:39:24,12f994ed301d / v13,yes
-E28,E28.t20_s0,t20,0,ok,board.board7,0.456869,MEASURED,,471a90f6a2d9,2026-11-27 02:09:35,2026-11-27 02:57:44,12f994ed301d / v13,yes
+E27,E27.t21_s0,t21,0,ok,board.board7,0.463076,MEASURED,,5d45ce8a500c,2026-11-27 02:06:48,2026-11-27 02:39:23,12f994ed301d / v13,no: evaluator 12f994ed301d is not today's f3658e393ed2
+E27,E27.t21_s1,t21,1,ok,board.board7,0.463498,MEASURED,,5d45ce8a500c,2026-11-27 02:06:48,2026-11-27 02:39:24,12f994ed301d / v13,no: evaluator 12f994ed301d is not today's f3658e393ed2
+E28,E28.t20_s0,t20,0,ok,board.board7,0.456869,MEASURED,,471a90f6a2d9,2026-11-27 02:09:35,2026-11-27 02:57:44,12f994ed301d / v13,no: evaluator 12f994ed301d is not today's f3658e393ed2
+E29,E29.t21_s0,t21,0,ok,board.board7,0.463075,MEASURED,,dec536a15f14,2026-11-29 00:20:20,2026-11-29 00:38:57,f3658e393ed2 / 0.5_4_a107e0b4e8,yes
+E29,E29.t21_s1,t21,1,ok,board.board7,0.463509,MEASURED,,dec536a15f14,2026-11-29 00:39:08,2026-11-29 00:56:20,f3658e393ed2 / 0.5_4_a107e0b4e8,yes
+E30,E30.t20_s0,t20,0,ok,board.board7,0.456872,,,1f5112a9eebe,2026-11-29 00:56:42,2026-11-29 01:14:11,f3658e393ed2 / 0.5_4_a107e0b4e8,yes
