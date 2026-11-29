@@ -11,6 +11,8 @@ The batch: the token inputs of the head (`head_inputs`: tok, pos, dirv, e, e_raw
 (ytype, y, ylong, yscale, gt_out, tokens_np, label) are constants made from the DETACHED tokens on the host (`label_frame` + `densify`; ylong on the TOKEN chord), plus
 `lab` (the per-frame label dicts: counts) and `label_s` (seconds of the CPU loop). The pair gate only feeds the statistics `ypair_gate` / `n_reach`; it is computed by
 the caller (the preprocessing does not import the model). A frame with more target pairs than `lane_tokcache.PMAX` raises `LabelOverflow`.
+`LiveData(maps='train')` (D172, the stage-2 option --assign-map): each item also carries a random map of its lane GT and what the assignment labels need
+(`map_store.map_item`); `collate` adds maps (the head's map tensors), map_ids and amap (the labels' data).
 Tests: net/tests/test_lane_net.py"""
 import json
 import os
@@ -22,6 +24,7 @@ import torch
 from lane_center.training import bflc_paths as BP
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
+from lane_center.net.prep import map_store as MST
 from lane_center.net.prep import qtargets as QT
 
 MAP_KEYS = ("pix", "pmap")                                                                              # the reads of the pixel maps (`lane_net.LaneNet.tokens`, a head with `pix`)
@@ -65,12 +68,13 @@ class LiveData(torch.utils.data.Dataset):
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
-    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True):
+    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None):
         injected = td is not None
         if not injected:
             from lane_center.net.prep import lane_tok_data as LT
             td = LT.TokData(split, res=2.0, feats=True, tables=tables)
-        self.td, self.split, self.seed, self.tables = td, split, int(seed), tables
+        assert maps in (None, "train") and (maps is None or tables), f"maps {maps!r}: None, or 'train' (a random map of the lane GT per item, with the GT tables)"
+        self.td, self.split, self.seed, self.tables, self.maps = td, split, int(seed), tables, maps
         self.rows, self.tokens = td.rows, td.tokens
         check_rows(split, self.rows)                                        # the TEST guard: VAL = data/splits.json['val'] exactly
         if cache_dir or not injected:
@@ -84,18 +88,27 @@ class LiveData(torch.utils.data.Dataset):
         out = dict(x=o["x"], token=o["token"], row=o["row"])
         if self.tables:
             out["table"] = {k: v for k, v in o.items() if k not in out}
+        if self.maps == "train":                                            # D172: a random map of the frame's lane GT (`map_sim` 'train' mode) and its labels' data
+            import GtGenerator
+            from lane_center.net.prep import map_sim as MS
+            g = GtGenerator.load_lane(o["token"])
+            out.update(MST.map_item(g, MS.make_map(g, "train", rng=np.random.RandomState(int(torch.randint(0, 2 ** 31 - 1, ()))))))
         return out
 
 
 def collate(b):
     tg = [node_targets(o["table"]) for o in b]
-    return dict(x=torch.stack([o["x"] for o in b]), table=[o["table"] for o in b], token=[o["token"] for o in b], row=torch.tensor([o["row"] for o in b]),
-                targets={k: torch.from_numpy(np.stack([t[k] for t in tg])) for k in NODE_KEYS})
+    out = dict(x=torch.stack([o["x"] for o in b]), table=[o["table"] for o in b], token=[o["token"] for o in b], row=torch.tensor([o["row"] for o in b]),
+               targets={k: torch.from_numpy(np.stack([t[k] for t in tg])) for k in NODE_KEYS})
+    if "mp" in b[0]:                                                        # D172: the map tensors of the head and the labels' data (`map_store`)
+        out["maps"], out["map_ids"] = MST.batch_maps([o["mp"] for o in b])
+        out["amap"] = [{k: o[k] for k in ("piece_map", "lane_pts", "lane_piece")} for o in b]
+    return out
 
 
-def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a"):
+def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident)
+    ds = LiveData(split, seed, ident, maps=maps)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 

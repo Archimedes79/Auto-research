@@ -14,6 +14,8 @@ and the B' that ran are checked, `check_b`), decodes and scores it; nothing here
 runs/<ident>_s<S> (`base_b`); a run that trained the node head without a b_state is refused. A joint run is read only live. A run that trains nothing (a
 measurement of an existing network) names it in the config: import_weights = "runs/<folder>" (may hold {seed}); its model.pt is copied byte for byte into the
 run's folder first, since its checks (B''s sha256, the token cache) read the file. A stored dump is never overwritten: the step is done when it exists.
+A head with `amap` (D172) also reads each frame's map from the map store (`net/prep/map_store.py`: the simulated lane map, made once, an input like the
+features) and every record holds `assign` (P: every token's distribution over the frame's map pieces and the dustbin, last; map_ids); `assign_eval.py` scores it.
 `dump` without `live` is the CACHE dump of the diagnostics (`jtoken_eval.py dump`: the head on the cached tokens -> token_<split>.pkl). Tests:
 evaluation/tests/test_jtoken_eval.py"""
 import argparse
@@ -32,6 +34,7 @@ from lane_center.training import bflc_paths as BP
 from lane_center.evaluation import jtiming as JTG
 from lane_center.evaluation import lane_dump as DU
 from lane_center.net.prep import lane_live_data as LLD
+from lane_center.net.prep import map_store as MST
 from lane_center.net.model import lane_net as LN
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.model import lane_readout as RO
@@ -110,20 +113,27 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
     data = live_data(a.split, kw["seed"], kw["ident"])
     assert list(data.tokens) == list(ds.tokens) and [int(r) for r in data.rows] == [int(r) for r in ds.rows], "the live frames are not the frames of the cache, in its order"
     frames, exact, bs = [], [], LIVE_BS if a.bs is None else a.bs
+    store = MST.load(a.split) if src.head.amap else None                    # D172: the fixed maps of the frames (the map store, an input like the features)
     for n, b in enumerate(batches(data, idx, collate=frames_collate)):
         with torch.no_grad():
             tks = [src.tokens(b["x"][c:c + bs])[1] for c in range(0, len(b["x"]), bs)]
             tk = {k: torch.cat([t[k] for t in tks]) for k in tks[0]}
             exact += same_tokens_as_cache(tk, ds, idx[n * HEAD_BS:(n + 1) * HEAD_BS])
-            out = run_head(src.head, LLD.head_inputs(tk), dev)
+            maps, ids = MST.batch_maps([store[t] for t in b["token"]]) if store is not None else (None, None)
+            out = run_head(src.head, LN.head_batch(tk, maps), dev)
             tn = LLD.host_tokens(src.delivered(tk, out))                  # the nodes as delivered (the output snap of the run, when it has one)
-            frames += live_records(out, dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
+            recs = live_records(out, dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
+            if store is not None:                                         # every token's distribution over the frame's map pieces and the dustbin (last)
+                P = out["assign"].float().cpu().numpy()
+                for j, f in enumerate(recs):
+                    f["assign"] = dict(P=P[j][:, list(range(len(ids[j]))) + [P.shape[-1] - 1]].astype(np.float16), map_ids=ids[j])
+            frames += recs
     # as the token fixture records it
     env = dict(torch=torch.__version__, cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(),
                gpu=torch.cuda.get_device_name(0) if dev == "cuda" else None)
     meta = dict(live=True, b_source=b_source, bs_b=bs, bs_head=HEAD_BS, device=dev, env=env, tokens_exact=all(exact), tokens_exact_frames=int(sum(exact)))
     if dev == "cuda":
-        ms, meta["cost"] = measure_cost(src, data, idx)
+        ms, meta["cost"] = measure_cost(src, data, idx, store)
         for f, t in zip(frames, ms):
             f["ms"] = t
     return frames, meta
@@ -140,24 +150,25 @@ def _quiet_sample():
     return JTG.load1(), JTG.gpu_state(), JTG.gpu_others(apps, JTG.ancestors())
 
 
-def measure_cost(net, data, idx):
+def measure_cost(net, data, idx, store=None):
     """the whole path (`lane_net.LaneNet.tokens` inside the bf16 autocast, then the head: the protocol of the recorded timing) on the frames `idx` of `data`,
-    one frame per forward -> (ms per frame, dict(peak_MB, params_M, quiet, host)); the features are on the GPU before the clock starts (`lane_cost.py` says what
-    the numbers mean)"""
-    def forward(x):
+    one frame per forward -> (ms per frame, dict(peak_MB, params_M, quiet, host)); the features (and, for a head with `amap`, the frame's map from the map
+    store) are on the GPU before the clock starts (`lane_cost.py` says what the numbers mean)"""
+    def forward(x, mp):
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
             tk = net.tokens(x, float32=False)[1]
-            out = net.head(LLD.head_inputs(tk))
+            out = net.head(LN.head_batch(tk, mp))
             return net.delivered(tk, out)
 
     xs = lambda i: data[int(i)]["x"][None].cuda()
+    mps = lambda i: None if store is None else {k: v.cuda() for k, v in MST.batch_maps([store[data[int(i)]["token"]]])[0].items()}  # noqa: E731
     before = _quiet_sample()
     torch.cuda.empty_cache()
     for i in idx[:WARMUP]:
-        forward(xs(i))
+        forward(xs(i), mps(i))
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
-    ms = [float(JTG.timed(lambda x=xs(i): forward(x), True)[1]) for i in idx]
+    ms = [float(JTG.timed(lambda x=xs(i), mp=mps(i): forward(x, mp), True)[1]) for i in idx]
     peak = torch.cuda.max_memory_allocated() / 2**20
     after = _quiet_sample()
     quiet, line = JTG.quiet_verdict(before[0], after[0], before[1], after[1])

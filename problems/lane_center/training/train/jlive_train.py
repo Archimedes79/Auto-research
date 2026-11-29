@@ -1,9 +1,11 @@
 """Trainer of E372 (stage S4 of the token champion, D113): the JOINT fine-tune of the champion token head with B' in the loop (`net/model/lane_net.LaneNet`: B''s tokens and the labels made live in every step). A run starts it through the research worker (`training/train/lane_train.py stage2`).
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
-        [--thin-max 3.0] [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--reach-weight 1.0] [--pix 1] [--fork-loss all] [--node-pos lateral]
+        [--thin-max 3.0] [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--reach-weight 1.0] [--pix 1] [--fork-loss all] [--node-pos lateral] [--assign-map 1]
 
-The options of the last line (all off by default): --node-pos lateral (D172): B''s node loss measures a node's position across the GT line only (`loss_qgraph.node_loss`
+The options of the last line (all off by default): --assign-map 1 (D172): the head assigns every token to the pieces of the frame's map (`jtoken` amap, its map
+encoder started from B''s); each training item carries a random map of its lane GT (`map_sim` 'train' mode), the labels come from the GT lane a token lies on
+(`map_store.assign_targets`) and `loss_jtoken.assign_nll` (weight 1) joins the loss; --node-pos lateral (D172): B''s node loss measures a node's position across the GT line only (`loss_qgraph.node_loss`
 pos='lateral'; event nodes keep the full offset); --fork-loss all: a source with several GT successors learns each of them (`loss_jtoken` fork='all', the
 live labels split by successor: `lane_live_data.successor_groups`); without it any one of them satisfies the loss; --thin-max R: in every step each frame's tokens are thinned at a spacing drawn in [0, R] m before the head
 and the labels read them (`qthin.random_thin`, seeded by the head seed, the step and the frame; the labels are made on the table contracted to the nodes
@@ -59,16 +61,18 @@ from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import lane_net as LN
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
+from lane_center.net.loss import loss_jtoken as LJ
 from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.loss import reach as LR
+from lane_center.net.prep import map_store as MST
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
 from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
-          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight", "pix", "deliver_nms", "fork_loss", "node_pos")
+          "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult", "output_layers") + ("thin_max", "token_nms", "output_snap", "reach_weight", "pix", "deliver_nms", "fork_loss", "node_pos", "assign_map")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0, output_layers=None,       # E393's / E425's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
-                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0, pix=0, deliver_nms=None, fork_loss=None, node_pos=None)
+                       thin_max=0.0, token_nms=None, output_snap=None, reach_weight=0.0, pix=0, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -113,6 +117,7 @@ def parse_args(argv=None):
     ap.add_argument("--output-snap", default=None, choices=sorted(QS.PRESETS), dest="output_snap", help="the model delivers its nodes moved onto the pixel map (qsnap.PRESETS); no loss reads it")
     ap.add_argument("--reach-weight", type=float, default=0.0, dest="reach_weight", help="the weight of the reachability loss through junctions (net/loss/reach.py); 0 = off")
     ap.add_argument("--fork-loss", default=None, choices=("all",), dest="fork_loss", help="'all': a source with several GT successors learns each of them (loss_jtoken fork='all'); off = any one of them satisfies the loss")
+    ap.add_argument("--assign-map", type=int, choices=(0, 1), default=0, dest="assign_map", help="D172: 1 = the head assigns every token to the map's pieces (jtoken amap; a random map of the lane GT per item, the loss loss_jtoken.assign_nll); kept in the model")
     ap.add_argument("--node-pos", default=None, choices=("lateral",), dest="node_pos", help="D172: B''s node loss measures the position across the GT line only (loss_qgraph node_loss pos='lateral'; event nodes keep the full offset); off = the offset to the target point")
     ap.add_argument("--pix", type=int, choices=(0, 1), default=0, help="1: the head also reads the pyramid's pixel maps (qpix); its new parts start at zero")
     ap.add_argument("--deliver-nms", default=None, choices=sorted(QTH.PRESETS), dest="deliver_nms", help="the model delivers WITH the named close-token step (qthin.PRESETS); the training runs without it")
@@ -191,10 +196,13 @@ def build(args, runs):
     head = LN.build_head(args)
     state = LN.load_checkpoint(os.path.join(runs, args["head_run"], "model.pt"))["state"]
     new = [k for k in head.state_dict() if k not in state]                                      # --pix: the new parts of the head keep their zero start
-    assert all(args.get("pix") and k.startswith(("pixin.", "curve.")) for k in new), f"the head run {args['head_run']} lacks {new[:4]}"
+    fresh = lambda k: (args.get("pix") and k.startswith(("pixin.", "curve."))) or (args.get("assign_map") and k.startswith(("amap_enc.", "amap_asg.")))  # noqa: E731
+    assert all(fresh(k) for k in new), f"the head run {args['head_run']} lacks {new[:4]}"
     head.load_state_dict(dict({k: head.state_dict()[k] for k in new}, **state))
     b_args = LN.load_checkpoint(os.path.join(_abs(args["b_run"]), "model.pt")).get("args") or {}
     joint = Joint(LN.load_b(_abs(args["b_run"])), head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"))
+    if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
+        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())
     if args.get("b_state_from"):
         p = os.path.join(runs, args["b_state_from"], "model.pt")
         assert BP.file_sha256(p) == args["b_state_sha256"], f"{p} changed since the run was resolved"
@@ -202,10 +210,11 @@ def build(args, runs):
     return joint, b_args
 
 
-def batches(seed, bs, workers, b_run, ident):
-    """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens)"""
+def batches(seed, bs, workers, b_run, ident, maps=None):
+    """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens);
+    maps 'train' (D172): each item with a random map of its lane GT"""
     LLD.check_run_sha(LP.cache_dir("train", seed, ident, K), b_run)
-    return LLD.loader("train", seed, bs, workers, ident=ident)[1]
+    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps)[1]
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the rules
@@ -344,7 +353,7 @@ def flag(run, key, step, text):
 
 def make_loss(run, joint, args, hook):
     """the loss of one step (module docstring) with the kill rules and the log; the head's loss and its log lines (first loss, clock, peak memory) are `jtoken_train.make_loss`'s"""
-    fork, node_pos = args.get("fork_loss") or "any", args.get("node_pos")
+    fork, node_pos, amap = args.get("fork_loss") or "any", args.get("node_pos"), bool(args.get("assign_map"))
     base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork)
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
     thin, reach = args.get("thin_max") or 0.0, args.get("reach_weight") or 0.0
@@ -364,7 +373,7 @@ def make_loss(run, joint, args, hook):
         no, tk = m.tokens(b["x"])
         if thin > 0:                                                                            # the training augmentation: the head and the labels read the kept tokens
             tk = QTH.random_thin(tk, b["token"], thin, args["head_seed"], i)
-        out = m.head(LLD.head_inputs(tk))                                                       # queued before the labels
+        out = m.head(LN.head_batch(tk, b["maps"] if amap else None))                            # queued before the labels
         n_act = (no["e"].detach().float().flatten(1).sigmoid() > LC.P_ACTIVE).sum(1).float().mean()     # the active cells per frame before the top-K cut (read back after the label step's sync)
         if i <= FRAMES_LOGGED:
             run.log(f"step {i} frames {list(b['token'])}")
@@ -399,6 +408,16 @@ def make_loss(run, joint, args, hook):
                 raise Kill(f"step {i}: the reachability loss is not finite ({float(loss_r)})")
             loss = loss + reach * loss_r
             info.update(info_r)
+        if amap:                                                                                # D172: the tokens' assignment to the map's pieces, labelled on the host
+            P = out["assign"]
+            tn_ = lb["tokens_np"]
+            lab = MST.assign_targets(np.stack([t["pos"] for t in tn_]), np.stack([t["valid"] for t in tn_]), b["amap"], P.shape[-1] - 1)
+            tgt, dust, wl = (torch.from_numpy(x).to(P.device) for x in lab)
+            loss_a, acc_a = LJ.assign_nll(P.float(), tgt, dust, wl)
+            if not math.isfinite(float(loss_a)):
+                raise Kill(f"step {i}: the assignment loss is not finite ({float(loss_a)})")
+            loss = loss + loss_a
+            info.update(asg=float(loss_a), asg_acc=acc_a, asg_labelled=float((wl > 0).float().sum() / max(len(tn_), 1)))
         gb = None
         if tn and not st["checked"]:                                                            # the first step of the process: does the head's loss reach the node head (s4)?
             n_h = _norm(torch.autograd.grad(loss_h, nodes, retain_graph=True, allow_unused=True))
@@ -470,7 +489,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     check_start(args, os.path.join(runs, a.name))
     joint, b_args = build(args, runs)
     start = {k: v.clone() for k, v in joint.b.state_dict().items()}
-    loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"])
+    loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}))
     run = T.Run(a.name, root=runs)
     if a.train_pyr:                                                                             # E393: the pyramid in its own AdamW group at pyr_lr_mult x the schedule's lr (trainer.fit's lr_mult)
         params = [dict(params=list(joint.head.parameters()) + joint.node_params()), dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)]
@@ -490,6 +509,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"wiring loss at forks: '{a.fork_loss}' (every GT successor of a source counts)")
     if a.node_pos:
         run.log(f"B''s node position loss: '{a.node_pos}' (across the GT line; event nodes keep the full offset)")
+    if a.assign_map:
+        run.log("the head assigns every token to the map's pieces (D172): a random map of the lane GT per item, + the assignment loss (weight 1)")
     hook = StepHook(run, joint)
     handle = register_optimizer_step_pre_hook(hook)
     try:

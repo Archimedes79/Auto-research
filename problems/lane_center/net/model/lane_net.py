@@ -73,7 +73,7 @@ def build_head(args):
     absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer"""
     d, heads, layers, ffn = arch(args)
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
-                         pix=int(args.get("pix") or 0), live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])))
+                         pix=int(args.get("pix") or 0), live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")))
 
 
 def arch(args):
@@ -138,6 +138,15 @@ def live_tokens(no, K, f2_map=None):
     tk = LC.select_tokens(no, f2_map, K)
     tok = no["tok"].flatten(2).gather(2, tk["cell"].long()[:, None, :].expand(-1, no["tok"].shape[1], -1)).transpose(1, 2)
     return dict(tk, tok=_Round16.apply(tok))
+
+
+def head_batch(tk, maps=None):
+    """what the head reads of the live tokens `tk` (`lane_live_data.head_inputs`) and, for a head with `amap` (D172), the map tensors of the frames on the tokens'
+    device (`map_store.batch_maps`; None: no map)"""
+    b = LLD.head_inputs(tk)
+    if maps is not None:
+        b.update({k: maps[k].to(tk["pos"].device, non_blocking=True) for k in JK.AMAP_INPUTS})
+    return b
 
 
 def pair_gate(tk, K):
@@ -250,10 +259,11 @@ class LaneNet(nn.Module):
         no, tk = self.tokens(x)
         return dict(no=no, batch=self.labelled(tk, tables, token, row, gate))
 
-    def forward(self, x):
-        """-> (the head's output on the live tokens of the features x, the tokens)"""
+    def forward(self, x, maps=None):
+        """-> (the head's output on the live tokens of the features x, the tokens); maps = the map tensors of the frames (`map_store.batch_maps`) for a head
+        with `amap` (D172)"""
         no, tk = self.tokens(x)
-        return self.head(LLD.head_inputs(tk)), tk
+        return self.head(head_batch(tk, maps)), tk
 
     @torch.no_grad()
     def graph(self, x, decode=RO.D115):

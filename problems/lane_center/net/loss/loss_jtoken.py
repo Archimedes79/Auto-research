@@ -50,6 +50,19 @@ def _fork_nll(lp, G, bits, nll):
     return torch.where(n > 0, total / n.clamp_min(1), nll)
 
 
+def assign_nll(P, tgt, dust, w):
+    """D172, the assignment of the tokens to the map's pieces: P (B, K, Kmap + 1) the head's `assign` (the dustbin last), tgt (B, K, Kmap) bool the map pieces a
+    token belongs to, dust (B, K) bool its label is the dustbin, w (B, K) the label weight (`map_store.assign_targets`; 0 = no label) -> (the weighted mean of
+    -log of the probability on the label, the share of the labelled tokens whose most probable column is right)"""
+    Km = tgt.shape[-1]
+    mass = torch.where(dust, P[..., -1], (P[..., :Km] * tgt.float()).sum(-1))
+    nll = -torch.log(mass.clamp_min(1e-6))
+    ws = w.sum().clamp_min(1e-6)
+    top = P.argmax(-1)
+    right = torch.where(dust, top == Km, tgt.gather(-1, top.clamp_max(Km - 1)[..., None])[..., 0] & (top < Km))
+    return (nll * w).sum() / ws, float((right.float() * (w > 0)).sum() / (w > 0).sum().clamp_min(1))
+
+
 def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"):
     """the likelihood of the module docstring -> (loss, info); batch: y (B, K, K), ylong (B, K, K), yscale (B, K, K, 2), ytype (B, K). info: nll_s, nll_l, ce1,
     ce3, scale_l1 and the counts gt_links, pos_pairs (in-gate GT links), gt_outside (links with no gate), gt_class (in the gate, but `ylong` disagrees with the

@@ -20,7 +20,9 @@ With `pix` = the channels of the pyramid's feat1 (0, the champion: off) the head
 maps around every token along its heading, added to x0 through an MLP; `pmap` (B, 5, N, N), the line map, read along the curve of every pair (`qpix.curve_evidence`) and added to the wiring
 logits of both classes through a pair MLP. Both MLPs end in zeros at the start, so a head that starts from a stored one starts as it.
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
-`fork_gate`; `refine_positions` writes the delivered node positions `pos`. Tests: net/tests/test_jtoken.py"""
+`fork_gate`; `refine_positions` writes the delivered node positions `pos`.
+With `amap` (D172, off unless a run's args hold `assign_map`) the head also reads the map of the frame (AMAP_INPUTS) and gives every token a distribution over
+the map's pieces and a dustbin (`assign_map`: `qassign`'s map encoder and assigner on the final features). Tests: net/tests/test_jtoken.py"""
 import math
 
 import numpy as np
@@ -30,6 +32,7 @@ import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 
 from lane_center.net.model import jtok as JT
+from lane_center.net.model import qassign as QA
 from lane_center.net.model import qpix as QPX
 
 SHORT, NG = JT.SHORT, JT.NG
@@ -59,6 +62,8 @@ SWITCH = 1000
 BANDS = 4
 NIN = 2 + 4 * BANDS + 2 + 1 + 1 + 8 + 3                                     # pos / HALF, its Fourier features, dirv, e, e_raw, 8 flags, s, uout, uin
 INPUTS = ("tok", "pos", "dirv", "e", "e_raw", "flags", "s", "uout", "uin", "valid")      # the only batch keys the forward reads
+# D172: the map a head with `amap` reads besides (`map_store.batch_maps`: the simulated lane map of the frame, an input like the features, no GT)
+AMAP_INPUTS = ("map_pos", "map_tan", "map_frac", "map_pidx", "map_pfeat", "map_adj", "kmask", "tmask", "map_road")
 GT_KEYS = ("y", "ylong", "yscale", "ytype")                                 # the keys of the batch that carry GT (the loss reads them, the forward never)
 def _const(t):
     """a cached input: no gradient into B' (the one place that cuts the graph; skipped under `live_inputs`)"""
@@ -225,8 +230,11 @@ def refine_positions(pos, dirv, valid, logp, cand, pnone, cfg):
 class JTokenHead(nn.Module):
     """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4)"""
 
-    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, pix=0):
+    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, pix=0, amap=False):
         super().__init__()
+        self.amap = bool(amap)
+        if self.amap:                                                       # D172: the assignment of every token to the map's pieces (`assign_map`)
+            self.amap_enc, self.amap_asg = QA.MapEncoder(d=d), QA.Assigner(d=d)
         for cfg, keys in ((skip, SKIP_KEYS), (gap, GAP_KEYS), (fork, FORK_KEYS), (refine, POS_KEYS)):
             assert cfg is None or sorted(cfg) == sorted(keys), (cfg, keys)
         self.dq = dq
@@ -265,6 +273,18 @@ class JTokenHead(nn.Module):
     def _load_from_state_dict(self, *a, **k):
         super()._load_from_state_dict(*a, **k)
         self._step_py = int(self.step)
+
+    def assign_map(self, batch, xn, pos, dirv, valid, pt):
+        """D172: every token -> a distribution over the map's pieces and a dustbin (`qassign`: a geometric cost of distance and heading to the map's shape
+        points after a soft registration of the map onto the tokens, plus a learned term of the token's final features and the encoded map); the
+        registration weighs the tokens by 1 - p_none (detached). -> assign (B, K, Kmap + 1), map_shift (B, 2), map_yaw (B,)"""
+        mp = {k: batch[k] for k in AMAP_INPUTS}
+        with torch.autocast(device_type=pos.device.type, enabled=False):
+            enc = self.amap_enc(mp["map_pos"].float(), mp["map_tan"].float(), mp["map_frac"].float(), mp["map_pidx"], mp["map_pfeat"].float(), mp["map_adj"],
+                                mp["kmask"], mp["tmask"])
+            A = self.amap_asg(xn.float(), pos, dirv, (1.0 - pt[..., 0]).detach(), valid, dict(mp, map_pos=mp["map_pos"].float(), map_tan=mp["map_tan"].float()),
+                              enc)
+        return dict(assign=A["P_piece"], map_shift=A["shift"], map_yaw=A["yaw"])
 
     def read_types(self, x):
         """-> (type logits, 1 - p_none)"""
@@ -321,6 +341,8 @@ class JTokenHead(nn.Module):
             self.step += 1
             self._step_py += 1
         out = dict(logp=logp, cand=cand, scale=scale, types=types3, types1=types1, valid=valid, chord=chord)
+        if self.amap:                                                       # D172
+            out.update(self.assign_map(batch, xn, pos, dirv, valid, pt))
         if self.refine is not None:                                         # E424: the delivered node positions
             out["pos"] = refine_positions(pos, dirv, valid, logp, cand, pt[..., 0], self.refine)
         return out

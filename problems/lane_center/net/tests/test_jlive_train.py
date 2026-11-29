@@ -97,6 +97,8 @@ MUTANTS = [
     ("the thinned labels are not bridged", "                tables = LLD.assigned_tables(LLD.host_tokens(tk), b[\"table\"], m.K)", "                tables = b[\"table\"]"),
     ("the training thinning draws the same in every step", "thin, args[\"head_seed\"], i)", "thin, args[\"head_seed\"], 0)"),
     ("the reachability loss is not added", "            loss = loss + reach * loss_r\n", "            pass\n"),
+    ("the assignment loss does not reach the loss (D172)", "            loss = loss + loss_a\n", "            pass\n"),
+    ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
     ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no, b[\"targets\"]) if node_pos else"),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
@@ -266,7 +268,7 @@ def world(tmp):
                 st[k] += 0.01 * torch.randn(st[k].shape, generator=g)
     os.makedirs(os.path.join(tmp, "bst"))
     torch.save(dict(state=head.state_dict(), args=dict(seed=0, b_sha256=BP.file_sha256(os.path.join(tmp, "b", "model.pt"))), b_state=st, b_args=dict(width=16, soft_nms=SOFT)), os.path.join(tmp, "bst", "model.pt"))
-    return dict(b_dir=os.path.join(tmp, "b"), A=LLD.collate(items[:2]), B=LLD.collate(items[2:]), st=st)
+    return dict(b_dir=os.path.join(tmp, "b"), A=LLD.collate(items[:2]), B=LLD.collate(items[2:]), st=st, items=items)
 
 
 def cli(w, name, train_nodes, live=1, steps=2, extra=()):
@@ -632,7 +634,7 @@ def runs(T, w, tmp):
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
               thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16,
-              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral")
+              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -727,6 +729,31 @@ def runs(T, w, tmp):
     finally:
         T.LQG.node_loss = real_nl
     assert torch.load(os.path.join(tmp, "np", "model.pt"), weights_only=False)["args"]["node_pos"] == "lateral"
+    # D172: --assign-map 1: the items carry a map, the head's assignment and its loss run in every step (finite, logged), the model keeps the option and the
+    # assignment's weights; the map encoder starts as B''s
+    import numpy as np
+    from lane_center.net.prep import map_sim as MS
+    from lane_center.net.prep import map_store as MST
+    from lane_center.net.prep import qtargets as QT
+    mitems = []
+    for it in w["items"][2:]:
+        p = np.asarray(it["table"]["pos"], float)
+        g = dict(pieces=[QT._piece("A", np.linspace(p[0], p[1], 9))], events=[], sample=it["token"])
+        mitems.append(dict(it, **MST.map_item(g, MS.make_map(g, "exact"))))
+    seen_a, real_nll = [], T.LJ.assign_nll
+    T.LJ.assign_nll = lambda *a: seen_a.append(1) or real_nll(*a)
+    try:
+        with Built(T, [LLD.collate(mitems)]):
+            T.train(T.parse_args(cli(w, "am", 1, steps=2, extra=["--assign-map", "1"])), runs=tmp, ckpt_every=500)
+    finally:
+        T.LJ.assign_nll = real_nll
+    assert len(seen_a) == 2, seen_a
+    ma = torch.load(os.path.join(tmp, "am", "model.pt"), weights_only=False)
+    assert ma["args"]["assign_map"] == 1 and any(k.startswith("amap_asg.") for k in ma["state"]), ma["args"].get("assign_map")
+    last = [json.loads(x) for x in open(os.path.join(tmp, "am", "log.jsonl"))][-1]
+    assert math.isfinite(last["asg"]) and 0 <= last["asg_acc"] <= 1, last
+    j0, _ = T.build(T.resolve(T.parse_args(cli(w, "am0", 1, extra=["--assign-map", "1"])), tmp), tmp)
+    assert all(torch.equal(v, j0.b.menc.state_dict()[k]) for k, v in j0.head.amap_enc.state_dict().items()), "the map encoder does not start as B''s"
     # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them
     with Built(T, [w["B"]]):
         T.train(T.parse_args(cli(w, "px", 1, steps=2, extra=["--pix", "1"])), runs=tmp, ckpt_every=500)

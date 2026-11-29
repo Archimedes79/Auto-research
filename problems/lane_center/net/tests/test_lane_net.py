@@ -823,8 +823,67 @@ def _t_pix():
     refuses(lambda: LN.LaneNet(_toy_model(), LN.build_head(dict(pix=48)), K=32).eval().tokens(x), "channels")
 
 
+def _t_amap():
+    """D172, the assignment of the tokens to the map's pieces: the map's batch tensors; the labels by hand (on a lane, its map pieces; a piece the map lacks,
+    the dustbin; between 1 and 2 m no label; far, the dustbin at its weight); the loss by hand; a network with an `amap` head gives every token a distribution
+    over the frame's pieces and the dustbin, the loss reaches the map encoder, the assigner, the head and the node head; without `amap` nothing changes"""
+    from lane_center.net.loss import loss_jtoken as LJ
+    from lane_center.net.prep import map_sim as MS
+    from lane_center.net.prep import map_store as MST
+    ys = lambda x0: np.stack([np.full(41, x0), np.arange(-20.0, 20.5, 1.0)], 1)  # noqa: E731
+    g = dict(pieces=[QT._piece("A", ys(0.0), succ=()), QT._piece("B", ys(4.0))], events=[], sample="tok")
+    g["pieces"][0]["right"], g["pieces"][1]["left"] = ["B"], ["A"]
+    mp = MS.make_map(g, "exact")
+    it = MST.map_item(g, mp)
+    assert it["piece_map"] == [[0], [1]] and len(it["lane_pts"]) == 82 and set(it["lane_piece"].tolist()) == {0, 1}
+    empty = MS.make_map(dict(pieces=[], events=[], sample="e"), "exact")
+    maps, ids = MST.batch_maps([mp, empty])
+    assert ids == [["A", "B"], []] and maps["kmask"].tolist() == [[True, True], [False, False]] and maps["tmask"][1].sum() == 0 and maps["map_pos"].shape[0] == 2
+    pos = np.array([[[0.3, 0.0], [3.6, 5.0], [1.5, 0.0], [10.0, 0.0], [0.0, 1.0]], [[0.0, 0.0]] * 5])
+    valid = np.array([[True, True, True, True, False], [True, False, False, False, False]])
+    tgt, dust, w = MST.assign_targets(pos, valid, [it, dict(piece_map=[], lane_pts=np.zeros((0, 2)), lane_piece=np.zeros(0, int))], 2)
+    assert tgt[0, 0].tolist() == [True, False] and tgt[0, 1].tolist() == [False, True] and w[0, :2].tolist() == [1.0, 1.0], "on a lane: its map piece"
+    assert w[0, 2] == 0 and not dust[0, 2] and not tgt[0, 2].any(), "1 - 2 m from a lane: no label"
+    assert dust[0, 3] and abs(w[0, 3] - MST.DUST_W) < 1e-6 and w[0, 4] == 0 and dust[1, 0] and abs(w[1, 0] - MST.DUST_W) < 1e-6, "far, or no lane at all: the dustbin"
+    it2 = dict(it, piece_map=[[], [1]])                                                        # piece A missing from the map
+    t2, d2, w2 = MST.assign_targets(pos[:1], valid[:1], [it2], 2)
+    assert d2[0, 0] and w2[0, 0] == 1.0 and not t2[0, 0].any(), "on a lane the map lacks: the dustbin, full weight"
+    P = torch.tensor([[[0.7, 0.2, 0.1], [0.1, 0.6, 0.3], [0.3, 0.3, 0.4], [0.2, 0.2, 0.6], [1 / 3] * 3]])
+    l, acc = LJ.assign_nll(P, torch.from_numpy(tgt[:1]), torch.from_numpy(dust[:1]), torch.from_numpy(w[:1]))
+    want = -(np.log(0.7) + np.log(0.6) + MST.DUST_W * np.log(0.6)) / (2 + MST.DUST_W)
+    assert abs(float(l) - want) < 1e-6 and acc == 1.0, (float(l), want, acc)
+    # the network: an amap head on the toy B'
+    x = torch.randn(1, 39, 200, 200)
+    mp1 = MS.make_map(dict(pieces=[QT._piece("A", ys(0.0)), QT._piece("B", ys(4.0))], events=[], sample="t"), "exact")
+    maps1 = MST.batch_maps([mp1])[0]
+    head = LN.build_head(dict(assign_map=1, live_inputs=1))
+    plain = LN.build_head(dict(live_inputs=1))
+    assert head.amap and not plain.amap and set(plain.state_dict()) < set(head.state_dict())
+    assert {k.split(".")[0] for k in set(head.state_dict()) - set(plain.state_dict())} == {"amap_enc", "amap_asg"}
+    net = LN.LaneNet(_toy_model(), head, K=32, train_nodes=True)
+    net.train()
+    o, tk = net(x, maps1)
+    assert o["assign"].shape == (1, 32, 3) and torch.allclose(o["assign"].sum(-1), torch.ones(1, 32), atol=1e-5)
+    o["assign"][..., 0].sum().backward()
+    for name, mod in (("map encoder", head.amap_enc), ("assigner", head.amap_asg), ("head", head.layers), ("node head", net.b.nodes)):
+        assert any(p.grad is not None and float(p.grad.abs().sum()) > 0 for p in mod.parameters()), f"the assignment gives the {name} no gradient"
+    plain.load_state_dict({k: v for k, v in head.state_dict().items() if k in plain.state_dict()})
+    net.eval()
+    with torch.no_grad():
+        oa = net(x, maps1)[0]
+        net.head = plain
+        op = net(x, maps1)[0]
+    assert "assign" not in op and torch.equal(oa["logp"], op["logp"]), "the assignment changes nothing of the wiring"
+    from lane_center.evaluation import assign_eval as AE
+    Pg = AE.geometric(mp1, np.array([[0.2, 3.0], [3.9, -2.0], [30.0, 30.0]]), np.array([[0.0, 1.0]] * 3))
+    assert Pg.shape == (3, 3) and Pg[0].argmax() == 0 and Pg[1].argmax() == 1 and Pg[2].argmax() == 2, Pg
+    print("amap (D172): the map batch, labels and loss by hand, the head's distribution over the pieces, the gradient to the map encoder / assigner / head / node "
+          "head, the wiring untouched, the geometric baseline: ok")
+
+
 def selftest():
     torch.manual_seed(0)
+    _t_amap()
     _t_targets()
     _t_tokens()
     _t_labels()
