@@ -1,0 +1,44 @@
+{
+ "run": "E438.lateral_s0",
+ "problem": "lane_center",
+ "experiment": "E438",
+ "arm": "lateral",
+ "seed": 0,
+ "commit": "26fd504c375b6fa261d7d9cf17cb286f027071ee",
+ "tag": "lane_center/E438",
+ "steps": {
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 1621.7,
+   "log": "stage2.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 4800,
+   "gpu_free_mb": 6530
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 97.0,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 9710
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 174.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 13:05:08",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 13:05:46",
+ "ended": "2026-11-29 13:38:35"
+}
