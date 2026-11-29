@@ -7,7 +7,7 @@ or English); documents, plans and code comments in English; pronouns they / them
 |---|---|
 | `README.md` | the folders and a fresh checkout |
 | `autoresearch/METHOD.md` | the method, the hard rules, the roles |
-| `autoresearch/research/README.md` | the core and its verbs (`research <verb>` below) |
+| `autoresearch/research/README.md` | the core and how it is used (`research <verb>` below); the details: `REFERENCE.md` next to it |
 | `autoresearch/EXTENDING.md` | a new problem, metric, picture, run step, report part, ground truth or agent role |
 | `GtGenerator/AGENTS.md` | read first for ground-truth work |
 | `DECISIONS.md` | the owner's decisions that concern more than one problem; a problem's own are in its folder |

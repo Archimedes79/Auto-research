@@ -1,7 +1,7 @@
 # Extending the system
 
 How it grows, one recipe each. The commands run from `autoresearch/` under WSL. The method: `METHOD.md`; what a problem writes and what the
-core does: `research/README.md`. The engines' own extension pages are linked, not repeated.
+core does: `research/REFERENCE.md`. The engines' own extension pages are linked, not repeated.
 
 ## A new problem
 The toy (`../problems/toy/`) is the template. A new problem adds protected files (`problem.json`, `TEST_LOG.md`) and a TEST gate, so it
@@ -63,7 +63,7 @@ An entry in `problem.json` `steps`:
 - The words may name `{python} {config} {run_dir} {data} {runs} {seed} {split}`. `gpus` above 0 waits for that many GPU slots; `gpu_mb` (optional, with
   `gpus`) is the MiB of GPU memory the step needs: it holds that much of its GPU's memory slots while it runs and goes once it is free.
   Where the need depends on the arm, the base config lists `"gpu_mb": {"<step>": <MiB or null>}` and an arm sets a larger number
-  (`research/README.md`; give what `nvidia-smi` shows the step to take, or its log's peak reserved memory in MiB plus about 400 for
+  (`research/REFERENCE.md`; give what `nvidia-smi` shows the step to take, or its log's peak reserved memory in MiB plus about 400 for
   the process). `dir` (optional) is the step's own folder in the run folder. `"run": "evaluate"` is the core's evaluation step.
 - It runs when `default_steps` or a card's `steps` name it; a TEST evaluation runs `test_steps`.
 - It runs from the snapshot, with the problem folder as its working folder (`-P` keeps that folder off the module path): exit 0 done, 75 stopped, anything else failed. A long step stops when a `CONTROL`

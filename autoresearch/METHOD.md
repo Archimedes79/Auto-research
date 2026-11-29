@@ -1,7 +1,7 @@
 # The autoresearch method
 
 Improving a technical system by research: agents do most of the work, a person (the owner) sets the direction and decides. A problem plugs
-in through one folder `problems/<name>/` (`research/README.md`: what a problem writes, what the core does; `EXTENDING.md`: a new one). Code
+in through one folder `problems/<name>/` (`research/README.md`: the core and how it is used; `research/REFERENCE.md`: what a problem writes; `EXTENDING.md`: a new one). Code
 measures and refuses; the files are the memory; git keeps what ran.
 
 ## The loop
@@ -22,7 +22,7 @@ Several experiments run at once (the machine's GPU slots decide). An arm of a ca
 2. **Protected files** change only under a grant of a decided decision (`research grant`): the Claude settings, the hook and the gate code, `champions/`, every problem's `TEST_LOG.md` and `problem.json`, and what a problem's `protected` list names (the root list: `ROOT_PROTECTED` in `research/gates.py`). The hook `research/hook.py` refuses every other edit of them, and of the machine's state folder where the grants are, through the editing tools.
 3. **A number that feeds a verdict** comes from a run of `research start`: it executes its snapshot, and only its worker writes records. A diagnostic is any other call and never a record.
 4. **A verdict** comes from the rule the snapshot holds (`research judge`), or is adopted by hand with a written reason under the owner's decision (`research adopt --by-hand`). When today's rule is not the snapshot's, the judge refuses; it judges with today's rule only by hand, with a reason, under a decided decision (`research judge --rule-changed "<why>" --decision D<n>`, both in the verdict). **A champion** is declared on the numbers and a review of them, quantitative and qualitative, that accepts (D171); every case of doubt is the owner's, recorded as a decided row: no accept (a doubt or a reject stands, no second review replaces it), another verdict, other records or another champion since the review, and for `adopt` a verdict that is no KEEP.
-5. **Data**: raw data and the weights of champions and comparison networks are never deleted; other checkpoints, caches and run outputs only after a list names them and the owner confirmed that list in a decided decision (D154). For run folders that is `research clean`: the decided row names the list's hash, and `--delete <list> --decision D<n>` deletes only runs of that list that are still not needed (`research/README.md`).
+5. **Data**: raw data and the weights of champions and comparison networks are never deleted; other checkpoints, caches and run outputs only after a list names them and the owner confirmed that list in a decided decision (D154). For run folders that is `research clean`: the decided row names the list's hash, and `--delete <list> --decision D<n>` deletes only runs of that list that are still not needed (`research/REFERENCE.md`).
 6. **Other people**: a decision that changes the system, what counts or what is kept is acted on once it is a decided row; a permission for one action (a push, a mail, a shutdown, a download, an install) is the owner's answer in the chat, and the commit or report it leads to names it; another chat's jobs, running scripts and uncommitted files are not touched.
 
 The limits of rules 1 and 2: the hook does not see a shell that writes (`sed -i`, `cp`, PowerShell), and any dated `D<n>:` row above
@@ -37,7 +37,7 @@ number comes from, the TEST split, data, other chats' work and the owner's decis
 |---|---|---|
 | `PROBLEM.md`, `DESIGN.md`, `HANDOVER.md` (<= 3 KB, rewritten, not appended) | the problem | the lead; `PROBLEM.md` only with the owner |
 | `DECISIONS.md` (decided rows `\| date \| D<n>: ... \|`, open questions) | the problem; the root for what concerns several | agents record, the owner decides |
-| `experiments/E###_slug/` (card, run records, verdict) and `ledger.csv` (generated) | the problem | see `research/README.md` |
+| `experiments/E###_slug/` (card, run records, verdict) and `ledger.csv` (generated) | the problem | see `research/REFERENCE.md` |
 | `champions/<problem>/` | the root | `research adopt` (the whole champion change in one command: base config, facts, README) / `register` (facts and README); where the base config does not say what ran, the champion is recorded with an open recipe; `PROBLEM.md` points there and copies no champion numbers |
 
 ## Roles

@@ -1,4 +1,4 @@
-"""Where a run's records are: config.json, run.json, result.json and test.json (who writes which: research/README.md, "Records").
+"""Where a run's records are: config.json, run.json, result.json and test.json (who writes which: research/REFERENCE.md, "Records").
 
 While an experiment runs they lie in the run root, `<runs>/<problem>/_records/E###_slug/runs/<run>/`, the layout of the checkout (a snapshot's
 own evaluation step finds its card from there as before), so neither a worker nor a machine that only runs steps writes into a checkout.
