@@ -4,8 +4,8 @@ The code is the snapshot commit unpacked once per commit into <runs>/<problem>/_
 may name {python} {config} {run_dir} {data} {runs} {seed}) or the core's evaluation step. Before a step of the problem starts, its interpreter
 is asked where the problem's package and the shared ones resolve (`foreign`, snapcheck.py): a place outside the snapshot fails the step.
 A GPU step waits for as many of the machine's GPU slots as its `gpus` (`gpu_slots`); on a machine with several GPUs a step of one GPU sees
-the device of its slot (`gpu_env`); a step that declares a memory need (`spec.gpu_need`) then waits until that much is free and not
-reserved by the running steps, and reserves it (`wait_memory`).
+the device of its slot (`gpu_env`); a step that declares a memory need (`spec.gpu_need`) then takes that memory as slots of its GPU and
+starts once it is also free now (`gpu_memory`).
 Exit 0 = done; 75 = stopped (trainkit's stop protocol; `research resume` continues); anything else = failed. A kill rule of the card that fires
 stops the training and marks the run killed; a step's log.jsonl and CONTROL lie in its folder (problem.json step "dir", default the run
 folder). run.json (in the records) changes at step boundaries only; the heartbeat lies in the run folder."""
@@ -19,7 +19,7 @@ import signal
 import socket
 import subprocess
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from research import spec
@@ -30,7 +30,7 @@ from research import gitio
 
 EXIT_STOPPED = 75
 BEAT_S = 15
-SETTLE_S = 45                                                    # after a step with a memory need started, the next one waits this long before it reads the free memory
+UNIT_MB = 512                                                    # GPU memory is given out in slots of this size
 HEADROOM_MB = 2000                                               # what steps side by side leave of a GPU for the display and the driver (1.4 - 1.9 GB measured when idle); a step alone may take all
 
 
@@ -54,40 +54,51 @@ class Stopped(Exception):
 
 
 def slot_path(k: int) -> str:
-    """the file of GPU slot k: locked while a step holds the slot; it says whether that step waits for memory or what it reserved
-    (`write_slot`, `slot_lines`)"""
+    """the file of GPU slot k: locked while a step holds the slot"""
     return os.path.join(state_dir(), "slots", f"gpu{k}.lock")
+
+
+def memory_path(device: str, k: int) -> str:
+    """the file of memory slot k (UNIT_MB) of the GPU nvidia-smi numbers `device`: locked while a step holds it"""
+    return os.path.join(state_dir(), "slots", f"mem{device}_{k}.lock")
+
+
+def take(paths: Sequence[str], n: int) -> Optional[List[Tuple[int, int]]]:
+    """n of these lock files, in their order and all at once -> [(index, fd)], else None: a caller that cannot get all of them keeps none, so
+    two that need several cannot hold some each and wait for each other. A lock ends with its process (a killed worker frees its slots)"""
+    os.makedirs(os.path.join(state_dir(), "slots"), exist_ok=True)
+    held: List[Tuple[int, int]] = []
+    for k, path in enumerate(paths):
+        if len(held) == n:
+            break
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held.append((k, fd))
+        except BlockingIOError:
+            os.close(fd)
+    if len(held) == n:
+        return held
+    for _, fd in held:
+        os.close(fd)
+    return None
 
 
 @contextmanager
 def gpu_slots(n_slots: int, need: int, beat, stopped=lambda: False) -> Iterator[List[int]]:
-    """`need` of the machine's GPU slots, waited for (the heartbeat goes on while waiting; a stop request ends the wait: Stopped). They are
-    taken in the order of their numbers and all at once: a step that cannot get all of them gives back what it got before it waits, so two
-    steps of several slots cannot hold one each and wait for each other"""
+    """`need` of the machine's GPU slots, all at once (`take`), waited for (the heartbeat goes on while waiting; a stop request ends the
+    wait: Stopped). Waiting has no order: a step of several slots can starve while steps of one slot keep taking them"""
     if need > n_slots:
         raise ResearchError(f"the step needs {need} GPU slot(s) and this machine has {n_slots} (machine.json gpu_slots)")
-    os.makedirs(os.path.join(state_dir(), "slots"), exist_ok=True)
     while True:
-        held: List[Tuple[int, int]] = []                           # (slot, fd)
-        for k in range(n_slots):
-            fd = os.open(slot_path(k), os.O_RDWR | os.O_CREAT, 0o644)
+        held = take([slot_path(k) for k in range(n_slots)], need)
+        if held is not None:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                held.append((k, fd))
-            except BlockingIOError:
-                os.close(fd)
-            if len(held) == need:
-                break
-        try:
-            if len(held) == need:
-                for _, fd in held:
-                    os.ftruncate(fd, 0)                          # what an earlier holder reserved is gone, also one that was killed
                 yield [k for k, _ in held]
                 return
-        finally:
-            for _, fd in held:
-                os.ftruncate(fd, 0)
-                os.close(fd)
+            finally:
+                for _, fd in held:
+                    os.close(fd)
         if stopped():
             raise Stopped()
         beat(f"waiting for {need} GPU slot(s)")
@@ -100,56 +111,11 @@ def held_device(env: Dict[str, str]) -> str:
     return shown if env.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID" and shown.isdigit() else "*"
 
 
-def write_slot(slot: int, kind: str, number: float, device: str, rid: str) -> None:
-    """what the holder of a slot says: `run <MiB reserved>` or `wait <since when>`, with its device, its process and its run"""
-    with open(slot_path(slot), "w", encoding="utf-8") as f:
-        f.write(f"{kind} {number} {device} {os.getpid()} {rid}\n")
-
-
-def alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
-def slot_lines(n_slots: int, mine: Sequence[int], device: str) -> List[Tuple[str, float, int, str]]:
-    """(kind, number, slot, run) of what the holders of the slots that are not `mine` say for this device ('*' counts with every device).
-    A line counts only while its slot is held and the process that wrote it lives: what a killed worker left is not taken for its slot's
-    next holder's, who may run older code that writes nothing"""
-    out = []
-    for k in range(n_slots):
-        if k in mine:
-            continue
-        try:
-            fd = os.open(slot_path(k), os.O_RDONLY)
-        except OSError:
-            continue
-        try:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)   # it can be had: nobody is in this slot
-            except BlockingIOError:
-                p = os.read(fd, 500).decode("utf-8", "replace").split()
-                if len(p) == 5 and p[0] in ("run", "wait") and p[3].isdigit() and (device == "*" or p[2] in ("*", device)) and alive(int(p[3])):
-                    out.append((p[0], float(p[1]), k, p[4]))
-        finally:
-            os.close(fd)
-    return out
-
-
-def reserved_mb(n_slots: int, mine: Sequence[int], device: str) -> List[Tuple[int, str]]:
-    """(MiB, run) of the steps that run in the other slots with a memory need"""
-    return [(int(x), rid) for kind, x, _, rid in slot_lines(n_slots, mine, device) if kind == "run"]
-
-
-def waiting_before(n_slots: int, mine: Sequence[int], since: float, device: str) -> str:
-    """the run of another step that has waited for memory longer than one that waits since `since` in the slots `mine`, else ''"""
-    me = (since, min(mine, default=0))
-    older = sorted((x, k, rid) for kind, x, k, rid in slot_lines(n_slots, mine, device) if kind == "wait" and (x, k) < me)
-    return older[0][2] if older else ""
+def memory_units(need: int, total: int) -> Tuple[int, int]:
+    """(the memory slots a need of `need` MiB takes, the slots a GPU of `total` MiB has): its memory less HEADROOM_MB in slots of UNIT_MB.
+    A need above that takes them all: the step runs alone on that GPU and may use the whole of it"""
+    have = max(1, (total - HEADROOM_MB) // UNIT_MB)
+    return min(have, -(-need // UNIT_MB)), have
 
 
 def listed_gpus() -> List[str]:
@@ -208,18 +174,49 @@ def visible_free(env: Dict[str, str], free: Callable[[], Dict[str, Tuple[int, in
     return min(f for f, _ in mine), min(t for _, t in mine)
 
 
-def memory_wait(need: int, free: int, since_start: float, total: int = 0, held: Sequence[Tuple[int, str]] = ()) -> str:
-    """'' when a step that needs `need` MiB of GPU memory may start, else what it waits for: the step that started less than SETTLE_S
-    ago (its memory is not taken yet, so the free number still counts it as free), the memory, or the running steps whose reservations
-    (`held`) and this need together exceed the GPU's `total` less HEADROOM_MB (they may still grow into what is free now)"""
-    if 0 <= since_start < SETTLE_S:                              # a clock that went back (a negative age) does not hold a step
-        return f"a GPU step started {since_start:.0f} s ago: its memory is not taken yet"
-    if free < need:
-        return f"{need} MiB of GPU memory ({free} free)"
-    taken = sum(mb for mb, _ in held)
-    if held and total and taken + need > total - HEADROOM_MB:
-        return f"{need} MiB of GPU memory ({taken} of {total - HEADROOM_MB} reserved by {', '.join(r for _, r in held)})"
-    return ""
+@contextmanager
+def gpu_memory(need: int, env: Dict[str, str], beat, stopped=lambda: False,
+               free: Callable[[], Dict[str, Tuple[int, int]]] = gpu_free_mb) -> Iterator[Optional[int]]:
+    """`need` MiB of GPU memory for a step, held while it runs: its memory slots (`memory_units`) on its GPU, or on every GPU when its GPU
+    is not certain (`held_device`), all at once (`take`), so a step that has not allocated yet is counted all the same. It goes only when
+    that much is free now too: a job outside this system, or a step that took more than it asked for, holds it back. Waiting has no order
+    (a large need can starve behind small ones). -> the free MiB it saw; None when nvidia-smi cannot be asked: no wait, nothing held.
+    More than its GPU has at all fails the step"""
+    table = free()
+    if not table:                                                # nvidia-smi under WSL fails now and then: once more
+        time.sleep(2)
+        table = free()
+    if not table:
+        yield None
+        return
+    device = held_device(env)
+    devices = [device] if device in table else sorted(table)
+    least = min(table[d][1] for d in devices)
+    if need > least:
+        raise ResearchError(f"the step needs {need} MiB of GPU memory (gpu_mb) but its GPU has {least} MiB")
+    while True:
+        held: List[Tuple[int, int]] = []
+        for d in devices:
+            n, have = memory_units(need, table[d][1])
+            got = take([memory_path(d, k) for k in range(have)], n)
+            if got is None:
+                why = f"{need} MiB of GPU memory on GPU {d}: its memory slots are held by the steps beside it"
+                break
+            held += got
+        else:
+            now = visible_free(env, free)
+            why = "" if now is None or now[0] >= need else f"{need} MiB of GPU memory ({now[0]} free now)"
+        try:
+            if not why:
+                yield None if now is None else now[0]
+                return
+        finally:
+            for _, fd in held:
+                os.close(fd)
+        if stopped():
+            raise Stopped()
+        beat(f"waiting for {why}")
+        time.sleep(BEAT_S)
 
 
 def ensure_code(problem: str, commit: str) -> str:
@@ -409,45 +406,6 @@ class Worker:
         except ValueError:
             return [f"the check did not run: {r.stderr.strip()[-500:]}"]
 
-    def wait_memory(self, need: int, env: Dict[str, str], slots: Sequence[int], n_slots: int) -> Optional[int]:
-        """waits, inside its GPU slots, until the step's GPU has `need` MiB (`spec.gpu_need`) both free and not reserved by the steps in
-        other slots, no such step started within SETTLE_S and none has waited longer for memory; then reserves `need` in the first of
-        `slots`. -> the free MiB it saw, None when nvidia-smi cannot be asked twice in a row (the step then starts without waiting, its
-        need reserved). A `need` above the GPU's whole memory fails the step: it could only wait for ever. The slots are held while it
-        waits, so a smaller step behind it does not overtake it. Nothing is reserved against a step without a need or a job outside this
-        system: of those only what they hold NOW counts"""
-        stamp = os.path.join(state_dir(), "slots", "gpu_start")
-        device, first = held_device(env), time.time()
-        while True:
-            with flocked(stamp + ".lock"):                       # the reading and the claim of the start are one step for all workers
-                got = visible_free(env)
-                if got is None:
-                    time.sleep(2)
-                    got = visible_free(env)
-                if got is None:
-                    if slots:
-                        write_slot(slots[0], "run", need, device, self.rid)
-                    return None
-                free, total = got
-                if need > total:
-                    raise ResearchError(f"the step needs {need} MiB of GPU memory (gpu_mb) but its GPU has {total} MiB")
-                try:
-                    since = time.time() - os.path.getmtime(stamp)
-                except OSError:
-                    since = float("inf")
-                ahead = waiting_before(n_slots, slots, first, device)
-                why = f"{ahead}, which has waited longer for GPU memory" if ahead else memory_wait(need, free, since, total, reserved_mb(n_slots, slots, device))
-                if slots:
-                    write_slot(slots[0], *(("wait", first) if why else ("run", need)), device, self.rid)
-                if not why:
-                    with open(stamp, "w", encoding="utf-8") as f:
-                        f.write(f"{self.rid}\n")
-                    return free
-            if self.stop_requested():
-                raise Stopped()
-            self.beat(f"waiting for {why}")
-            time.sleep(BEAT_S)
-
     def wait_needs(self, card_needs: Dict[str, str]) -> str:
         """'' when every run this one needs is finished, else why it cannot go on (see `needed`)"""
         for key, ref in card_needs.items():
@@ -537,8 +495,9 @@ class Worker:
                     with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
                         device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}       # a step of several GPUs sees them all
                         need = spec.gpu_need(cfg, name, step)
-                        free = self.wait_memory(need, {**os.environ, **device}, slots, self.m["gpu_slots"]) if need > 0 else None
-                        res = {**self.execute(name, cmd, code, kill, where, device), "gpu_slots": slots}
+                        held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
+                        with held as free:
+                            res = {**self.execute(name, cmd, code, kill, where, device), "gpu_slots": slots}
                         if device:
                             res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
                         if need > 0:

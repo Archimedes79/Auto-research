@@ -61,7 +61,7 @@ An entry in `problem.json` `steps`:
 ```
 - A step is a module of the problem's package, started with `-P -m`.
 - The words may name `{python} {config} {run_dir} {data} {runs} {seed} {split}`. `gpus` above 0 waits for that many GPU slots; `gpu_mb` (optional, with
-  `gpus`) is the MiB of GPU memory the step needs: it then also waits until that much is free and not reserved by the running steps.
+  `gpus`) is the MiB of GPU memory the step needs: it holds that much of its GPU's memory slots while it runs and goes once it is free.
   Where the need depends on the arm, the base config lists `"gpu_mb": {"<step>": <MiB or null>}` and an arm sets a larger number
   (`research/README.md`; give what `nvidia-smi` shows the step to take, or its log's peak reserved memory in MiB plus about 400 for
   the process). `dir` (optional) is the step's own folder in the run folder. `"run": "evaluate"` is the core's evaluation step.

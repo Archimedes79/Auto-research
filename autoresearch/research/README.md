@@ -82,8 +82,10 @@ The standard rule (gain, band, interval) is in `judge.py`, the steps of an adopt
 - **A KEEP needs two seeds that agree in sign**, else it is INCONCLUSIVE. A control below the floor, or with seeds further apart than the
   card allows, makes the verdict INVALID; a broken guard turns a KEEP into a TIE.
 - **The champion has one source**, `champions/<p>/`. The base config holds its recipe; `tests` fails when the two disagree.
-- **GPU**: a step takes all its slots at once (no deadlock) and, with a memory need (`gpu_mb` in the run's config or the step), waits until
-  that much is free and not reserved by the steps running beside it (`worker.py`).
+- **GPU**: a step takes all its GPU slots at once (no deadlock). With a memory need (`gpu_mb` in the run's config or the step) it also
+  takes that memory as slots of 512 MiB of its GPU (the GPU less 2,000 MiB for the display; a step alone may use it all) and goes once
+  that much is free now, which holds it back behind a job outside the system (`worker.gpu_memory`). Waiting has no order: a large need
+  can wait behind small ones.
 - **TEST and protected files**: `../METHOD.md`, hard rules 1 and 2, and their limits.
 
 ## Machine file (`~/.research/machine.json`, not in git)
