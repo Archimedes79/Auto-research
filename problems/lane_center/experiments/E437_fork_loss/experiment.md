@@ -79,4 +79,27 @@ over the successors (fork 'all')". R1 unaffected (a loss, no step). R6: stage 2 
   against 41 ms), 4.76 GB reserved; `gpu_mb.stage2` 5200 lets the two trainings run one after the other. TEST is not touched.
 
 ## Conclusion
-(after the verdict)
+**Verdict** (`research judge`, 2026-11-29, `verdict.json`): `forkall` **TIE**, topo F1 +0.0026 [+0.0012, +0.0041] (seeds +0.0014 /
++0.0037), no guard broken. VAL 873 frames in 22 scenes. TEST not touched. Nothing adopted.
+
+| metric (means of the seeds) | champ | forkall |
+|---|---|---|
+| topo F1 | 0.7023 | 0.7049 |
+| topo precision / recall | 0.734 / 0.673 | 0.742 / 0.672 |
+| junction F1 | 0.322 | 0.326 |
+| junction precision / recall | 0.223 / 0.586 | 0.227 / 0.581 |
+| lanes found | 0.7139 | 0.7132 |
+| duplicates | 0.062 | 0.057 |
+| heading error deg | 8.99 | 8.79 |
+
+- **Mechanism check (TRAIN, refuted by the card's bar):** same-class two-branch forks with both branches delivered 0.273 / 0.276
+  (champion 0.126 / 0.131; bar 0.35); the second branch's mass median 0.103 / 0.092 (champion 0.000); split-class forks unchanged
+  (0.670 / 0.676). Single diagnostic scripts, no record.
+- **VAL link diagnosis (seed 0):** missed GT links of a fork whose source reaches another GT successor 1051 -> 991; the share of GT links
+  found between delivered nodes stays 93.4 %, junction connectors unchanged.
+- **Predictions:** topo F1 +0.01 not reached (inside the band); junction recall -0.005 (predicted +0.05); duplicates down.
+- **Cost:** none at run time (a loss). Training: 0.30 - 0.34 s/step, 4.8 GB reserved.
+- Learned: the loss moves the head in the predicted direction, but stage 2 (3000 steps at lr 1e-4, from a stage-1 head trained 12000 steps
+  with today's loss) shifts it too little to pass the decode thresholds in most forks. The form tested is stage 2 only: whether the loss in
+  stage 1 (which needs the successor groups in the cached data path) changes more is open.
+- Follows: no adoption. A next step, if the owner wants it: the same loss in stage 1 and stage 2.
