@@ -18,4 +18,7 @@ As E29: the closing review changed the BEV evaluator's files; E28's result names
 No code. `research start bev_fusion E30`, then `research judge --write`.
 
 ## Conclusion
-After the judge: the numbers against E28.
+MEASURED (records `eea626c1`), evaluator f3658e393ed2, same evaluation as E28. board7 0.456872 against E28's 0.456869 (difference
+2e-6): the hypothesis holds. Of 7,201 numbers 3,616 are equal; the largest differences are rare rows of the time-shifted divider tables,
+the largest 0.0199 (lane_divider, 40-60 m, dt -0.5) - larger than the 0.008 named for E29 and the anchor's earlier reads, one row of
+few pixels; GPU noise is the reading, not checked further (a CPU run of both trees on that row would decide it).

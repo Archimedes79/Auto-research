@@ -20,4 +20,7 @@ networks are measured on this code, a BEV experiment has no measured network to 
 No code. `research start bev_fusion E29` (seed 0 and 1 one after the other when the GPU is shared), then `research judge --write`.
 
 ## Conclusion
-After the judge: the numbers per seed against E27.
+MEASURED (records `fc179fab`), evaluator f3658e393ed2, the warm evaluation on ground truth v13, 1000 VAL frames over 82 scenes.
+board7 0.463075 / 0.463509 against E27's 0.463076 / 0.463498 (differences 1e-6 and 1.1e-5). Of 7,201 numbers per seed 3,556 / 3,527 are
+equal; the largest differences are rare rows of the time-shifted divider tables (0.0072 and 0.0055, below the 0.008 named): the GPU noise
+of this problem, no change of a computation. The hypothesis holds.
