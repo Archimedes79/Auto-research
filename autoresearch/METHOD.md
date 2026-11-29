@@ -52,5 +52,7 @@ number comes from, the TEST split, data, other chats' work and the owner's decis
 A role is spawned when it protects context, gives fresh eyes or runs in parallel. `agents/install.py` copies the roles into `.claude/agents/`.
 
 ## Git
-`main` holds code and text records, never data, weights, rendered pictures or files over 1 MB (`research push-check`). Commit own paths only
-(`research commit <paths> -m ...`); push only when asked. A run's code is its experiment's tag; nothing committed is rewritten.
+`main` holds code and text records, never data, weights, rendered pictures or files over 1 MB (`research push-check`). A chat that changes
+code works in a worktree and branch of its own and merges into `main` when its tests pass; in the shared main checkout it commits its own
+paths only (`research commit <paths> -m ...`). Push only when the owner says so. A run's code is its experiment's tag; nothing committed is
+rewritten.
