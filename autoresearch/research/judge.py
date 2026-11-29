@@ -15,9 +15,6 @@ INCONCLUSIVE: `seed_check`):
     CUT           gain <= -e and the interval lies below 0
     INCONCLUSIVE  |gain| >= e but the interval includes 0: add a seed
 
-A card may name a rule script instead (`rule.script`, in the experiment folder, so frozen in the snapshot): it gets the computed numbers
-and the standard verdict as json on stdin and prints {"verdict", "reason"}.
-
 The rule (RULE here and RULE_SPEC in spec.py: every function and constant from the results to the verdict) runs from the working tree,
 so it is compared with the snapshot's first (`rule_of`: their text without comments, docstrings and blank lines); a rule that differs
 refuses the verdict, unless it is accepted by hand with a reason under a decided decision (`rule_changed`, written into the verdict). A
@@ -37,11 +34,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from research import gates, gitio, records, spec
 from research.launch import load_card, load_problem
-from research.paths import (CORE, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, read_json, record_dir, rel,
+from research.paths import (CORE, ResearchError, child_env, core_step, experiment_dir, module_path, read_json, record_dir, rel,
                             repo, runs_root, write_json)
 from research.worker import ensure_code
 
-VERDICTS = ("KEEP", "CUT", "TIE", "INCONCLUSIVE", "INVALID")
 JUDGE_FILES = ("research/judge.py", "research/spec.py", "research/launch.py", "research/paths.py", "research/gitio.py",
                "research/worker.py")
 SNAPSHOT_FILES = ("research/compute.py", "Evaluation/stats.py")
@@ -295,7 +291,7 @@ def unrecorded(runs: List[Dict[str, Any]]) -> List[str]:
 
 
 def _snapshot_env(problem: str, code: str) -> Dict[str, str]:
-    """the environment of the computation and the rule script: the snapshot's code, nothing of the caller's trees"""
+    """the environment of the computation: the snapshot's code, nothing of the caller's trees"""
     return child_env(RESEARCH_RUNS=runs_root(problem), RESEARCH_REPO=repo(), PYTHONPATH=module_path(code, problem))
 
 
@@ -370,20 +366,6 @@ def judge(problem: str, exp_id: str, rule_changed: str = "", decision: str = "")
         old = unrecorded(results)
         if old:
             arm_out["warnings"] = old
-        script = rule.get("script")
-        if script:
-            arm_out["standard"] = {"verdict": arm_out["verdict"], "reason": arm_out["reason"]}
-            res = subprocess.run([interpreter(p["python"]), os.path.join(code, rel(experiment_dir(problem, exp_id)), script)],
-                                 input=json.dumps(arm_out, default=float).encode(), capture_output=True,
-                                 cwd=os.path.join(code, "problems", problem), env=_snapshot_env(problem, code))
-            try:
-                v = json.loads(res.stdout.decode())
-                if v.get("verdict") not in VERDICTS:
-                    raise ValueError(f"verdict {v.get('verdict')!r}")
-                arm_out.update(verdict=v["verdict"], reason=f"rule script {script}: {v.get('reason', '')}")
-            except (ValueError, AttributeError) as err:
-                raise ResearchError(f"the rule script {script} gave no verdict ({err}): "
-                                    f"{res.stderr.decode('utf-8', 'replace')[-800:]}") from None
         out["arms"][a] = arm_out
     return {**out, "verdict": "DONE"}
 

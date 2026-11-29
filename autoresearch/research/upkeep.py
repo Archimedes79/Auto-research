@@ -5,9 +5,8 @@ tests    the problem's own tests (problem.json "tests", with --all also "tests_s
          interpreter and module path (paths.module_path of the working tree) from its folder, in a session of its own; passed = exit 0 and
          no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints an
          expected traceback fails); past the timeout the test and all it started are killed; after any change of the problem's code.
-         Once a champion is registered, also (adopt.checks): the base config against its recipe, champions/<problem>/README.md against
-         the records
-py       python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
+         Once a champion is registered, also (adopt.checks): the base config against its recipe
+py      python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
          with -P
 anchor  a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out?
          (the champion's check after any change of the problem's code; research/anchor.py does the work with the problem's interpreter)
@@ -15,9 +14,9 @@ compare  two finished runs side by side: the paired scene bootstrap of the score
 clean    the run folders that nothing needs any more (hard rule 5, D154; their records stay in git). `clean <p>` writes the list (run ids,
          sizes, the time, a hash) into a list file in the problem's run root; the owner confirms exactly that list with a decided row that
          names its hash (the first 12 hex), and `clean <p> --delete <list file> --decision D<n>` checks the whole list, then deletes its
-         runs, each checked again just before. A run stays while it is not finished (ok, failed, killed), its step lives, its experiment has
-         no verdict or an arm KEEP, INCONCLUSIVE, TIE or MEASURED (an adoption, a registration or another seed needs it), a card names it
-         (`from`, `needs`, or a `{runs}/<run>` path in its settings), or it is a seed of a champion or comparison network; an unreadable
+         runs, each checked again just before. A run stays while it is not finished (ok, failed, killed), its worker lives, its experiment
+         has no verdict or an arm KEEP, INCONCLUSIVE, TIE or MEASURED (an adoption, a registration or another seed needs it), a card
+         names it (`from`, or a `{runs}/<run>` path in its settings), or it is a seed of a champion or comparison network; an unreadable
          champions.json or network.json, or a card that cannot be read, refuses. Folders that are no run (imported networks, caches, the
          code snapshots) are never touched."""
 from __future__ import annotations
@@ -145,7 +144,7 @@ RUN_PATH = re.compile(r"\{runs\}/(E\d+\.[a-z][a-z0-9]*_s\d+)")
 
 
 def referenced(problem: str) -> Dict[str, str]:
-    """E<n>.<arm> (`from`, `needs`) or a run id (a `{runs}/<run>` path in an arm's settings) -> the experiment folder whose card names it
+    """E<n>.<arm> (`from`) or a run id (a `{runs}/<run>` path in an arm's settings) -> the experiment folder whose card names it
     (the working cards: a card not yet started counts too)"""
     base = os.path.join(problem_dir(problem), "experiments")
     refs: Dict[str, str] = {}
@@ -160,7 +159,7 @@ def referenced(problem: str) -> Dict[str, str]:
             raise ResearchError(f"{e}: without the card it is unknown which runs it builds on, so nothing is listed or deleted") from None
         arms = card.get("arms") if isinstance(card.get("arms"), dict) else {}
         for arm in (a for a in arms.values() if isinstance(a, dict)):
-            for ref in [arm.get("from")] + list((arm.get("needs") or {}).values()) + RUN_PATH.findall(json.dumps(arm.get("set", {}))):
+            for ref in [arm.get("from")] + RUN_PATH.findall(json.dumps(arm.get("set", {}))):
                 if isinstance(ref, str):
                     refs[ref] = d
     return refs
@@ -178,7 +177,7 @@ def why_kept(problem: str, rid: str, keep: List[str], refs: Dict[str, str]) -> s
         return "a seed of a champion or comparison network"
     for ref in (rid, f"{exp}.{arm}"):
         if ref in refs:
-            return f"the card of {refs[ref]} names {ref} (from, needs or a {{runs}} path)"
+            return f"the card of {refs[ref]} names {ref} (from or a {{runs}} path)"
     try:
         run = read_json(records.path(problem, rid, "run.json"))
         folder = experiment_dir(problem, exp)

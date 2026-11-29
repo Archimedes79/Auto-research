@@ -14,8 +14,8 @@ measures and refuses; the files are the memory; git keeps what ran.
 | Verdict | `research judge --write`: the snapshot's rule on the stored counts, one commit of the records; the conclusion into `experiment.md`; a card that rests on a topic's note: `literature/topic_table.py <topic> --set-result` | the verdict is committed |
 | Close | a candidate (a KEEP, or a measured network) is reviewed by `ar-critic` (champion): numbers and pictures, recorded with `research review`; on an accept the lead declares it (a KEEP: `research adopt`, with an anchor test; a measured network: `research register`), in doubt the owner is asked; the planner proposes the next round; reports are built from the records (`research report`) | `HANDOVER.md` says where things stand |
 
-Several experiments run at once (the machine's GPU slots decide). An arm of a card can reuse stored runs (`from`) or build on one
-(`needs`). INCONCLUSIVE means: add a seed; TIE: take the cheaper variant; INVALID: fix the control or the comparison first.
+Several experiments run at once (the machine's GPU slots decide). An arm of a card can reuse stored runs (`from`) or take weights
+from one through a setting. INCONCLUSIVE means: add a seed; TIE: take the cheaper variant; INVALID: fix the control or the comparison first.
 
 Once an experiment's question is settled, an arm that is neither adopted nor kept by the owner's decision loses its switch: code, config
 key and tests go in a commit of their own; the records and the experiment's tag keep what ran (D176).

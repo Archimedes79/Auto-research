@@ -78,9 +78,10 @@ def parts(tmp: str) -> None:
     assert any("same settings as the control" in e for e in spec.card_errors(same, p, base))
     template = open(os.path.join(CORE, "templates", "experiment.md"), encoding="utf-8").read()
     assert all(v in template for v in spec.PLACEHOLDERS.values()), "the placeholders are the template's texts"
-    cfg = spec.compose(base, {"arms": {"a": {"set": {"width": 12}, "needs": {"data_root": "E3.b"}}}}, "a", 1, "E1.a_s1")
-    assert cfg["width"] == 12 and cfg["seed"] == 1 and cfg["name"] == "E1.a_s1" and cfg["out_root"] == "{runs}" \
-        and cfg["data_root"] == "{runs}/E3.b_s1"
+    cfg = spec.compose(base, {"arms": {"a": {"set": {"width": 12}}}}, "a", 1, "E1.a_s1")
+    assert cfg["width"] == 12 and cfg["seed"] == 1 and cfg["name"] == "E1.a_s1" and cfg["out_root"] == "{runs}"
+    assert any("'needs'" in e for e in spec.card_errors(dict(card, arms={"c": {}, "a": {"needs": {"x": "E3.b"}}}), p, base)), \
+        "an arm key that is gone is refused"
     champion_recipe()
     assert parse_run(run_id("E12", "b2", 3)) == ("E12", "b2", 3)
     expect_error(run_id, "an arm is", "E1", "B", 0)
@@ -156,11 +157,6 @@ def parts(tmp: str) -> None:
     with open(log, "w") as f:
         f.write(json.dumps({"step": 1, "total": 0.0}) + "\n" + json.dumps({"step": 2, "total": float("nan")}) + "\n")
     assert "not a number at step 2" in worker.Kill([{"metric": "total", "after_step": 0, "below": -1.0}], log).fired()
-    # a run that another needs: a stop request comes first, a stopped needed run stops this one (resumable), a failed one fails it
-    assert worker.needed("E1.c_s0", "running", False) is None and worker.needed("E1.c_s0", "ok", True) == ""
-    assert worker.needed("E1.c_s0", "failed", True).startswith("stopped") \
-        and worker.needed("E1.c_s0", "stopped", False).startswith("stopped")
-    assert worker.needed("E1.c_s0", "failed", False) == "the needed run E1.c_s0 is failed"
     # decisions and the TEST log
     root = os.path.join(tmp, "repo_g")
     os.makedirs(os.path.join(root, "problems", "x"))
@@ -195,7 +191,7 @@ def parts(tmp: str) -> None:
         assert not {"AR_PROJECT", "RESEARCH_EVAL_OUT", "GIT_DIR"} & set(e) and e["RESEARCH_RUN"] == "E1.a_s0" \
             and e["RESEARCH_MACHINE"] == machine_file()
         assert e.get("PATH") == os.environ.get("PATH")
-        # clean: a card names runs by from / needs and by a {runs}/<run> path in its settings
+        # clean: a card names runs by from and by a {runs}/<run> path in its settings
         from research import upkeep
         machine_p = os.path.join(tmp, "machine_p", "machine.json")
         os.makedirs(os.path.dirname(machine_p))
@@ -472,7 +468,7 @@ def parts(tmp: str) -> None:
         name, *args = tool.split()
         r = subprocess.run([sys.executable, os.path.join(CORE, "literature", name), *args], capture_output=True, text=True, timeout=300)
         assert r.returncode == 0 and said in r.stdout, (tool, r.stdout[-1500:], r.stderr[-1500:])
-    say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, a needed run, decisions, the TEST "
+    say("parts: schemas and typos, compose, run ids, the standard rule, the control check, kill rules, decisions, the TEST "
         "log, protected paths, stream names, a step's environment, the references clean keeps, experiment numbers, a test past its "
         "timeout, a GPU slot's device, GPU memory as slots, the snapshot's card, the module path of a package and of a problem that is "
         "none yet, the style check of a package (every planted violation found), the core's line length, the literature tools' own tests")

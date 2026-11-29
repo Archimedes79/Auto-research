@@ -23,7 +23,6 @@ def runs_start(c) -> None:
     assert e1 == "problems/toy/experiments/E001_width", e1
     blank = json.loads(research(["check", "toy", "E1"], env, ok=(1,)).stdout)["errors"]     # the unwritten card: check exits 1
     assert any("template's text" in e for e in blank) and any("same settings" in e for e in blank), blank
-    assert "a typo" not in blank and "no problem" in research(["hold", "toyy", "a typo"], env, ok=(1,)).stderr
     card = {"id": "E1", "title": "width", "question": "does a wider network find the disc better?",
             "hypothesis": "more channels, better masks", "prediction": 0.05, "control": "c", "seeds": [0, 1],
             "arms": {"c": {"set": {**quick, "steps": 300, "width": 8}}, "a": {"set": {**quick, "steps": 300, "width": 12}}},

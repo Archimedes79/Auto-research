@@ -148,9 +148,7 @@ def recover() -> Dict[str, Any]:
 
 
 def _resume(problem: str, runs: Dict[str, Dict[str, Any]], failed: bool = False) -> List[str]:
-    if gates.hold_refusal(problem):
-        raise ResearchError(gates.hold_refusal(problem))
-    live = [rid for rid, run in runs.items() if worker.worker_alive(problem, rid, run.get("host", ""))]
+    live =[rid for rid, run in runs.items() if worker.worker_alive(problem, rid, run.get("host", ""))]
     if live:                                                     # checked for all before any is touched
         raise ResearchError(f"the worker of {', '.join(live)} still runs (its worker.lock is held): stop it first; nothing was resumed")
     done = []
@@ -160,7 +158,7 @@ def _resume(problem: str, runs: Dict[str, Dict[str, Any]], failed: bool = False)
             run.update(status="queued", resumed=time.strftime("%Y-%m-%d %H:%M:%S"))
             write_json(os.path.join(records.opened(problem, rid), "run.json"), run)
             done.append(rid)
-    for rid in done:                                             # every record first: a run that needs another finds it queued, not stopped
+    for rid in done:                                             # every record first, then the workers
         launch.spawn_worker(problem, rid)
     return done
 
@@ -226,8 +224,6 @@ def build() -> argparse.ArgumentParser:
     s.add_argument("--decision", default="",
                    help="the owner's decided decision, for every case of doubt; without it an accepting review declares")
     s.add_argument("--role", choices=("champion", "comparison"), required=True), s.add_argument("--no-commit", action="store_true")
-    s = sub.add_parser("champions", help="write champions/<problem>/README.md again from the records (a decided decision)")
-    s.add_argument("problem"), s.add_argument("--decision", required=True), s.add_argument("--no-commit", action="store_true")
     s = sub.add_parser("test", help="evaluate a finished run once on the holdout split (a TEST log row under a decided decision)")
     s.add_argument("problem"), s.add_argument("run")
     s = sub.add_parser("report", help="build a report again from the records and the stored predictions (into the run root)")
@@ -250,10 +246,6 @@ def build() -> argparse.ArgumentParser:
     s.add_argument("--decision", default="", help="the decided decision whose row names the list's hash (the owner saw that list)")
     s = sub.add_parser("index", help="write ledger.csv from the records")
     s.add_argument("problem"), s.add_argument("--check", action="store_true", help="exit 1 when ledger.csv is not what the records give")
-    s = sub.add_parser("hold", help="no start or resume of a problem until released")
-    s.add_argument("problem"), s.add_argument("reason")
-    s = sub.add_parser("release")
-    s.add_argument("problem")
     s = sub.add_parser("grant", help="allow edits of a protected path for some hours under a decided decision")
     s.add_argument("path"), s.add_argument("--decision", required=True), s.add_argument("--hours", type=float, default=2.0), \
         s.add_argument("--note", required=True)
@@ -305,8 +297,6 @@ def run(a: argparse.Namespace) -> Any:
         return adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit, recipe=a.recipe)
     if v == "register":
         return adopt_mod.register(a.problem, a.experiment, a.arm, a.decision, a.role, commit=not a.no_commit)
-    if v == "champions":
-        return adopt_mod.write_readme(a.problem, a.decision, commit=not a.no_commit)
     if v == "test":
         return launch.test(a.problem, a.run)
     if v == "report":
@@ -352,13 +342,6 @@ def run(a: argparse.Namespace) -> Any:
                 raise ResearchError(f"{rel(index.path_of(a.problem))} is not what the records give: `research index {a.problem}`")
             return {"current": True}
         return {"written": rel(index.write(a.problem))}
-    if v == "hold":
-        problem_dir(a.problem)                                                  # a typo would hold nothing
-        gates.hold(a.problem, a.reason)
-        return {"held": a.problem}
-    if v == "release":
-        problem_dir(a.problem)
-        return {"released": gates.release(a.problem)}
     if v == "grant":
         path = _grant_path(a.path)
         prob = path.split("/")[1] if path.startswith("problems/") and path.count("/") >= 2 else None

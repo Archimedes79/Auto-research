@@ -305,20 +305,6 @@ def worker_alive(problem: str, rid: str, host: str = "") -> bool:
         return not free
 
 
-def needed(other: str, status: Optional[str], stop: bool) -> Optional[str]:
-    """the rule for a run this one needs: None = wait, '' = go on, else why this run ends; a text that starts with 'stopped' ends it as
-    stopped (`resume` takes it again), any other as failed. A stop request comes first; a needed run that was stopped stops this one too"""
-    if status == "ok":
-        return ""
-    if stop:
-        return f"stopped while it waited for {other}"
-    if status == "stopped":
-        return f"stopped: the needed run {other} is stopped (resume it and this one)"
-    if status in ("failed", "killed", "missing"):
-        return f"the needed run {other} is {status}"
-    return None
-
-
 def _number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -445,24 +431,32 @@ class Worker:
         return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path),
                 **({"why": reason} if reason else {})}
 
-    def wait_needs(self, card_needs: Dict[str, str]) -> str:
-        """'' when every run this one needs is finished, else why it cannot go on (see `needed`)"""
-        for key, ref in card_needs.items():
-            other = f"{ref}_s{self.run['seed']}"
-            while True:
-                try:
-                    st = read_json(records.path(self.problem, other, "run.json")).get("status")
-                except (OSError, ValueError, ResearchError):
-                    st = "missing"
-                why = needed(other, st, self.stop_requested())
-                if why is None:
-                    self.beat(f"waiting for {other}")
-                    time.sleep(BEAT_S)
-                    continue
-                if why:
-                    return why
-                break
-        return ""
+    def run_step(self, name: str, kill_rules: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """one step of problem.json, with its GPU slots (and GPU memory, `gpu_mb`) when it needs a GPU -> its record"""
+        step = self.p["steps"][name]
+        cmd = self.command(step, self.code, self.cfg_path, self.p)
+        where = os.path.join(self.out, step.get("dir", ""))
+        kill = Kill(kill_rules, os.path.join(where, "log.jsonl")) if kill_rules and step["run"] != "evaluate" else None
+        if not step.get("gpus", 0):
+            return self.execute(name, cmd, self.code, kill, where)
+        try:
+            with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
+                need = spec.gpu_need(self.cfg, name, step)
+                if self.m.get("step_prefix"):                        # a scheduler gives the device
+                    cmd = scheduled(self.m["step_prefix"], cmd, step["gpus"], need, self.rid, name)
+                    return {**self.execute(name, cmd, self.code, kill, where), "gpu_slots": slots, "scheduler": cmd[0], "gpu_need_mb": need}
+                # a step of several GPUs sees them all
+                device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}
+                held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
+                with held as free:
+                    res = {**self.execute(name, cmd, self.code, kill, where, device), "gpu_slots": slots}
+                if device:
+                    res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
+                if need > 0:
+                    res.update(gpu_need_mb=need, gpu_free_mb=free)      # free: what it saw before it started (null: not asked)
+                return res
+        except Stopped:
+            return {"status": "stopped", "why": "stop requested while it waited for GPU slots or for GPU memory"}
 
     def main(self) -> int:
         os.makedirs(self.out, exist_ok=True)
@@ -487,13 +481,13 @@ class Worker:
             if os.path.exists(path):
                 os.replace(path, f"{path}.{int(time.time())}")
 
-    def _main(self) -> int:
-        if self.test and records.exists(self.problem, self.rid, "test.json"):     # before any step: the evaluation step refuses too
-            raise ResearchError(f"{self.rid} has a TEST result already: a run's TEST is used once")
+    def _prepare(self) -> Dict[str, Any]:
+        """the snapshot's code and problem.json, the frozen card (the working tree's card must say the same), the split, and the config the
+        steps read; a fresh attempt moves the files of an earlier stop aside -> the frozen card"""
         self._rotate(self.out, ("CONTROL", "STOPPED", "STOP_REQUESTED"))
-        code = ensure_code(self.problem, self.run["commit"])
-        p = read_json(os.path.join(code, "problems", self.problem, "problem.json"))
-        for d in sorted({s.get("dir", "") for s in p["steps"].values()} - {""}):
+        self.code = ensure_code(self.problem, self.run["commit"])
+        self.p = read_json(os.path.join(self.code, "problems", self.problem, "problem.json"))
+        for d in sorted({s.get("dir", "") for s in self.p["steps"].values()} - {""}):
             self._rotate(os.path.join(self.out, d), ("CONTROL", "STOPPED"))
         card_path = os.path.join(experiment_dir(self.problem, parse_run(self.rid)[0]), "experiment.md")
         card = spec.parse_card(open(card_path, encoding="utf-8").read())
@@ -501,68 +495,51 @@ class Worker:
         if not spec.same_rule(frozen, card):
             raise ResearchError("the card in the working tree is not the card of the snapshot: the run follows the snapshot, "
                                 "and so must the records")
-        self.split = p["holdout"][0] if self.test else spec.split_of(frozen, p)
-        cfg = expand(read_json(os.path.join(self.rec, "config.json")), self.problem)
-        cfg_path = os.path.join(self.out, "config.json")
-        write_json(cfg_path, spec.step_config(cfg))                  # what the steps read: without the core's own keys (gpu_mb)
-        if not self.test:
-            self.save(status="running", host=socket.gethostname(), started=self.run.get("started") or time.strftime("%Y-%m-%d %H:%M:%S"))
-        steps = list(p.get("test_steps", ["evaluate"])) if self.test else list(self.run["steps"])
-        why = "" if self.test else self.wait_needs(frozen["arms"][self.run["arm"]].get("needs", {}))
-        if why:
-            stopped = why.startswith("stopped")
-            self.save(status="stopped" if stopped else "failed", error=why, ended=time.strftime("%Y-%m-%d %H:%M:%S"))
-            return EXIT_STOPPED if stopped else 1
-        for name in steps:
-            if not self.test and self.run["steps"][name].get("status") == "ok":
+        self.split = self.p["holdout"][0] if self.test else spec.split_of(frozen, self.p)
+        self.cfg = expand(read_json(os.path.join(self.rec, "config.json")), self.problem)
+        self.cfg_path = os.path.join(self.out, "config.json")
+        write_json(self.cfg_path, spec.step_config(self.cfg))        # what the steps read: without the core's own keys (gpu_mb)
+        return frozen
+
+    def _main(self) -> int:
+        """the run's steps in order: a finished one is skipped (a resumed run), a stop request ends the run between steps, each step's
+        record is saved as it ends"""
+        if self.test:
+            return self._test()
+        frozen = self._prepare()
+        self.save(status="running", host=socket.gethostname(), started=self.run.get("started") or _now())
+        for name in self.run["steps"]:
+            if self.run["steps"][name].get("status") == "ok":
                 continue
             if self.stop_requested():
-                if not self.test:
-                    self.save(status="stopped", ended=time.strftime("%Y-%m-%d %H:%M:%S"))
+                self.save(status="stopped", ended=_now())
                 return EXIT_STOPPED
-            step = p["steps"][name]
-            cmd = self.command(step, code, cfg_path, p)
-            where = os.path.join(self.out, step.get("dir", ""))
-            kill = Kill(frozen.get("kill", []), os.path.join(where, "log.jsonl")) if step["run"] != "evaluate" and not self.test else None
-            if not self.test:
-                self.run["steps"][name] = {"status": "running", "since": time.strftime("%Y-%m-%d %H:%M:%S")}
-                self.save()
-            if step.get("gpus", 0) > 0:
-                try:
-                    with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
-                        need = spec.gpu_need(cfg, name, step)
-                        if self.m.get("step_prefix"):                # a scheduler gives the device
-                            cmd = scheduled(self.m["step_prefix"], cmd, step["gpus"], need, self.rid, name)
-                            res = {**self.execute(name, cmd, code, kill, where), "gpu_slots": slots, "scheduler": cmd[0],
-                                   "gpu_need_mb": need}
-                        else:
-                            # a step of several GPUs sees them all
-                            device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}
-                            held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
-                            with held as free:
-                                res = {**self.execute(name, cmd, code, kill, where, device), "gpu_slots": slots}
-                            if device:
-                                res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
-                            if need > 0:
-                                # free: what it saw before it started (null: not asked)
-                                res.update(gpu_need_mb=need, gpu_free_mb=free)
-                except Stopped:
-                    res = {"status": "stopped", "why": "stop requested while it waited for GPU slots or for GPU memory"}
-            else:
-                res = self.execute(name, cmd, code, kill, where)
-            if self.test:
-                if res["status"] != "ok":
-                    print(f"TEST step {name} of {self.rid}: {res}", flush=True)
-                    return 1
-                continue
-            self.run["steps"][name] = res
+            self.run["steps"][name] = {"status": "running", "since": _now()}
+            self.save()
+            res = self.run["steps"][name] = self.run_step(name, frozen.get("kill", []))
             if res["status"] != "ok":
-                self.save(status=res["status"], ended=time.strftime("%Y-%m-%d %H:%M:%S"))
+                self.save(status=res["status"], ended=_now())
                 return 1 if res["status"] in ("failed", "killed") else EXIT_STOPPED
             self.save()
-        if not self.test:
-            self.save(status="ok", ended=time.strftime("%Y-%m-%d %H:%M:%S"))
+        self.save(status="ok", ended=_now())
         return 0
+
+    def _test(self) -> int:
+        """the TEST evaluation of a finished run: the problem's test steps on its holdout split, once; the run's own record stays as it
+        is"""
+        if records.exists(self.problem, self.rid, "test.json"):     # before any step: the evaluation step refuses too
+            raise ResearchError(f"{self.rid} has a TEST result already: a run's TEST is used once")
+        self._prepare()
+        for name in self.p.get("test_steps", ["evaluate"]):
+            res = self.run_step(name, [])
+            if res["status"] != "ok":
+                print(f"TEST step {name} of {self.rid}: {res}", flush=True)
+                return 1
+        return 0
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def main(problem: str, rid: str, test: bool = False) -> int:

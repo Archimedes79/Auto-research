@@ -25,16 +25,15 @@ The standard rule (gain, band, interval) is in `judge.py`, the review and the st
 |---|---|
 | `new-problem <name> --decision D<n>` | a new problem folder from the toy (without its records; package, name, tag prefix and data root renamed; an empty TEST log), under a decided row of the root, since it writes protected files (`../EXTENDING.md`) |
 | `new <p> <slug> "<title>"` | the next experiment folder with the card template; a number taken in another worktree, on a local or fetched branch or by a snapshot tag is skipped (another clone's unfetched numbers are not seen) |
-| `check <p> E<n>` | the card and `problem.json` against their schemas, the references, a hold; before the first start also the code: committed and in the package style (`pkgcheck.py`) |
+| `check <p> E<n>` | the card and `problem.json` against their schemas, the references; before the first start also the code: committed and in the package style (`pkgcheck.py`) |
 | `start <p> E<n> [--arms a,b] [--seeds 0,1]` | check, the snapshot, a worker per new run. A second start reuses the snapshot: more seeds are appended to the card's `seeds` |
 | `status <p> [E<n> or run]` | the runs: state, steps, heartbeat, last log row |
 | `stop <p> <target>` / `resume <p> <target> [--failed]` | runs stop at their next checkpoint (exit 75) / their workers start again: finished steps are skipped, a training resumes from its checkpoint |
-| `recover` | after a reboot: every run of every problem whose record says it runs or waits but whose worker is gone (its `worker.lock` is free; on another host: a stale heartbeat) is resumed; a problem on hold, or with a step that still runs, is named and left |
+| `recover` | after a reboot: every run of every problem whose record says it runs or waits but whose worker is gone (its `worker.lock` is free; on another host: a stale heartbeat) is resumed |
 | `judge <p> E<n> [--write]` | the verdict. When today's rule is not the snapshot's it refuses; `--rule-changed "<why>" --decision D<n>` judges with today's rule by hand, both in the verdict |
 | `review <p> E<n> <arm> --verdict accept\|doubt\|reject --report <file> --by <who>` | the reviewer's report (`## Numbers`, `## Pictures`) and verdict, recorded next to the experiment |
 | `adopt <p> E<n> <arm> [--decision D<n>] [--recipe json]` | a KEEP arm becomes the champion on an accepting review (in every case of doubt: `--decision`): anchor test, base config, `champions/<p>/`, one commit; a failure leaves them as they were. For an arm that takes weights from a stored run `--recipe` names the settings instead, else the recipe stays open |
 | `register <p> E<n> <arm> [--decision D<n>] --role champion\|comparison` | a measured network (kind `measure`, verdict DONE) as champion or comparison network, on the same warrant |
-| `champions <p>` | `champions/<p>/README.md` written again from the records |
 | `test <p> <run>` | a finished run evaluated once on the holdout split: only for a row of the problem's `TEST_LOG.md` under a decided decision. Its `test.json` reaches git with the next `judge --write` of its experiment |
 | `tests <p> [--only text] [--all]` | the problem's fast tests (`problem.json` `tests`), its drawing against the code and, with a champion, the base config against the champion's recipe: after any change of the problem's code. `--all` adds the slow ones (`tests_slow`): before a merge into `main` |
 | `anchor <p> <run>` | the run's evaluation step again with the working tree: do its numbers come out (`anchor_tolerance`)? A problem that predicts in a step of its own (`lane_center`) is re-scored only, so a change of its network needs a new run |
@@ -43,7 +42,6 @@ The standard rule (gain, band, interval) is in `judge.py`, the review and the st
 | `report <p> <folder> [--strict]` | a report built again from the records and the stored predictions (`../reporter/README.md`) |
 | `index <p> [--check]` | `ledger.csv` from the records. After a change of the evaluator or the ground truth older results read `comparable: no`: measure again |
 | `clean <p>` / `clean <p> --delete <list> --decision D<n>` | the run folders nothing needs any more, as a list with a hash / that list deleted once a decided row names its hash (hard rule 5) |
-| `hold <p> "<why>"` / `release <p>` | no start or resume of the problem until released |
 | `grant <path> --decision D<n> --note "..." [--hours h]` | a protected path (a folder ends with `/`) may be edited for some hours |
 | `commit <paths> -m "..."` | these paths only, through a temporary index: other chats' changes stay out. When another git command holds the index, nothing is committed; try again |
 | `push-check [--no-tags]` | what a push would publish that never belongs into git: data, weights, pictures, logs, files over 1 MB, `temp/`, matches of `.private_patterns` (one regular expression a line, at the top of the checkout, not in git; a match is never printed) |
@@ -110,7 +108,7 @@ deletes run folders, never `_records/`.
 {"data": "<data root>", "runs": "<runs root>", "python": {"gcar": "<interpreter>"}, "gpu_slots": 2}
 ```
 `research machine init ...` writes it; `RESEARCH_MACHINE` names another file (the tests use a throw-away one). It is the only place with
-absolute paths: records write `{data}` and `{runs}`. GPU slots, holds and grants live next to it (`state/`); only the research commands
+absolute paths: records write `{data}` and `{runs}`. GPU slots and grants live next to it (`state/`); only the research commands
 write there. With several GPUs a step of one GPU sees the device of its slot.
 
 ## After a reboot

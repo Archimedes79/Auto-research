@@ -21,10 +21,9 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 }
 ```
 Keys: `prediction` = the expected gain of the score over the control; `rule` may set `min_effect` (default: the problem's band),
-`max_seed_spread` (the control's seeds further apart make the verdict INVALID), `boot` (bootstrap draws) or `script` (a rule script
-in this folder, judge.py, when the standard rule cannot say it); `kill` = `[{"metric": "total", "after_step": 400, "above": 0.7}]`
-on the training's log.jsonl; an arm can reuse stored runs (`"from": "E12.a"`) or name the run it builds on (`"needs": {"<setting>": "E12.a"}`);
-`"kind": "measure"` measures arms without a control and without a verdict; `steps` and `split` override the problem's defaults.
+`max_seed_spread` (the control's seeds further apart make the verdict INVALID) or `boot` (bootstrap draws); `kill` =
+`[{"metric": "total", "after_step": 400, "above": 0.7}]` on the training's log.jsonl; an arm can reuse stored runs (`"from": "E12.a"`)
+or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kind": "measure"` measures arms without a control and without a verdict; `steps` and `split` override the problem's defaults.
 
 ## Design delta
 The rules of DESIGN.md this experiment attacks or changes, with the changed text (the coder gets DESIGN.md plus this).

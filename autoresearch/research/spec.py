@@ -52,8 +52,8 @@ CARD_KEYS = {
 KINDS = ("compare", "measure")
 PLACEHOLDERS = {"title": "<title>", "question": "the one question this experiment answers",   # templates/experiment.md: a card that
                 "hypothesis": "what you expect and why (the mechanism)"}                      # still holds one of these was not written
-ARM_KEYS = {"set": (dict, False), "from": (str, False), "needs": (dict, False), "note": (str, False)}
-RULE_KEYS = {"min_effect": ((int, float), False), "max_seed_spread": ((int, float), False), "script": (str, False), "boot": (int, False)}
+ARM_KEYS = {"set": (dict, False), "from": (str, False), "note": (str, False)}
+RULE_KEYS = {"min_effect": ((int, float), False), "max_seed_spread": ((int, float), False), "boot": (int, False)}
 KILL_KEYS = {"metric": (str, True), "after_step": (int, True), "above": ((int, float), False), "below": ((int, float), False)}
 CORE_STEPS = {"evaluate"}                                   # a step whose "run" is one of these is the core's code, not the problem's
 FROM = re.compile(r"^(E\d+)\.([a-z][a-z0-9]*)$")            # an arm that reuses the runs of another experiment's arm
@@ -184,14 +184,8 @@ def card_errors(card: Dict[str, Any], problem: Dict[str, Any], base_config: Opti
             for key in unknown_settings(arm.get("set", {}), base_config):
                 errs.append(f"card arms.{name}.set: {key!r} is not a setting of the base config "
                             "(a new option goes into the base config, default off)")
-            for key in arm.get("needs", {}):
-                if key not in base_config:
-                    errs.append(f"card arms.{name}.needs: {key!r} is not a setting of the base config")
             if "from" not in arm and isinstance(arm.get("set", {}), dict):
                 errs += gpu_mb_errors(merged(base_config, arm.get("set", {})), problem.get("steps", {}), f"card arms.{name}: ")
-        for key, ref in arm.get("needs", {}).items():
-            if not isinstance(ref, str) or not FROM.match(ref):
-                errs.append(f"card arms.{name}.needs.{key}: E<n>.<arm> (the run of the same seed), got {ref!r}")
     rule = card.get("rule", {})
     errs += _check(rule, RULE_KEYS, "card rule")
     for step in card.get("steps", problem.get("default_steps", [])):
@@ -219,7 +213,7 @@ def _same_as_control(card: Dict[str, Any], base: Dict[str, Any]) -> List[str]:
         return []
     runs_of = lambda a: step_config(merged(base, a.get("set", {})))                       # noqa: E731
     return [f"card arms.{n}: the same settings as the control {card['control']!r}, nothing is compared" for n, a in card["arms"].items()
-            if n != card["control"] and objects(a) and runs_of(a) == runs_of(ctl) and a.get("needs", {}) == ctl.get("needs", {})]
+            if n != card["control"] and objects(a) and runs_of(a) == runs_of(ctl)]
 
 
 def parse_card(text: str, where: str = "experiment.md") -> Dict[str, Any]:
@@ -299,12 +293,8 @@ def key_numbers(problem: Dict[str, Any], numbers: Dict[str, Any]) -> Dict[str, A
 
 def compose(base: Dict[str, Any], card: Dict[str, Any], arm: str, seed: int, rid: str) -> Dict[str, Any]:
     """the config of one run: the base config, the arm's settings, the seed and the run's place ({runs}: the machine's run root of the
-    problem). `needs` become the folder of the named run of the same seed"""
-    a = card["arms"][arm]
-    cfg = merged(base, a.get("set", {}))
-    for key, ref in a.get("needs", {}).items():
-        exp, other = FROM.match(ref).groups()
-        cfg[key] = f"{{runs}}/{exp}.{other}_s{seed}"
+    problem)"""
+    cfg = merged(base, card["arms"][arm].get("set", {}))
     for key, value in (("seed", seed), ("name", rid), ("out_root", "{runs}")):
         if key in base:
             cfg[key] = value

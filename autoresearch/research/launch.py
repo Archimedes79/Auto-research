@@ -1,7 +1,7 @@
 """new, check, start, test: from a card to running workers.
 
-check = the card and problem.json against their schemas, a hold, the references, the rule script, the card against its snapshot; before
-the first start also the code: committed, and in the package style (pkgcheck.py).
+check = the card and problem.json against their schemas, the references, the card against its snapshot; before the first start also the
+code: committed, and in the package style (pkgcheck.py).
 start = check -> the snapshot (one commit + tag <prefix>/E<n> per experiment; a later start of the same experiment reuses it and refuses a
 card that changed since) -> per run config.json and run.json in the records (in the run root until `judge --write`: records.py) -> one
 worker process per run. Runs that exist are not started again (a stopped or failed run is continued with `resume`)."""
@@ -189,20 +189,13 @@ def check(problem: str, exp_id: str) -> Dict[str, Any]:
     card = load_card(problem, exp_id)
     cfg = base_config(problem, p)
     errors += spec.card_errors(card, p, cfg)
-    errors += [x for x in [gates.hold_refusal(problem)] if x]
     for name, arm in card["arms"].items():
-        for ref in [arm.get("from")] + list(arm.get("needs", {}).values()):
-            if ref:
-                other = ref.split(".")[0]
-                try:
-                    experiment_dir(problem, other)
-                except ResearchError as e:
-                    errors.append(f"arm {name}: {e}")
-    if card.get("rule", {}).get("script"):
-        script = os.path.join(experiment_dir(problem, exp_id), card["rule"]["script"])
-        if not os.path.isfile(script):
-            errors.append(f"the rule script {rel(script)} does not exist")
-    tag = f"{p['tag_prefix']}/{exp_id}"
+        if arm.get("from"):
+            try:
+                experiment_dir(problem, arm["from"].split(".")[0])
+            except ResearchError as e:
+                errors.append(f"arm {name}: {e}")
+    tag =f"{p['tag_prefix']}/{exp_id}"
     commit = gitio.tag_commit(repo(), tag)
     if commit:
         try:

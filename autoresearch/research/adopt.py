@@ -29,7 +29,7 @@ change; its verdict must be DONE (`research judge --write`) and its run folders 
 recipe when it says what the measured runs ran, else the recipe is open.
 
 `research tests` checks a registered champion (`checks`): the base config against its recipe. The README is written by these commands only
-(champions/ is protected); after a change of its form `research champions` writes it again."""
+(champions/ is protected); a change of its form shows at the next adoption or registration."""
 from __future__ import annotations
 
 import hashlib
@@ -452,25 +452,6 @@ def checks(problem: str) -> List[Tuple[str, str]]:
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ResearchError) as e:
         out.append(("champion records", f"champions/{problem} cannot be read ({type(e).__name__}: {e})"))
     return out
-
-
-def write_readme(problem: str, decision: str, commit: bool = True) -> Dict[str, Any]:
-    """champions/<problem>/README.md written again from the records (its form changed), on the owner's decided decision"""
-    if decision not in gates.decided(problem):
-        raise ResearchError(f"{decision} is not a decided decision of {problem}")
-    path = os.path.join(champions_dir(problem), "README.md")
-    if not os.path.isfile(os.path.join(champions_dir(problem), "champions.json")):
-        raise ResearchError(f"champions/{problem} has no champions.json: nothing is registered")
-    saved, done = _saved([path]), False
-    try:
-        _write_readme(problem)
-        c = gitio.commit_paths(repo(), [rel(path)],
-                               f"champions/{problem}: the README written from the records under {decision}") if commit else ""
-        done = True
-    finally:
-        if not done:
-            _put_back(saved)
-    return {"readme": rel(path), "commit": c}
 
 
 def _facts(problem: str, exp_id: str, arm: str, card: Dict[str, Any], decision: str, how: str) -> Dict[str, Any]:

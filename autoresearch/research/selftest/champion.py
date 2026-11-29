@@ -74,11 +74,6 @@ def adopt(c) -> None:
     assert "width: 10 in the config, 12 in the champion" in own((1,)).stderr
     open(network, "w", encoding="utf-8").write(keep_net)
     open(base_json, "w", encoding="utf-8").write(adopted)
-    open(page_path, "a", encoding="utf-8").write("edited by hand\n")                 # `research champions` writes it again
-    assert "not a decided" in research(["champions", "toy", "--decision", "D2"], env, ok=(1,)).stderr
-    assert json.loads(research(["champions", "toy", "--decision", "D1"], env).stdout)["commit"] == "", \
-        "the same text as committed: no commit"
-    assert open(page_path, encoding="utf-8").read() == page
     own()
     # two rules asked in this process: what a review hashes, an import without --recipe
     outside = dict(os.environ)
@@ -118,7 +113,7 @@ def adopt(c) -> None:
     again = json.loads(research(["adopt", "toy", "E1", "a", "--decision", "D1", *anyway, "--recipe", '{"keep": 3}'], env).stdout)
     assert again["settings"]["keep"] == 3 and again["settings"]["width"] == 12 and not again["recipe_open"], again
     assert json.load(open(base_json, encoding="utf-8"))["keep"] == 3 and again["commit"], again
-    say("champion: facts hold the recipe, the README comes from the records (`research champions` writes it again); tests fail on a "
+    say("champion: facts hold the recipe, the README comes from the records; tests fail on a "
         "base config that says something else; an adoption on a base config the runs did not run declares the champion with an open "
         "recipe and leaves the file")
     c.base_json = base_json
@@ -216,13 +211,12 @@ def register(c) -> None:
 def reviewed_adopt(c) -> None:
     """a KEEP declared on an accepting review"""
     tmp, root, env, quick, e1, e1_net = c.tmp, c.root, c.env, c.quick, c.e1, c.e1_net
-    # a KEEP (the card's rule script says so): a verdict.json whose gain was edited is refused, the verdict as judged is adopted
-    e8 = json.loads(research(["new", "toy", "kept", "a rule that keeps"], env).stdout)["folder"]
-    with open(os.path.join(root, e8, "judge.py"), "w", encoding="utf-8") as f:
-        f.write('print(\'{"verdict": "KEEP", "reason": "the selftest rule keeps"}\')\n')
-    write_card(root, e8, {"id": "E8", "title": "kept", "question": "q", "hypothesis": "h", "prediction": 0.1, "control": "c", "seeds": [0],
-                          "arms": {"c": {"from": "E1.c"}, "a": {"set": {**quick, "width": 12}}},
-                          "rule": {"script": "judge.py", "boot": 250}})
+    # a KEEP of the standard rule (a wider network trained four times as long, two seeds): a verdict.json whose gain was edited is refused,
+    # the verdict as judged is adopted
+    e8 = json.loads(research(["new", "toy", "kept", "a variant that keeps"], env).stdout)["folder"]
+    write_card(root, e8, {"id": "E8", "title": "kept", "question": "q", "hypothesis": "h", "prediction": 0.1, "control": "c",
+                          "seeds": [0, 1], "rule": {"boot": 250},
+                          "arms": {"c": {"from": "E1.c"}, "a": {"set": {**quick, "steps": 1200, "width": 12}}}})
     wait(root, e8, json.loads(research(["start", "toy", "E8"], env).stdout)["started"])
     # the control comes from E1 (`from`) with a record of before the engine's hash was kept: compared without it, with a warning, not
     # INVALID
@@ -239,8 +233,6 @@ def reviewed_adopt(c) -> None:
     assert v8["arms"]["a"]["verdict"] == "KEEP" and v8["boot"] == 250, v8
     assert any(w.startswith("evaluation engine not compared: the records of E1.c_s0 hold none") for w in v8["arms"]["a"]["warnings"]), \
         v8["arms"]["a"]
-    # one seed: the standard rule itself never keeps (the card's script did)
-    assert v8["arms"]["a"]["standard"]["verdict"] != "KEEP", v8
     verdict_json = os.path.join(root, e8, "verdict.json")
     judged = open(verdict_json, encoding="utf-8").read()
     forged = json.loads(judged)
