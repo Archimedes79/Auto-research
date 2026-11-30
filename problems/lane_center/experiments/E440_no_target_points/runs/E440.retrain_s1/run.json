@@ -1,0 +1,76 @@
+{
+ "run": "E440.retrain_s1",
+ "problem": "lane_center",
+ "experiment": "E440",
+ "arm": "retrain",
+ "seed": 1,
+ "commit": "cd3a366cb451d4a975a036b28328eb03bd4d7f92",
+ "tag": "lane_center/E440",
+ "steps": {
+  "stage0": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 14067.8,
+   "log": "stage0.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 8100,
+   "gpu_free_mb": 10798
+  },
+  "tokens": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 325.1,
+   "log": "tokens.log",
+   "gpu_slots": [
+    0
+   ]
+  },
+  "stage1": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 2353.0,
+   "log": "stage1.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 2600,
+   "gpu_free_mb": 10204
+  },
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 1469.8,
+   "log": "stage2.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 4800,
+   "gpu_free_mb": 8466
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 137.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 6225
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 118.0,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-29 21:07:30",
+ "host": "Desktop-I511600",
+ "started": "2026-11-29 21:08:07",
+ "ended": "2026-11-30 08:03:04",
+ "resumed": "2026-11-29 23:32:23"
+}
