@@ -70,4 +70,40 @@ DESIGN.md changes only at an adoption.
   a GPU slot beside E440. TEST is not touched.
 
 ## Conclusion
-After `research judge`.
+**Verdicts** (`research judge`, 2026-11-30, `verdict.json`) against `champ`: `skipgap` **KEEP**, topo F1 +0.0364 [+0.0294, +0.0448] (seeds
++0.0357 / +0.0372); `fork` **KEEP**, +0.0353 [+0.0280, +0.0439]; no guard broken. The references: `oldskipgap` KEEP (+0.0332), `old` TIE
+(-0.0025). VAL 873 frames in 22 scenes (scene bootstrap, 2000 draws; fewer than 30 scenes: the interval is likely too narrow). TEST not
+touched. Nothing adopted. A reboot of the PC at 09:07 came before any run had a GPU slot; the six were resumed.
+
+| metric (means of the seeds) | champ | skipgap | fork | old | oldskipgap |
+|---|---|---|---|---|---|
+| topo F1 | 0.7047 | 0.7412 | 0.7401 | 0.7023 | 0.7379 |
+| topo precision / recall | 0.734 / 0.678 | 0.802 / 0.689 | 0.817 / 0.677 | 0.734 / 0.673 | 0.797 / 0.687 |
+| junction F1 | 0.312 | 0.377 | 0.401 | 0.323 | 0.378 |
+| junction precision / recall | 0.212 / 0.594 | 0.326 / 0.446 | 0.388 / 0.415 | 0.223 / 0.586 | 0.324 / 0.452 |
+| lanes found | 0.7166 | 0.7239 | 0.7110 | 0.7139 | 0.7204 |
+| F1@0.5 / F1@1.0 | 0.685 / 0.856 | 0.681 / 0.856 | 0.679 / 0.853 | 0.682 / 0.854 | 0.678 / 0.854 |
+| heading error deg | 8.74 | 9.09 | 8.74 | 8.99 | 9.35 |
+| duplicates | 0.065 | 0.018 | 0.013 | 0.062 | 0.018 |
+| vertices per 100 m | 17.4 | 14.6 | 14.0 | 17.4 | 15.0 |
+
+- **Validity:** `champ` repeats E441.curves exactly (18 graph numbers, the 22 per-scene scores, both seeds). Of the layered arms' dumps the
+  node positions, p_none, type probabilities, kept nodes and cells equal `champ`'s on all 873 frames; only the delivered headings differ (the
+  output snap's chord blend reads the link probabilities after the layers), as in E436.
+- **Predictions:** `skipgap` topo F1 +0.036 (predicted +0.035), junction F1 +0.064 (+0.06), junction precision +0.114 (+0.10), lanes found
+  +0.007 (inside -0.005 .. +0.010), F1@0.5 -0.0043 (bound -0.006), heading +0.35 deg (bound +0.45), duplicates and vertices down. Junction
+  recall fell more than predicted (-0.148 against -0.13). `fork`: topo F1 +0.035, junction F1 +0.088, lanes found -0.0055 (about -0.008).
+- **The junction cost of D182** (the card's explanation, not refuted): `skipgap` against `oldskipgap` junction F1 -0.001 and topo F1 +0.003,
+  both inside the predicted bands. With the layers the two champions end level.
+- **Jump links** (a to c beside a to b to c; diagnostic on the stored VAL predictions, seeds 0 / 1): `champ` 4831 / 5487 (3.1 / 3.5 % of the
+  links), `skipgap` 169 / 145, `fork` 63 / 46; the former champion 4271 / 4775, with the layers 141 / 127. False junction points `champ` 9635 /
+  11066, `skipgap` 4186 / 4466; found junction points 2690 / 2872 against 2070 / 2108.
+- **Cost:** not measured in this experiment (the GPU trained E440 beside the runs, `cost.quiet` is not claimed). E436 measured +2.07 ms for the
+  two layers on a head of the same shape.
+- **Candidate per the card:** `skipgap`. It stays 0.3 above the R3 bar of 14.3 vertices per 100 m; `fork` meets it, with lanes found 0.006 under
+  `champ` and the lower junction recall.
+- Learned: the layers carry over to the champion of D182 at the same size, and they remove the jump links that its curve training added. They
+  buy junction precision with junction recall (0.59 to 0.45), which is the problem's first named gap. Why the training makes the jump links is
+  open.
+- Follows: the owner's call on an adoption (R1: fixed soft steps behind the loss; R3: time to be measured on the champion first; D171: a
+  review).
