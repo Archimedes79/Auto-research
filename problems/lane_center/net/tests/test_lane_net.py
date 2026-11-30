@@ -796,6 +796,18 @@ def _t_amap():
         net.head = plain
         op = net(x, maps1)[0]
     assert "assign" not in op and torch.equal(oa["logp"], op["logp"]), "the assignment changes nothing of the wiring"
+    # D184, assign_detach: the same assignment, but its loss reaches the map encoder and the assigner and nothing else: not the head, not B'
+    cut = LN.build_head(dict(assign_map=1, assign_detach=1, live_inputs=1))
+    assert cut.amap_detach and not head.amap_detach
+    cut.load_state_dict(head.state_dict())
+    net2 = LN.LaneNet(_toy_model(), cut, K=32, train_nodes=True)
+    net2.train()
+    o2, _ = net2(x, maps1)
+    o2["assign"][..., 0].sum().backward()
+    got = lambda ps: any(p.grad is not None and float(p.grad.abs().sum()) > 0 for p in ps)  # noqa: E731
+    assert got(cut.amap_enc.parameters()) and got(cut.amap_asg.parameters()), "the detached assignment no longer trains the map modules"
+    assert not got(p for n, p in cut.named_parameters() if not n.startswith(("amap_enc.", "amap_asg."))), "the detached assignment gives the head a gradient"
+    assert not got(net2.b.parameters()), "the detached assignment gives B' a gradient"
     from lane_center.evaluation import assign_eval as AE
     Pg = AE.geometric(mp1, np.array([[0.2, 3.0], [3.9, -2.0], [30.0, 30.0]]), np.array([[0.0, 1.0]] * 3))
     assert Pg.shape == (3, 3) and Pg[0].argmax() == 0 and Pg[1].argmax() == 1 and Pg[2].argmax() == 2, Pg

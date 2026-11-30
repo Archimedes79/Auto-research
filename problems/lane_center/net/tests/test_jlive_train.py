@@ -95,6 +95,8 @@ MUTANTS = [
     ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
     ("the curve loss does not reach the loss (D177)", "            loss = loss + curve_w * loss_c\n", "            pass\n"),
     ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
+    ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]\n", "        self.heads = list(joint.head.parameters())\n"),
+    ("--assign-detach without --assign-map is accepted (D184)", "    assert a.assign_map or not a.assign_detach,", "    assert True,"),
     ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"], tk[\"dirv\"], b[\"lines\"])", "LCV.curve_loss(out, tk[\"pos\"].detach(), tk[\"dirv\"], b[\"lines\"])"),
     ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no, b[\"targets\"]) if node_pos else"),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
@@ -558,7 +560,7 @@ def runs(T, w, tmp):
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2,
               token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0},
               deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
-              curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link")
+              curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link", assign_detach=lambda v: 1 - v)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -671,6 +673,32 @@ def runs(T, w, tmp):
     assert len(seen_a) == 2 and seen_a[0][:2] == (2, 2 * KT * T.LCV.TOP), seen_a
     assert torch.load(os.path.join(tmp, "al", "model.pt"), weights_only=False)["args"]["assign_level"] == "link"
     refuses(lambda: T.parse_args(cli(w, "al0", 1, extra=["--assign-level", "link"])), "needs --assign-map 1")
+    # D184: --assign-detach 1: the model keeps the option, its head cuts the assignment's inputs from their graph (test_lane_net) and the step hook clips
+    # the map modules apart from the head; without --assign-map it is refused
+    refuses(lambda: T.parse_args(cli(w, "ad0", 1, extra=["--assign-detach", "1"])), "needs --assign-map 1")
+    seen_a[:] = []
+    T.LJ.assign_nll = lambda P, tgt, dust, wl: (seen_a.append(tuple(P.shape)) or (P.sum() * 0.0 + 7.0), 0.5)
+    try:
+        with Built(T, [LLD.collate(mitems)]):
+            T.train(T.parse_args(cli(w, "ad", 1, steps=2, extra=["--assign-map", "1", "--assign-detach", "1"])), runs=tmp, ckpt_every=500)
+    finally:
+        T.LJ.assign_nll = real_nll
+    assert len(seen_a) == 2 and torch.load(os.path.join(tmp, "ad", "model.pt"), weights_only=False)["args"]["assign_detach"] == 1, seen_a
+    j1, _ = T.build(T.resolve(T.parse_args(cli(w, "ad1", 1, extra=["--assign-map", "1", "--assign-detach", "1"])), tmp), tmp)
+    h1, h0 = T.StepHook(None, j1), T.StepHook(None, j0)
+    mine = {id(p) for n, p in j1.head.named_parameters() if n.startswith(("amap_enc.", "amap_asg."))}
+    assert j1.head.amap_detach and not j0.head.amap_detach and mine and {id(p) for p in h1.maps} == mine and not mine & {id(p) for p in h1.heads}
+    assert not h0.maps and len(h0.heads) == len(list(j0.head.parameters()))
+    # ... and with the detached assignment the head and B' train bit for bit as without it (two steps, the real assignment loss on the same batch)
+    for name, extra in (("pa0", []), ("pa1", ["--assign-map", "1", "--assign-detach", "1"])):
+        with Built(T, [LLD.collate(mitems)]):
+            T.train(T.parse_args(cli(w, name, 1, steps=2, extra=extra)), runs=tmp, ckpt_every=500)
+    p0, p1 = (torch.load(os.path.join(tmp, n, "model.pt"), weights_only=False) for n in ("pa0", "pa1"))
+    for k in ("state", "b_state"):
+        assert all(torch.equal(v, p1[k][x]) for x, v in p0[k].items()), f"the detached assignment changes the training of the {k}"
+    assert {x.split(".")[0] for x in set(p1["state"]) - set(p0["state"])} == {"amap_enc", "amap_asg"}
+    last = [json.loads(x) for x in open(os.path.join(tmp, "pa1", "log.jsonl"))][-1]
+    assert math.isfinite(last["asg"]) and last["asg"] > 0, ("the assignment was trained", last["asg"])
     # D177: --curve-weight W with --node-pos none: the items carry their GT centre lines, the curve loss runs in every step on the live tokens (a stub of
     # exactly 5 that carries the graph of the positions: its share of the step's loss is read from the log), B''s node loss has no position term
     citems = []

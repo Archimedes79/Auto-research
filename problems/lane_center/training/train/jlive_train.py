@@ -2,7 +2,7 @@
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
         [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--fork-loss all] [--node-pos lateral|none] [--assign-map 1]
-        [--curve-weight 1.0] [--assign-level link]
+        [--curve-weight 1.0] [--assign-level link] [--assign-detach 1]
 
 The options of the last lines (all off by default): --curve-weight W (D177): + W x the curve loss (`curves`: every link's curve between two tokens lies on
 the GT lane centre and runs in its direction; each item carries its GT centre lines); with --node-pos none B''s node loss has no position term, so the
@@ -14,7 +14,8 @@ pos='lateral'; event nodes keep the full offset); --fork-loss all: a source with
 live labels split by successor: `lane_live_data.successor_groups`); without it any one of them satisfies the loss; --token-nms: the named directional
 close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto the pixel map
 (`qsnap.PRESETS`; no loss reads it); --deliver-nms: the model delivers WITH the named close-token step (its args `token_nms`), the training runs without
-it (the champion's recipe, D167); not together with --token-nms.
+it (the champion's recipe, D167); not together with --token-nms; --assign-detach 1 (D184, with --assign-map 1): the assignment reads the tokens
+detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own.
 
 Arms (card section 0): z = `--train-nodes 0` (B' frozen, the head's loss only), s4 = `--train-nodes 1` (B''s node head trains on the head's loss + b_weight x its own node loss `loss_qgraph.node_loss`; the head keeps the graph of its inputs: `--live-inputs 0`
 with `--train-nodes 1`, E372's control arm b, is refused: the tag v1 has it). `--seed` = B''s seed (the default `--b-run` runs/e292_a_s<S>, the frame order of the E365 cache; the head run must be of the same seed), `--head-seed` = the data order (default: the head run's).
@@ -71,9 +72,10 @@ from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
-          "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level")
+          "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
-                       token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node")
+                       token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
+                       assign_detach=0)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -121,8 +123,11 @@ def parse_args(argv=None):
     ap.add_argument("--curve-weight", type=float, default=0.0, dest="curve_weight", help="D177: + this x the curve loss of the links (curves: the link's curve on the GT lane centre, in its direction; each item carries its GT centre lines); 0 = off")
     ap.add_argument("--assign-level", default="node", choices=("node", "link"), dest="assign_level", help="D177, with --assign-map 1: 'link' assigns every link (the section between two tokens) to the map's pieces "
                     "((P_i + P_j) / 2, labelled at its midpoint, weighted by its probability) instead of every token")
+    ap.add_argument("--assign-detach", type=int, choices=(0, 1), default=0, dest="assign_detach", help="D184, with --assign-map 1: the assignment reads the tokens' features, positions and headings detached: "
+                    "its loss trains the two map modules only (the map assigns, it sets no geometry), which are clipped on their own")
     ap.add_argument("--deliver-nms", default=None, choices=sorted(QTH.PRESETS), dest="deliver_nms", help="the model delivers WITH the named close-token step (qthin.PRESETS); the training runs without it")
     a = ap.parse_args(argv)
+    assert a.assign_map or not a.assign_detach, "--assign-detach 1 needs --assign-map 1"
     assert not (a.token_nms and a.deliver_nms), "--token-nms trains with the step, --deliver-nms only delivers with it: give one"
     assert a.curve_weight >= 0, f"--curve-weight {a.curve_weight}: not negative"
     assert a.assign_level == "node" or a.assign_map, "--assign-level link needs --assign-map 1"
@@ -317,7 +322,11 @@ class StepHook:
 
     def __init__(self, run, joint):
         self.run, self.cur, self.first = run, None, True
-        self.heads, self.nodes, self.pyrs = list(joint.head.parameters()), joint.node_params(), joint.pyr_params()
+        self.nodes, self.pyrs = joint.node_params(), joint.pyr_params()
+        # D184: with a detached assignment the map modules are a group of their own, so that the map's gradient never scales the head's step
+        self.maps = [p for n, p in joint.head.named_parameters() if n.startswith(("amap_enc.", "amap_asg."))] if getattr(joint.head, "amap_detach", False) else []
+        apart = {id(p) for p in self.maps}
+        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]
         self.own = {id(p) for p in self.heads}
         trained = {id(p) for p in self.nodes + self.pyrs}
         self.frozen = [(n, p) for n, p in joint.b.named_parameters() if id(p) not in trained]
@@ -337,6 +346,7 @@ class StepHook:
             info.update(sh)
             self.run.log(f"step {cur['i']}: update share of the head's loss on B''s node head {sh['ushare']:.3f} (one step, preconditioned by AdamW's v_hat), gradient-norm share {sh['gshare']:.3f}")
         nh, nn_, np_ = (torch.nn.utils.clip_grad_norm_([p for p in ps if p.grad is not None], CLIP) for ps in (self.heads, self.nodes, self.pyrs))
+        torch.nn.utils.clip_grad_norm_([p for p in self.maps if p.grad is not None], CLIP)       # D184: the map modules' own clip (none of them: no-op)
         if cur.get("logged"):
             groups = {id(p): g for g in opt.param_groups for p in g["params"]}
             upd = lambda ps: _norm([adam_update(p.grad, opt.state.get(p, {}), groups[id(p)]) for p in ps if p.grad is not None])  # noqa: E731

@@ -132,6 +132,7 @@
   "assign_map": null,
   "curve_weight": 1.0,
   "assign_level": null,
+  "assign_detach": null,
   "steps": 3000,
   "bs": 8,
   "lr": 0.0001,

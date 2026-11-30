@@ -225,9 +225,12 @@ def refine_positions(pos, dirv, valid, logp, cand, pnone, cfg):
 class JTokenHead(nn.Module):
     """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4)"""
 
-    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False):
+    def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
+                 amap_detach=False):
         super().__init__()
         self.amap = bool(amap)
+        # D184: the map assigns, it sets no geometry: the assignment reads the tokens detached, so its loss trains the two map modules only
+        self.amap_detach = bool(amap_detach)
         if self.amap:                                                       # D172: the assignment of every token to the map's pieces (`assign_map`)
             self.amap_enc, self.amap_asg = QA.MapEncoder(d=d), QA.Assigner(d=d)
         for cfg, keys in ((skip, SKIP_KEYS), (gap, GAP_KEYS), (fork, FORK_KEYS), (refine, POS_KEYS)):
@@ -265,7 +268,10 @@ class JTokenHead(nn.Module):
     def assign_map(self, batch, xn, pos, dirv, valid, pt):
         """D172: every token -> a distribution over the map's pieces and a dustbin (`qassign`: a geometric cost of distance and heading to the map's shape
         points after a soft registration of the map onto the tokens, plus a learned term of the token's final features and the encoded map); the
-        registration weighs the tokens by 1 - p_none (detached). -> assign (B, K, Kmap + 1), map_shift (B, 2), map_yaw (B,)"""
+        registration weighs the tokens by 1 - p_none (detached). With `amap_detach` the features, positions and headings are read detached too: nothing the
+        map says reaches the geometry, at inference or in training. -> assign (B, K, Kmap + 1), map_shift (B, 2), map_yaw (B,)"""
+        if self.amap_detach:
+            xn, pos, dirv = xn.detach(), pos.detach(), dirv.detach()
         mp = {k: batch[k] for k in AMAP_INPUTS}
         with torch.autocast(device_type=pos.device.type, enabled=False):
             enc = self.amap_enc(mp["map_pos"].float(), mp["map_tan"].float(), mp["map_frac"].float(), mp["map_pidx"], mp["map_pfeat"].float(), mp["map_adj"],
