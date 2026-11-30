@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import glob
+import io
 import json
 import os
 import shutil
@@ -218,7 +220,10 @@ def parts(tmp: str) -> None:
         expect_error(cli._grant_path, "not a path inside", "../elsewhere.md")
         # machine check: a root that is missing fails, an interpreter that starts passes
         ready = {r["what"]: r["state"] for r in cli.machine_check()}
-        assert ready["machine file"] == ready["python gcar"] == "ok" and ready["data root"] == ready["runs root"] == "FAIL", ready
+        assert ready["machine file"] == "ok" and ready["python gcar"] != "FAIL" \
+            and ready["data root"] == ready["runs root"] == "FAIL", ready
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            assert cli.main(["machine", "check"]) == 1 and "data root" in said.getvalue(), "a FAIL is exit 1"
         # GPU memory as slots: a step with `gpu_mb` takes that memory as slots of its GPU and goes once it is also free now; a stop
         # request ends the wait; a machine whose nvidia-smi cannot be asked gates nothing
         quiet, never = (lambda text="": None), (lambda: True)                                                       # noqa: E731
@@ -419,10 +424,16 @@ def parts(tmp: str) -> None:
     # an older record: the identity's hash of every engine file
     old_engine = {"run": "E1.c_s0", "result": dict(r, identity={"engine": "e2"})}
     assert judge.incomparable([old_engine, {"run": "E1.a_s0", "result": dict(r, evaluation=dict(r["evaluation"], engine="e1"))}]) == []
-    # the GPU model a step saw (its devices when nvidia-smi numbers them), and judge's warning when the runs of a comparison differ in it
-    smi = lambda fields: "0, RTX 4070, 560.94\n1, A100, 550.1\nnot a row\n"                                                    # noqa: E731
-    assert worker.gpu_model({}, smi) == "A100, driver 550.1 + RTX 4070, driver 560.94"
-    assert worker.gpu_model({"CUDA_VISIBLE_DEVICES": "1"}, smi) == "A100, driver 550.1" and worker.gpu_model({}, lambda f: "") is None
+    # the GPU model a step saw: a number only in nvidia-smi's order (or of one model), a uuid looked up, else unknown; and judge's
+    # warning when the runs of a comparison differ in it
+    smi = lambda fields: "0, GPU-a, RTX 4070\n1, GPU-b, A100\nnot a row\n"                                                    # noqa: E731
+    pci = {"CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
+    assert worker.gpu_model({}, smi) == "A100 + RTX 4070" and worker.gpu_model({}, lambda f: "") is None
+    assert worker.gpu_model(dict(pci, CUDA_VISIBLE_DEVICES="1"), smi) == "A100" == worker.gpu_model({"CUDA_VISIBLE_DEVICES": "GPU-b"}, smi)
+    assert worker.gpu_model({"CUDA_VISIBLE_DEVICES": "1"}, smi) is None, "CUDA's own order need not be nvidia-smi's"
+    assert worker.gpu_model({"CUDA_VISIBLE_DEVICES": "MIG-x"}, smi) is None
+    assert worker.gpu_model({"CUDA_VISIBLE_DEVICES": "-1"}, smi) is None
+    assert worker.gpu_model(dict(pci, CUDA_VISIBLE_DEVICES="0,-1,1"), smi) == "RTX 4070"
     on = lambda rid, gpu: {"run": rid, "gpu": gpu}                                                                   # noqa: E731
     assert judge.other_gpus([on("E1.a_s0", "A100"), on("E1.c_s0", "A100"), on("E1.c_s1", "")]) == []
     assert "E1.c_s0" in judge.other_gpus([on("E1.a_s0", "A100"), on("E1.c_s0", "RTX 4070")])[0]
@@ -481,15 +492,17 @@ def parts(tmp: str) -> None:
     assert not broken, f"the core's shape (selftest/units.py LAYERS; imports one way, nothing unused): {broken}"
     # every way of breaking it is found: a relative import, `research.a.x`, import_module, a module LAYERS lacks; an import hidden behind
     # an attribute of its name; a private name used only by itself or by an unrelated attribute; tuple and annotated assignments
-    planted = {"spec.py": "from . import adopt\nimport research\nimport time\nx = research.cli.y.time\n_a, _b = 1, 2\n",
+    planted = {"spec.py": "from . import adopt\nimport research as r\nimport time\nx = r.cli.y.time\n_a, _b = 1, 2\nT[_k] = 1\n",
+               "stray.py": "x = 1\n",
                "launch.py": "import importlib\nimportlib.import_module('research.worker')\nfrom research import stray\n"
                             "def _dead(n):\n    return _dead(n - 1)\n\n_kept: int = 1\n",
                "worker.py": "from research import launch as lm\nlm._kept\no._b\n"}
     assert sorted(core_shape(planted)) == sorted([
         "spec.py imports adopt", "spec.py imports cli", "spec.py: import adopt", "spec.py: import time", "spec.py: _a", "spec.py: _b",
+        "stray.py: not in LAYERS",
         "launch.py imports stray, which LAYERS does not list", "launch.py imports worker", "launch.py: import stray",
         "launch.py: _dead"]), core_shape(planted)
-    docs_match()
+    docs_match(tmp)
     for tool, said in (("topic_table.py --selftest", "topic_table selftest passed"), ("code_digest.py selftest", "selftest ok")):
         name, *args = tool.split()
         r = subprocess.run([sys.executable, os.path.join(CORE, "literature", name), *args], capture_output=True, text=True, timeout=300)
@@ -513,7 +526,7 @@ def core_modules(tree: ast.AST) -> Tuple[Dict[str, str], List[str]]:
     research`, import_module)"""
     bound: Dict[str, str] = {}
     other: List[str] = []
-    plain = any(isinstance(n, ast.Import) and any(a.name == "research" for a in n.names) for n in ast.walk(tree))
+    plain = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "research"}
     for n in ast.walk(tree):
         if isinstance(n, ast.ImportFrom) and (n.level or n.module == "research"):
             if n.module and n.level:                                                    # from .a import x
@@ -524,7 +537,7 @@ def core_modules(tree: ast.AST) -> Tuple[Dict[str, str], List[str]]:
             other.append(n.module.split(".")[1])
         elif isinstance(n, ast.Import):
             bound.update({a.asname or a.name: a.name.split(".")[1] for a in n.names if a.name.startswith("research.")})
-        elif plain and isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "research":
+        elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in plain:
             other.append(n.attr)
         elif isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", "")) == "import_module" and n.args \
                 and isinstance(n.args[0], ast.Constant) and str(n.args[0].value).startswith("research."):
@@ -549,6 +562,7 @@ def core_shape(texts: Dict[str, str]) -> List[str]:
     for name, tree in trees.items():
         me, top = name[:-3], "/" not in name
         if top and name not in GATE_FILES:
+            found += [f"{name}: not in LAYERS"] if me not in layer else []
             imported = set(mods[name][0].values()) | set(mods[name][1])
             found += [f"{name} imports {m}, which LAYERS does not list" if m not in layer else f"{name} imports {m}"
                       for m in sorted(imported - {me}) if m not in layer or layer[m] >= layer.get(me, -1)]
@@ -561,41 +575,33 @@ def core_shape(texts: Dict[str, str]) -> List[str]:
                 found += [f"{name}: import {b}" for a in node.names for b in [a.asname or a.name.split(".")[0]] if b not in used]
         for node in tree.body if top else []:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+            while any(isinstance(t, (ast.Tuple, ast.List)) for t in targets):                # `_a, _b = ...`, not `T[_k] = ...`
+                targets = [e for t in targets for e in (t.elts if isinstance(t, (ast.Tuple, ast.List)) else [t])]
             named = [node.name] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else \
-                [t.id for target in targets for t in ast.walk(target) if isinstance(t, ast.Name)]
+                [t.id for t in targets if isinstance(t, ast.Name)]
             found += [f"{name}: {x}" for x in named if x.startswith("_") and not x.startswith("__") and (me, x) not in reached
                       and not any(n.id == x and not node.lineno <= n.lineno <= node.end_lineno for n in loads[name])]
     return found
 
 
-def docs_match() -> None:
-    """the system's pages say what the CLI does: every `python3 -m research ...` command in them parses (placeholders `<x>` filled,
-    `[optional]` parts dropped, `a|b` the first), every `research <word>` names a verb, and REFERENCE.md's table lists exactly the verbs"""
-    import contextlib
-    import io
+def docs_disagree(pages: List[str], ap) -> Tuple[List[str], set]:
+    """(what in these pages the CLI `ap` would not take: a `python[3] -m research ...` command that does not parse - placeholders `<x>`
+    filled, `[optional]` parts dropped, `a|b` the first - or a `research <word>` that names no verb; the verbs of REFERENCE.md's table)"""
     import re
     import shlex
-    from research import cli
-    ap = cli.build()
-    verbs = set(next(a for a in ap._actions if a.dest == "verb").choices) - {"worker"}       # worker: internal
-    pages = [os.path.join(REPO, n) for n in ("CLAUDE.md", "README.md", os.path.join("problems", "README.md"))]
-    pages += glob.glob(os.path.join(CORE, "**", "*.md"), recursive=True)
-    pages += glob.glob(os.path.join(REPO, "problems", "toy", "**", "*.md"), recursive=True)
-    wrong, table = [], set()
+    verbs = set(next(a for a in ap._actions if a.dest == "verb").choices)
+    wrong, table, call = [], set(), re.compile(r"python3? -m research ")
     for page in pages:
         name, block, in_verbs = os.path.relpath(page, REPO).replace(os.sep, "/"), False, False
         for i, line in enumerate(open(page, encoding="utf-8").read().replace("\\|", "|").split("\n"), 1):
-            block ^= line.startswith("```")
+            block ^= line.lstrip().startswith("```")
             in_verbs = line == "## Verbs" or (in_verbs and not line.startswith("#"))
-            spans = [line] if block else re.findall(r"`([^`]+)`", line)
-            if in_verbs and name == "autoresearch/REFERENCE.md" and line.startswith("| `"):
+            if in_verbs and name.endswith("REFERENCE.md") and line.startswith("| `"):
                 table |= {s.split()[0] for s in re.findall(r"`([^`]+)`", line.split(" | ")[0])}
-            for span in spans:
-                said = re.findall(r"(?:^|\s)research ([a-z][a-z-]*)", span.split("python3 -m research")[0])
+            for span in [line] if block else re.findall(r"`([^`]+)`", line):
+                said = re.findall(r"(?:^|\s)research ([a-z][a-z-]*)", call.split(span)[0])
                 wrong += [f"{name}:{i}: no verb '{w}'" for w in said if w not in verbs]
-                if "python3 -m research " not in span or "<verb>" in span:
-                    continue
-                for cmd in span.split("python3 -m research ")[1:]:
+                for cmd in call.split(span)[1:] if "<verb>" not in span else []:
                     cmd = re.sub(r"\[[^\]]*\]", "", re.sub(r"\b(\w+)(\|\w+)+", r"\1", cmd.split("&&")[0]))
                     try:
                         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -603,8 +609,29 @@ def docs_match() -> None:
                     except SystemExit as e:
                         if e.code:
                             wrong.append(f"{name}:{i}: {cmd.strip()}")
+                    except ValueError as e:                              # shlex: an open quote, a lone backslash
+                        wrong.append(f"{name}:{i}: {cmd.strip()} ({e})")
+    return wrong, table
+
+
+def docs_match(tmp: str) -> None:
+    """the system's pages say what the CLI does (docs_disagree), and REFERENCE.md's table lists exactly the verbs; planted errors are
+    found"""
+    from research import cli
+    ap = cli.build()
+    pages = [os.path.join(REPO, n) for n in ("CLAUDE.md", "README.md", os.path.join("problems", "README.md"))]
+    pages += glob.glob(os.path.join(CORE, "**", "*.md"), recursive=True)
+    pages += glob.glob(os.path.join(REPO, "problems", "toy", "**", "*.md"), recursive=True)
+    wrong, table = docs_disagree(pages, ap)
+    verbs = set(next(a for a in ap._actions if a.dest == "verb").choices) - {"worker"}       # worker: internal
     assert len(pages) > 10 and not wrong, f"the docs and the CLI disagree: {wrong}"
     assert table == verbs, f"REFERENCE.md, Verbs: missing {sorted(verbs - table)}, not a verb {sorted(table - verbs)}"
+    planted = os.path.join(tmp, "planted.md")
+    with open(planted, "w", encoding="utf-8") as f:
+        f.write("Use `research hold toy E1` and `python3 -m research start toy E1 --bogus`.\n  ```\n"
+                "  python -m research judge toy E1 --wrte\n  python3 -m research py toy -m 'open\n  ```\n")
+    wrong, _ = docs_disagree([planted], ap)
+    assert [w.split(":")[1] for w in wrong] == ["1", "1", "3", "4"], wrong
 
 
 def packages(tmp: str) -> None:

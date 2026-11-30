@@ -138,13 +138,19 @@ def listed_gpus() -> List[str]:
 
 
 def gpu_model(env: Dict[str, str], query: Callable[[str], str] = smi) -> Optional[str]:
-    """the model and driver of the GPUs a step with this environment sees ("NVIDIA GeForce RTX 4070, driver 560.94"; several joined by
-    " + "), None when nvidia-smi cannot be asked. Numbers in CUDA_VISIBLE_DEVICES pick nvidia-smi's GPUs; anything else shows them all"""
-    rows = [[c.strip() for c in line.split(",")] for line in query("index,name,driver_version").splitlines()]
-    shown = [d.strip() for d in env.get("CUDA_VISIBLE_DEVICES", "").split(",") if d.strip()]
-    pick = set(shown) if shown and all(d.isdigit() for d in shown) else None
-    seen = sorted({f"{name}, driver {driver}" for i, name, driver in (r for r in rows if len(r) == 3) if pick is None or i in pick})
-    return " + ".join(seen) or None
+    """the model of the GPUs a step with this environment sees ("NVIDIA GeForce RTX 4070"; several joined by " + "); None when nvidia-smi
+    cannot be asked or a device of CUDA_VISIBLE_DEVICES cannot be named: a number is nvidia-smi's under CUDA_DEVICE_ORDER=PCI_BUS_ID or
+    when all GPUs are one model, a uuid is looked up, the list ends at a negative number (as CUDA reads it)"""
+    rows = [r for r in ([c.strip() for c in line.split(",")] for line in query("index,uuid,name").splitlines()) if len(r) == 3]
+    picked = rows
+    if "CUDA_VISIBLE_DEVICES" in env:
+        ids = [d.strip() for d in env["CUDA_VISIBLE_DEVICES"].split(",") if d.strip()]
+        ids = ids[:next((i for i, d in enumerate(ids) if d.startswith("-")), len(ids))]
+        by_number = env.get("CUDA_DEVICE_ORDER") == "PCI_BUS_ID" or len({r[2] for r in rows}) == 1
+        picked = [r for d in ids for r in rows if d == r[1] or (by_number and d == r[0])]
+        if len(picked) != len(ids):
+            return None
+    return " + ".join(sorted({r[2] for r in picked})) or None
 
 
 def gpu_env(slot: int, env: Dict[str, str], listed: Callable[[], List[str]] = listed_gpus) -> Dict[str, str]:

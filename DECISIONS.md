@@ -3,7 +3,7 @@
 The owner's decisions about the research system as a whole (its gates, git and push, data, the machines). A problem's own decisions are in its
 `problems/<name>/DECISIONS.md`; the ids `D<n>` are one count across all of them. A question waits in the Open table until the owner answers;
 an agent records the answer as a decided row and never acts before. A permission for one action (a push, a mail) is not a row: the
-commit or report it leads to names it (`autoresearch/METHOD.md`, hard rule 6). The rows up to D153 are in the tag `v1`
+commit or report it leads to names it (`autoresearch/README.md`, hard rule 6). The rows up to D153 are in the tag `v1`
 (`bev_fusion_lane_center/experiment_execution/DECISIONS.md`, which then held the decisions of both problems and of the system).
 
 ## Decided

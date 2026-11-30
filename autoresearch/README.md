@@ -47,8 +47,8 @@ owner's decision loses its switch: code, config key and tests go in a commit of 
 5. **Data**: raw data and the weights of champions and comparison networks are never deleted; other checkpoints, caches and run outputs
    only from a list the owner confirmed in a decided decision (D154; `research clean`).
 6. **Other people**: a decision that changes the system, what counts or what is kept is acted on once it is a decided row; a permission
-   for one action (a push, a mail, a download) is the owner's answer in the chat; another chat's jobs, scripts and uncommitted files are
-   not touched.
+   for one action (a push, a mail, a shutdown, a download, an install) is the owner's answer in the chat, and the commit or report it
+   leads to names it; another chat's jobs, running scripts and uncommitted files are not touched.
 
 Their limits: the hook does not see a shell that writes, and any dated `D<n>:` row above `## Open` in a `DECISIONS.md` counts as decided,
 whoever wrote it. The gates protect against the mistakes of an agent that uses the tools as meant, not against one that goes around them.

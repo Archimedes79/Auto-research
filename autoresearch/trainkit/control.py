@@ -19,7 +19,7 @@
 The exit code is not 0 on purpose: only exit code 0 counts as "finished correctly" (the worker's run.json) and a stopped run must not. This module is the one
 place that implements the contract. A CONTROL written before the trainer's start is moved aside as stale. A second SIGTERM, or a SIGKILL,
 ends the trainer at once (a phase without step boundaries, an evaluation after the fit, never stops by itself). Any other process the
-trainer forks gets the default SIGTERM action back; a loader worker left alive at the trainer's exit (an evaluation that raised before its
+trainer forks gets the default SIGTERM action back; a loader worker left alive at a process's exit (an evaluation that raised before its
 loader was closed) is killed then, since the one SIGTERM of multiprocessing's exit would not end it and its join would wait for ever.
 """
 import atexit
@@ -54,9 +54,10 @@ def _default_in_child():
 
 
 def _end_children():
-    """at the exit of the process that took SIGTERM: daemon children still alive (loader workers that would ignore the exit's SIGTERM)
-    are killed, all of them before the first join (torch's SIGCHLD handler, which raises on a worker's death, is put aside first)"""
-    left = [c for c in multiprocessing.active_children() if c.daemon] if os.getpid() in _OWNER else []
+    """at a process's exit: its daemon children still alive are killed - multiprocessing's exit would end them with one SIGTERM, which a
+    data loader worker ignores - all before the first join (torch's SIGCHLD handler, which raises on a worker's death, is put aside
+    first). A raw-forked child does not touch its parent's"""
+    left = [c for c in multiprocessing.active_children() if c.daemon and getattr(c, "_parent_pid", None) == os.getpid()]
     if left:
         signal.signal(signal.SIGCHLD, signal.SIG_DFL)
         for child in left:
@@ -115,6 +116,8 @@ def opened(loader):
         yield batches
     finally:
         close_loader(batches)
+        if getattr(loader, "_iterator", None) is batches:      # persistent workers: the next pass starts new ones
+            loader._iterator = None
 
 
 def request_stop(run_dir, reason=""):

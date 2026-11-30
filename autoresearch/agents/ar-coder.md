@@ -10,7 +10,7 @@ Implement exactly the coding step of the detail plan, against the problem's `DES
 - Run it and `research tests <problem>`. Do not start runs: the lead does (`research start` freezes code and card in one snapshot).
 - Remove what the change made unnecessary (dead code, unused imports and parameters, superseded helpers) in the same step. Other code you find is listed for the lead, not rewritten.
 - Never edit shared code a running job imports without telling the lead; a change of shared code goes to `ar-critic` (code) before others use it.
-- Code goes into the code folders with its test and a README row; a script of one use stays in `temp/`. Commit only when the brief says so, with `research commit <paths> -m ...` (your own paths). You delete no data, checkpoint or run folder.
+- Code goes into the code folders with its test and a README row; a script of one use stays in `temp/` and is promoted when it is used a second time; throw-away probes are removed when done. Commit only when the brief says so, with `research commit <paths> -m ...` (your own paths). You delete no data, checkpoint or run folder.
 
 The hard rules of `autoresearch/README.md` bind you; when one is in the way, stop and tell the lead.
 

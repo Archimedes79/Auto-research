@@ -195,8 +195,9 @@ def machine_check() -> List[Dict[str, str]]:
     add("machine file", True, machine_file())
     for name, py in sorted(m["python"].items()):
         try:
-            r = subprocess.run([py, "-c", TORCH], capture_output=True, text=True, timeout=120)
-            add(f"python {name}", r.returncode == 0, f"{py}: {(r.stdout if r.returncode == 0 else r.stderr).strip()[-200:]}")
+            r = subprocess.run([py, "-I", "-c", TORCH], capture_output=True, text=True, timeout=120)
+            said = (r.stdout if r.returncode == 0 else r.stderr).strip()[-200:]
+            add(f"python {name}", r.returncode == 0 and "no " not in said, f"{py}: {said}", "warn" if r.returncode == 0 else "FAIL")
         except (OSError, subprocess.TimeoutExpired) as e:
             add(f"python {name}", False, f"{py}: {e}")
     for key in ("data", "runs"):
@@ -209,7 +210,7 @@ def machine_check() -> List[Dict[str, str]]:
         add("GPUs", gpu, f"{gpu or 'nvidia-smi gives none'}; {m['gpu_slots']} slots", "warn")
     top = repo()
     name, mail = (gitio.git(top, "config", k, check=False) for k in ("user.name", "user.email"))
-    add("git identity", name and mail, name or "no user.name / user.email: research commits need both")
+    add("git identity", name and mail, name if name and mail else "user.name or user.email missing: research commits need both")
     helper = gitio.git(top, "config", "credential.helper", check=False)
     add("push credentials", helper, helper or "no credential.helper: push from a shell that has credentials", "warn")
     return rows

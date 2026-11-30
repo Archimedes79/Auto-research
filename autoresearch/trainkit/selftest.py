@@ -123,9 +123,20 @@ class Broken(torch.utils.data.Dataset):
         if i == 9:
             raise ValueError("a broken sample")
         return torch.zeros(2)
-control.clear_stale(tempfile.mkdtemp())
+if sys.argv[2] == "owner":                 # a trainer; else a tool that only builds the problem's loader
+    control.clear_stale(tempfile.mkdtemp())
 for _ in torch.utils.data.DataLoader(Broken(), batch_size=2, num_workers=2, worker_init_fn=control.loader_worker_init):
     pass
+"""
+TWO_PASSES = """import sys
+sys.path.insert(0, sys.argv[1])
+import torch
+from trainkit import control
+loader = torch.utils.data.DataLoader(list(range(8)), batch_size=2, num_workers=1, persistent_workers=True,
+                                     worker_init_fn=control.loader_worker_init)
+for _ in range(2):
+    with control.opened(loader) as batches:
+        print(sum(1 for _ in batches), flush=True)
 """
 FORKED = """import os, signal, sys, tempfile
 sys.path.insert(0, sys.argv[1])
@@ -181,9 +192,14 @@ def sigterm_cases(tmp):
     said = proc.stdout.read().split()
     check(code == 0 and said == ["8", "True"], f"stop: a group SIGTERM while a pass opened with control.opened starts its workers: every batch "
                                                f"arrives and the trainer has its stop request (exit {code}, {said}) {err[-300:]}")
-    code, err = _ended(_script(BROKEN_SAMPLE), 60)
-    check(code == 1 and "a broken sample" in err, f"stop: a loader worker's error ends the trainer, whose exit does not wait for ever on "
-                                                    f"the workers that take one SIGTERM (exit {code})")
+    for who in ("owner", "tool"):
+        code, err = _ended(_script(BROKEN_SAMPLE, who), 60)
+        check(code == 1 and "a broken sample" in err, f"stop: a loader worker's error ends the process ({who}), whose exit does not wait for "
+                                                        f"ever on the workers that take one SIGTERM (exit {code})")
+    proc = _script(TWO_PASSES)
+    code, _ = _ended(proc, 60)
+    said = proc.stdout.read().split()
+    check(code == 0 and said == ["4", "4"], f"stop: control.opened on a loader with persistent workers, twice: each pass whole ({said})")
     proc = _script(FORKED)
     code, _ = _ended(proc, 30)
     check(code == 0 and proc.stdout.read().split() == ["0"], "stop: a child the trainer forks has the default SIGTERM action at once")

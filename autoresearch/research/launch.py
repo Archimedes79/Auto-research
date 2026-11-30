@@ -138,8 +138,8 @@ def new_problem(name: str, decision: str) -> Dict[str, Any]:
         if new_text != text:
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(new_text)
-    p = read_json(os.path.join(dest, "problem.json"))
-    write_json(os.path.join(dest, "problem.json"), dict(p, name=name, tag_prefix=name))
+    p = read_json(os.path.join(dest, "problem.json"))                     # PROBLEM.md is the owner's: protected
+    write_json(os.path.join(dest, "problem.json"), dict(p, name=name, tag_prefix=name, protected=p.get("protected", []) + ["PROBLEM.md"]))
     cfg = os.path.join(dest, p["config"])
     write_json(cfg, dict(read_json(cfg), name=name, data_root=f"{{data}}/{name}"))
     problem_md = open(os.path.join(CORE, "templates", "problem.md"), encoding="utf-8").read().replace("<name>", name)

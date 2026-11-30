@@ -171,7 +171,7 @@ a report: `"draw": [{"run", "frame", "view", "as"}]` in `report.json`, drawn fro
 `"stats": {"run": ["{python}", "-P", "-m", "<name>.training.stats", "{config}"], "gpus": 1, "dir": "stats"}`. Its words may name
 `{python} {config} {run_dir} {data} {runs} {seed} {split}`; `gpus` above 0 waits for that many GPU slots; `gpu_mb` (with `gpus`) is the
 MiB of GPU memory it needs (where it depends on the arm, the base config lists `"gpu_mb": {"<step>": <MiB or null>}`; give what
-`nvidia-smi` shows the step to take plus about 400); `dir` is its own folder in the run folder; `"run": "evaluate"` is the core's
+`nvidia-smi` shows the step to take, or its log's peak reserved memory plus about 400); `dir` is its own folder in the run folder; `"run": "evaluate"` is the core's
 evaluation step. It runs when `default_steps` or a card's `steps` name it (a TEST evaluation: `test_steps`), from the snapshot, with the
 problem folder as working folder: exit 0 done, 75 stopped, anything else failed. A long step stops when `CONTROL` appears in its folder
 and logs `{"step": n, ...}` rows to `log.jsonl` there for the kill rules (`trainkit` does both). A setting it reads enters the base config
