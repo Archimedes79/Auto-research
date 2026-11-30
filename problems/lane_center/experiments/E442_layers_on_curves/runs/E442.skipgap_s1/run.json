@@ -1,0 +1,35 @@
+{
+ "run": "E442.skipgap_s1",
+ "problem": "lane_center",
+ "experiment": "E442",
+ "arm": "skipgap",
+ "seed": 1,
+ "commit": "4363f0ae9128aeee89655c3344a0b4938456bf36",
+ "tag": "lane_center/E442",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 125.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 11359
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 141.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-11-30 09:04:46",
+ "host": "Desktop-I511600",
+ "started": "2026-11-30 09:05:23",
+ "resumed": "2026-11-30 09:12:19",
+ "ended": "2026-11-30 09:19:06"
+}

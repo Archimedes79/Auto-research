@@ -67,3 +67,9 @@ E441,E441.curves_s0,curves,0,ok,graph.topo_F1,0.702236,TIE,"gain +0.0025 lies in
 E441,E441.curves_s1,curves,1,ok,graph.topo_F1,0.707236,TIE,"gain +0.0025 lies inside the band 0.01 (interval [-0.0003, +0.0051])",1cd52f3cfd8f,2026-11-29 21:07:11,2026-11-29 23:10:46,bf49712e5977 / 5a92e34113f3,yes
 E441,E441.nopos_s0,nopos,0,ok,graph.topo_F1,0.685839,CUT,"loss -0.0124 beyond the band 0.01 and its interval [-0.0182, -0.0074] lies below 0",1cd52f3cfd8f,2026-11-29 21:07:11,2026-11-29 22:54:14,bf49712e5977 / 5a92e34113f3,yes
 E441,E441.nopos_s1,nopos,1,ok,graph.topo_F1,0.693974,CUT,"loss -0.0124 beyond the band 0.01 and its interval [-0.0182, -0.0074] lies below 0",1cd52f3cfd8f,2026-11-29 21:07:11,2026-11-29 22:31:59,bf49712e5977 / 5a92e34113f3,yes
+E442,E442.champ_s0,champ,0,ok,graph.topo_F1,0.702236,control,,4363f0ae9128,2026-11-30 09:05:23,2026-11-30 09:19:11,bf49712e5977 / 5a92e34113f3,yes
+E442,E442.champ_s1,champ,1,ok,graph.topo_F1,0.707236,control,,4363f0ae9128,2026-11-30 09:05:23,2026-11-30 09:20:48,bf49712e5977 / 5a92e34113f3,yes
+E442,E442.fork_s0,fork,0,ok,graph.topo_F1,0.736161,KEEP,"gain +0.0353 >= 0.01 and its interval [+0.0280, +0.0439] lies above 0",4363f0ae9128,2026-11-30 09:05:23,2026-11-30 09:16:48,bf49712e5977 / 5a92e34113f3,yes
+E442,E442.fork_s1,fork,1,ok,graph.topo_F1,0.743999,KEEP,"gain +0.0353 >= 0.01 and its interval [+0.0280, +0.0439] lies above 0",4363f0ae9128,2026-11-30 09:05:23,2026-11-30 09:20:38,bf49712e5977 / 5a92e34113f3,yes
+E442,E442.skipgap_s0,skipgap,0,ok,graph.topo_F1,0.737936,KEEP,"gain +0.0364 >= 0.01 and its interval [+0.0294, +0.0448] lies above 0",4363f0ae9128,2026-11-30 09:05:23,2026-11-30 09:16:48,bf49712e5977 / 5a92e34113f3,yes
+E442,E442.skipgap_s1,skipgap,1,ok,graph.topo_F1,0.744459,KEEP,"gain +0.0364 >= 0.01 and its interval [+0.0294, +0.0448] lies above 0",4363f0ae9128,2026-11-30 09:05:23,2026-11-30 09:19:06,bf49712e5977 / 5a92e34113f3,yes

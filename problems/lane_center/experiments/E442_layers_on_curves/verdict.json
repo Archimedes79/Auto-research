@@ -1,0 +1,334 @@
+{
+ "experiment": "E442",
+ "problem": "lane_center",
+ "tag": "lane_center/E442",
+ "snapshot": "4363f0ae9128aeee89655c3344a0b4938456bf36",
+ "control": "champ",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {},
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "skipgap": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0364 >= 0.01 and its interval [+0.0294, +0.0448] lies above 0",
+   "gain": 0.036445971537736876,
+   "interval": [
+    0.029402902095463465,
+    0.04476002604254538
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7047610852875704,
+     "variant": 0.7412070568253073,
+     "diff": 0.036445971537736876,
+     "lo": 0.029402902095463465,
+     "hi": 0.04476002604254538,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7022360551551022,
+      "variant": 0.7379364164408995,
+      "diff": 0.03570036128579723,
+      "lo": 0.029078805163274934,
+      "hi": 0.04329639448239518
+     },
+     "1": {
+      "control": 0.7072363829085127,
+      "variant": 0.7444586744127392,
+      "diff": 0.03722229150422651,
+      "lo": 0.02977330004650419,
+      "hi": 0.04671862926884536
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.3122526315789474,
+      "variant": 0.3765320836337419,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8555527604533031,
+      "variant": 0.8557218971804194,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7165542851558683,
+      "variant": 0.7239079448841982,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.06481636940311993,
+      "variant": 0.017555700454907702,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 17.450976796908314,
+      "variant": 14.625566365131313,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.035,
+   "prediction_hit": true,
+   "guards_broken": []
+  },
+  "fork": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0353 >= 0.01 and its interval [+0.0280, +0.0439] lies above 0",
+   "gain": 0.03533647714026256,
+   "interval": [
+    0.0280085950561901,
+    0.04390490370931325
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7047610852875704,
+     "variant": 0.740097562427833,
+     "diff": 0.03533647714026256,
+     "lo": 0.0280085950561901,
+     "hi": 0.04390490370931325,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7022360551551022,
+      "variant": 0.7361614836041273,
+      "diff": 0.03392542844902502,
+      "lo": 0.026463473965318174,
+      "hi": 0.04223339501304219
+     },
+     "1": {
+      "control": 0.7072363829085127,
+      "variant": 0.743998905889566,
+      "diff": 0.036762522981053314,
+      "lo": 0.028940648293271188,
+      "hi": 0.04582149761192107
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.3122526315789474,
+      "variant": 0.4007009947940828,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8555527604533031,
+      "variant": 0.8527770475630593,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7165542851558683,
+      "variant": 0.7110085019055995,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.06481636940311993,
+      "variant": 0.012720672449396356,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 17.450976796908314,
+      "variant": 13.97433571478991,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.035,
+   "prediction_hit": true,
+   "guards_broken": []
+  },
+  "old": {
+   "verdict": "TIE",
+   "reason": "gain -0.0025 lies inside the band 0.01 (interval [-0.0051, +0.0003])",
+   "gain": -0.002474175708085724,
+   "interval": [
+    -0.005129970470659656,
+    0.0003488713559771535
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7047610852875704,
+     "variant": 0.7022869095794847,
+     "diff": -0.002474175708085724,
+     "lo": -0.005129970470659656,
+     "hi": 0.0003488713559771535,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7022360551551022,
+      "variant": 0.70072080791277,
+      "diff": -0.0015152472423322072,
+      "lo": -0.004606274169020824,
+      "hi": 0.0018486374544878575
+     },
+     "1": {
+      "control": 0.7072363829085127,
+      "variant": 0.7038300119715547,
+      "diff": -0.0034063709369579476,
+      "lo": -0.006577133362103882,
+      "hi": -0.0003408145685771698
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.3122526315789474,
+      "variant": 0.322429083220767,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8555527604533031,
+      "variant": 0.8536542410299005,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7165542851558683,
+      "variant": 0.7138669012019936,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.06481636940311993,
+      "variant": 0.062017060127723775,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 17.450976796908314,
+      "variant": 17.449131495481378,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.035,
+   "prediction_hit": false,
+   "guards_broken": []
+  },
+  "oldskipgap": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0332 >= 0.01 and its interval [+0.0263, +0.0410] lies above 0",
+   "gain": 0.03318262058494592,
+   "interval": [
+    0.02628699577976943,
+    0.041031649702865165
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7047610852875704,
+     "variant": 0.7379437058725163,
+     "diff": 0.03318262058494592,
+     "lo": 0.02628699577976943,
+     "hi": 0.041031649702865165,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7022360551551022,
+      "variant": 0.7333179991486595,
+      "diff": 0.031081943993557237,
+      "lo": 0.023942179011144295,
+      "hi": 0.039247440300952445
+     },
+     "1": {
+      "control": 0.7072363829085127,
+      "variant": 0.7425435776037249,
+      "diff": 0.03530719469521226,
+      "lo": 0.027691568701307213,
+      "hi": 0.04376753312798224
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.3122526315789474,
+      "variant": 0.3775924356629945,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8555527604533031,
+      "variant": 0.8535811251379452,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7165542851558683,
+      "variant": 0.7204387765073781,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.06481636940311993,
+      "variant": 0.01811597559108363,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 17.450976796908314,
+      "variant": 14.963428159119145,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.035,
+   "prediction_hit": true,
+   "guards_broken": []
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "1f3e31016b85",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-11-30 09:24",
+ "control_check": {
+  "scores": {
+   "0": 0.7022360551551022,
+   "1": 0.7072363829085127
+  },
+  "floor": 0.5,
+  "max_seed_spread": null,
+  "problems": []
+ },
+ "verdict": "DONE"
+}
