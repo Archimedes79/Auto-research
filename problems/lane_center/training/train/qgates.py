@@ -19,8 +19,9 @@ Phase 7 / 9  the numbers of phases 2 - 6 / 3 - 6 (phase 9 has a frozen pyramid),
 A gate that cannot be read fails (closed; its reason starts with UNREAD). The gates of phases 4 and 5 hold no condition on the delivered graph (junction
 F1, F1@1.0, pieces per GT piece: the tag v1 has them): that needs the scorer, which lives in evaluation/ (protected), and training/ does not import
 evaluation/ (DESIGN R13), nor may a second copy of a metric exist; the champion's B' comes from runs that went on past those gates (`--gate-phases`).
-The node part of the network runs through the forward path (`model(batch, upto=...)`), never through the node head alone. Test:
-net/tests/test_qgraph_train.py"""
+The node part of the network runs through the forward path (`model(batch, upto=...)`), never through the node head alone. Every pass of a gate opens its
+loader with `control.opened`: its workers outlive the one SIGTERM of a preemption (the stage stops at its next step boundary, after the gate) and end in
+order. Test: net/tests/test_qgraph_train.py"""
 import traceback
 
 import numpy as np
@@ -28,6 +29,7 @@ import torch
 import torch.nn.functional as F
 from scipy.spatial import cKDTree
 
+from trainkit import control
 from lane_center.net.loss import loss_sections as LSE
 from lane_center.net.model import head as GH
 from lane_center.net.model import lane_net as LN
@@ -50,7 +52,8 @@ def val_batches(map_mode, n, bs=4, workers=2):
     if ds.missing != 0:
         raise LaneError(f"{ds.missing} VAL frames have no stored lane GT: the gates would read another set of frames")
     ks = np.linspace(0, len(ds) - 1, min(n, len(ds))).astype(int)
-    return torch.utils.data.DataLoader(torch.utils.data.Subset(ds, ks.tolist()), batch_size=bs, shuffle=False, num_workers=workers, collate_fn=LD.collate)
+    return torch.utils.data.DataLoader(torch.utils.data.Subset(ds, ks.tolist()), batch_size=bs, shuffle=False, num_workers=workers, collate_fn=LD.collate,
+                                       worker_init_fn=control.loader_worker_init)
 
 
 def _f1(p, r):
@@ -88,8 +91,10 @@ def fit_threshold(head, budget=E271_BUDGET, n=FIT_FRAMES, seed=0, workers=2):
     ds = GD.GridData("train")
     ks = sorted(np.random.RandomState(seed).choice(len(ds), n, replace=False).tolist())
     dev, ws, glen = _dev(head), [], 0.0
-    with torch.no_grad():
-        for b in GD.loader(GD.GridData("train", ks=ks), bs=8, workers=workers):
+    dl = GD.loader(GD.GridData("train", ks=ks), bs=8, workers=workers)
+    dl.worker_init_fn = control.loader_worker_init                                         # (net/prep does not import trainkit)
+    with torch.no_grad(), control.opened(dl) as batches:
+        for b in batches:
             sp = SL.sparsify(head(b["x"].to(dev).float())).cpu()
             ws += [peak_weights(sp[i]) for i in range(sp.shape[0])]
             glen += float(b["m05"].sum()) * 0.5
@@ -123,8 +128,8 @@ def centre_f1(p_logit, g05, t05):
 
 def gate_grid(model, ref, n, workers):
     dev = _dev(model)
-    with torch.no_grad():
-        f = [centre_f1(model(b["x"].to(dev).float())[:, 0], b["g05"].to(dev), b["t05"].to(dev)) for b in val_batches("exact", n, workers=workers)]
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers)) as batches:
+        f = [centre_f1(model(b["x"].to(dev).float())[:, 0], b["g05"].to(dev), b["t05"].to(dev)) for b in batches]
     return {"centre_f1": float(np.mean(f)), "pass": True, "why": "phase 1: numbers only"}
 
 
@@ -132,8 +137,8 @@ def gate_pixels(model, ref, n, workers):
     dev = _dev(model)
     head = ref[0]
     f_m, f_r, iou_road, iou_int = [], [], [], []
-    with torch.no_grad():
-        for b in val_batches("exact", n, workers=workers):
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers)) as batches:
+        for b in batches:
             x = b["x"].to(dev).float()
             P = model(b, upto="pyr")["P"]
             g05, t05 = b["g05"].to(dev), b["t05"].to(dev)
@@ -152,8 +157,8 @@ def e271_vertex_f1(ref, n, workers):
     head, thr = ref
     dev = _dev(head)
     prec, rec = [], []
-    with torch.no_grad():
-        for b in val_batches("exact", n, workers=workers):
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers)) as batches:
+        for b in batches:
             sp = SL.sparsify(head(b["x"].to(dev).float())).cpu()
             for i in range(sp.shape[0]):
                 V = read_out(sp[i], thr)
@@ -170,8 +175,8 @@ def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None, pos="l1"):
     dev = _dev(model)
     prec, rec, prec2, rec2, err, err_lat, rec_flag, n_flag = [], [], [], [], [], [], np.zeros(8), np.zeros(8)
     centres = QN.cell_centres("cpu")[0]
-    with torch.no_grad():
-        for b in val_batches("exact", n, workers=workers):
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers)) as batches:
+        for b in batches:
             # the forward path: the node head and the Matrix-NMS layer when the model has it
             no = model(b, upto="nodes")["no"]
             for i in range(b["x"].shape[0]):
@@ -217,8 +222,8 @@ def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None, pos="l1"):
 def gate_links(model, ref, n, workers):
     dev = _dev(model)
     tp = fp = fn = 0
-    with torch.no_grad():
-        for b in val_batches("exact", n, workers=workers):
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers)) as batches:
+        for b in batches:
             L = model(b, upto="links", gt=False)["L"]
             pr, cells = L["logit"].sigmoid() > 0.5, L["act"]
             key = (L["pb"] * 2500 + cells[L["pb"], L["pa"]]) * 2500 + cells[L["pb"], L["pc"]]
@@ -236,8 +241,8 @@ def gate_links(model, ref, n, workers):
 def gate_sections(model, ref, n, workers):
     dev = _dev(model)
     ok = tot = 0
-    with torch.no_grad():
-        for b in val_batches("exact", n, workers=workers):
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers)) as batches:
+        for b in batches:
             out = model(b, upto="sections", gt=True)
             tgt, pa = LSE.start_targets(dict(piece=b["piece"].to(dev), sstart=b["sstart"].to(dev)), out["L"])
             v = out["L"]["valid"] & (pa >= 0) & (tgt >= 0)
@@ -255,8 +260,8 @@ def lane_acc(model, loader, geometric=False):
             torch.nn.init.zeros_(m_.weight)
             torch.nn.init.zeros_(m_.bias)
     hit = tot = 0
-    with torch.no_grad():
-        for b in loader:
+    with torch.no_grad(), control.opened(loader) as batches:
+        for b in batches:
             out = model(b, upto="assign", gt=True)
             L = out["L"]
             if geometric:

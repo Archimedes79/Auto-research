@@ -15,12 +15,21 @@ CPU (forced: CUDA_VISIBLE_DEVICES is emptied before torch is imported), a small 
 4. resume: phase 6 (it reads the simulated map) stopped by a CONTROL file in the step's folder (exit 75) and started again continues at the step it stopped
    with the same frames and maps, and ends with the weights of the same phase run without a stop, bit for bit.
 5. tokens: the cache of that B' on four VAL frames (`lane_tokcache.build` into <run>/tokens) is read by `lane_ptok_data` through the run's ident, whose B' is
-   the run's stage 0 (`lane_ptok_data.b_run`, `lane_dump.base_b`)."""
+   the run's stage 0 (`lane_ptok_data.b_run`, `lane_dump.base_b`).
+6. preemption (toy data): a SIGTERM to the process group of a `trainer.fit` over a data loader with two persistent workers and no worker_init_fn of its own
+   (fit gives it `control.loader_worker_init`) stops it at its next step boundary (checkpoint, STOPPED, exit 75); when the fit has ended, by its end, the
+   stop or a failure, none of its workers is alive (the fit ended them, before the exit's own clean-up), and a second fit on the same loader starts new ones;
+   none hangs and no process of its group is left. The hold of SIGTERM while workers start (a race at the fork) is not tested here (trainkit's selftest has
+   it for `control.opened`)."""
 import argparse
 import itertools
 import json
 import os
+import signal
+import subprocess
+import sys
 import tempfile
+import time
 
 # the CPU, also where a GPU is visible: the bit-exact resume holds on the CPU (GPU kernels may sum in another order)
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
@@ -241,9 +250,87 @@ def test_tokens(run):
     print("tokens: the cache of the run's B' on 4 VAL frames, read through the run's ident; its B' is the run's stage 0")
 
 
+PREEMPTED = """import multiprocessing, sys, time
+import torch
+from trainkit import control
+from lane_center.training import trainer as T
+root, case = sys.argv[1], sys.argv[2]
+data = torch.utils.data.TensorDataset(torch.randn(16, 4), torch.randn(16, 1))
+loader = torch.utils.data.DataLoader(data, batch_size=4, shuffle=True, num_workers=2, persistent_workers=True)    # no worker_init_fn: fit sets it
+calls = [0]
+def loss_fn(model, b):
+    calls[0] += 1
+    if case == "failure" and calls[0] == 3:
+        raise RuntimeError("a planted failure")
+    time.sleep(0.05)
+    return torch.nn.functional.mse_loss(model(b[0]), b[1]), {}
+model = torch.nn.Linear(4, 1)
+def fitted(name, steps):
+    try:
+        T.fit(model, loss_fn, T.Run(name, root), steps=steps, loader=loader, device="cpu", amp="off", guard=False, log_every=1, ckpt_every=10**6)
+    finally:                                         # before the exit's own clean-up (control._end_children): only the fit can have ended them
+        print(f"{name}: workers left {len(multiprocessing.active_children())}, init {loader.worker_init_fn is control.loader_worker_init}",
+              file=sys.stderr, flush=True)
+fitted(case, 10**6 if case == "stop" else 10)
+if case == "end":                                    # a second fit on the same loader (no trainer does it): new workers
+    fitted("end2", 6)
+"""
+
+
+def test_preempted(tmp):
+    def started(case):                                                                        # a session of its own, as a job of a scheduler runs
+        return subprocess.Popen([sys.executable, "-P", "-c", PREEMPTED, tmp, case], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                start_new_session=True)
+
+    def ended(proc, seconds=120):
+        """-> (exit code or what went wrong, stderr); a process of its group alive after its exit (a loader worker) is killed and named"""
+        try:
+            err, code = proc.communicate(timeout=seconds)[1], proc.returncode
+        except subprocess.TimeoutExpired:
+            err, code = "", "hung" if proc.poll() is None else f"{proc.returncode} (a process of its group held its stderr open)"
+        end = time.time() + 10
+        try:
+            while time.time() < end:
+                os.killpg(proc.pid, 0)
+                time.sleep(0.1)
+            os.killpg(proc.pid, signal.SIGKILL)
+            return f"{code}, a process of its group left", err
+        except ProcessLookupError:                                                            # the group is gone
+            return code, err
+
+    def clean(err, *names):                                                                   # each fit ended its workers and gave them the init
+        return all(f"{n}: workers left 0, init True" in err for n in names)
+
+    def rows(log):
+        if not os.path.exists(log):
+            return 0
+        with open(log) as f:
+            return len(f.readlines())
+    proc, log = started("stop"), os.path.join(tmp, "stop", "log.jsonl")
+    end = time.time() + 120
+    while proc.poll() is None and time.time() < end and rows(log) < 6:
+        time.sleep(0.1)
+    if proc.poll() is None:
+        os.killpg(proc.pid, signal.SIGTERM)                                                   # in the second pass over the data (4 batches each)
+    code, err = ended(proc)
+    stopped = os.path.join(tmp, "stop", "STOPPED")
+    reason = json.load(open(stopped))["reason"] if os.path.exists(stopped) else ""
+    assert code == control.EXIT_STOPPED and reason.startswith("SIGTERM") and os.path.exists(os.path.join(tmp, "stop", "ckpt.pt")) and clean(err, "stop"), \
+        f"a preemption: exit {code} (want {control.EXIT_STOPPED}), STOPPED {reason!r} {err[-500:]}"
+    code, err = ended(started("end"))
+    done = all(os.path.exists(os.path.join(tmp, r, f)) for r in ("end", "end2") for f in ("model.pt", ".done"))
+    assert code == 0 and done and clean(err, "end", "end2"), f"the end of two fits on the same loader: exit {code}, model.pt and .done {done} {err[-500:]}"
+    code, err = ended(started("failure"))
+    assert code == 1 and "a planted failure" in err and clean(err, "failure"), f"a failure: exit {code} (want 1) {err[-500:]}"
+    print(f"preemption: a SIGTERM to the group stops trainer.fit with loader workers at a step boundary (exit {control.EXIT_STOPPED}, checkpoint); "
+          "after its end, a stop or a failure no worker of the fit is alive; no hang, no process of the group left")
+
+
 if __name__ == "__main__":
     test_phases()
     test_order()
+    with tempfile.TemporaryDirectory() as tmp:
+        test_preempted(tmp)
     keep = BP.RUNS
     with tempfile.TemporaryDirectory() as tmp:
         try:

@@ -24,8 +24,9 @@ What it adds to a plain loop (each of these was missing in a run that was lost):
     s_per_step, gpu_gb, the scalars of the loss's info dict, and with `probe=True` the keys grad.<module> / upd.<module> / t_data / t_step; an eval row {"step",
     "val": {...}}), `train.log` (the text output),
     the stop protocol of `trainkit.control` (`research stop`: the worker writes CONTROL, looked at before every step; the trainer saves a
-    checkpoint, writes STOPPED and exits with code 75, never 0, so no `.done` and nobody evaluates a half-trained model), an `incident_<step>.json` for a
-    skipped non-finite step (`trainkit.probe`)
+    checkpoint, writes STOPPED and exits with code 75, never 0, so no `.done` and nobody evaluates a half-trained model; a SIGTERM, also one to the
+    whole process group (a scheduler's preemption), does the same: the loader's workers outlive the first SIGTERM and end in order), an
+    `incident_<step>.json` for a skipped non-finite step (`trainkit.probe`)
 """
 from lane_center.training import bflc_paths as BP  # project paths from the location of this checkout
 import json
@@ -122,15 +123,27 @@ def _lr_at(step, steps, lr, warmup, sched):
 
 def _endless(loader):
     """the batches of a data loader, pass after pass; every pass iterates the loader anew (itertools.cycle would replay the batches of the
-    FIRST pass: no reshuffling, no new augmentation, and every batch of the epoch kept in memory)"""
-    while True:
-        n = 0
-        for batch in loader:
-            n += 1
-            yield batch
-        if n == 0:
-            raise ValueError("the data loader gave no batch (a generator or iterator can be read once: pass something re-iterable, e.g. a "
-                             "DataLoader or a list)")
+    FIRST pass: no reshuffling, no new augmentation, and every batch of the epoch kept in memory). A pass opens with SIGTERM held
+    (`control.sigterm_held`: a worker that starts takes it only after `control.loader_worker_init`), persistent workers serve the next pass;
+    closing the generator ends the workers in order and leaves a persistent loader free for a next fit (no trainer has one: it would start new
+    workers with a new base seed, other batches than one long fit)"""
+    inner = None
+    try:
+        while True:
+            with control.sigterm_held():
+                inner = iter(loader)
+            n = 0
+            for batch in inner:
+                n += 1
+                yield batch
+            if n == 0:
+                raise ValueError("the data loader gave no batch (a generator or iterator can be read once: pass something re-iterable, e.g. a "
+                                 "DataLoader or a list)")
+    finally:
+        if inner is not None:
+            control.close_loader(inner)
+            if getattr(loader, "_iterator", None) is inner:              # persistent workers: the next fit starts new ones
+                loader._iterator = None
 
 
 def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1e-4, betas=(0.9, 0.98), eps=1e-6, warmup=0.05, sched="onecycle", amp="bf16",
@@ -140,7 +153,8 @@ def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1
         control_dir=None):
     """control_dir: the folder whose CONTROL stops the fit (default the run's own, cleared at the start); a trainer of several fits in one process (stage 0: one
     per phase) passes the folder of its step, which it clears once itself at its start (`control.clear_stale`), so that a stop request between two fits is not
-    taken for a stale one"""
+    taken for a stale one. A data loader with workers and no worker_init_fn gets `control.loader_worker_init` (its own worker_init_fn must call it); its
+    workers end when the fit ends, by its end, a stop or an error"""
     assert (batch_fn is None) != (loader is None), "give batch_fn(step) or loader"
     cdir = control_dir or run.dir
     seed_all(seed)
@@ -159,6 +173,8 @@ def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1
         step, hist, n_skip, n_roll, lr_scale, best = s["step"], s["hist"], s["n_skip"], s["n_roll"], s["lr_scale"], s["best"]
         _set_rng(s["rng"])
         run.log(f"resumed from {ck} at step {step}")
+    if getattr(loader, "num_workers", 0) > 0 and getattr(loader, "worker_init_fn", None) is None:
+        loader.worker_init_fn = control.loader_worker_init               # its workers outlive the one SIGTERM of a preemption
     it = None if batch_fn else _endless(loader)
     bad = 0                                                              # non-finite steps in a row
     if control_dir is None:
@@ -287,4 +303,7 @@ def fit(model, loss_fn, run, *, steps, batch_fn=None, loader=None, lr=6e-4, wd=1
         run.status(state="failed", step=step, error=repr(e), trace=traceback.format_exc()[-1500:])
         run.log("FAILED at step", step, repr(e))
         raise
+    finally:
+        if it is not None:                                               # the loader's workers end in order (`_endless`)
+            it.close()
     return hist
