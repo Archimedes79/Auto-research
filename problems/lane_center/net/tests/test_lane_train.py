@@ -27,7 +27,8 @@ REF = "E398.retrain_s0"                                                    # the
 OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3", "--ident", "e292_a", "--none-weight", "0.25", "--steps", "12000",
                   "--bs", "8", "--lr", "0.001", "--workers", "4"],
        "stage2": ["--name", "E1.a_s1/stage2", "--seed", "1", "--head-run", "E1.a_s1/stage1", "--train-nodes", "1", "--live-inputs", "1",
-                  "--steps", "3000", "--bs", "8", "--lr", "0.0001", "--workers", "4", "--output-snap", "map", "--deliver-nms", "dir14"]}      # D167: delivered with the two steps
+                  "--steps", "3000", "--bs", "8", "--lr", "0.0001", "--workers", "4", "--output-snap", "map", "--deliver-nms", "dir14",       # D167: delivered with the two steps
+                  "--node-pos", "none", "--curve-weight", "1.0"]}                                          # D182: no node position loss, the link curve loss
 # another value for every key of a block (stage 2 in two sets: the pyramid needs train_nodes and live_inputs at 1); a new key gets a value here
 SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, steps=7, bs=3, lr=0.5, workers=1)],
        "stage2": [dict(head_run="h_s{seed}", b_run="runs/b_s{seed}", b_state_from="c_s{seed}", head_seed=9, b_weight=0.5, train_pyr=1, pyr_lr_mult=0.1, steps=7, bs=3,
@@ -142,7 +143,8 @@ def test_recipe():
     recipe = {"stage1": lambda c: parsed(c, "stage1"),       # jtoken_train.train stores these as the run's args (it changes only a smoke run's steps)
               "stage2": lambda c: JLT.resolve(JLT.parse_args(LT.stage_args(c, "stage2")), BP.RUNS)}
     check = {"stage1": JKT.check_start, "stage2": JLT.check_start}
-    cfg = with_block(cfg_of(REF, 0), "stage2", output_snap=None, deliver_nms=None)      # REF was trained before D167: the delivered steps off
+    # REF was trained before D167 and D182: the delivered steps and the two losses of D182 off (no run is trained from the base config of D182 yet)
+    cfg = with_block(cfg_of(REF, 0), "stage2", output_snap=None, deliver_nms=None, node_pos=None, curve_weight=None)
     for stage, change in (("stage1", dict(none_weight=1.0)), ("stage2", dict(b_weight=0.0))):
         check[stage](recipe[stage](cfg), os.path.join(run, stage))
         refused(lambda: check[stage](recipe[stage](with_block(cfg, stage, **change)), os.path.join(run, stage)), "of another run")
