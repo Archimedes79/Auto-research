@@ -1,0 +1,24 @@
+{
+ "experiment": "E441",
+ "arm": "curves",
+ "verdict": "doubt",
+ "by": "ar-critic",
+ "date": "2026-11-30 01:34",
+ "judged": {
+  "verdict": "TIE",
+  "gain": 0.002474175708085724,
+  "seeds": [
+   "0",
+   "1"
+  ]
+ },
+ "champion": "E435.champ",
+ "champion_facts": "9412e816a7ef2942",
+ "runs": {
+  "E441.curves_s0": "12e112d596eb6a9d",
+  "E441.curves_s1": "bdd597d1ac6c79d0",
+  "E436.champ_s0": "38a54dec408df4b2",
+  "E436.champ_s1": "3e5b0e365b799854"
+ },
+ "report": "review_curves.md"
+}
