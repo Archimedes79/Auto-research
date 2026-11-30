@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import sys
+from typing import Dict, List, Tuple
 
 from research.selftest.common import CORE, REPO, ended, expect_error, say, write_card
 
@@ -475,7 +476,19 @@ def parts(tmp: str) -> None:
         skip = {i for n in defs for i in range(n.lineno, n.end_lineno + 1)}
         too_long += [f"{name}:{i}" for i, line in enumerate(src.split("\n"), 1) if len(line) > 140 and i not in skip]
     assert len(files) > 20 and not too_long, f"lines over 140 characters (wrap them by hand): {too_long}"
-    core_shape(files)
+    texts = {os.path.relpath(p, os.path.join(CORE, "research")).replace(os.sep, "/"): open(p, encoding="utf-8").read() for p in files}
+    broken = core_shape(texts)
+    assert not broken, f"the core's shape (selftest/units.py LAYERS; imports one way, nothing unused): {broken}"
+    # every way of breaking it is found: a relative import, `research.a.x`, import_module, a module LAYERS lacks; an import hidden behind
+    # an attribute of its name; a private name used only by itself or by an unrelated attribute; tuple and annotated assignments
+    planted = {"spec.py": "from . import adopt\nimport research\nimport time\nx = research.cli.y.time\n_a, _b = 1, 2\n",
+               "launch.py": "import importlib\nimportlib.import_module('research.worker')\nfrom research import stray\n"
+                            "def _dead(n):\n    return _dead(n - 1)\n\n_kept: int = 1\n",
+               "worker.py": "from research import launch as lm\nlm._kept\no._b\n"}
+    assert sorted(core_shape(planted)) == sorted([
+        "spec.py imports adopt", "spec.py imports cli", "spec.py: import adopt", "spec.py: import time", "spec.py: _a", "spec.py: _b",
+        "launch.py imports stray, which LAYERS does not list", "launch.py imports worker", "launch.py: import stray",
+        "launch.py: _dead"]), core_shape(planted)
     docs_match()
     for tool, said in (("topic_table.py --selftest", "topic_table selftest passed"), ("code_digest.py selftest", "selftest ok")):
         name, *args = tool.split()
@@ -494,44 +507,65 @@ LAYERS = ("paths", "spec gitio gates records snapcheck index pkgcheck compute", 
 GATE_FILES = ("paths.py", "gates.py", "hook.py", "__init__.py")                 # protected: what they hold is the owner's to change
 
 
-def core_shape(files) -> None:
-    """the core's imports point one way (LAYERS), and nothing is left unused: an import that its module never uses, or a module-level
-    private name (`_x`) that no file of the core uses"""
+def core_modules(tree: ast.AST) -> Tuple[Dict[str, str], List[str]]:
+    """the core modules a file imports: (the name a module is bound to -> the module: `from research import a as b`, `import research.a`,
+    `from . import a`; the modules it reaches otherwise: `from .a import x`, `from research.a import x`, `research.a.x` after `import
+    research`, import_module)"""
+    bound: Dict[str, str] = {}
+    other: List[str] = []
+    plain = any(isinstance(n, ast.Import) and any(a.name == "research" for a in n.names) for n in ast.walk(tree))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ImportFrom) and (n.level or n.module == "research"):
+            if n.module and n.level:                                                    # from .a import x
+                other.append(n.module.split(".")[0])
+            else:
+                bound.update({a.asname or a.name: a.name for a in n.names})
+        elif isinstance(n, ast.ImportFrom) and (n.module or "").startswith("research."):
+            other.append(n.module.split(".")[1])
+        elif isinstance(n, ast.Import):
+            bound.update({a.asname or a.name: a.name.split(".")[1] for a in n.names if a.name.startswith("research.")})
+        elif plain and isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "research":
+            other.append(n.attr)
+        elif isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", "")) == "import_module" and n.args \
+                and isinstance(n.args[0], ast.Constant) and str(n.args[0].value).startswith("research."):
+            other.append(n.args[0].value.split(".")[1])
+    return bound, other
+
+
+def core_shape(texts: Dict[str, str]) -> List[str]:
+    """what breaks the core's shape (file name -> its text): an import against LAYERS (lazy ones and every other way too) or of a module
+    LAYERS does not list; an import its file never uses; a module-level private name (`_x`) used nowhere outside its own definition (in
+    its file, or as `m._x` / `from research.m import _x` elsewhere)"""
     layer = {m: i for i, row in enumerate(LAYERS) for m in row.split()}
-    texts = {os.path.relpath(p, os.path.join(CORE, "research")).replace(os.sep, "/"): open(p, encoding="utf-8").read() for p in files}
     trees = {name: ast.parse(text) for name, text in texts.items()}
-    used_anywhere = {n.attr if isinstance(n, ast.Attribute) else n.id for t in trees.values() for n in ast.walk(t)
-                     if isinstance(n, ast.Attribute) or (isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Store))}
-    up, unused = [], []
+    mods = {name: core_modules(tree) for name, tree in trees.items()}
+    loads = {name: [n for n in ast.walk(tree) if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Store)]
+             for name, tree in trees.items()}
+    reached = {(mods[name][0].get(n.value.id), n.attr) for name, tree in trees.items() for n in ast.walk(tree)
+               if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)}
+    reached |= {(n.module.split(".")[-1], a.name) for tree in trees.values() for n in ast.walk(tree)
+                if isinstance(n, ast.ImportFrom) and n.module for a in n.names}
+    found = []
     for name, tree in trees.items():
-        me = name[:-3]
-        if "/" not in name and name not in GATE_FILES:
-            for node in ast.walk(tree):
-                mods = []
-                if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("research"):
-                    parts = node.module.split(".")
-                    mods = [parts[1]] if len(parts) > 1 else [a.name for a in node.names]
-                elif isinstance(node, ast.Import):
-                    mods = [a.name.split(".")[1] for a in node.names if a.name.startswith("research.")]
-                up += [f"{name} imports {m}" for m in mods if m != me and layer.get(m, -1) >= layer.get(me, -1)]
+        me, top = name[:-3], "/" not in name
+        if top and name not in GATE_FILES:
+            imported = set(mods[name][0].values()) | set(mods[name][1])
+            found += [f"{name} imports {m}, which LAYERS does not list" if m not in layer else f"{name} imports {m}"
+                      for m in sorted(imported - {me}) if m not in layer or layer[m] >= layer.get(me, -1)]
         if name in GATE_FILES:
             continue
-        here = {n.attr if isinstance(n, ast.Attribute) else n.id for n in ast.walk(tree)
-                if isinstance(n, ast.Attribute) or (isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Store))}
-        lines = texts[name].split("\n")
-        for node in ast.walk(tree):
+        lines, used = texts[name].split("\n"), {n.id for n in loads[name]}
+        for node in ast.walk(tree):                                  # an import made only to see that it works says noqa
             if isinstance(node, (ast.Import, ast.ImportFrom)) and getattr(node, "module", "") != "__future__" \
-                    and "noqa" not in lines[node.lineno - 1]:                  # an import made only to see that it works says so
-                unused += [f"{name}: import {a.asname or a.name.split('.')[0]}" for a in node.names
-                           if (a.asname or a.name.split(".")[0]) not in here]
-        if "/" not in name:
-            for node in tree.body:
-                named = node.name if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else \
-                    getattr(node.targets[0], "id", "") if isinstance(node, ast.Assign) else ""
-                if named.startswith("_") and not named.startswith("__") and named not in used_anywhere:
-                    unused.append(f"{name}: {named}")
-    assert not up, f"imports against the layers of the core (selftest/units.py LAYERS): {up}"
-    assert not unused, f"unused in the core: {unused}"
+                    and "noqa" not in lines[node.lineno - 1]:
+                found += [f"{name}: import {b}" for a in node.names for b in [a.asname or a.name.split(".")[0]] if b not in used]
+        for node in tree.body if top else []:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+            named = [node.name] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else \
+                [t.id for target in targets for t in ast.walk(target) if isinstance(t, ast.Name)]
+            found += [f"{name}: {x}" for x in named if x.startswith("_") and not x.startswith("__") and (me, x) not in reached
+                      and not any(n.id == x and not node.lineno <= n.lineno <= node.end_lineno for n in loads[name])]
+    return found
 
 
 def docs_match() -> None:

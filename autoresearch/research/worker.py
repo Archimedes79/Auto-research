@@ -481,8 +481,11 @@ class Worker:
             except Exception as e:                                # noqa: BLE001 - a worker always leaves a record
                 if self.test:                                      # a TEST evaluation never changes the run's own record
                     print(f"TEST evaluation of {self.rid} failed: {type(e).__name__}: {e}", flush=True)
-                else:
-                    self.save(status="failed", error=f"{type(e).__name__}: {e}"[:500], ended=time.strftime("%Y-%m-%d %H:%M:%S"))
+                else:                                              # no step is left "running" (one whose command could not be built)
+                    for s in self.run.get("steps", {}).values():
+                        if s.get("status") == "running":
+                            s["status"] = "failed"
+                    self.save(status="failed", error=f"{type(e).__name__}: {e}"[:500], ended=_now())
                 raise
 
     @staticmethod
@@ -538,7 +541,7 @@ class Worker:
 
     def _test(self) -> int:
         """the TEST evaluation of a finished run: the problem's test steps on its holdout split, once; the run's own record stays as it
-        is"""
+        is. No stop between its steps: `research stop` asks running and queued runs only"""
         if records.exists(self.problem, self.rid, "test.json"):     # before any step: the evaluation step refuses too
             raise ResearchError(f"{self.rid} has a TEST result already: a run's TEST is used once")
         self._prepare()

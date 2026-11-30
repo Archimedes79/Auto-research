@@ -135,7 +135,8 @@ def lost(problem: str, rid: str, run: Dict[str, Any]) -> bool:
 
 
 def recover() -> Dict[str, Any]:
-    """after a reboot: every lost run of every problem started again (`resume`); a problem on hold is named and left as it is"""
+    """after a reboot: every lost run of every problem started again (`resume`); a problem whose runs cannot be resumed is named under
+    "left" with the reason"""
     out: Dict[str, Any] = {"resumed": [], "left": {}}
     base = os.path.join(repo(), "problems")
     for problem in sorted(p for p in os.listdir(base) if os.path.isfile(os.path.join(base, p, "problem.json"))):
@@ -149,7 +150,7 @@ def recover() -> Dict[str, Any]:
 
 
 def _resume(problem: str, runs: Dict[str, Dict[str, Any]], failed: bool = False) -> List[str]:
-    live =[rid for rid, run in runs.items() if worker.worker_alive(problem, rid, run.get("host", ""))]
+    live = [rid for rid, run in runs.items() if worker.worker_alive(problem, rid, run.get("host", ""))]
     if live:                                                     # checked for all before any is touched
         raise ResearchError(f"the worker of {', '.join(live)} still runs (its worker.lock is held): stop it first; nothing was resumed")
     done = []

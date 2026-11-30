@@ -107,7 +107,7 @@ def make_loader(ds, cfg, train, workers=None, generator=None):
     The training loader (train, no generator given) is a trainkit EpochLoader: the order of a pass is a function of (cfg.seed, epoch), so a resumed run
     sees the pass it was in from the batch it stopped at (and the order of a new run is no longer drawn from the global random stream).
     The workers of both outlive one SIGTERM (control.loader_worker_init): a scheduler's preemption signals every process of the job, the trainer stops at its
-    next step boundary."""
+    next step boundary (fit opens the training passes, `evaluate` the validation pass with the SIGTERM held and ends their workers in order)."""
     fn = collate_cached if cfg.feature_cache else collate
     if cfg.seq_len > 1:
         fn = functools.partial(collate_clips, fn=fn)
@@ -211,15 +211,15 @@ def run_clip(model, loss, clip, step_frac, device, cfg, diag=False, train_terms=
 
 def evaluate(model, loss, ema, loader, n_batches, device, cfg, eval_fn=None):
     """Validation loss (and groups) under the EMA weights, decoded like in training (cfg.gap_ego), without the train-only
-    terms; eval_fn(model, loader) -> dict is an optional metrics hook. With clips (seq_len > 1) the state is carried through
+    terms; eval_fn(model, loader) -> dict is an optional metrics hook (a pass of its own opens the loader with control.opened). With clips (seq_len > 1) the state is carried through
     the clip, and the LAST keyframe is also run cold (no memory): total_last_warm / total_last_cold are the same frames with
     and without the carried memory (paired). A batch with a non-finite loss is left out of the mean and counted: the result carries `n` (batches in the mean)
     and `n_skipped` (logged as val.n, val.n_skipped); when none is finite the loss totals are NaN (never 0 or missing: a diverged model must not read as a good
     one)."""
     tot, n, skipped = {}, 0, 0
     with ema.applied(model):
-        with torch.no_grad():
-            for i, item in enumerate(loader):
+        with torch.no_grad(), control.opened(loader) as batches:      # its workers start with SIGTERM held and end with the block
+            for i, item in enumerate(batches):
                 if i >= n_batches:
                     break
                 clip = item if isinstance(item, list) else [item]

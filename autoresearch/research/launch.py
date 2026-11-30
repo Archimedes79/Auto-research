@@ -214,7 +214,7 @@ def check(problem: str, exp_id: str) -> Dict[str, Any]:
                 experiment_dir(problem, arm["from"].split(".")[0])
             except ResearchError as e:
                 errors.append(f"arm {name}: {e}")
-    tag =f"{p['tag_prefix']}/{exp_id}"
+    tag = f"{p['tag_prefix']}/{exp_id}"
     commit = gitio.tag_commit(repo(), tag)
     if commit:
         try:
@@ -290,7 +290,7 @@ def start(problem: str, exp_id: str, arms: Optional[Sequence[str]] = None, seeds
                                                     "steps": {s: {"status": "pending"} for s in spec.steps_of(card, p)},
                                                     "status": "queued", "created": time.strftime("%Y-%m-%d %H:%M:%S")})
         started.append(rid)
-    for rid in started if spawn else []:                         # every record first: a run that needs another finds it queued, not missing
+    for rid in started if spawn else []:                         # every record first, then the workers
         spawn_worker(problem, rid)
     return {"tag": c["tag"], "commit": commit[:12], "started": started, "skipped": skipped}
 

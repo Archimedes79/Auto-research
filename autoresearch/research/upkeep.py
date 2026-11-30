@@ -6,9 +6,9 @@ tests    the problem's own tests (problem.json "tests", with --all also "tests_s
          no "Traceback (most recent call last)" in the output (a script can die with exit 0 behind a wrapper, so a test that prints an
          expected traceback fails); past the timeout the test and all it started are killed; after any change of the problem's code.
          Once a champion is registered, also (champions.checks): the base config against its recipe
-py      python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
+py       python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
          with -P
-anchor  a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out?
+anchor   a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out?
          (the champion's check after any change of the problem's code; research/anchor.py does the work with the problem's interpreter)
 compare  two finished runs side by side: the paired scene bootstrap of the score and the guards (a diagnostic, never a verdict)
 clean    the run folders that nothing needs any more (hard rule 5, D154; their records stay in git). `clean <p>` writes the list (run ids,

@@ -95,7 +95,7 @@ def rule_changes(commit: str) -> List[str]:
 def judge_code() -> Dict[str, Any]:
     """the code of a verdict, recorded in it: the files that run from the working tree while judging (the rule, the card and problem
     readers, the snapshot's unpacking) with one hash (12 hex), and the hash of the rule alone; compute.py and the bootstrap run from the
-    snapshot (and so does a rule script), whose commit the verdict records already"""
+    snapshot, whose commit the verdict records already"""
     h = hashlib.sha256()
     for f in JUDGE_FILES:
         with open(os.path.join(CORE, f), "rb") as fh:

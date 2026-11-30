@@ -97,6 +97,51 @@ child.start()
 print("ready", flush=True)
 time.sleep(float(sys.argv[3]))
 """
+SLOW_START = """import os, signal, sys, tempfile, time
+sys.path.insert(0, sys.argv[1])
+import torch
+from trainkit import control
+def slow_init(worker_id):                  # a worker that takes a moment to start before the stop protocol's init
+    time.sleep(1.5)
+    control.loader_worker_init(worker_id)
+control.clear_stale(tempfile.mkdtemp())
+loader = torch.utils.data.DataLoader(list(range(16)), batch_size=2, num_workers=2, worker_init_fn=slow_init)
+with control.opened(loader) as batches:
+    time.sleep(0.3)
+    os.killpg(0, signal.SIGTERM)           # the scheduler's preemption while the workers start
+    n = sum(1 for _ in batches)
+print(n, control.stop_requested("/nonexistent") is not None, flush=True)
+"""
+BROKEN_SAMPLE = """import sys, tempfile
+sys.path.insert(0, sys.argv[1])
+import torch
+from trainkit import control
+class Broken(torch.utils.data.Dataset):
+    def __len__(self):
+        return 64
+    def __getitem__(self, i):
+        if i == 9:
+            raise ValueError("a broken sample")
+        return torch.zeros(2)
+control.clear_stale(tempfile.mkdtemp())
+for _ in torch.utils.data.DataLoader(Broken(), batch_size=2, num_workers=2, worker_init_fn=control.loader_worker_init):
+    pass
+"""
+FORKED = """import os, signal, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+from trainkit import control
+control.clear_stale(tempfile.mkdtemp())
+pid = os.fork()
+if pid == 0:
+    os._exit(0 if signal.getsignal(signal.SIGTERM) == signal.SIG_DFL else 3)
+print(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]), flush=True)
+"""
+
+
+def _script(code, *args):
+    """a script in a session of its own (a group SIGTERM reaches only it and its children)"""
+    return subprocess.Popen([sys.executable, "-c", code, HERE, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
 
 
 def _trainer(tmp, name, workers, steps):
@@ -131,6 +176,17 @@ def sigterm_cases(tmp):
               f"checkpoint and exit 75 (exit {code}) {err[-300:]}")
     code, err = _ended(_trainer(tmp, "term_end", "persistent", 30), 60)
     check(code == 0, f"stop: a trainer whose loader workers outlive one SIGTERM ends at its normal end without waiting for them (exit {code}) {err[-300:]}")
+    proc = _script(SLOW_START)
+    code, err = _ended(proc, 60)
+    said = proc.stdout.read().split()
+    check(code == 0 and said == ["8", "True"], f"stop: a group SIGTERM while a pass opened with control.opened starts its workers: every batch "
+                                               f"arrives and the trainer has its stop request (exit {code}, {said}) {err[-300:]}")
+    code, err = _ended(_script(BROKEN_SAMPLE), 60)
+    check(code == 1 and "a broken sample" in err, f"stop: a loader worker's error ends the trainer, whose exit does not wait for ever on "
+                                                    f"the workers that take one SIGTERM (exit {code})")
+    proc = _script(FORKED)
+    code, _ = _ended(proc, 30)
+    check(code == 0 and proc.stdout.read().split() == ["0"], "stop: a child the trainer forks has the default SIGTERM action at once")
     outside = os.path.join(tmp, "outside")
     os.makedirs(outside)
 

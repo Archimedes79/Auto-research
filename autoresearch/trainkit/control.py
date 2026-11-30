@@ -7,19 +7,26 @@
               stop_requested(run_dir)            at every step boundary: the reason (a string, maybe empty) or None
               mark_stopped(run_dir, step, why)   after saving a checkpoint; the trainer then exits with EXIT_STOPPED
     loader:   loader_worker_init                 worker_init_fn of a data loader: its workers outlive one SIGTERM, as a scheduler that
-                                                 preempts a job signals every process of it; the trainer reaches its step boundary
-              sigterm_held()                     SIGTERM held back while a loader starts its workers (`fit` opens every pass in it): a
-                                                 worker gets it only once loader_worker_init has run
-              close_loader(iterator)             the loader's workers ended in order (`fit` does it at its end, its stop and an error), so
-                                                 the exit never has to terminate them: a worker that took one SIGTERM would hold it up
+                                                 preempts a job signals every process of it; the trainer reaches its step boundary. A
+                                                 problem's own worker_init_fn calls it (else its workers keep SIGTERM blocked)
+              opened(loader)                     `with opened(loader) as batches:` one pass (an evaluation): its workers start with SIGTERM
+                                                 held (sigterm_held) and end in order when the block ends (close_loader); `fit` does both
+                                                 for its own passes
+              sigterm_held()                     SIGTERM held back while a loader starts its workers: a worker gets it only once
+                                                 loader_worker_init has run (two SIGTERMs inside the hold arrive as one)
+              close_loader(iterator)             the loader's workers ended in order, so the exit never has to terminate them
 
 The exit code is not 0 on purpose: only exit code 0 counts as "finished correctly" (the worker's run.json) and a stopped run must not. This module is the one
 place that implements the contract. A CONTROL written before the trainer's start is moved aside as stale. A second SIGTERM, or a SIGKILL,
 ends the trainer at once (a phase without step boundaries, an evaluation after the fit, never stops by itself). Any other process the
-trainer forks keeps the default SIGTERM action.
+trainer forks gets the default SIGTERM action back; a loader worker left alive at the trainer's exit (an evaluation that raised before its
+loader was closed) is killed then, since the one SIGTERM of multiprocessing's exit would not end it and its join would wait for ever.
 """
+import atexit
 import contextlib
 import json
+import multiprocessing
+import multiprocessing.util  # noqa: F401 - its exit function is registered before _end_children, so it runs after it
 import os
 import signal
 import threading
@@ -37,6 +44,29 @@ def _on_sigterm(signum, frame):
         os.kill(os.getpid(), signum)
         return
     _SIGNALLED.append(signum)
+
+
+def _default_in_child():
+    """a forked child gets the default SIGTERM action back at once (one stuck in C code still dies of it); a loader worker takes SIGTERM
+    again in loader_worker_init"""
+    if signal.getsignal(signal.SIGTERM) is _on_sigterm:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def _end_children():
+    """at the exit of the process that took SIGTERM: daemon children still alive (loader workers that would ignore the exit's SIGTERM)
+    are killed, all of them before the first join (torch's SIGCHLD handler, which raises on a worker's death, is put aside first)"""
+    left = [c for c in multiprocessing.active_children() if c.daemon] if os.getpid() in _OWNER else []
+    if left:
+        signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+        for child in left:
+            child.kill()
+        for child in left:
+            child.join(10)
+
+
+os.register_at_fork(after_in_child=_default_in_child)
+atexit.register(_end_children)
 
 
 def _take_sigterm():
@@ -61,11 +91,11 @@ def sigterm_held():
     if threading.current_thread() is not threading.main_thread():
         yield
         return
-    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
     try:
         yield
     finally:
-        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
 def close_loader(iterator):
@@ -73,6 +103,18 @@ def close_loader(iterator):
     shut = getattr(iterator, "_shutdown_workers", None)
     if callable(shut):
         shut()
+
+
+@contextlib.contextmanager
+def opened(loader):
+    """one pass over a data loader whose workers take SIGTERM (loader_worker_init): they start with it held and end in order when the
+    block ends, by its end, a break or an error"""
+    with sigterm_held():
+        batches = iter(loader)
+    try:
+        yield batches
+    finally:
+        close_loader(batches)
 
 
 def request_stop(run_dir, reason=""):
