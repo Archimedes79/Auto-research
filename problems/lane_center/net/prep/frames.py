@@ -2,7 +2,7 @@
 normalisation (D152 follow-up: moved here from the reference chain, which reads the same functions: training/data/p8_lib.py, p16_data.py).
 
     D                      the folder of the cached features, token lists, poses and graphs (WSL home; data/README.md)
-    cache(name, part)      a stored per-part file, read once: gt | rt (route) | sd | rpts | poses | src (the perceived-graph cache of the reference chain)
+    cache(name, part)      a stored per-part file, read once: gt | src (the perceived-graph cache of the reference chain)
     load_src(src)          cache("src", src)
     norm_stats()           (mean, std) of the feature channels
     Frames(split, ks)      "train" | "val_clean" | "test_clean": part, rows, ks, mean, std and gt (the GT graphs of the part, read on first use)
@@ -30,15 +30,6 @@ def cache(name, part):
     if key not in _C:
         if name == "gt":
             _C[key] = pickle.load(open(f"{D}/graph_gt_{part}.pkl", "rb"))
-        elif name == "rt":
-            _C[key] = pickle.load(open(f"{D}/route_gt_{part}.pkl", "rb"))
-        elif name == "sd":
-            _C[key] = pickle.load(open(f"{D}/sd_{part}.pkl", "rb"))
-        elif name == "rpts":
-            _C[key] = pickle.load(open(f"{D}/route_pts_{part}.pkl", "rb"))
-        elif name == "poses":
-            z = np.load(f"{D}/poses_{part}.npz")
-            _C[key] = {k: z[k] for k in z.files}
         elif name == "src":
             _C[key] = pickle.load(open(f"{D}/p8/{part}.pkl", "rb"))
     return _C[key]

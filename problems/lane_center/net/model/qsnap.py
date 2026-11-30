@@ -1,5 +1,5 @@
-"""The map snap of the tokens: the position and the direction of every token moved softly onto the dense centre-line map of the pyramid, before the token head
-reads them (off unless a run's args hold `token_snap`; no parameter).
+"""The map snap: the position and the direction of a token moved softly onto the dense centre-line map of the pyramid; no parameter. The network applies it to
+the nodes it delivers (a run whose args hold `output_snap`, `lane_net.LaneNet.delivered`: the head reads the tokens unmoved).
 
     pos, dirv = snap(pos, dirv, centre1, cfg)          # pos (B, K, 2) m, dirv (B, K, 2) unit, centre1 (B, >= 5, N, N) raw; cfg: KEYS
 

@@ -50,8 +50,7 @@ def main(argv=None):
     frames, meta = PR.live_dump(ns, r["ck"], r["kw"], r["ds"], idx, "cuda", BP.RUNS)
     # the measurement of the step: a time per frame (never equal), memory, parameters
     assert all(np.isfinite(f.pop("ms")) for f in frames) and meta["cost"]["peak_MB"] > 0 and meta["cost"]["params_M"] > 2, meta.get("cost")
-    older = sorted({k for old in r["fr"][:a.n] for k in old} - set(frames[0]) - {"ms"})         # fields of removed diagnostics that an older dump still holds
-    assert all(set(f) <= set(old) for f, old in zip(frames, r["fr"])), "a record holds a field the stored dump lacks"
+    assert all(set(f) == set(old) - {"ms"} for f, old in zip(frames, r["fr"])), "a record's fields are not the stored dump's"
     bad = [j for j, (f, old) in enumerate(zip(frames, r["fr"])) if not all(same(f[k], old[k]) for k in f)]
     fields = sorted({k for j in bad for k in frames[j] if not same(frames[j][k], r["fr"][j][k])})
     d = RO.Decode(**cfg["decode"])
@@ -59,7 +58,7 @@ def main(argv=None):
     got = [RO.graph(f["tokens_np"], f, f["tokens_np"]["valid"], d) for f in frames]
     g_bad = [j for j, (p, q) in enumerate(zip(got, want)) if not (same(p["nodes"], q["nodes"]) and same({k: v for k, v in p["links"].items() if v is not None}, {k: v for k, v in q["links"].items() if v is not None}))]
     print(f"{a.run}: {len(frames)} VAL frames through LaneNet in the predict batching: records equal to the stored dump on {len(frames) - len(bad)}"
-          + (f" (differing fields {fields}, frames {bad[:8]})" if bad else "") + (f" (the stored dump also holds {older}: fields of removed diagnostics)" if older else "")
+          + (f" (differing fields {fields}, frames {bad[:8]})" if bad else "")
           + f", tokens equal to the cache on {meta['tokens_exact_frames']} (the stored dump: tokens_exact {r['meta']['tokens_exact']}); graphs at the decode {dict(d._asdict())} equal on {len(got) - len(g_bad)}; "
           f"{sum(len(p['nodes']['e']) for p in want)} nodes, {sum(len(p['links']['src']) for p in want)} links")
     net = PR.live_source(os.path.join(BP.RUNS, a.run, "model.pt"), r["ck"], r["kw"], r["ds"].K)[0].to("cuda")

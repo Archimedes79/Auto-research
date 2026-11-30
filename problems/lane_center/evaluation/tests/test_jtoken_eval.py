@@ -5,7 +5,7 @@
 
 decode_variant (the defaults = the record decode, thresholds and the none gate by hand, monotone), decode_perclass (E375 link_thr_long: None = one threshold,
 each class threshold moves only its class, the class = the token chord; textual mutants), sweep (the per-class grid, the only one: 36 cells, counts monotone per
-class, one row = a direct scoring; the removed commands and options are refused), keep_rule (a node is kept at p_none 0.49 and not at 0.50, e = 1 - p_none, the
+class, one row = a direct scoring; --split required), keep_rule (a node is kept at p_none 0.49 and not at 0.50, e = 1 - p_none, the
 links of a dropped node go), decode_fork (rec keeps both branches of a fork; the none slot wins when the branches are weak), dump_roundtrip (a real head
 forward: the dump holds exactly the decode of `jtoken`, the candidate list, the keep mask), writer_no_gt (the prediction is made from the tokens only: mutants
 that put a GT section, a GT flag, a GT position or an extra GT field into the writer are caught by `check_writer`; the dump frame and `frame_prediction` have no
@@ -494,14 +494,8 @@ def test_sweep():
         toks = [DU.open_cache("val", 0)[i]["tokens_np"] for i in range(3)]
         d, planted = _plant_pnone(os.path.join(runs, "h", "token_val_n3.pkl"), toks)
         sw = ["sweep", "--run", "h", "--seed", "0"]
-        gone = (["ensemble", "--runs", "h,g", "--seed", "0"], ["anatomy", "--run", "h", "--seed", "0"],
-                ["live-diff", "--run", "h", "--seed", "0", "--against", "g"], ["check-layer1", "--seed", "0"],
-                # the diagnostics of closed cards (tag v1)
-                ["score", "--run", "h", "--seed", "0", "--argmax"], ["dump", "--run", "h", "--seed", "0", "--drop", "0.17"],
-                ["score", "--run", "h", "--seed", "0", "--drop-seed", "1"])
-        for bad in (sw + ["--max", "3"], sw + ["--split", "val", "--grid", "default"], ["ctl", "--seed", "0", "--ident", "e292_a"],
-                    ["fixture", "--seed", "0", "--split", "val"], ["check-parity", "--run", "h", "--seed", "0"]) + gone:
-            # --split is required; the 24-cell grid and the commands ctl / fixture / check-parity are gone (D117; argparse exits)
+        for bad in (sw + ["--max", "3"], sw + ["--split", "val", "--grid", "default"]):
+            # --split is required; the per-class grid is the only one (argparse exits)
             try:
                 E.parse_args(bad)
             except SystemExit:
@@ -550,7 +544,7 @@ def test_sweep():
         added_s, added_l = (n_short(pcell[(0.1, 0.3, 0.6)]) - n_short(pcell[(0.3, 0.3, 0.6)]), n_long(pcell[(0.3, 0.05, 0.6)]) - n_long(pcell[(0.3, 0.3, 0.6)]))
         assert added_s > 0 and added_l > 0 and len({r["topo_F1"] for r in prow}) > 1, (added_s, added_l)
         must_fail(E.sweep, E.parse_args(["sweep", "--run", "h", "--seed", "0", "--split", "val", "--max", "3", "--grid", "perclass"]), runs, out)
-        print(f"sweep: the per-class grid (36 cells, the only one: no --grid gives it, 'default' refused; the removed commands ctl / fixture / check-parity / ensemble / anatomy / live-diff / check-layer1 and the options --argmax / --drop refused) on 3 frames of an untrained head with {planted} planted p_none in [0.5, 0.7), the rows and keys of before, a lower short / long threshold "
+        print(f"sweep: the per-class grid (36 cells, the only one: no --grid gives it, 'default' refused) on 3 frames of an untrained head with {planted} planted p_none in [0.5, 0.7), the rows and keys of before, a lower short / long threshold "
               f"adds links of its class only (keep 0.6: short 0.1 adds {added_s}, long 0.05 adds {added_l}), kept nodes rise strictly with the keep threshold, --split required, the file names every / max / steps / the dump's sha256, "
               f"never overwritten, junction numbers per row (one row = a direct scoring: {jn[0]:.0f} predicted junction points, long-link P / R): ok")
 

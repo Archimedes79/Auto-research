@@ -67,7 +67,7 @@ MUTANTS = [
     ("the frames are not logged", "        if i <= FRAMES_LOGGED:\n", "        if False:\n"),
     ("a resume is not flagged", "        if st[\"last\"] is None and i > 1:\n", "        if False:\n"),
     ("a roll-back is not flagged", "        elif st[\"last\"] is not None and i <= st[\"last\"]:\n", "        elif False:\n"),
-    ("the record is not checkpointed", "    def get_extra_state(self):\n        return {k: list(v) for k, v in self.rec.items()}", "    def get_extra_state(self):\n        return dict(b=[], h=[], overflow=[])"),
+    ("the record is not checkpointed", "    def get_extra_state(self):\n        return {k: list(v) for k, v in self.rec.items()}", "    def get_extra_state(self):\n        return dict(b=[], h=[], overflow=[], cov=[], nact=[])"),
     ("model.pt holds the start B'", "b_state=joint.b.state_dict(), b_args=b_args", "b_state=start, b_args=b_args"),
     ("the export does not check the frozen tensors", "        assert not moved, f\"model.pt: B''s", "        assert True, f\"model.pt: B''s"),
     ("an export failure keeps .done", "            os.replace(run.path(\".done\"), run.path(\".done.FALSE\"))", "            pass"),
@@ -86,17 +86,11 @@ MUTANTS = [
     ("a stored run of a removed option is resumed", "        LN.check_removed(c.get(\"args\") or {}, folder)\n", ""),
     ("the removed arm b (--train-nodes 1 --live-inputs 0) is accepted", "    assert a.live_inputs or not a.train_nodes,", "    assert True,"),
     ("a config of before E393 does not resume", "RECIPE_DEFAULTS.get(k, LN.ARCH_DEFAULTS.get(k))", "LN.ARCH_DEFAULTS.get(k)"),
-    ("the recipe lacks the E393 keys", ",\n          \"b_state_from\", \"b_state_sha256\", \"train_pyr\", \"pyr_lr_mult\", \"output_layers\")", ",\n          \"output_layers\")"),
-    ("the recipe lacks the output layers (E425)", "\"pyr_lr_mult\", \"output_layers\")", "\"pyr_lr_mult\")"),
-    ("the output layers are not passed to the head (E425)", "**(LN.JK.OUTPUT_LAYERS[a.output_layers] if a.output_layers else {}), ", ""),
+    ("the recipe lacks the E393 keys", "\"lr\",\n          \"b_state_from\", \"b_state_sha256\", \"train_pyr\", \"pyr_lr_mult\",\n", "\"lr\",\n"),
     ("the start state is not loaded (E393)", "        joint.b.load_state_dict(LN.load_checkpoint(p)[\"b_state\"])\n", "        pass\n"),
     ("the start run's base B' file is not checked (E393)", "        assert s[\"args\"].get(\"b_sha256\") == b_sha,", "        assert True,"),
     ("the start file is not re-checked at the build (E393)", "        assert BP.file_sha256(p) == args[\"b_state_sha256\"],", "        assert True,"),
     ("the pyramid trains in every arm with a node head (E393)", "train_pyr=bool(args.get(\"train_pyr\")),", "train_pyr=bool(args[\"train_nodes\"]),"),
-    ("the training thinning is not applied", "            tk = QTH.random_thin(tk, b[\"token\"], thin, args[\"head_seed\"], i)\n", "            pass\n"),
-    ("the thinned labels are not bridged", "                tables = LLD.assigned_tables(LLD.host_tokens(tk), b[\"table\"], m.K)", "                tables = b[\"table\"]"),
-    ("the training thinning draws the same in every step", "thin, args[\"head_seed\"], i)", "thin, args[\"head_seed\"], 0)"),
-    ("the reachability loss is not added", "            loss = loss + reach * loss_r\n", "            pass\n"),
     ("the assignment loss does not reach the loss (D172)", "            loss = loss + loss_a\n", "            pass\n"),
     ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
     ("the curve loss does not reach the loss (D177)", "            loss = loss + curve_w * loss_c\n", "            pass\n"),
@@ -106,7 +100,6 @@ MUTANTS = [
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
-    ("the recipe lacks the thinning", "(\"thin_max\", \"token_nms\",", "(\"token_nms\","),
     ("the delivered step is lost in the model", "kept = dict(args, token_nms=args[\"deliver_nms\"]) if args.get(\"deliver_nms\") else args", "kept = args"),
     ("the delivered step trains", "nms=args.get(\"token_nms\"), out_snap", "nms=args.get(\"token_nms\") or args.get(\"deliver_nms\"), out_snap"),
     ("both close-token options are accepted", "    assert not (a.token_nms and a.deliver_nms),", "    assert True,"),
@@ -120,78 +113,6 @@ MUTANTS = [
     ("a skipped step leaves no NaN in cov / nact (E393)", "            for k in (\"b\", \"h\", \"cov\", \"nact\"):\n", "            for k in (\"b\", \"h\"):\n"),
     ("--train-pyr is accepted without a trained node head (E393)", "    assert not a.train_pyr or a.train_nodes,", "    assert True,"),
 ]
-
-
-def _reach_by_hand():
-    """`reach.reach_loss` on a hand-made frame: a straight lane of tokens 0 - 5 (their own nodes) with a stop line at node 2 and its exit at node 3, a second
-    exit at node 6 (tokens 6 - 8 beside the lane) that the truth does not connect: source 0, targets 5 and 8"""
-    import numpy as np
-    import torch
-    from lane_center.net.loss import reach as LR
-    K = 9
-    pos = np.array([[2.0 * i, 0.0] for i in range(6)] + [[6.0, 4.0], [8.0, 4.0], [10.0, 4.0]])
-    flags = np.zeros((K, 8), bool)
-    flags[2, LR.STOP] = flags[3, LR.EXIT] = flags[6, LR.EXIT] = True
-    table = TLN.toy_table(pos, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)], [False] * 7, flags)
-    tn = dict(pos=pos, dirv=np.tile([1.0, 0.0], (K, 1)), valid=np.ones(K, bool))
-    batch = dict(tokens_np=[tn])
-    a, fl = LLD.assigned_graph(tn, table, K)
-    assert np.array_equal(fl, flags) and sorted(zip(*np.nonzero(a))) == [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (6, 7), (7, 8)]
-    src, tgt, con, off = LR.truth(a, fl, ~np.eye(K, dtype=bool), 12)
-    assert src.tolist() == [0] and tgt.tolist() == [5, 8] and con.tolist() == [[True, False]] and off.tolist() == [[False, True]], (src, tgt, con, off)
-    assert np.flatnonzero(LR.steps(a.T, 2, 5)).tolist() == [0], "a chain that ends earlier gives its end"
-    cut = ~np.eye(K, dtype=bool)
-    cut[3, 4] = False
-    _, _, con_, off_ = LR.truth(a, fl, cut, 12)
-    assert not con_.any() and off_.tolist() == [[False, True]], "a pair connected only over a cut link is neither"
-    half = dict(tn, pos=np.delete(pos, 4, 0), dirv=tn["dirv"][:8], valid=tn["valid"][:8])
-    a2, _ = LLD.assigned_graph(half, table, 8)
-    assert bool(a2[3, 4]), "a node without a token is bridged"
-    cand = torch.zeros(1, 2, K, K, dtype=torch.bool)
-    cand[:, 0] = ~torch.eye(K, dtype=torch.bool)
-
-    def out_of(links, c=cand):
-        z = torch.full((1, 2, K, K + 1), -14.0)
-        z[..., K] = 0.0                                                      # none, unless a link says otherwise
-        for k, i, j, v in links:
-            z[0, k, i, j] = v
-        z = z.requires_grad_(True)
-        lp = torch.cat([z[..., :K].masked_fill(~c, -1e4), z[..., K:]], -1).log_softmax(-1)
-        return dict(logp=lp, cand=c), z
-
-    way = [(0, 0, 1, 9.0), (0, 1, 2, 9.0), (0, 3, 4, 9.0), (0, 4, 5, 9.0), (0, 6, 7, 9.0), (0, 7, 8, 9.0)]
-    good, bad = out_of(way + [(0, 2, 3, 9.0)]), out_of(way + [(0, 2, 3, 5.0), (0, 2, 6, 9.0)])
-    (lg, ig), (lb, ib) = (LR.reach_loss(o, batch, [table]) for o, _ in (good, bad))
-    assert ig["pairs"] == 1 and ig["reach_hit"] > 0.95 and ig["reach_false"] < 0.02 and float(lg) < 0.1, ig
-    assert ib["reach_hit"] < 0.05 and ib["reach_false"] > 0.9 and float(lb) > 5.0, ib
-    lb.backward()
-    g = bad[1].grad[0, 0]
-    assert float(g[2, 6]) > 0 and float(g[2, 3]) < 0 and float(g[3, 4]) < 0, "the loss lowers the wrong turn and raises the way through the junction"
-    two = cand.clone()
-    two[0, 0, 2, 6], two[0, 1, 2, 6] = False, True                           # the wrong turn as a link of the other class: a fork that splits nothing
-    both = out_of(way + [(0, 2, 3, 9.0), (1, 2, 6, 9.0)], two)
-    i2 = LR.reach_loss(both[0], batch, [table])[1]
-    assert i2["reach_hit"] > 0.95 and i2["reach_false"] > 0.95, ("a fork keeps both branches", i2)
-    l0, i0 = LR.reach_loss(good[0], batch, [TLN.toy_table(pos, [(0, 1)], [False])])
-    assert float(l0) == 0.0 and i0["pairs"] == 0.0, "a frame without a junction adds nothing"
-
-
-def _bridge_by_hand():
-    """`lane_live_data.assigned_tables`: a chain of four nodes 2 m apart; token 0 between the first two (assigned the first), token 1 at the third. The
-    plain labels give token 0 no successor (the second node is within its reach, but it has no token of its own); contracted, token 0 leads to token 1"""
-    import numpy as np
-    import torch
-    K = 3
-    pos = torch.tensor([[[0.9, 0.0], [4.0, 0.0], [20.0, 0.0]]])
-    tk = dict(pos=pos, dirv=torch.tensor([[[1.0, 0.0]] * 3]), valid=torch.tensor([[True, True, False]]), e_p=torch.tensor([[0.9, 0.8, 0.0]]), cell=torch.zeros(1, 3, dtype=torch.int16),
-              flags_p=torch.zeros(1, 3, 8), s_p=torch.zeros(1, 3))
-    table = TLN.toy_table([[0.0, 0.0], [2.0, 0.0], [4.0, 0.0], [6.0, 0.0]], [(0, 1), (1, 2), (2, 3)], [False, False, False])
-    plain = LLD.label_batch(tk, [table], ["a"], [0], K)[0]
-    assert not bool(plain["y"][0, 0].any()), "the case no longer shows the false end"
-    sub = LLD.assigned_tables(LLD.host_tokens(tk), [table], K)
-    assert sub[0]["pos"][:, 0].tolist() == [0.0, 4.0] and len(sub[0]["src"]) == 1, sub
-    got = LLD.label_batch(tk, sub, ["a"], [0], K)[0]
-    assert np.flatnonzero(got["y"][0, 0].numpy()).tolist() == [1] and not bool(got["y"][0, 1].any()), got["y"]
 
 
 def load_b(run, tmp):
@@ -314,7 +235,7 @@ def rules(T):
     import numpy as np
     import torch
     nan = float("nan")
-    rec = lambda b, h=None, ov=(): dict(b=list(b), h=list(h if h is not None else [1.0] * len(b)), overflow=list(ov))  # noqa: E731
+    rec = lambda b, h=None, ov=(): dict(b=list(b), h=list(h if h is not None else [1.0] * len(b)), overflow=list(ov), cov=[], nact=[])  # noqa: E731
     says = lambda v, text: v is not None and text in v  # noqa: E731
     assert T.verdict(rec([1.0] * 99, ov=range(5)), True) is None, "overflow: judged from step 100 on"
     assert T.verdict(rec([1.0] * 100, ov=[3]), True) is None and says(T.verdict(rec([1.0] * 100, ov=[3, 4]), True), "LabelOverflow"), "overflow: 2 of 100 > 1 %"
@@ -335,7 +256,6 @@ def rules(T):
         assert says(T.verdict(cv([0.98] * 199 + [nan] + [0.9] * 199 + [nan]), br), "coverage fell"), "coverage: a NaN step is left out"
         assert T.verdict(cv([0.9] * 400, [445.0] * 200 + [556.0] * 200), br) is None and says(T.verdict(cv([0.9] * 400, [445.0] * 200 + [556.5] * 200), br), "token set blew up"), "active cells: above 1.25 x the start mean (S4's start ~445, uncapped: above K 512)"
         assert T.verdict(cv([0.9] * 400, [445.0] * 200 + [200.0] * 200), br) is None, "active cells: a fall is no kill"
-    assert T.verdict(dict(rec([1.0] * 200 + [2.0] * 50)), False) is None and T.verdict(rec([1.0] * 250), True) is None, "a record of before cov / nact (no keys): judged without them"
     assert T.COV_DROP == 0.95 and T.NACT_RISE == 1.25
     # AdamW's step, by hand, against torch's (weight decay 0): the first step (no state) and the second
     p = torch.tensor([0.3, -1.2, 2.0], requires_grad=True)
@@ -635,8 +555,8 @@ def runs(T, w, tmp):
     T.check_start(cfg, folder)
     ch = dict(seed=lambda v: v + 1, head_run=lambda v: v + "x", head_sha256=lambda v: "0" * 64, b_run=lambda v: v + "x", b_sha256=lambda v: "0" * 64, train_nodes=lambda v: 1 - v, live_inputs=lambda v: 1 - v, b_weight=lambda v: v * 2,
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
-              b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2, output_layers=lambda v: "soft_output",
-              thin_max=lambda v: v + 1.0, token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0}, reach_weight=lambda v: v + 1.0, pix=lambda v: v + 16,
+              b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2,
+              token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0},
               deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
               curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link")
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
@@ -651,43 +571,22 @@ def runs(T, w, tmp):
             T.check_start(cfg, os.path.join(tmp, "oldcfg"))
         else:
             refuses(lambda: T.check_start(cfg, os.path.join(tmp, "oldcfg")), why)
-    # E425: --output-layers trains the head WITH the soft output layers in its forward: two steps, finite losses, another first loss than without them, and the model keeps the layers' settings (build_head builds them)
-    from lane_center.net.model import jtoken as JK
-    with Built(T, [w["B"]]):
-        T.train(T.parse_args(cli(w, "ol", 1, steps=2, extra=["--output-layers", "soft_output"])), runs=tmp, ckpt_every=500)
-    m_ol = torch.load(os.path.join(tmp, "ol", "model.pt"), weights_only=False)
-    layers = JK.OUTPUT_LAYERS["soft_output"]
-    assert m_ol["args"]["output_layers"] == "soft_output" and all(m_ol["args"].get(k) == v for k, v in layers.items()), m_ol["args"]
-    assert all(math.isfinite(x) for x in m_ol["rec"]["h"]) and m_ol["rec"]["h"][0] != a_["rec"]["h"][0], ("the loss is read after the layers", m_ol["rec"]["h"], a_["rec"]["h"])
-    head = LN.build_head(m_ol["args"])
-    assert head.skip == layers["skip_suppress"] and head.gap == layers["close_gaps"] and head.fork == layers["fork_gate"] and head.refine == layers["refine_positions"]
-    # steps 2 - 4: the thinning, the close-token step, the output snap and the reachability loss through two steps: finite, another run than without them,
-    # the thinning draws per step, the model keeps the settings (`from_checkpoint` builds them)
+    # the close-token step in the training and the output snap through two steps: the step runs in the forward, finite losses, the model keeps the
+    # settings (`from_checkpoint` builds them). The toy's tokens lie about 1.9 m apart, so the step takes none here (its effect: test_lane_net)
     from lane_center.net.model import qsnap as QS
     from lane_center.net.model import qthin as QTH
-    seen, calls = [], dict(nms=0, bridge=0)
-    real_thin, real_nms, real_bridge, real_reach = QTH.random_thin, QTH.soft_nms, LLD.assigned_tables, T.LR.reach_loss
-    QTH.random_thin = lambda tk, token, rmax, seed, step: seen.append((rmax, seed, step, int(tk["valid"].sum()))) or real_thin(tk, token, rmax, seed, step)
-    QTH.soft_nms = lambda tk, cfg: calls.__setitem__("nms", calls["nms"] + 1) or real_nms(tk, cfg)
-    LLD.assigned_tables = lambda tn, tables, K: calls.__setitem__("bridge", calls["bridge"] + 1) or real_bridge(tn, tables, K)
-    # a path loss of exactly 7 that carries the graph: the toy tables have no junction, so its share of the step's loss is read from the log
-    T.LR.reach_loss = lambda out, lb, tables: (out["logp"].sum() * 0.0 + 7.0, real_reach(out, lb, tables)[1])
+    calls, real_nms = [], QTH.soft_nms
+    QTH.soft_nms = lambda tk, cfg: calls.append(1) or real_nms(tk, cfg)
     try:
         with Built(T, [w["B"]]):
-            T.train(T.parse_args(cli(w, "st4", 1, steps=2, extra=["--thin-max", "3.0", "--token-nms", "dir14", "--output-snap", "map", "--reach-weight", "1.0"])), runs=tmp, ckpt_every=500)
+            T.train(T.parse_args(cli(w, "st4", 1, steps=2, extra=["--token-nms", "dir14", "--output-snap", "map"])), runs=tmp, ckpt_every=500)
     finally:
-        QTH.random_thin, QTH.soft_nms, LLD.assigned_tables, T.LR.reach_loss = real_thin, real_nms, real_bridge, real_reach
-    assert calls["bridge"] == 2 and calls["nms"] >= 2, ("the labels of every thinned step are bridged, the network runs the close-token step", calls)
+        QTH.soft_nms = real_nms
     m4 = torch.load(os.path.join(tmp, "st4", "model.pt"), weights_only=False)
-    assert [s[:3] for s in seen] == [(3.0, m4["args"]["head_seed"], 1), (3.0, m4["args"]["head_seed"], 2)], ("the thinning of every step", seen)
-    assert all(math.isfinite(x) for x in m4["rec"]["h"]) and m4["rec"]["h"][0] != a_["rec"]["h"][0], (m4["rec"]["h"], a_["rec"]["h"])
-    rows = [json.loads(x) for x in open(os.path.join(tmp, "st4", "log.jsonl"))]
-    assert "reach_pos" in rows[-1] and "pairs" in rows[-1], rows[-1]
-    r, rec = rows[-1], m4["rec"]                                           # total = the mean loss of both steps, rec = the head and B' loss of each
-    want = sum(rec["h"]) / 2 + m4["args"]["b_weight"] * sum(rec["b"]) / 2 + 7.0
-    assert abs(r["total"] - want) < 1e-2, ("every step's loss holds the path loss at its weight 1", r["total"], want)
+    assert len(calls) >= 2, ("the network runs the close-token step", calls)
+    assert all(math.isfinite(x) for x in m4["rec"]["h"]), m4["rec"]["h"]
     net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "st4", "model.pt"))[0]
-    assert net.nms == QTH.PRESETS["dir14"] and net.out_snap == QS.PRESETS["map"] and net.snap is None, "the model keeps the steps"
+    assert net.nms == QTH.PRESETS["dir14"] and net.out_snap == QS.PRESETS["map"], "the model keeps the steps"
     # D167: --deliver-nms keeps the close-token step in the model and trains without it: the plain run's weights bit for bit, the step never called
     refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--token-nms", "dir14", "--deliver-nms", "dir14"])), "give one")
     called, real_nms = [], QTH.soft_nms
@@ -700,7 +599,6 @@ def runs(T, w, tmp):
     mdn = torch.load(os.path.join(tmp, "dn", "model.pt"), weights_only=False)
     assert not called and all(torch.equal(a_[k][x], mdn[k][x]) for k in ("state", "b_state") for x in a_[k]), "delivering with the step changes the training"
     assert mdn["args"]["token_nms"] == QTH.PRESETS["dir14"] and LN.LaneNet.from_checkpoint(os.path.join(tmp, "dn", "model.pt"))[0].nms == QTH.PRESETS["dir14"], "the model delivers with the step"
-    _reach_by_hand()
     # E437: --fork-loss all: the live labels carry the successor groups, the loss reads fork='all', two finite steps, the model's args keep the option; a
     # run without it builds no groups
     from lane_center.net.loss import loss_jtoken as LJ
@@ -796,15 +694,6 @@ def runs(T, w, tmp):
     want = sum(mc["rec"]["h"]) / 2 + mc["args"]["b_weight"] * sum(mc["rec"]["b"]) / 2 + 2 * 5.0
     assert abs(last["total"] - want) < 1e-2 and last["curve"] == 5.0 and mc["args"]["curve_weight"] == 2.0, ("every step's loss holds the curve loss at its weight", last["total"], want)
     assert last["b_off"] == 0.0, last["b_off"]
-    # step 5: --pix 1 starts the new parts of the head at zero (the first step's loss is the run's without it), trains them, and the model builds them
-    with Built(T, [w["B"]]):
-        T.train(T.parse_args(cli(w, "px", 1, steps=2, extra=["--pix", "1"])), runs=tmp, ckpt_every=500)
-    mp = torch.load(os.path.join(tmp, "px", "model.pt"), weights_only=False)
-    new = [k for k in mp["state"] if k.startswith(("pixin.", "curve."))]
-    assert new and abs(mp["rec"]["h"][0] - a_["rec"]["h"][0]) < 1e-5 and mp["rec"]["h"][1] != a_["rec"]["h"][1], (mp["rec"]["h"], a_["rec"]["h"])
-    assert float(mp["state"]["pixin.2.weight"].abs().sum()) > 0 and float(mp["state"]["curve.2.weight"].abs().sum()) > 0, "the new parts train"
-    assert mp["args"]["pix"] == 16 and LN.LaneNet.from_checkpoint(os.path.join(tmp, "px", "model.pt"))[0].head.pix == 16, "the model builds the head with the map reads, as wide as its B'"
-    _bridge_by_hand()
 
 
 def pyr_arms(T, w, tmp):
@@ -979,10 +868,6 @@ def selftest(train_path=TRAIN):
         steps_by_hand(T, w, tmp)
         runs(T, w, tmp)
         pyr_arms(T, w, tmp)
-        import torch
-        os.makedirs(os.path.join(tmp, "old"))                                                 # a checkpoint of before the network was one module is refused by name
-        torch.save(dict(model={"src.model.pyr.w": torch.zeros(1)}), os.path.join(tmp, "old", "ckpt.pt"))
-        refuses(lambda: T.check_start({}, os.path.join(tmp, "old")), "before the network became one module")
     print("jlive_train selftest ok", flush=True)
 
 

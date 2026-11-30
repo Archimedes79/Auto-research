@@ -4,8 +4,7 @@ head (`jtoken.JTokenHead`) -> the delivered graph (`lane_readout`). The trainers
 run the network here and nowhere else.
 
     net, ck = LaneNet.from_checkpoint("<run>/model.pt")        # stage 2 (state, b_state, b_args, args); stage 1 (state, args) with b_run=<its B' run>
-    # a run whose args hold token_snap (`qsnap.KEYS`) moves its tokens onto the pyramid's pixel map before the head reads them (`LaneNet.tokens`);
-    # one with output_snap (`qsnap.OUT_KEYS`) moves what it delivers, after the wiring (`LaneNet.delivered`: the head reads the tokens unmoved);
+    # a run whose args hold output_snap (`qsnap.OUT_KEYS`) moves what it delivers, after the wiring (`LaneNet.delivered`: the head reads the tokens unmoved);
     # one with token_nms (`qthin.NMS_KEYS`) lowers the existence of tokens that a stronger one covers along the lane, before the head (`qthin.soft_nms`)
     net = LaneNet(load_b("<runs>/e292_a_s0"), build_head(args), K=512, train_nodes=True)     # from the parts
     b = build_b(args)                                          # a new B' of a stage-0 run's args (training/train/qgraph_train.py)
@@ -25,7 +24,6 @@ refused with the option's name and the tag (`check_removed`; `qgraph.from_args` 
 Checkpoints as the trainers write them: stage 1 `state` (the head) + `args`; stage 2 adds `b_state` (the whole `QGraph` state), `b_args` and `rec`; a
 B' run `state` + `args`. Tests: net/tests/test_lane_net.py, net/tests/test_e2e_reach.py, net/tests/test_jtoken.py"""
 import contextlib
-import json
 import os
 
 import torch
@@ -40,7 +38,6 @@ from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.model import qgraph as QG
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
-from lane_center.net.model import qpix as QPX
 
 ARCH_DEFAULTS = dict(none_weight=1.0, head_seed=None, live_inputs=False)   # what a run of before these options means (the head of the first build)
 ARCH = dict(d=64, heads=4, layers=3, ffn=128)                               # the champion's architecture (the head of the first build), a constant since D117
@@ -53,7 +50,9 @@ REMOVED = {"archive/jtoken-before-simplify-2026-11-17": dict(prior="none", teach
                       # E392, E395
                       rounds=0, wire_weight=0.0, msg="real", pos_head=False, curve_w=0.0, node_w=0.0),
            # E399.thin (TIE): a hard token cut
-           "archive/e399-thinning-2026-11-28": dict(min_e=None)}
+           "archive/e399-thinning-2026-11-28": dict(min_e=None),
+           # E432 (TIE): the head's reads of the pixel maps; the map snap of the tokens before the head (D167 took the snap after it)
+           "lane_center/E436": dict(pix=0, token_snap=None)}
 
 
 def check_removed(args, where):
@@ -73,7 +72,7 @@ def build_head(args):
     absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer"""
     d, heads, layers, ffn = arch(args)
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
-                         pix=int(args.get("pix") or 0), live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")))
+                         live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")))
 
 
 def arch(args):
@@ -102,19 +101,11 @@ def build_b(args):
 
 
 def load_b(run_dir, device="cpu"):
-    """the lane head B' of a run folder: a trained run (`model.pt`: state + args) or, while it trains, its last checkpoint (`ckpt.pt`)"""
-    mp = os.path.join(run_dir, "model.pt")
-    if os.path.exists(mp):
-        sd = torch.load(mp, map_location="cpu")
-        a, state = sd.get("args") or {}, sd["state"]
-    else:
-        sd = torch.load(os.path.join(run_dir, "ckpt.pt"), map_location="cpu", weights_only=False)
-        # the trainer writes the run's args here: a running arm with the Matrix-NMS layer must not load as a plain head
-        cfg = os.path.join(run_dir, "config.json")
-        a, state = (json.load(open(cfg)).get("args") or {}) if os.path.exists(cfg) else {}, sd["model"]
+    """the lane head B' of a run folder: its model.pt (state + args)"""
+    sd = torch.load(os.path.join(run_dir, "model.pt"), map_location="cpu")
     # the Matrix-NMS layer is a property of the model (args of the checkpoint)
-    m = QG.from_args(a)
-    m.load_state_dict(state)
+    m = QG.from_args(sd.get("args") or {})
+    m.load_state_dict(sd["state"])
     return m.to(device).eval()
 
 
@@ -159,19 +150,18 @@ def pair_gate(tk, K):
 class LaneNet(nn.Module):
     """the lane network: `b` = the lane head B' (a `QGraph`), `head` = the token head (None: B' alone, e.g. for a cache build), K = the tokens per frame.
     Everything of B' is frozen except `b.nodes.*` (`train_nodes`) and, with `train_pyr`, `b.pyr.*`; the head's tensors are left as they are (module
-    docstring). snap = the settings of the map snap of the tokens before the head (`qsnap.snap`), out_snap = of the map snap of the delivered nodes
-    after the head (`qsnap.OUT_KEYS`), nms = of the directional close-token step (`qthin.soft_nms`, after the snap), None = off"""
+    docstring). out_snap = the settings of the map snap of the delivered nodes after the head (`qsnap.OUT_KEYS`), nms = of the directional close-token
+    step before the head (`qthin.soft_nms`), None = off"""
 
-    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, snap=None, out_snap=None, nms=None):
+    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None):
         super().__init__()
         assert train_nodes or not train_pyr, "train_pyr needs train_nodes (the pyramid's gradient reaches it through the node head)"
-        assert snap is None or sorted(snap) == sorted(QS.KEYS), snap
         assert out_snap is None or sorted(out_snap) == sorted(QS.OUT_KEYS), out_snap
         self.out_snap = None if out_snap is None else dict(out_snap)
         assert nms is None or sorted(nms) == sorted(QTH.NMS_KEYS), nms
         self.nms = None if nms is None else dict(nms)
         self.head, self.b = head, b                                       # the head first: the order of parameters() (a trainer's gradient norm sums in it)
-        self.K, self.train_pyr, self.snap = K, bool(train_pyr), None if snap is None else dict(snap)
+        self.K, self.train_pyr = K, bool(train_pyr)
         for p in self.b.parameters():
             p.requires_grad_(False)
         if train_nodes:
@@ -196,7 +186,7 @@ class LaneNet(nn.Module):
         if "b_state" in ck:
             b.load_state_dict(ck["b_state"])
         a = ck["args"]
-        return cls(b, head, K, snap=a.get("token_snap"), out_snap=a.get("output_snap"), nms=a.get("token_nms")).to(device).eval(), ck
+        return cls(b, head, K, out_snap=a.get("output_snap"), nms=a.get("token_nms")).to(device).eval(), ck
 
     def train(self, mode=True):
         super().train(mode)
@@ -224,16 +214,9 @@ class LaneNet(nn.Module):
                 P = self.b.pyr(x.to(dev).float())
             no = self.b.node_stage(P)
             tk = live_tokens(no, self.K if K is None else K, P["feat2"] if f2 else None)
-            if self.snap is not None:                                       # the tokens' position and direction onto the pixel map; the features stay
-                pos, dirv = QS.snap(tk["pos"], tk["dirv"], P["centre1"], self.snap)
-                tk = dict(tk, pos=pos, dirv=dirv)
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
-            if self.head is not None and self.head.pix:                     # what the head reads from the maps, at the tokens as it sees them
-                assert P["feat1"].shape[1] == self.head.pix, f"the head reads a feat1 of {self.head.pix} channels, B' has {P['feat1'].shape[1]}"
-                with torch.autocast(device_type=dev.type, enabled=False):
-                    tk = dict(tk, pix=QPX.token_samples(tk["pos"], tk["dirv"], P["feat1"], P["centre1"]), pmap=P["centre1"][:, :QPX.NC].float())
             if self.out_snap is not None:                                   # read now (the map is at hand), used after the head (`delivered`)
                 sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
                 tk = dict(tk, snap_pos=sp, snap_dirv=sd)

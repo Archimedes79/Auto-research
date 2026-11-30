@@ -1,7 +1,7 @@
 """General training harness for every model of the project (new code uses it; the loop-10..17 scripts have their own copies of the same boilerplate).
 
     from lane_center.training import trainer as T
-    run = T.Run("e210_demo")                                   # runs/e210_demo/{log.txt, status.json, ckpt.pt, model.pt}
+    run = T.Run("e210_demo")                                   # runs/e210_demo/{train.log, status.json, ckpt.pt, model.pt}
     T.fit(model, loss_fn, run, steps=4800, batch_fn=make_batch, lr=6e-4)
 
   loss_fn(model, batch) -> (loss tensor, dict of floats for the log)
@@ -22,8 +22,8 @@ What it adds to a plain loop (each of these was missing in a run that was lost):
   * periodic `eval_fn(model, step) -> dict` written to status.json
   * the run-directory contract of the research worker: `config.json` ({"steps": N, ...}), `log.jsonl` (one row per logged step: step, t, total, lr, grad_norm,
     s_per_step, gpu_gb, the scalars of the loss's info dict, and with `probe=True` the keys grad.<module> / upd.<module> / t_data / t_step; an eval row {"step",
-    "val": {...}}), `train.log` (the text output, also
-    `log.txt`), the stop protocol of `trainkit.control` (`research stop`: the worker writes CONTROL, looked at before every step; the trainer saves a
+    "val": {...}}), `train.log` (the text output),
+    the stop protocol of `trainkit.control` (`research stop`: the worker writes CONTROL, looked at before every step; the trainer saves a
     checkpoint, writes STOPPED and exits with code 75, never 0, so no `.done` and nobody evaluates a half-trained model), an `incident_<step>.json` for a
     skipped non-finite step (`trainkit.probe`)
 """
@@ -62,9 +62,8 @@ class Run:
     def log(self, *a):
         line = time.strftime("%H:%M:%S ") + " ".join(str(x) for x in a)
         print(line, flush=True)
-        for name in ("log.txt", "train.log"):                              # log.txt: the name of every older run, train.log: trainkit's run folder
-            with open(os.path.join(self.dir, name), "a", encoding="utf-8") as f:
-                f.write(line + "\n")
+        with open(os.path.join(self.dir, "train.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
 
     def jsonl(self, row):
         """one row of log.jsonl (the metrics stream the research worker's kill rules read); a reader on the Windows side may hold the file open: a failed write

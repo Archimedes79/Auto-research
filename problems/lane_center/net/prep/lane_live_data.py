@@ -27,7 +27,6 @@ from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.prep import map_store as MST
 from lane_center.net.prep import qtargets as QT
 
-MAP_KEYS = ("pix", "pmap")                                                                              # the reads of the pixel maps (`lane_net.LaneNet.tokens`, a head with `pix`)
 NODE_KEYS = ("exists", "flags", "offset", "dirv", "sstart", "uout", "uin")                              # the maps `qgraph.node_loss` reads (B''s dense target)
 GRAPH_KEYS = tuple(k for k in LP.TOKEN_FIELDS if k != "valid")                                          # the token inputs of the head that carry the graph (valid is a constant)
 
@@ -139,41 +138,6 @@ def tokens_np(tn, b):
                 cell=tn["cell"][b].astype(np.int64), valid=tn["valid"][b].copy())
 
 
-def assigned_tables(tn, tables, K):
-    """for a thinned token set (`jlive_train --thin-max`): every GT table contracted to the nodes that have a token of their own (`lane_tokcache`'s one-to-one
-    assignment of the first K tokens), so that a link through any other node goes on to the next one that has one (`lane_tok_data.sub_table`). Without
-    this a node within reach of a token assigned elsewhere counts as covered, its link has no source and the token before it learns a false end. tn = the
-    host tokens of the batch (`host_tokens`) -> the list of tables"""
-    from lane_center.net.prep import lane_tok_data as LT
-    out = []
-    for b, t in enumerate(tables):
-        near, d = LC.near_matrix(tn["pos"][b], tn["dirv"][b], tn["valid"][b], t["pos"], t["dirv"])
-        gt, _ = LC.assign_greedy(near[:K], d[:K], K)
-        has = np.zeros(len(t["pos"]), bool)
-        has[gt[gt >= 0]] = True
-        out.append(LT.sub_table(t, has))
-    return out
-
-
-def assigned_graph(tn, t, K):
-    """one frame: tn = its `tokens_np` (pos, dirv, valid), t its GT table -> (a (K, K) bool, flags (K, 8) bool): the ground-truth links between the tokens
-    that have a node of their own (`lane_tokcache`'s one-to-one assignment; links contracted over the other nodes) and those nodes' flags"""
-    from lane_center.net.prep import lane_tok_data as LT
-    near, d = LC.near_matrix(tn["pos"], tn["dirv"], tn["valid"], t["pos"], t["dirv"])
-    gt, _ = LC.assign_greedy(near[:K], d[:K], K)
-    got = gt >= 0
-    flags = np.zeros((K, 8), bool)
-    flags[got] = np.asarray(t["flags"], bool)[gt[got]]
-    has = np.zeros(len(t["pos"]), bool)
-    has[gt[got]] = True
-    tok = -np.ones(len(t["pos"]), int)
-    tok[gt[got]] = np.flatnonzero(got)
-    kept, sub = np.flatnonzero(has), LT.sub_table(t, has)
-    a = np.zeros((K, K), bool)
-    a[tok[kept[sub["src"]]], tok[kept[sub["dst"]]]] = True
-    return a, flags
-
-
 def successor_groups(tn, table, gt_id, K):
     """the target pairs of `lane_tokcache.label_frame` split by the GT successor they stand for (the stage-2 loss `fork='all'`): tn = one frame's tokens (pos,
     dirv, valid; the same as the label step's), table its GT table, gt_id (K,) the labels' one-to-one assignment -> (K, K) uint8, bit g of [i, j] = token j is
@@ -229,9 +193,7 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
 
 
 def head_inputs(tk):
-    """the keys the token head reads (`jtoken.INPUTS`: GRAPH_KEYS + valid; MAP_KEYS when the network made them, for a head with `pix`) of the live tokens `tk`, graph kept: the head's forward reads nothing else, so a trainer can queue `head(head_inputs(tk))` before the label step"""
-    if "pix" in tk:                                                                                    # a head with `pix` also reads the maps
-        return dict(head_inputs({k: v for k, v in tk.items() if k not in MAP_KEYS}), **{k: tk[k] for k in MAP_KEYS})
+    """the keys the token head reads (`jtoken.INPUTS`: GRAPH_KEYS + valid) of the live tokens `tk`, graph kept: the head's forward reads nothing else, so a trainer can queue `head(head_inputs(tk))` before the label step"""
     return {k: tk[k] for k in GRAPH_KEYS + ("valid",)}
 
 

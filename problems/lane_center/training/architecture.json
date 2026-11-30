@@ -68,29 +68,15 @@
  },
  "nodes": [
   {
-   "id": "qpix",
-   "label": "Pixel reads of the\ntoken head\n(optional, off)",
-   "kind": "alt",
-   "col": 1,
-   "row": 1,
-   "code": [
-    "net/model/qpix.py::token_samples",
-    "net/model/qpix.py::curve_evidence"
-   ],
-   "note": "optional (the head's args pix, jlive_train --pix): the head also reads the pyramid's pixel maps; measured in E432 (TIE, +4.5 ms), off",
-   "sub": "qpix.py"
-  },
-  {
    "id": "qthin",
    "label": "Close-token step\nalong the lane\n(cut at e' <= 0.05)",
    "kind": "select",
    "col": 6,
    "row": 1,
    "code": [
-    "net/model/qthin.py::soft_nms",
-    "net/model/qthin.py::random_thin"
+    "net/model/qthin.py::soft_nms"
    ],
-   "note": "in the champion since D167 (the model's args token_nms; the training runs without it): a token loses existence when a stronger one of its direction covers it within 1.4 m along its lane, split and merge tokens protected; at 0.05 or below it is no longer valid, a named hard step (R1). random_thin in the same file is a training augmentation of the same shape, off (E429: TIE)",
+   "note": "in the champion since D167 (the model's args token_nms; the training runs without it): a token loses existence when a stronger one of its direction covers it within 1.4 m along its lane, split and merge tokens protected; at 0.05 or below it is no longer valid, a named hard step (R1).",
    "sub": "qthin.py"
   },
   {
@@ -478,7 +464,6 @@
    "row": 7,
    "code": [
     "net/loss/loss_jtoken.py::jtoken_loss",
-    "net/loss/reach.py::reach_loss",
     "net/loss/curves.py::curve_loss"
    ],
    "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55). Stage 2 adds the curve loss (D182): per token the 3 most probable links as the read-out's curve, its distance across the GT lane centre + 0.5 (1 - cos)",

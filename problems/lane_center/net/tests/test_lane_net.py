@@ -46,7 +46,6 @@ from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.model import qgraph as QG
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
-from lane_center.net.model import qpix as QPX
 from lane_center.net.prep import qtargets as QT
 
 NP_KEYS = ("pos", "dirv", "e_p", "flags_p", "s_p")                                                     # the float fields of `tokens_np` (what the read-out writer reads; plus cell and valid)
@@ -631,8 +630,7 @@ def _snap_ref(pos, d, m, cfg):
 
 
 def _t_snap():
-    """the map snap of the tokens (`qsnap.snap`): by hand on a map with one straight lane, against the pixel-by-pixel reference, its gradient, and in the
-    network: only the position and the direction of the tokens change, a run's args switch it on (`from_checkpoint`), off it is not run"""
+    """the map snap of the tokens (`qsnap.snap`): by hand on a map with one straight lane, against the pixel-by-pixel reference and its gradient"""
     m = torch.zeros(1, 12, 100, 100)                                     # one lane along x at y = 10.2 (pixel column 60, its centre 10.5), heading (1, 0)
     m[:, 0], m[:, 1] = -12.0, 1.0
     m[:, 0, :, 60] = 8.0
@@ -658,20 +656,6 @@ def _t_snap():
     p2, d2 = QS.snap(*leaf, QS.DEFAULT)
     (p2.sum() + d2[..., 0].sum()).backward()
     assert all(bool(torch.isfinite(v.grad).all()) and float(v.grad.abs().sum()) > 0 for v in leaf), "the gradient reaches the positions, the directions and the map"
-    refuses(lambda: LN.LaneNet(_toy_model(), K=32, snap=dict(sigma=1.0)), "sigma")
-    x = torch.randn(1, 39, 200, 200).half()
-    off, on = LN.LaneNet(_toy_model(), K=64).eval(), LN.LaneNet(_toy_model(), K=64, snap=QS.DEFAULT).eval()
-    with torch.no_grad():
-        t0, t1 = off.tokens(x)[1], on.tokens(x)[1]
-        want = QS.snap(t0["pos"], t0["dirv"], off.b.pyr(x.float())["centre1"], QS.DEFAULT)
-    assert off.snap is None and all(torch.equal(t0[k], t1[k]) for k in t0 if k not in ("pos", "dirv")), "the map snap changes the position and the direction only"
-    assert not torch.equal(t0["pos"], t1["pos"]) and not torch.equal(t0["dirv"], t1["dirv"]) and torch.equal(t1["pos"], want[0]) and torch.equal(t1["dirv"], want[1])
-    head = LN.build_head({})
-    with tempfile.TemporaryDirectory() as tmp:
-        b_args = dict(width=16, soft_nms=["mnms", 1.75, 0.1])
-        for name, args in (("on.pt", dict(token_snap=QS.DEFAULT)), ("off.pt", {})):
-            torch.save(dict(state=head.state_dict(), args=args, b_state=QG.from_args(b_args).state_dict(), b_args=b_args), os.path.join(tmp, name))
-        assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "on.pt"), K=64)[0].snap == QS.DEFAULT and LN.LaneNet.from_checkpoint(os.path.join(tmp, "off.pt"), K=64)[0].snap is None, "a run's args switch the map snap on"
 
 
 def _chord_ref(d, pos, w, chord, mass0):
@@ -732,12 +716,11 @@ def _t_out_snap():
         for name, args in (("on.pt", dict(output_snap=QS.OUT_DEFAULT, token_nms=dict(along=1.5, side=1.5, width=0.1, gamma=12.0, protect=1.0))), ("off.pt", {})):
             torch.save(dict(state=head.state_dict(), args=args, b_state=QG.from_args(b_args).state_dict(), b_args=b_args), os.path.join(tmp, name))
         a, b = (LN.LaneNet.from_checkpoint(os.path.join(tmp, n), K=64)[0] for n in ("on.pt", "off.pt"))
-        assert a.out_snap == QS.OUT_DEFAULT and a.nms is not None and a.nms["along"] == 1.5 and a.snap is None and b.out_snap is None and b.nms is None, "a run's args switch the steps on"
+        assert a.out_snap == QS.OUT_DEFAULT and a.nms is not None and a.nms["along"] == 1.5 and b.out_snap is None and b.nms is None, "a run's args switch the steps on"
 
 
 def _t_thin():
-    """the directional close-token step by hand and its gradient, the training thinning: no two kept tokens within the spacing, the draw fixed by (seed,
-    step, frame), in the network only e, e_p and valid change"""
+    """the directional close-token step by hand and its gradient; in the network only e, e_p and valid change"""
     cfg = dict(along=1.5, side=1.0, width=0.1, gamma=12.0, protect=1.0)
     pos = torch.tensor([[[0.0, 0.0], [1.0, 0.0], [0.0, 2.5], [1.0, 0.05], [3.8, 0.0], [-1.0, 0.0], [0.5, 1.3]]])
     d = torch.tensor([[[1.0, 0], [1.0, 0], [1.0, 0], [-1.0, 0], [1.0, 0], [1.0, 0], [0.642788, 0.766044]]])
@@ -752,25 +735,6 @@ def _t_thin():
     assert torch.equal(QTH.soft_nms(tk, dict(cfg, side=1.5))["valid"][0, 6], torch.tensor(False)), "a wider ellipse takes the token beside"
     got["e"].sum().backward()
     assert bool(torch.isfinite(tk["e"].grad).all()) and bool(torch.isfinite(tk["pos"].grad).all()) and float(tk["pos"].grad.abs().sum()) > 0
-    rng = np.random.default_rng(2)
-    line = np.stack([np.arange(40) * 0.7 - 14, rng.normal(0, 0.02, 40)], 1)
-    dirs = np.tile([1.0, 0.0], (40, 1))
-    score = rng.random(40)
-    valid = rng.random(40) < 0.9
-    assert np.array_equal(QTH.thin_keep(line, dirs, score, valid, 0.0), valid)
-    keep = QTH.thin_keep(line, dirs, score, valid, 2.5)
-    x = np.sort(line[keep, 0])
-    assert keep.sum() >= 6 and not keep[~valid].any() and float(np.diff(x).min()) > 2.4 and bool(keep[np.flatnonzero(valid)[np.argmax(score[valid])]])
-    for i in np.flatnonzero(valid & ~keep):                                 # every dropped token is covered by a kept one
-        assert (np.abs(line[keep, 0] - line[i, 0]) < 2.5 + 0.1).any()
-    both = np.concatenate([dirs[:20], -dirs[20:]])
-    assert QTH.thin_keep(line, both, score, np.ones(40, bool), 40.0).sum() == 2, "tokens of opposite directions do not thin each other"
-    T = dict(pos=torch.from_numpy(line).float()[None].repeat(2, 1, 1), dirv=torch.from_numpy(dirs).float()[None].repeat(2, 1, 1), e_p=torch.from_numpy(score).float()[None].repeat(2, 1),
-             valid=torch.from_numpy(valid)[None].repeat(2, 1), tok=torch.zeros(2, 40, 4))
-    a, b, c = (QTH.random_thin(T, ["f1", "f2"], 3.0, 5, s) for s in (7, 7, 8))
-    assert torch.equal(a["valid"], b["valid"]) and not torch.equal(a["valid"], c["valid"]) and not torch.equal(a["valid"][0], a["valid"][1]), "the draw is fixed by seed, step and frame"
-    assert not bool((a["valid"] & ~T["valid"]).any()) and int(a["valid"].sum()) < int(T["valid"].sum()) and all(a[k] is T[k] for k in T if k != "valid")
-    assert torch.equal(QTH.random_thin(T, ["f1", "f2"], 0.0, 5, 7)["valid"], T["valid"])
     xx = torch.randn(1, 39, 200, 200).half()
     cfg = dict(along=3.0, side=2.0, width=0.1, gamma=12.0, protect=0.0)
     off, on = LN.LaneNet(_toy_model(), K=64).eval(), LN.LaneNet(_toy_model(), K=64, nms=cfg).eval()
@@ -779,48 +743,6 @@ def _t_thin():
         want = QTH.soft_nms(t0, cfg)
     assert all(torch.equal(t0[k], t1[k]) for k in t0 if k not in ("e", "e_p", "valid")) and all(torch.equal(t1[k], want[k]) for k in want)
     assert int(t1["valid"].sum()) < int(t0["valid"].sum()), "the toy's tokens thin"
-
-
-def _t_pix():
-    """the reads of the pixel maps (`qpix`): a bilinear read by hand, the samples along the heading, the curve evidence on a map with one straight lane, and
-    in the network only a head with `pix` gets them"""
-    m = torch.zeros(1, 1, 100, 100)
-    m[0, 0, 60, 30] = 1.0                                                  # pixel centre (10.5, -19.5)
-    got = QPX.read(m, torch.tensor([[[[10.5, -19.5], [11.0, -19.5], [10.5, -18.5], [90.0, 0.0]]]]))
-    assert got[0, 0, :, 0].tolist() == [1.0, 0.5, 0.0, 0.0], got
-    lane = torch.zeros(1, 5, 100, 100)
-    lane[:, 0], lane[:, 1] = -12.0, 1.0
-    lane[:, 0, :, 50] = 8.0                                                # a lane along x at y = 0.5
-    pos = torch.tensor([[[0.0, 0.5], [6.0, 0.5], [6.0, 4.5]]])
-    d = torch.tensor([[[1.0, 0.0], [1.0, 0.0], [1.0, 0.0]]])
-    ev = QPX.curve_evidence(pos, d, lane)
-    assert float(ev[0, 0, 1, 0]) > 0.99 and float(ev[0, 0, 1, 1]) > 0.99 and float(ev[0, 0, 1, 2]) > 0.99, ev[0, 0, 1]
-    assert float(ev[0, 0, 2, 1]) < 0.1 and float(ev[0, 1, 0, 2]) < 0.0, "off the lane the smallest p drops; backwards the heading disagrees"
-    pts, tan = QPX.curve_points(pos, d, torch.tensor([0.0, 1.0]))
-    assert torch.allclose(pts[0, 0, 2], pos[0, [0, 2]]) and torch.allclose(tan[0, 0, 2], d[0, [0, 2]])
-    s = QPX.token_samples(pos, d, torch.arange(16.0).view(1, 16, 1, 1).expand(1, 16, 100, 100), lane)
-    s = s.view(1, 3, len(QPX.ALONG), 16 + QPX.NC)
-    assert s.shape[-1] * s.shape[-2] == QPX.nsample(16) and torch.allclose(s[0, 0, :, :16], torch.arange(16.0).expand(7, 16)) and torch.allclose(s[0, 0, :, 17], torch.ones(7)), "feat1 and the heading in the token's frame"
-    assert float(s[0, 0, 3, 16]) > 0.99 and float(s[0, 2, 3, 16]) < 0.01
-    x = torch.randn(1, 39, 200, 200).half()
-    torch.manual_seed(5)
-    plain, pix = LN.build_head({}), LN.build_head(dict(pix=16))
-    pix.load_state_dict(dict(pix.state_dict(), **plain.state_dict()))
-    plain.eval(), pix.eval()
-    a, b = LN.LaneNet(_toy_model(), plain, K=64).eval(), LN.LaneNet(_toy_model(), pix, K=64).eval()
-    with torch.no_grad():
-        (oa, ta), (ob, tb) = a(x), b(x)
-    assert "pix" not in ta and tb["pix"].shape == (1, 64, QPX.nsample(16)) and tb["pmap"].shape == (1, 5, 100, 100)
-    assert torch.allclose(oa["logp"], ob["logp"], atol=1e-6), "the new parts start at zero"
-    with torch.no_grad():
-        pix.curve[-1].weight.fill_(0.5)
-        oc = b(x)[0]
-    assert not torch.allclose(oa["logp"], oc["logp"], atol=1e-3), "the curve evidence reaches the wiring"
-    wide = QG.QGraph(width=48, f05=16, d=64, soft_nms=["mnms", 1.75, 0.1])                # the champion's width
-    with torch.no_grad():
-        o48, t48 = LN.LaneNet(wide, LN.build_head(dict(pix=48)).eval(), K=32).eval()(x)
-    assert t48["pix"].shape == (1, 32, QPX.nsample(48)) and torch.isfinite(o48["logp"]).all(), "a head of the champion's width runs"
-    refuses(lambda: LN.LaneNet(_toy_model(), LN.build_head(dict(pix=48)), K=32).eval().tokens(x), "channels")
 
 
 def _t_amap():
@@ -896,7 +818,6 @@ def selftest():
     _t_snap()
     _t_out_snap()
     _t_thin()
-    _t_pix()
     _t_amap()                                   # last: the older parts kill the mutants of the head's inputs by an assertion, before this one could crash on them
     print("test_lane_net selftest ok")
 
@@ -1008,7 +929,6 @@ MUTANTS = [
     ("N", "a checkpoint's trained B' is not loaded", "        if \"b_state\" in ck:\n            b.load_state_dict(ck[\"b_state\"])\n", ""),
     ("N", "a checkpoint of a removed option loads", "        check_removed(ck[\"args\"], path)\n        head = build_head(ck[\"args\"])", "        head = JK.JTokenHead(d=ARCH[\"d\"], heads=ARCH[\"heads\"], layers=ARCH[\"layers\"], ffn=ARCH[\"ffn\"])"),
     ("N", "a loaded network stays in train mode", "nms=a.get(\"token_nms\")).to(device).eval(), ck", "nms=a.get(\"token_nms\")).to(device), ck"),
-    ("N", "the map snap of a run is not read", "snap=a.get(\"token_snap\"), out_snap", "snap=None, out_snap"),
     ("N", "the output snap of a run is not read", "out_snap=a.get(\"output_snap\")", "out_snap=None"),
     ("N", "the close-token step of a run is not read", "nms=a.get(\"token_nms\")", "nms=None"),
     ("N", "the close-token step is skipped", "if self.nms is not None:", "if False:"),
@@ -1022,10 +942,6 @@ MUTANTS = [
     ("H", "the close-token step ignores the protection", "(1.0 - protect * prot)", "1.0"),
     ("H", "every token covers every other", "stronger = (ej > ei) | ", "stronger = (ej > -1e9) | "),
     ("H", "a thinned token stays valid", "valid=valid & (ep > LC.P_ACTIVE))", "valid=valid)"),
-    ("H", "the thinning compares with every token", "if valid[i] and not (near[i] & keep).any():", "if valid[i] and not near[i].any():"),
-    ("H", "the thinning ignores the step", "[int(seed), int(step), zlib.crc32(name.encode())]", "[int(seed), zlib.crc32(name.encode())]"),
-    ("N", "the map snap is skipped in the forward", "if self.snap is not None:", "if False:"),
-    ("N", "the map snap moves the position only", "tk = dict(tk, pos=pos, dirv=dirv)", "tk = dict(tk, pos=pos)"),
     ("S", "the map snap takes lanes of both directions", ".sum(-1).clamp(0, 1)", ".sum(-1).abs().clamp(0, 1)"),
     ("S", "the map snap swaps the offsets", "t = centre + 0.5 * v[..., 3:5].tanh()", "t = centre + 0.5 * v[..., 3:5].flip(-1).tanh()"),
     ("S", "the map snap reads the window transposed", "flat = (ij[..., 0] * N + ij[..., 1])", "flat = (ij[..., 1] * N + ij[..., 0])"),

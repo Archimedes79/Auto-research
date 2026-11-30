@@ -160,7 +160,7 @@ def test_stage0(tmp):
         g3 = json.load(open(status))["gate"]
         assert "node precision within 2 m" in g3["why"] and "across the line" in g3["why"] and "pos_err_lat_med" in g3, g3
         assert json.load(open(os.path.join(run, "e292", "recipe.json")))["pos"] == "lateral" and json.load(open(os.path.join(run, "e273", "recipe.json")))["pos"] == "l1"
-        assert "position loss lateral" in open(os.path.join(run, "e292", "p3", "log.txt")).read()
+        assert "position loss lateral" in open(os.path.join(run, "e292", "p3", "train.log")).read()
         rows = [json.loads(line) for line in open(os.path.join(run, "log.jsonl"))]
         assert {(r["part"], r["phase"]) for r in rows} == {("e271", 1)} | {("e273", k) for k in range(2, 8)} | {("e292", 3)} and any(r.get("e292.p3.gate_pass") == 0.0 for r in rows)
         gr = next(r for r in rows if "e292.p3.gate_pass" in r)                               # the gate's numbers in the row (a card's kill rule reads them)
@@ -222,7 +222,7 @@ def test_resume(tmp, head):
     finally:
         LQG.qgraph_loss = loss
     assert rows[stop] == rows[None], f"the frames of the stopped and resumed phase {rows[stop]} are not those of the whole one {rows[None]}"
-    assert "resumed from" in open(os.path.join(stop, "p6", "log.txt")).read() and "at step 2" in open(os.path.join(stop, "p6", "log.txt")).read()
+    assert "resumed from" in open(os.path.join(stop, "p6", "train.log")).read() and "at step 2" in open(os.path.join(stop, "p6", "train.log")).read()
     a, b = (LN.load_checkpoint(os.path.join(BP.RUNS, n, "model.pt"))["state"] for n in ("R.whole", "R.cut"))
     assert all(torch.equal(a[k], b[k]) for k in a), "the resumed phase does not end with the weights of the whole one"
     print("resume: stopped at step 2 (exit 75), resumed with the same frames, the same weights bit for bit")

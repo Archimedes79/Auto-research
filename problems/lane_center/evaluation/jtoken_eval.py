@@ -68,9 +68,6 @@ def _jsonable(x):
 
 
 def commit():
-    h = os.environ.get("AR_COMMIT", "")[:10]
-    if h:
-        return h
     try:
         return subprocess.run(["git", "-c", "safe.directory=*", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                               timeout=30).stdout.strip() + "+?"

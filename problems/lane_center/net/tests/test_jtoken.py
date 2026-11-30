@@ -470,6 +470,8 @@ def test_layers_train():
     (-out[0, 0, 0, K]).backward()
     assert torch.isfinite(logp.grad).all(), "a finite gradient through the none slot of a lifted source"
     layers = JK.OUTPUT_LAYERS["soft_output"]
+    built = LN.build_head(layers)                                            # a run whose args name the layers delivers with them
+    assert (built.skip, built.gap, built.fork, built.refine) == tuple(layers[k] for k in ("skip_suppress", "close_gaps", "fork_gate", "refine_positions"))
     for seed in (3, 11):
         torch.manual_seed(seed)
         head = JK.JTokenHead(skip=layers["skip_suppress"], gap=layers["close_gaps"], fork=layers["fork_gate"], refine=layers["refine_positions"]).train()
@@ -1040,10 +1042,10 @@ def test_arch_options():
         ck = torch.load(os.path.join(runs, "r", "model.pt"), map_location="cpu", weights_only=False)
         bad = dict(prior="rule", teacher="rule", init="runs/x/model.pt", token_drop=0.1, none_weight_near=0.73, d=96, heads=2, layers=4, ffn=512,
                    pos_loss="max", distill_from="runs/a,runs/b", distill_weight=0.5, distill_sha256=["0"], noise_pos=0.2, noise_e=0.5, cache="runs/k384", K=384,
-                   rounds=2, wire_weight=0.5, msg="uniform", pos_head=True, curve_w=0.5, node_w=0.5, min_e=0.2)
+                   rounds=2, wire_weight=0.5, msg="uniform", pos_head=True, curve_w=0.5, node_w=0.5, min_e=0.2, pix=48, token_snap=dict(sigma=1.0))
         off = {k: v for options in LN.REMOVED.values() for k, v in options.items()}
         tag = {k: t for t, options in LN.REMOVED.items() for k in options}
-        assert set(bad) == set(off) and set(tag.values()) == {"v1", "archive/jtoken-before-simplify-2026-11-17", "archive/e399-thinning-2026-11-28"} and tag["rounds"] == "v1", "a refusal test for every removed option"
+        assert set(bad) == set(off) and set(tag.values()) == {"v1", "archive/jtoken-before-simplify-2026-11-17", "archive/e399-thinning-2026-11-28", "lane_center/E436"} and tag["rounds"] == "v1", "a refusal test for every removed option"
         for name, extra in [("o_dflt", off)] + [(f"o_{k}", {k: v}) for k, v in bad.items()]:
             os.makedirs(os.path.join(runs, name))
             json.dump(dict(design="jtoken", args=dict(ck["args"], **extra)), open(os.path.join(runs, name, "config.json"), "w"))
