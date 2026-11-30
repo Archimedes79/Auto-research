@@ -122,4 +122,62 @@ text ("off by default: the stored B'") change with it, and R14's "being built" b
 - After the runs: `research judge`, `research compare` per seed, `lateral_eval` of the four runs, the stage-0 gates of both arms, stage 1 / 2 logs.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-11-30 (`verdict.json`, records 433252d7). VAL, 873 frames in 22 scenes (fewer than the about 30 a scene bootstrap needs), seeds 0 / 1, band
+0.01 on `graph.topo_F1`. TEST not touched. Nothing adopted.
+
+**Verdict.** `retrain` TIE +0.0055 [+0.0002, +0.0104]; `nopoint` TIE -0.0066 [-0.0109, -0.0021]; no guard broken. The graph prediction (a TIE) holds.
+
+| seed 0 / seed 1 | champ (E436.champ) | retrain | nopoint |
+|---|---|---|---|
+| topo F1 | 0.7007 / 0.7038 | 0.7071 / 0.7084 | 0.6988 / 0.6925 |
+| topo precision | 0.7382 / 0.7296 | 0.7377 / 0.7444 | 0.7381 / 0.7302 |
+| topo recall | 0.6668 / 0.6798 | 0.6789 / 0.6757 | 0.6635 / 0.6585 |
+| junction F1 | 0.329 / 0.317 | 0.301 / 0.331 | 0.311 / 0.323 |
+| F1@0.5 | 0.679 / 0.685 | 0.681 / 0.684 | 0.676 / 0.676 |
+| F1@1.0 | 0.852 / 0.856 | 0.854 / 0.855 | 0.848 / 0.850 |
+| lanes found | 0.710 / 0.717 | 0.719 / 0.720 | 0.714 / 0.708 |
+| duplicate share | 0.061 / 0.063 | 0.055 / 0.059 | 0.057 / 0.061 |
+| vertices per 100 m | 17.1 / 17.8 | 18.1 / 17.3 | 18.2 / 17.7 |
+
+**`nopoint` against its own control** (`research compare`, a diagnostic): -0.0083 [-0.0168, +0.0014] on seed 0, -0.0159 [-0.0244, -0.0086] on seed 1.
+The card reads a cost only if both seeds lie beyond the band: not met. Both seeds point down (the mean of the two is -0.012; no pooled interval).
+Against `champ` per seed: -0.0019 and -0.0113.
+
+**The mechanism prediction is refuted.** Delivered nodes (after the snap), share within 0.15 m of the line, `nopoint` minus `retrain`: on lines at an
+angle +0.014 / +0.006 (the bar was +0.015 on each seed), along an axis -0.006 / +0.010. The delivered nodes are not closer to the centre:
+
+| after the snap, all matched nodes (seed 0 / 1) | retrain | nopoint |
+|---|---|---|
+| median across the line (m) | 0.214 / 0.213 | 0.217 / 0.212 |
+| share within 0.15 m | 0.391 / 0.388 | 0.386 / 0.396 |
+| share above 0.5 m | 0.244 / 0.239 | 0.246 / 0.247 |
+
+- The node head alone (before the snap) is closer in `nopoint` over all nodes (median 0.238 / 0.233 against 0.248 / 0.247 m; within 0.15 m 0.365 / 0.369
+  against 0.351 / 0.352) and along an axis (0.213 / 0.212 against 0.228 / 0.228 m), and farther on lines at an angle (0.506 / 0.455 against
+  0.456 / 0.443 m; within 0.15 m 0.167 / 0.192 against 0.200 / 0.201). The second agrees with the card's size of the mechanism (beyond 0.18 m the old L1
+  pulls harder on angled lines); not tested further.
+- The output map snap (D167, a rule step of the delivered graph) adds +0.041 / +0.036 to the share within 0.15 m in `retrain` and +0.021 / +0.027 in
+  `nopoint`: the node head's gain does not reach the delivered graph.
+- `snap_along`: 0.121 / 0.118 m against 0.196 / 0.198 m over all matched nodes, on event-typed nodes 0.214 / 0.229 against 0.218 / 0.219 m.
+- Delivered link curves: median 0.240 / 0.234 against 0.234 / 0.235 m, share above 0.5 m 0.285 / 0.284 against 0.278 / 0.275.
+
+**Stage 0 from random weights** (E292 phase 3 node gate, `retrain` / `nopoint`, seeds 0 / 1): node F1 0.788 / 0.790 and 0.788 / 0.790 (the stored B':
+0.783 / 0.787); within 2 m precision 0.920 - 0.922 and recall 0.906 - 0.907 in all four. No kill rule fired. Position error across the line (median)
+0.189 / 0.196 m against 0.178 / 0.177 m; the two-dimensional one 0.275 / 0.279 against 0.388 / 0.380 m (the along part is not trained). The
+section-start gate of phase 5 reads "not passed" in all four runs (accuracy 0.39 - 0.42), in both arms alike; not compared with the stored B'.
+
+**Risks looked at.** Token caches: TRAIN GT-node coverage at K 512 0.988 in all four, GT nodes assigned 0.981 / 0.981 against 0.978 / 0.979; VAL
+coverage 0.962 / 0.962 against 0.964 / 0.963. Stage 2: `gt_cov` (mean of its logged rows) 0.982 / 0.982 against 0.979 / 0.980; `nn_min` 0.849 / 0.828
+against 0.766 / 0.801: in `nopoint` the tokens sit closer to each other, the guards on duplicates and vertices do not break.
+
+**Time.** The change is a training loss and adds nothing at inference. The records' ms per frame (20 - 63) were taken on a GPU that was not quiet (all
+but `nopoint` seed 0, 20.1 ms) and do not compare.
+
+**What was learned.**
+1. The chain of that day's champion trains from random weights in the research system, stage 0 included, and ties the stored one.
+2. Training without target points (D175) ties the champion and does not put the delivered nodes closer to the lane centre; against its from-scratch
+   control it is 0.008 / 0.016 lower.
+
+**What follows.** By the card's rule `nopoint` is a candidate for the base recipe; the owner decides (D171, D175 (1)). The control here is the
+champion of 2026-11-29 (E435 / E436). Today's champion (E441.curves) has another stage 2 (no node position loss, the curve loss) on the stored B',
+which was trained with target points; E440's networks under that stage 2 are not trained and not measured: that is a new experiment.
