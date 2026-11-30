@@ -1,6 +1,7 @@
 {
- "champion": "E435.champ",
+ "champion": "E441.curves",
  "comparison": [
+  "E435.champ",
   "E396.champ"
  ],
  "history": [
@@ -21,6 +22,12 @@
    "role": "champion",
    "decision": "D167",
    "date": "2026-11-29 00:20"
+  },
+  {
+   "name": "E441.curves",
+   "role": "champion",
+   "decision": "D182",
+   "date": "2026-11-30 02:01"
   }
  ]
 }

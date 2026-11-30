@@ -1,14 +1,15 @@
 # lane_center champions
 
-Written by the research system from `champions.json`, the `network.json` files and the runs' records: by `research adopt` and
-`register`, or again by `research champions lane_center --decision D<n>`. Not edited by hand.
+Written by the research system (`research adopt` and `register`) from `champions.json`, the `network.json` files and the runs'
+records. Not edited by hand.
 The code of a network is `../../problems/lane_center/` as its snapshot tag holds it; its weights are in the runs root of the machine file.
 Its settings are in `<network>/network.json`; `research tests` compares the base config with the champion's. Weights "imported":
 its runs took them from stored runs through the named settings, so no run here shows that the base config trains them.
 
 | role | network | experiment | snapshot tag | decision | how | date | weights |
 |---|---|---|---|---|---|---|---|
-| champion | `E435.champ` | [E435](../../problems/lane_center/experiments/E435_adopted_champion/experiment.md) | `lane_center/E435` | D167 | registered as champion | 2026-11-29 00:20 | imported (`import_weights`) |
+| champion | `E441.curves` | [E441](../../problems/lane_center/experiments/E441_link_curves_on_lane/experiment.md) | `lane_center/E441` | D182 | by hand: the owner adopts despite the broken junction F1 guard (-0.0102, band 0.01); the champion review says doubt | 2026-11-30 02:01 | imported (`stage2.head_run`) |
+| comparison | `E435.champ` | [E435](../../problems/lane_center/experiments/E435_adopted_champion/experiment.md) | `lane_center/E435` | D167 | registered as champion | 2026-11-29 00:20 | imported (`import_weights`) |
 | comparison | `E396.champ` | [E396](../../problems/lane_center/experiments/E396_champion_measured/experiment.md) | `lane_center/E396` | D120 | registered as champion | 2026-11-27 00:56 | imported (`import_weights`) |
 
 ## Numbers
@@ -17,6 +18,8 @@ Numbers of different evaluators or splits are not comparable; times only between
 
 | network | seed | split | frames | evaluator | graph.topo_F1 | graph.junction_F1 | graph.F1@1.0 | graph.lanes_found | graph.dup_frac | graph.vert100_dp | cost.ms_median | cost.ms_p90 | cost.peak_MB | cost.params_M | cost.quiet |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `E441.curves` | 0 | val | 873 | bf49712e5977 | 0.7022 | 0.3164 | 0.8523 | 0.7097 | 0.0618 | 17.14 | 50.17 | 67.22 | 95.33 | 2.323 | 0 |
+| `E441.curves` | 1 | val | 873 | bf49712e5977 | 0.7072 | 0.3085 | 0.8587 | 0.7234 | 0.06772 | 17.76 | 30.98 | 49.27 | 95.33 | 2.323 | 0 |
 | `E435.champ` | 0 | val | 873 | bf49712e5977 | 0.7007 | 0.3289 | 0.8518 | 0.7104 | 0.06129 | 17.14 | 21.37 | 46.58 | 95.33 | 2.323 | 1 |
 | `E435.champ` | 1 | val | 873 | bf49712e5977 | 0.7038 | 0.3165 | 0.8555 | 0.7173 | 0.06273 | 17.75 | 21.03 | 38.74 | 95.33 | 2.323 | 1 |
 | `E396.champ` | 0 | val | 873 | b6fc206766be | 0.6682 | 0.2538 | 0.8459 | 0.7232 | 0.06281 | 23.81 | - | - | - | - | - |

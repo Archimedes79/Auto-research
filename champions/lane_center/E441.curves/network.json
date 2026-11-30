@@ -1,0 +1,575 @@
+{
+ "name": "E441.curves",
+ "problem": "lane_center",
+ "experiment": "E441",
+ "arm": "curves",
+ "tag": "lane_center/E441",
+ "decision": "D182",
+ "how": "by hand: the owner adopts despite the broken junction F1 guard (-0.0102, band 0.01); the champion review says doubt",
+ "date": "2026-11-30 02:01",
+ "seeds": {
+  "0": {
+   "run": "E441.curves_s0",
+   "config": {
+    "_about": "the base config of a lane run; an experiment's arms change values of it (nested sections key by key). stage1 / stage2 are the options of the two trainers, key by key (training/train/lane_train.py: null = the trainer's own default, a text may hold {seed}); from_run = a finished run whose stage 1 the run starts from (a card's needs); gpu_mb = the GPU memory (MiB) a step reserves (the core's key, null = problem.json). Measured 2026-11-28 with nvidia-smi: plain stage 2 takes 4567, predict 1386; stage 1 from its log (2.28 GB reserved). An arm whose stage 2 takes more sets it, also when it is adopted: peak reserved of its log in GB x 954 + 400 (seen: soft output layers 6.0 GB -> 6100, pixel reads 5.9 -> 6000, path loss 6.9 -> 7000)",
+    "_weights_from": [
+     "import_weights",
+     "from_run",
+     "stage2.head_run",
+     "stage2.b_run",
+     "stage2.b_state_from"
+    ],
+    "name": "E441.curves_s0",
+    "seed": 0,
+    "out_root": "{runs}",
+    "import_weights": "",
+    "from_run": "",
+    "gpu_mb": {
+     "stage0": null,
+     "tokens": null,
+     "stage1": 2600,
+     "stage2": 6000,
+     "predict": 1700
+    },
+    "stage0": {
+     "enabled": 0,
+     "e271": {
+      "phases": [
+       1
+      ],
+      "steps": [
+       4000
+      ],
+      "bs": 8,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e273": {
+      "phases": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "steps": [
+       3000,
+       6000,
+       5000,
+       2000,
+       1500,
+       2000
+      ],
+      "bs": 4,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e292": {
+      "phases": [
+       3,
+       4,
+       5,
+       6,
+       9
+      ],
+      "steps": [
+       3000,
+       2500,
+       1000,
+       750,
+       1000
+      ],
+      "bs": 4,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": [
+       1.75,
+       0.1
+      ],
+      "gate_phases": [
+       3
+      ],
+      "gate_node_prec": 0.75,
+      "gate_node_rec": 0.5,
+      "pos": null
+     }
+    },
+    "tokens": {
+     "enabled": 0,
+     "K": 512,
+     "f2": 1,
+     "workers": 2
+    },
+    "decode": {
+     "link_thr": 0.3,
+     "link_thr_long": 0.2,
+     "keep_thr": 0.6,
+     "none_gate": false
+    },
+    "stage1": {
+     "ident": "e292_a",
+     "head_seed_offset": 2,
+     "none_weight": 0.25,
+     "steps": 12000,
+     "bs": 8,
+     "lr": 0.001,
+     "workers": 4
+    },
+    "stage2": {
+     "head_run": "e373_cb_s{seed}",
+     "b_run": null,
+     "b_state_from": null,
+     "head_seed": null,
+     "train_nodes": 1,
+     "live_inputs": 1,
+     "b_weight": 1.0,
+     "train_pyr": 0,
+     "pyr_lr_mult": 1.0,
+     "output_layers": null,
+     "thin_max": null,
+     "token_nms": null,
+     "output_snap": "map",
+     "reach_weight": null,
+     "pix": null,
+     "deliver_nms": "dir14",
+     "fork_loss": null,
+     "node_pos": "none",
+     "assign_map": null,
+     "curve_weight": 1.0,
+     "assign_level": null,
+     "steps": 3000,
+     "bs": 8,
+     "lr": 0.0001,
+     "workers": 4
+    }
+   },
+   "weights": {
+    "run_dir": "{runs}/E441.curves_s0",
+    "checkpoint": "model.pt",
+    "sha256_16": "4d516b0cb4c0ba0c"
+   },
+   "split": "val",
+   "frames": 873,
+   "scenes": 22,
+   "numbers": {
+    "graph.topo_F1": 0.7022360551551022,
+    "graph.junction_F1": 0.31635893214159705,
+    "graph.F1@1.0": 0.8523400496562573,
+    "graph.lanes_found": 0.7096648099286622,
+    "graph.dup_frac": 0.06180486199118019,
+    "graph.vert100_dp": 17.135276574344143
+   },
+   "result": "problems/lane_center/experiments/E441_link_curves_on_lane/runs/E441.curves_s0/result.json",
+   "per_scene": {
+    "1": 0.6226551807422914,
+    "11": 0.5331098933202352,
+    "13": 0.6277616699600485,
+    "15": 0.6828267638669816,
+    "17": 0.726233543829605,
+    "19": 0.7382167206471745,
+    "21": 0.8422932882315378,
+    "23": 0.8936339922823205,
+    "25": 0.8187269577577398,
+    "27": 0.7096790333475095,
+    "29": 0.8423427118366008,
+    "3": 0.7834041548630782,
+    "31": 0.5028773981259842,
+    "33": 0.8057971347494916,
+    "35": 0.8102201058128397,
+    "37": 0.6459852517167166,
+    "39": 0.6181749980693064,
+    "41": 0.7637695066593164,
+    "42": 0.648486171687374,
+    "5": 0.858829914251601,
+    "7": 0.6448257152847273,
+    "9": 0.7014697774223512
+   },
+   "cost": {
+    "median_ms": 0.008707998858881183,
+    "n": 873
+   },
+   "identity": {
+    "commit": "1cd52f3cfd8f2ea5f7fc47cb118b47ee294071cc",
+    "config": "944fa8854cecb4be",
+    "checkpoint": "model.pt",
+    "checkpoint_hash": "4d516b0cb4c0ba0c",
+    "code": "f03b4bad96206aaf",
+    "engine": "763b1fbcfd6dc615"
+   },
+   "commit": "1cd52f3cfd8f2ea5f7fc47cb118b47ee294071cc"
+  },
+  "1": {
+   "run": "E441.curves_s1",
+   "config": {
+    "_about": "the base config of a lane run; an experiment's arms change values of it (nested sections key by key). stage1 / stage2 are the options of the two trainers, key by key (training/train/lane_train.py: null = the trainer's own default, a text may hold {seed}); from_run = a finished run whose stage 1 the run starts from (a card's needs); gpu_mb = the GPU memory (MiB) a step reserves (the core's key, null = problem.json). Measured 2026-11-28 with nvidia-smi: plain stage 2 takes 4567, predict 1386; stage 1 from its log (2.28 GB reserved). An arm whose stage 2 takes more sets it, also when it is adopted: peak reserved of its log in GB x 954 + 400 (seen: soft output layers 6.0 GB -> 6100, pixel reads 5.9 -> 6000, path loss 6.9 -> 7000)",
+    "_weights_from": [
+     "import_weights",
+     "from_run",
+     "stage2.head_run",
+     "stage2.b_run",
+     "stage2.b_state_from"
+    ],
+    "name": "E441.curves_s1",
+    "seed": 1,
+    "out_root": "{runs}",
+    "import_weights": "",
+    "from_run": "",
+    "gpu_mb": {
+     "stage0": null,
+     "tokens": null,
+     "stage1": 2600,
+     "stage2": 6000,
+     "predict": 1700
+    },
+    "stage0": {
+     "enabled": 0,
+     "e271": {
+      "phases": [
+       1
+      ],
+      "steps": [
+       4000
+      ],
+      "bs": 8,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e273": {
+      "phases": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "steps": [
+       3000,
+       6000,
+       5000,
+       2000,
+       1500,
+       2000
+      ],
+      "bs": 4,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e292": {
+      "phases": [
+       3,
+       4,
+       5,
+       6,
+       9
+      ],
+      "steps": [
+       3000,
+       2500,
+       1000,
+       750,
+       1000
+      ],
+      "bs": 4,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": [
+       1.75,
+       0.1
+      ],
+      "gate_phases": [
+       3
+      ],
+      "gate_node_prec": 0.75,
+      "gate_node_rec": 0.5,
+      "pos": null
+     }
+    },
+    "tokens": {
+     "enabled": 0,
+     "K": 512,
+     "f2": 1,
+     "workers": 2
+    },
+    "decode": {
+     "link_thr": 0.3,
+     "link_thr_long": 0.2,
+     "keep_thr": 0.6,
+     "none_gate": false
+    },
+    "stage1": {
+     "ident": "e292_a",
+     "head_seed_offset": 2,
+     "none_weight": 0.25,
+     "steps": 12000,
+     "bs": 8,
+     "lr": 0.001,
+     "workers": 4
+    },
+    "stage2": {
+     "head_run": "e373_cb_s{seed}",
+     "b_run": null,
+     "b_state_from": null,
+     "head_seed": null,
+     "train_nodes": 1,
+     "live_inputs": 1,
+     "b_weight": 1.0,
+     "train_pyr": 0,
+     "pyr_lr_mult": 1.0,
+     "output_layers": null,
+     "thin_max": null,
+     "token_nms": null,
+     "output_snap": "map",
+     "reach_weight": null,
+     "pix": null,
+     "deliver_nms": "dir14",
+     "fork_loss": null,
+     "node_pos": "none",
+     "assign_map": null,
+     "curve_weight": 1.0,
+     "assign_level": null,
+     "steps": 3000,
+     "bs": 8,
+     "lr": 0.0001,
+     "workers": 4
+    }
+   },
+   "weights": {
+    "run_dir": "{runs}/E441.curves_s1",
+    "checkpoint": "model.pt",
+    "sha256_16": "2315c9d67e5056fa"
+   },
+   "split": "val",
+   "frames": 873,
+   "scenes": 22,
+   "numbers": {
+    "graph.topo_F1": 0.7072363829085127,
+    "graph.junction_F1": 0.3085020677802245,
+    "graph.F1@1.0": 0.858721757724589,
+    "graph.lanes_found": 0.7234437603830743,
+    "graph.dup_frac": 0.06771654674708404,
+    "graph.vert100_dp": 17.75522297298116
+   },
+   "result": "problems/lane_center/experiments/E441_link_curves_on_lane/runs/E441.curves_s1/result.json",
+   "per_scene": {
+    "1": 0.644025260311298,
+    "11": 0.537095702331103,
+    "13": 0.6303153902574286,
+    "15": 0.6863212101705827,
+    "17": 0.7370942620766437,
+    "19": 0.7383844550641041,
+    "21": 0.8549554097257278,
+    "23": 0.8925164569885039,
+    "25": 0.8215347673387866,
+    "27": 0.6920467207895575,
+    "29": 0.8343733138929048,
+    "3": 0.7841492111252557,
+    "31": 0.5856047565793857,
+    "33": 0.8146321508616468,
+    "35": 0.8102960276629839,
+    "37": 0.6255336327035128,
+    "39": 0.633347217470211,
+    "41": 0.7715937155852703,
+    "42": 0.6397091010386405,
+    "5": 0.8706816992017787,
+    "7": 0.6472511238977595,
+    "9": 0.6871595036319612
+   },
+   "cost": {
+    "median_ms": 0.008777999028097838,
+    "n": 873
+   },
+   "identity": {
+    "commit": "1cd52f3cfd8f2ea5f7fc47cb118b47ee294071cc",
+    "config": "892a3af555f230e8",
+    "checkpoint": "model.pt",
+    "checkpoint_hash": "2315c9d67e5056fa",
+    "code": "f03b4bad96206aaf",
+    "engine": "763b1fbcfd6dc615"
+   },
+   "commit": "1cd52f3cfd8f2ea5f7fc47cb118b47ee294071cc"
+  }
+ },
+ "review": {
+  "experiment": "E441",
+  "arm": "curves",
+  "verdict": "doubt",
+  "by": "ar-critic",
+  "date": "2026-11-30 01:34",
+  "judged": {
+   "verdict": "TIE",
+   "gain": 0.002474175708085724,
+   "seeds": [
+    "0",
+    "1"
+   ]
+  },
+  "champion": "E435.champ",
+  "champion_facts": "9412e816a7ef2942",
+  "runs": {
+   "E441.curves_s0": "12e112d596eb6a9d",
+   "E441.curves_s1": "bdd597d1ac6c79d0",
+   "E436.champ_s0": "38a54dec408df4b2",
+   "E436.champ_s1": "3e5b0e365b799854"
+  },
+  "report": "review_curves.md",
+  "stale": false
+ },
+ "recipe": {
+  "name": "lane",
+  "seed": 0,
+  "out_root": "{runs}",
+  "import_weights": "",
+  "from_run": "",
+  "gpu_mb": {
+   "stage0": null,
+   "tokens": null,
+   "stage1": 2600,
+   "stage2": 6000,
+   "predict": 1700
+  },
+  "stage0": {
+   "enabled": 0,
+   "e271": {
+    "phases": [
+     1
+    ],
+    "steps": [
+     4000
+    ],
+    "bs": 8,
+    "workers": 3,
+    "width": 48,
+    "soft_nms_mnms": null,
+    "gate_phases": [],
+    "gate_node_prec": null,
+    "gate_node_rec": null,
+    "pos": null
+   },
+   "e273": {
+    "phases": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "steps": [
+     3000,
+     6000,
+     5000,
+     2000,
+     1500,
+     2000
+    ],
+    "bs": 4,
+    "workers": 3,
+    "width": 48,
+    "soft_nms_mnms": null,
+    "gate_phases": [],
+    "gate_node_prec": null,
+    "gate_node_rec": null,
+    "pos": null
+   },
+   "e292": {
+    "phases": [
+     3,
+     4,
+     5,
+     6,
+     9
+    ],
+    "steps": [
+     3000,
+     2500,
+     1000,
+     750,
+     1000
+    ],
+    "bs": 4,
+    "workers": 3,
+    "width": 48,
+    "soft_nms_mnms": [
+     1.75,
+     0.1
+    ],
+    "gate_phases": [
+     3
+    ],
+    "gate_node_prec": 0.75,
+    "gate_node_rec": 0.5,
+    "pos": null
+   }
+  },
+  "tokens": {
+   "enabled": 0,
+   "K": 512,
+   "f2": 1,
+   "workers": 2
+  },
+  "decode": {
+   "link_thr": 0.3,
+   "link_thr_long": 0.2,
+   "keep_thr": 0.6,
+   "none_gate": false
+  },
+  "stage1": {
+   "ident": "e292_a",
+   "head_seed_offset": 2,
+   "none_weight": 0.25,
+   "steps": 12000,
+   "bs": 8,
+   "lr": 0.001,
+   "workers": 4
+  },
+  "stage2": {
+   "head_run": null,
+   "b_run": null,
+   "b_state_from": null,
+   "head_seed": null,
+   "train_nodes": 1,
+   "live_inputs": 1,
+   "b_weight": 1.0,
+   "train_pyr": 0,
+   "pyr_lr_mult": 1.0,
+   "output_layers": null,
+   "thin_max": null,
+   "token_nms": null,
+   "output_snap": "map",
+   "reach_weight": null,
+   "pix": null,
+   "deliver_nms": "dir14",
+   "fork_loss": null,
+   "node_pos": "none",
+   "assign_map": null,
+   "curve_weight": 1.0,
+   "assign_level": null,
+   "steps": 3000,
+   "bs": 8,
+   "lr": 0.0001,
+   "workers": 4
+  }
+ }
+}
