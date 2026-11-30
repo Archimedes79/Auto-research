@@ -1,0 +1,150 @@
+{
+ "name": "E324.s",
+ "problem": "lane_center",
+ "experiment": "E324",
+ "arm": "s",
+ "tag": "v1",
+ "decision": "D183",
+ "how": "listed by hand (D183): the champion before the token champion; numbers of its own earlier evaluator, not comparable; never run by the research system, code in the tag v1",
+ "date": "2026-11-30 09:14",
+ "seeds": {
+  "0": {
+   "run": "e324_s_s0",
+   "config": {
+    "maps": "runs/e307_n_s0/model.pt",
+    "b_net": "runs/e273_p_s0/model.pt",
+    "run_config": {
+     "design": "jends",
+     "order": true,
+     "evidence": true,
+     "e2e": true,
+     "ntok": false,
+     "geom_w": 0.5,
+     "unc": false,
+     "attach": true,
+     "maps": "/mnt/c/Auto-research/bev_fusion_lane_center/runs/e307_n_s0/model.pt",
+     "steps": 6000,
+     "lr": 0.001,
+     "amp": "bf16",
+     "clip": 3.0,
+     "seed": 0,
+     "args": {
+      "name": "e324_s_s0",
+      "seed": 0,
+      "maps": "/mnt/c/Auto-research/bev_fusion_lane_center/runs/e307_n_s0/model.pt",
+      "no_order": false,
+      "no_evidence": false,
+      "cross_w": 1.0,
+      "scales": true,
+      "driven_w": 0.0,
+      "ntok": false,
+      "geom_w": 0.5,
+      "unc": false,
+      "attach": true,
+      "e2e": true,
+      "maps_w": 1.0,
+      "raster": "legacy",
+      "steps": 6000,
+      "lr": 0.001,
+      "bs": 8,
+      "workers": 3,
+      "smoke": false
+     }
+    }
+   },
+   "weights": {
+    "run_dir": "{runs}/e324_s_s0",
+    "checkpoint": "model.pt",
+    "sha256_16": "17e8fbafb55e1be4"
+   },
+   "split": "val",
+   "frames": 873,
+   "scenes": 22,
+   "numbers": {
+    "graph.topo_F1": 0.6911777414454148,
+    "graph.junction_F1": 0.3037602033989027,
+    "graph.F1@1.0": 0.87765086002437,
+    "graph.lanes_found": 0.7652692270106518,
+    "graph.dup_frac": 0.18966599844323395,
+    "graph.vert100_dp": 19.208551463628844
+   },
+   "result": "{runs}/e324_s_s0/ends_card_snap_nogeom_attach_thr0.1.json",
+   "per_scene": {},
+   "cost": null,
+   "identity": {
+    "checkpoint": "model.pt",
+    "checkpoint_hash": "17e8fbafb55e1be4"
+   },
+   "commit": "988202819b"
+  },
+  "1": {
+   "run": "e324_s_s1",
+   "config": {
+    "maps": "runs/e307_n_s1/model.pt",
+    "b_net": "runs/e273_p_s1/model.pt",
+    "run_config": {
+     "design": "jends",
+     "order": true,
+     "evidence": true,
+     "e2e": true,
+     "ntok": false,
+     "geom_w": 0.5,
+     "unc": false,
+     "attach": true,
+     "maps": "/mnt/c/Auto-research/bev_fusion_lane_center/runs/e307_n_s1/model.pt",
+     "steps": 6000,
+     "lr": 0.001,
+     "amp": "bf16",
+     "clip": 3.0,
+     "seed": 1,
+     "args": {
+      "name": "e324_s_s1",
+      "seed": 1,
+      "maps": "/mnt/c/Auto-research/bev_fusion_lane_center/runs/e307_n_s1/model.pt",
+      "no_order": false,
+      "no_evidence": false,
+      "cross_w": 1.0,
+      "scales": true,
+      "driven_w": 0.0,
+      "ntok": false,
+      "geom_w": 0.5,
+      "unc": false,
+      "attach": true,
+      "e2e": true,
+      "maps_w": 1.0,
+      "raster": "legacy",
+      "steps": 6000,
+      "lr": 0.001,
+      "bs": 8,
+      "workers": 3,
+      "smoke": false
+     }
+    }
+   },
+   "weights": {
+    "run_dir": "{runs}/e324_s_s1",
+    "checkpoint": "model.pt",
+    "sha256_16": "319bff1c3b0ae20a"
+   },
+   "split": "val",
+   "frames": 873,
+   "scenes": 22,
+   "numbers": {
+    "graph.topo_F1": 0.6948062282741281,
+    "graph.junction_F1": 0.3050440352281826,
+    "graph.F1@1.0": 0.8785858228808956,
+    "graph.lanes_found": 0.764780611746311,
+    "graph.dup_frac": 0.15916150339414162,
+    "graph.vert100_dp": 19.838248463060882
+   },
+   "result": "{runs}/e324_s_s1/ends_card_snap_nogeom_attach_thr0.1.json",
+   "per_scene": {},
+   "cost": null,
+   "identity": {
+    "checkpoint": "model.pt",
+    "checkpoint_hash": "319bff1c3b0ae20a"
+   },
+   "commit": "988202819b"
+  }
+ }
+}

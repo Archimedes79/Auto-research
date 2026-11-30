@@ -2,7 +2,8 @@
  "champion": "E441.curves",
  "comparison": [
   "E435.champ",
-  "E396.champ"
+  "E396.champ",
+  "E324.s"
  ],
  "history": [
   {
@@ -28,6 +29,12 @@
    "role": "champion",
    "decision": "D182",
    "date": "2026-11-30 02:01"
+  },
+  {
+   "name": "E324.s",
+   "role": "comparison",
+   "decision": "D183",
+   "date": "2026-11-30 09:14"
   }
  ]
 }
