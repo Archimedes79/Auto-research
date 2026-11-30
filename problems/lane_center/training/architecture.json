@@ -1,6 +1,6 @@
 {
  "title": "lane_center: the token champion, camera + radar BEV features -> lane-centre graph",
- "subtitle": "Token champion (D113 - D120, with the two steps of D167), VAL 873 frames: topo F1 0.7007 / 0.7038 (seeds 0 / 1), 21 ms per frame on an RTX 3060, 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft.",
+ "subtitle": "Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft.",
  "root": "..",
  "kinds": {
   "input": {
@@ -156,7 +156,7 @@
     "net/model/qnodes.py::NodeHead",
     "net/model/qgraph.py::QGraph"
    ],
-   "note": "per cell: existence logit, offset, direction, 8 flag logits, section-start and long-link scores, a 64-d node token; in stage 2 the loss of the token head reaches it (D120), B' keeps its own node loss"
+   "note": "per cell: existence logit, offset, direction, 8 flag logits, section-start and long-link scores, a 64-d node token; in stage 2 the loss of the token head (D120) and the link curve loss (D182) reach it, and B' keeps its own node loss without its position term"
   },
   {
    "id": "mnms",
@@ -452,7 +452,7 @@
     "training/train/jlive_train.py",
     "net/loss/loss_qgraph.py::node_loss"
    ],
-   "note": "B' runs in the step (live tokens), its node head trains on the token loss plus its own node loss; the champion recipe of D120 (E372), no past block, no map block"
+   "note": "B' runs in the step (live tokens), its node head trains on the token loss, its own node loss without the position term and the link curve loss on the GT lane centre (net/loss/curves.py, weight 1, no node position target; D182, E441.curves); no past block, no map block"
   },
   {
    "id": "trainer",
@@ -472,7 +472,7 @@
   },
   {
    "id": "loss",
-   "label": "Token loss: per-source likelihood with the none slot + 0.5 type CE + 0.5 L1 of the handle scales",
+   "label": "Token loss (likelihood with the none slot, type CE, handle scales) + link curve loss on the lane centre",
    "kind": "train",
    "col": 5,
    "row": 7,
@@ -481,7 +481,7 @@
     "net/loss/reach.py::reach_loss",
     "net/loss/curves.py::curve_loss"
    ],
-   "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55)",
+   "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55). Stage 2 adds the curve loss (D182): per token the 3 most probable links as the read-out's curve, its distance across the GT lane centre + 0.5 (1 - cos)",
    "w": 2,
    "hpx": 52,
    "sub": "jtoken.py::jtoken_loss"

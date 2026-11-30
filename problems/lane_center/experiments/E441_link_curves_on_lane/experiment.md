@@ -159,3 +159,9 @@ Per the card: a TIE with a broken guard (by 0.0002 pooled) and with the mechanis
 Nothing was adopted. The owner decides (D171, D177 (5)): the curves as the base now, with the junction cost named, or a junction step first. What
 follows from D177: a look at the extra junction points (are they event nodes, false second successors, or second points near a true junction; per
 frame), then the link and type labels from the GT lines, and the section-to-map assignment at link level.
+
+Adopted (2026-11-30, D182): the owner adopted `curves` as the champion by hand. The champion review made after the decision says doubt
+(`review_curves.md`). It adds: the extra junction points are redundant skip links (a to c beside a to b to c), 4831 / 5487 against the champion's
+4271 / 4775; with these links taken out (a diagnostic, not a read-out step) junction F1 is the same for both (0.380 / 0.378 against 0.381 / 0.376);
+and on both seeds VAL scene 31 loses turn connections (junction F1 -0.093 / -0.087 there). The next step on this cost: why the curve loss and the
+missing point targets make more skip links.
