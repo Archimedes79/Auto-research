@@ -1,0 +1,80 @@
+# E456 one run from a random token head on live tokens: no token cache, no stage 1
+
+The card is the json block below: `research check <problem> E456` checks it, `research start` freezes it in the snapshot. What the runs do,
+how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
+
+**Draft. Needs code (PLAN_one_step.md W1 - W3): `research check` refuses the new stage-2 options until they are in the base config, default off.**
+
+```json card
+{
+ "id": "E456",
+ "title": "one run from a random token head on live tokens: no token cache, no stage 1",
+ "question": "on VAL: does ONE training run, in which the token head starts from random weights and learns on live tokens together with B''s node head (the pyramid frozen), with the link curve loss ramped in, reach the champion that needs a token cache, a stage 1 and a stage 2?",
+ "hypothesis": "D204 asks for one differentiable training. Stage 1 exists to train the head on cached tokens at about half the cost of a live step (0.15 against 0.33 s alone) and on tokens that do not move; stage 2 then lets B''s node head and the curves in. The cache is an accelerator, not a need of the method. In one live run the head learns on tokens that move with the node head: harder at the start, but the labels are the live ones all along and no stage-1 head has to be 'repaired' by stage 2. The expected cost is about 85 - 110 min against 55 min for token cache + stage 1 + stage 2 at the alone rates, so a TIE here is no time saving; it is the first proof that one run does it, and the step towards E457. A pyramid arm is not in this card: E454 decides whether the pyramid may move, and a random head's gradient into the pyramid from step 0 would need the shield of E457.",
+ "prediction": -0.01,
+ "kind": "compare",
+ "control": "champ",
+ "seeds": [0, 1],
+ "steps": ["stage2", "predict", "evaluate"],
+ "arms": {
+  "champ": {"from": "E450.champ", "note": "the control: the champion of D182 (E441.curves' networks), predicted and scored in E450"},
+  "live15k": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "steps": 15000, "lr": 0.001, "node_lr_mult": 0.1, "curve_weight": 1.0, "curve_ramp": 5000, "node_pos": "none"}, "gpu_mb": {"stage2": 6000}},
+              "note": "one run of 15000 steps: the token head random (stage 1's loss weights: none 0.25), absolute learning rates head 1e-3 and B''s node head 1e-4 (the trainer's per-group multiplier 0.1), one cosine schedule with warm-up, the curve loss ramped linearly from 0 to its weight over the first 5000 steps; B' (pyramid and node head) from the stored e292_a, the pyramid frozen; delivered with snap and close-token step as the champion"}
+ },
+ "rule": {"max_seed_spread": 0.01},
+ "kill": [{"metric": "nll_s", "after_step": 1500, "above": 0.5}, {"metric": "nll_s", "after_step": 3000, "above": 0.35}, {"metric": "curve", "after_step": 8000, "above": 0.8}],
+ "note": "D204. Start only after E454 and after the owner's word for the GPU time (about 3.5 - 4.5 GPU hours for both seeds); a seed-0 probe to step 3000 (about 15 - 25 min) comes first. The GT is the stored one (D195 is asked in PLAN_one_step.md section 7). Outside the loss, as in the champion (D167): the map snap, the close-token step, the soft layers and every hard step (R1, named). The nll_s kill levels are 2 - 3.5 times the E447 stage-1 values (single logged rows reach 0.18 after step 3000 in runs that work, mean 0.105; at 1000 - 1500: 0.14 - 0.15); they fire on one logged row, so a later card may use a smoothed value"
+}
+```
+Keys: `prediction` = the expected gain of the score over the control; `rule` may set `min_effect` (default: the problem's band),
+`max_seed_spread` (the control's seeds further apart make the verdict INVALID) or `boot` (bootstrap draws); `kill` =
+`[{"metric": "total", "after_step": 400, "above": 0.7}]` on the training's log.jsonl; an arm can reuse stored runs (`"from": "E12.a"`)
+or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kind": "measure"` measures arms without a control and without a verdict; `steps` and `split` override the problem's defaults.
+
+## Why
+- D204: one training from the BEV features to the graph. The staged chain trains the head on a cache (stage 1), then lets B''s node head and the
+  curves in (stage 2). This card removes the cache tensors and stage 1 and keeps everything else of the champion (the stored B', the labels, the delivery).
+- Per step a live step costs 0.33 s alone (E447 stage 2, steps 600 - 1900; 0.39 at the end) against 0.15 s for a cached stage-1 step; the live step is B'
+  forward in float32, the labels (0.046 s of it, overlapped) and the head. 15000 live steps are about 85 - 110 min against 30 (stage 1) + 5 (cache) + 20 (stage 2).
+
+## What was seen before
+- E447: stage 1 reaches `nll_s` 0.14 - 0.15 (step 1000), 0.12 - 0.20 (2000), 0.10 - 0.13 (3000), 0.08 - 0.12 (12000) on the cache; stage 2 starts at `nll_s` 0.107.
+- jlive_train requires `--head-run`: a head of stage 1 (it also takes `ident`, `b_run`, `head_seed` and the head's sha from that run); no run has trained the head
+  from random on live tokens in this checkout.
+- D167: the champion delivers with the snap and the close-token step and trains without them; this card does not change that.
+- The head has an internal switch at 1000 training forwards (`jtoken.py`): its key weights change from the input existence to its own p_none. The probe must
+  show the loss across it.
+
+## Prediction and what would refute it
+Topo F1 against `champ`: `live15k` -0.010 (-0.030 .. +0.005). Wall time per run 85 - 110 min. Refuted: within 0.005 of `champ` on both seeds (then one run suffices
+and E457 is worth its code), or a kill of both seeds (then a random head on moving tokens does not train at this schedule and the cache stays as a curriculum).
+A CUT cannot be attributed to one cause: the arm differs from the champion in the random head, in a node head trained 15000 instead of 3000 steps, in the
+ramp and in live tokens; the probe's loss curves and the trainer's own kills (GT-node coverage, active cells, B rise) are read with it.
+
+## Validity checks (before any verdict is used)
+- The code default off: with `head_init` unset the stage 2 of the base config reproduces its recorded losses at the seeded steps (the test of W3) and E454's `base`.
+- The head's weights at step 0 are random (not the stage-1 head and not equal to e373_cb's init: the head seed is named in the arm's config): the sha256 of the
+  head's state at step 0 differs from e373_cb's; the head's `step` buffer is 0.
+- `curve_ramp` values at steps 0 / 2500 / 5000 / 10000 are 0 / half / full / full in the log; the optimiser's groups hold the head's 1e-3 and the node head's 1e-4.
+- No ROLLBACK in `train.log` and `rollbacks_at` empty in `status.json` (the trainer rolls back, lr x 0.7, when a 100-step mean loss rises above 1.2 x the best
+  from step 400: the ramp can trip it); if it fires, the arm is re-run with the guard off or a longer ramp, said in the verdict.
+- The pyramid is unchanged (bit for bit against e292_a).
+
+## How the verdict is read
+The standard rule against `champ` with the problem's guards, the own-lane reading (D202, both seeds, once its tool exists). Reported: the loss curves against E447's
+stage 1 and stage 2 at the same steps, wall minutes, peak GPU memory, and the gates of B''s node head after the run.
+
+## Design delta
+At an adoption only: R6 (three-stage training) becomes "stage 0, then one live run"; the token cache and stage 1 stay as tools. R1 gains nothing new (the loss
+already reaches the head and B''s node head).
+
+## Plan
+- Code (PLAN_one_step.md W1 - W3), in a worktree, default off, with tests: `head_init random` in `jlive_train` and `lane_train` stage 2 (no `--head-run`: the
+  ident, B' run, head seed and sha come from the config, the stage-1 path injected by `lane_train.stage_args` is skipped), `none_weight` and `curve_ramp` as
+  stage-2 options (also in `RECIPE` / `RECIPE_DEFAULTS` so that resume and the mutation tests see them), `node_lr_mult` through the trainer's per-group multiplier.
+  Tests: option plumbing, optimiser groups, ramp values, default-off equality, step-0 weights and the head's `step` buffer.
+- Before the start: `research check`, `research tests lane_center --all`, a seed-0 probe to step 3000 with the kill levels.
+- Budget: 1 arm x 2 seeds x (85 - 110 min + 6) = about 3.5 - 4 GPU hours.
+
+## Conclusion
+After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
