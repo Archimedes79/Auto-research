@@ -33,6 +33,10 @@ read stored GT (no nuScenes needed; `data` = another store root)
                                                "curves", "signature" (AGENTS.md section 3c)
     road_tokens(rig="lane_center", data=None)  set[str]: the sample tokens with a stored road level
     road_signature(rig="lane_center")          str "<lane signature>-r<version>": the road-level store of this source: what a record carries
+    load_pixel_maps(token, rig="lane_center", data=None, only=None, dilate=0.0, dilate_road=0.0, box=48.0)
+                                               dict of float32 numpy arrays: the pixel maps of the stored lane graph of a keyframe (AGENTS.md section 3d),
+                                               made now, not stored; `only` = some of the groups "lines", "centre", "events", "areas"
+    pixel_signature(rig="lane_center")         str "<lane signature>-x<version>": the pixel maps of this source: what a record that carries them names
     scene_tokens(scene, version="v1.0-mini", dataroot=None)     list[str]: the sample tokens of a sequence in time order (json tables only)
 make GT
     GtGenerator(dataroot, version, *, grid=None, ss=4, light=False, scenes=None, nusc=None)
@@ -51,15 +55,19 @@ make GT
     generate_road_gt(rig="lane_center", out=None, workers=1, force=False)     dict: the road level of every stored lane graph of a rig (or "all");
                                                resumable, no nuScenes needed
     build_road_level(graph)                    dict as `load_road` (without "signature") made now from a lane graph dict
+    pixel_maps(graph, only=None, dilate=0.0, dilate_road=0.0, box=48.0)     dict as `load_pixel_maps`, made now from a lane graph dict of the rig
+                                               lane_center (another frame or window: ValueError)
 raw nuScenes as the GT reads it
     light_nuscenes(dataroot, version, scenes=None, cameras=("CAM_FRONT",), radars=True)
                                                a devkit-like object (get, the tables) holding only these sequences and sensors
     pose_matrix(record)                        (4, 4) float64: the transform of a nuScenes ego_pose / calibrated_sensor record
-definitions the network and the tests share with the GT (numpy only)
+definitions the network and the tests share with the GT (numpy only; the two PIXEL_ names also load scipy and shapely, with their module)
     GridSpec                                   frozen dataclass x_min, x_max, y_min, y_max, res (default the front grid, 0.5 m): nx, ny, centres() -> (gx, gy),
                                                both (nx, ny)
     AREAS, LINES, OBJECTS                      tuple[str]: the names of the map-area, line and object layers of a front keyframe
     DIST_MAX                                   float: the truncation of the line distance layers in metres
+    PIXEL_LINES, PIXEL_EVENTS                  tuple[str]: the classes of the line maps (lane_divider, road_divider, boundary) and the event channels
+                                               (split, merge, stop, exit, start, end) of the pixel maps of a lane graph, in channel order
     cell_centres(grid)                         (gx, gy): the cell-centre coordinates of a grid, both float (nx, ny)
     occlusion(gx, gy, cam_xy, footprints)      bool array of gx's shape: cells whose line of sight from the camera crosses a (4, 2) box footprint
     radar_cells(gx, gy, poses)                 bool array of gx's shape: cells inside the fan of one of the radars (poses: 4 x 4 sensor -> ego)
@@ -91,6 +99,8 @@ _PUBLIC = {
     "load": ("suite", "load"), "missing": ("suite", "missing"), "load_lane": ("gt_api", "load_lane"), "lane_tokens": ("gt_api", "lane_tokens"), "scene_tokens": ("suite", "scene_tokens"),
     "load_road": ("road_level", "load"), "road_tokens": ("road_level", "held"), "road_signature": ("road_level", "signature"), "build_road_level": ("road_level", "build"),
     "generate_road_gt": ("api", "generate_road_gt"),
+    "pixel_maps": ("pixel_map", "build"), "load_pixel_maps": ("pixel_map", "load"), "pixel_signature": ("pixel_map", "signature"),
+    "PIXEL_LINES": ("pixel_map", "PIXEL_LINES"), "PIXEL_EVENTS": ("pixel_map", "PIXEL_EVENTS"),
     "GtGenerator": ("suite", "GtGenerator"), "generate": ("api", "generate"), "generate_bev_gt": ("gt_api", "generate_bev_gt"), "generate_lane_gt": ("gt_api", "generate_lane_gt"),
     "light_nuscenes": ("light_nusc", "light_nuscenes"), "pose_matrix": ("nuscenes_adapter", "pose_matrix"),
     "GridSpec": ("grid", "GridSpec"), "AREAS": ("layers", "AREAS"), "LINES": ("layers", "LINES"), "OBJECTS": ("layers", "OBJECTS"), "DIST_MAX": ("layers", "DIST_MAX"),

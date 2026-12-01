@@ -24,6 +24,8 @@ problem), and `python -m GtGenerator selftest --only interface` runs it over the
 | the road-level GT (one line per direction of travel, section 3c) | `GtGenerator.load_road(token, rig="lane_center")`, `GtGenerator.road_tokens(rig="lane_center")`, `GtGenerator.road_signature(rig="lane_center")` | the dict of section 3c; the stored tokens; the key a record carries |
 | the road level of a lane graph made now | `GtGenerator.build_road_level(graph)` | the same dict, from any lane graph (`load_lane`, `LaneGT.graph`) |
 | the road level of every stored lane graph | `GtGenerator.generate_road_gt(rig="lane_center", workers=1)`; shell `python -m GtGenerator generate-road` | writes `road/<road signature>/`; resumable, from the stored lane GT only (no nuScenes), 0.15 s a keyframe |
+| the pixel maps of the lane GT (dense rasters, section 3d) | `GtGenerator.load_pixel_maps(token, rig="lane_center")`, `GtGenerator.pixel_signature(rig="lane_center")` | dict of float32 arrays made now from the stored lane graph (not stored: 20 ms a keyframe); the key a record that carries them names |
+| the pixel maps of a lane graph made now | `GtGenerator.pixel_maps(graph, only=None)`; the names of the channels: `GtGenerator.PIXEL_LINES`, `GtGenerator.PIXEL_EVENTS` | the same dict, from any lane graph of the rig `lane_center` (`load_lane`, `LaneGT.graph`); `only` names groups of section 3d |
 | the keyframes of a sequence | `GtGenerator.scene_tokens("scene-0561", "v1.0-trainval")` | list of sample tokens in time order (json tables only, no devkit) |
 | GT made in a loader, single keyframes | `GtGenerator.GtGenerator(root, "v1.0-mini")` = `gen` (everything after the version by keyword: `nusc=` an open devkit, `light=True, scenes=[...]` the memory-light one; options `use_flow`, `use_radar`, `flow_config`, `boxes_at`) | `gen.keyframe(token)`: the dict of section 3; `gen.training_sample(token)`: prev / cur / next (section 4); `gen.keyframes(scene)`, `gen.scenes()`; the raw side the GT itself uses: `gen.cam(token)`, `gen.camera_track(token)`, `gen.ego_steps(t0, t1, track)`, `gen.nusc` |
 | the whole GT of a system, or of a nuScenes folder | `GtGenerator.generate_bev_gt(root, set_name="full")` (front GT + lane GT of the rig `bev_fusion` + intersection masks at borders 0 and 0.5 m), `GtGenerator.generate_lane_gt(root, rig="lane_center")` (`rig="all"`: both, a dict), `GtGenerator.generate(root, set_name=..., scenes=..., workers=...)` (everything); shell `generate-bev`, `generate-lane`, `generate` | a GT key (`generate`: a dict); resumable, memory-light, no GPU, trainval takes hours |
@@ -155,6 +157,23 @@ Read with `GtGenerator.load_road(token, rig=...)`, made with `python -m GtGenera
 - Version: `road_level.ROAD_VERSION`; bump it when `build` gives other output (the store gets a new folder; the lane signature is untouched). The store
   records the hash of `road_level.py` and is not resumed by other code. **r1 is not to be used** (never in `main`): it lost 2 % of the lane ways through
   crossings, drew 6 % of the road length twice and left roads without their continuation.
+
+## 3d. The pixel maps (`pixel_map.py`; derived from a stored lane graph, own version)
+The dense counterpart of the lane graph: the rasters a pixel head is trained on, in the lane frame (x right, y forward, window |x|, |y| <= 50 m, row = x,
+column = y). Read with `GtGenerator.load_pixel_maps(token)`, or made from any lane graph of the rig with `GtGenerator.pixel_maps(graph)`; made now (about
+20 ms a keyframe on one core), **not stored**: there is no store and no command. `GtGenerator.pixel_signature()` is `"<lane signature>-x<version>"`.
+
+| group (`only=`) | keys | what |
+|---|---|---|
+| `lines` | `lines_mask`, `lines_dist` (3, 200, 200) | 0.5 m: per class of `PIXEL_LINES` (lane divider, road divider, boundary) the cells a line passes through, and the metres to the nearest line point (truncated at 2 m) |
+| `centre` | `g05`, `t05` (G, 2) | every 0.5 m point of every lane piece with \|x\|, \|y\| < `box` (default 48 m) and its unit travel tangent |
+| `events` | `events1` (6, 100, 100) | 1 m: Gaussian heat (sigma 1.5 m, peak 1) per channel of `PIXEL_EVENTS` (split, merge, stop, exit, start, end; a cross is a split and a merge) |
+| `areas` | `road2` (2, 50, 50) | 2 m: the road (a cell covered by at least half) and the intersection (any part covered); `dilate` grows the intersection polygons, `dilate_road` the road |
+
+Plus `ms` and `ms_parts` (the time of the groups). The sparse counterpart is the lane graph (`load_lane`: pieces, events, links by `succ` / `pred`) and the road
+level (`load_road`). A graph of the rig `bev_fusion` (frame ego, window x 0 .. 60 m) is refused (and `pixel_signature` of another rig): its road and intersection masks are `GtKey.mask`, the rest has no raster there. Version: `pixel_map.PIXEL_VERSION`;
+bump it when `pixel_maps` gives other output (the self-test pins a digest of its made-up cases to the version). The rasters follow the exact rules of
+`pixel_map.py` (cell membership, supersampled coverage); nothing in them is dilated unless asked, and no distance is computed beyond its truncation.
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job

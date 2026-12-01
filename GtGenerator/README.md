@@ -17,9 +17,9 @@ contract line per name (what goes in, what comes back as numpy / dict / str), [`
 |---|---|
 | where the GT is, which GT it is | `store_root`, `rig_names`, `current_signature`, `lane_signature`, `current_version`, `version_of_key`, `version_names`, `gt_key`, `GtKey` |
 | read stored GT | `load`, `missing`, `load_lane`, `lane_tokens`, `load_road`, `road_tokens`, `road_signature`, `scene_tokens` |
-| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `build_road_level` |
+| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `build_road_level`, `pixel_maps`, `load_pixel_maps`, `pixel_signature` (the pixel maps are made on demand, nothing is stored) |
 | raw nuScenes as the GT reads it | `light_nuscenes`, `pose_matrix` |
-| definitions shared with a network and its tests | `GridSpec`, `AREAS`, `LINES`, `OBJECTS`, `DIST_MAX`, `cell_centres`, `occlusion`, `radar_cells`, `coverage_for`, `shares_in`, `mask_for` |
+| definitions shared with a network and its tests | `GridSpec`, `AREAS`, `LINES`, `OBJECTS`, `DIST_MAX`, `PIXEL_LINES`, `PIXEL_EVENTS`, `cell_centres`, `occlusion`, `radar_cells`, `coverage_for`, `shares_in`, `mask_for` |
 | pictures | `lane_camera_image` |
 | the rule | `check_imports` |
 

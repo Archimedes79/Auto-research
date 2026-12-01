@@ -87,7 +87,35 @@ def main():
     node_pos_lateral()
     grid_pos_lateral()
     qgraph_loss_pos(m, b)
+    qraster_is_the_tool()
     print("test_qgraph ok")
+
+
+def qraster_is_the_tool():
+    """the pixel targets of the loaders are the GT tool's pixel maps (`GtGenerator.pixel_maps`): every name of `net/prep/qraster` gives what the tool gives for the
+    same graph and options, `box` and `dilate` reach it, and the tangents of the centre points are those of `qtargets` (the node targets) on a curved piece"""
+    import GtGenerator
+    from lane_center.net.prep import qraster as QR
+    a = np.arange(0.0, np.pi / 2 + 1e-9, 0.05)
+    arc = np.stack([10 * np.sin(a), 10 * (1 - np.cos(a)) - 49.5], 1).astype(np.float32)            # reaches y = -49.5: beyond the 48 m box, inside the window
+    sq = lambda x0, y0, x1, y1: np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], float)
+    line = lambda pts: dict(pts=pts, start_open=False, end_open=False, corners=[])
+    g = dict(frame="lane", half=50.0, pieces=[dict(pts=arc)], events=[dict(type="split", pos=[0.5, -48.5])],
+             lines=dict(lane_divider=[line(arc[::3])], road_divider=[], boundary=[line(np.array([[-6, -50], [-6, -30]], np.float32))]),
+             areas=dict(road=[dict(exterior=sq(-6, -50, 6, -30), holes=[], area=0.0)], intersection=[dict(exterior=sq(-3, -45, 3, -40), holes=[], area=0.0)]))
+    got, want = QR.pixel_targets(g, dilate=2.0), GtGenerator.pixel_maps(g, dilate=2.0)
+    for k in ("lines_mask", "lines_dist", "g05", "t05", "events1", "road2"):
+        assert np.array_equal(got[k], want[k]) and got[k].dtype == want[k].dtype, k
+    mask, dist = QR.lines05(g)
+    assert np.array_equal(mask, want["lines_mask"]) and np.array_equal(dist, want["lines_dist"]) and mask.any() and QR.LINES == GtGenerator.PIXEL_LINES
+    assert np.array_equal(QR.events1(g), want["events1"]) and QR.events1(g).max() == 1.0 and QR.EVENTS == GtGenerator.PIXEL_EVENTS
+    assert np.array_equal(QR.areas2(g, dilate=2.0), want["road2"]) and QR.areas2(g, dilate=2.0)[1].sum() > QR.areas2(g)[1].sum(), "dilate grows the intersections"
+    p48, t48 = QR.centre_points(g)
+    p50, t50 = QR.centre_points(g, box=50.0)
+    assert np.abs(p48[:, 1]).max() < 48.0 < np.abs(p50[:, 1]).max() and len(p50) > len(p48), "box reaches the points between 48 and 50 m"
+    keep = np.abs(p50).max(1) < 48.0
+    assert np.array_equal(p48, p50[keep]) and np.array_equal(t48, t50[keep]), "box 48 is box 50 without the outer points"
+    assert np.allclose(t50, QT._tangents(arc.astype(float)), atol=1e-6), "the tangents of the centre points are those of qtargets"
 
 
 def grid_pos_lateral():
