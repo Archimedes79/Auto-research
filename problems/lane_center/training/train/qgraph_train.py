@@ -7,11 +7,14 @@ starts it through the research worker (`lane_train.py stage0`: the three parts o
 Phases (the parameter groups: `qgraph.PHASE_TRAIN`; the frozen stages run under no_grad: `qgraph.PHASE_FROZEN`; learning rates `LR`, default steps `STEPS`):
 1 the E271 grid head (`head.GridHead`, its own network on `grid_data`, batch 8, `losses.grid_loss`; alone: `--phases 1`), 2 pixel maps (the pyramid starts from
 the E271 head `--head`, `pyramid.load_e271`), 3 nodes, 4 links + Hermite scales, 5 sections (the node head), 6 map encoder + assignment, 7 everything jointly at
-a lower rate, 9 nodes, links, map encoder and assigner jointly on a frozen pyramid (E292). The champion's B' = E271 a (`--phases 1 --steps 4000 --bs 8`) -> E273
-p (phases 2 - 7,
+a lower rate, 9 nodes, links, map encoder and assigner jointly on a frozen pyramid (E292), 10 (E293) only the additions of the pyramid, `--ctx4` and
+`--pix-sigma` (the 4 m self-attention and the pixel scale across the line; the stored pyramid frozen; pixel loss + the pixel scale's NLL). The champion's B' =
+E271 a (`--phases 1 --steps 4000 --bs 8`) -> E273 p (phases 2 - 7,
 `STEPS`, no gate stops) -> E292 a (the command above, from E273's model.pt, with the Matrix-NMS layer; only the gate of phase 3 stops): the blocks of
-`configs/base.json` stage0. `--soft-nms-mnms R SIGMA` puts the Matrix-NMS layer (`qmnms.py`) after the node head; it travels with the checkpoint as
-args['soft_nms'] = ['mnms', R, sigma] (`qgraph.from_args`). `--resume-from` loads the tensors of an earlier model.pt whose shapes fit.
+`configs/base.json` stage0; the part e293 (the sigma chain's pyramid: `--resume-from runs/e292_a_s<S>/model.pt --ctx4 1 --pix-sigma 1 --phases 10 3 4 5 6 9`,
+off while its `phases` are empty) comes after them. `--soft-nms-mnms R SIGMA` puts the Matrix-NMS layer (`qmnms.py`) after the node head; it travels with the
+checkpoint as args['soft_nms'] = ['mnms', R, sigma] (`qgraph.from_args`), as do args['ctx4'] and args['pix_sigma']. `--resume-from` loads the tensors of an
+earlier model.pt whose shapes fit (the additions of a stored model start as they are made: zero projection, a scale of 0.3 m).
 Folders: <name>/p<k> per phase (the run-directory contract of `trainer.fit`: config.json, log.jsonl, ckpt.pt every 500 steps (phase 1: 400), model.pt, .done);
 <name>/model.pt (state + args + steps: the format of runs/e292_a_s<S>, which `lane_net.load_b` reads) and <name>/.done after the last phase.
 The step's folder (`step_dir`: the step of the research worker, by hand <name>): its CONTROL file stops the stage (`trainkit.control`: the checkpoint of the
@@ -47,12 +50,15 @@ from lane_center.training import trainer as T
 from lane_center.training.train import qgates as QGt
 from lane_center.net.prep.errors import LaneError
 
-STEPS = {1: 4000, 2: 3000, 3: 6000, 4: 5000, 5: 2000, 6: 1500, 7: 2000, 9: 1000}
-LR = {1: 1e-3, 2: 1e-3, 3: 1e-3, 4: 1e-3, 5: 5e-4, 6: 1e-3, 7: 2e-4, 9: 2e-4}
+STEPS = {1: 4000, 2: 3000, 3: 6000, 4: 5000, 5: 2000, 6: 1500, 7: 2000, 9: 1000, 10: 1500}
+LR = {1: 1e-3, 2: 1e-3, 3: 1e-3, 4: 1e-3, 5: 5e-4, 6: 1e-3, 7: 2e-4, 9: 2e-4, 10: 1e-3}
 CKPT_EVERY = {1: 400}                                                       # the other phases: 500
 GATE_EXIT = 3                                                               # the exit code of a failed gate
 # what makes the weights (the gates may change on a resume)
-RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos", "gt_splits", "gt_table")
+RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos", "gt_splits", "gt_table", "ctx4", "pix_sigma", "pix_nll_weight",
+          "nll_beta")
+# what a recipe written before a key existed holds for it (the key's default): D175 pos, D188 / D198 the labels, E293 the pyramid's additions
+OLD_RECIPE = dict(pos="l1", gt_splits="joint", gt_table=None, ctx4=0, pix_sigma=0, pix_nll_weight=0.1, nll_beta=0.5)
 
 
 def parse_args(argv=None):
@@ -82,6 +88,13 @@ def parse_args(argv=None):
                          "0.5 m apart); the gates keep the stored VAL GT")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table",
                     help="D198: 'refined' gives the stored GT the refined node table too (the parted GT always has it); see lane_gt_data")
+    ap.add_argument("--ctx4", type=int, default=0, choices=(0, 1),
+                    help="E293: the 4 m self-attention in the pyramid (zero projection: the stored maps at the start); phase 10 trains it")
+    ap.add_argument("--pix-sigma", type=int, default=0, choices=(0, 1), dest="pix_sigma",
+                    help="E293: the pixel scale across the lane line in the pyramid (0.3 m at the start); its NLL is in the pixel loss of phases 2, 7, 10")
+    ap.add_argument("--pix-nll-weight", type=float, default=0.1, dest="pix_nll_weight", help="E293: the weight of the pixel scale's NLL (with --pix-sigma 1)")
+    ap.add_argument("--nll-beta", type=float, default=0.5, dest="nll_beta", help="E293: beta of the beta-NLL of the pixel scale (0.5: the gradient on the offset's "
+                                                                                 "residual stays the sign of the miss)")
     ap.add_argument("--smoke", action="store_true", help="20 steps per phase, 8 VAL frames, gates only reported")
     a = ap.parse_args(argv)
     a.steps = [20] * len(a.phases) if a.smoke else (a.steps or [STEPS[k] for k in a.phases])
@@ -89,6 +102,12 @@ def parse_args(argv=None):
         raise LaneError(f"--steps {a.steps}: one value per phase of --phases {a.phases}, each phase once")
     if not (set(a.phases) <= set(STEPS) and (a.phases == [1] or 1 not in a.phases)):
         raise LaneError(f"--phases {a.phases}: of {sorted(STEPS)}; phase 1 (the E271 grid head, another network) alone")
+    if a.phases == [1] and (a.ctx4 or a.pix_sigma):
+        raise LaneError("--ctx4 / --pix-sigma: phase 1 (the E271 grid head) has no pyramid")
+    if 10 in a.phases and not (a.ctx4 or a.pix_sigma):
+        raise LaneError(f"--phases {a.phases}: phase 10 trains the pyramid's additions and there are none (--ctx4 1 and / or --pix-sigma 1): nothing to train")
+    if a.pix_nll_weight < 0 or a.nll_beta < 0:
+        raise LaneError(f"--pix-nll-weight {a.pix_nll_weight} / --nll-beta {a.nll_beta}: not below 0")
     if a.phases == [1] and (a.gt_splits != "joint" or a.gt_table):
         raise LaneError("--gt-splits / --gt-table: phase 1 (the E271 grid head) reads the old graph GT of B123, not the lane GT")
     a.head = a.head or f"runs/e271_a_s{a.seed}/model.pt"
@@ -141,32 +160,35 @@ def check_start(args, folder):
     """before anything is written: a folder that already holds a part (also a finished one) is only RESUMED (the same recipe), never another one's"""
     p = os.path.join(folder, "recipe.json")
     if os.path.exists(p):
-        # a recipe written before D175 has no pos (the L1), one before D188 / D198 no labels of its own
-        old = {"pos": "l1", "gt_splits": "joint", "gt_table": None, **json.load(open(p, encoding="utf-8"))}
+        # a recipe written before D175 has no pos (the L1), one before D188 / D198 no labels of its own, one before E293 no additions of the pyramid
+        old = {**OLD_RECIPE, **json.load(open(p, encoding="utf-8"))}
         if old != {k: args[k] for k in RECIPE}:
             raise LaneError(f"{folder} holds another recipe ({old}): use another --name")
 
 
 def build(a):
-    """the network of the part: the E271 grid head (phase 1) or B' (its pyramid from the E271 head, then the tensors of --resume-from whose shapes fit)"""
+    """the network of the part: the E271 grid head (phase 1) or B' (its pyramid from the E271 head, then the tensors of --resume-from whose shapes fit; the
+    additions --ctx4 / --pix-sigma that the file does not have keep the start they were made with)"""
     T.seed_all(a.seed)
     if a.phases == [1]:
         return GH.GridHead(width=a.width), "E271 grid head"
-    model = LN.build_b(dict(width=a.width, soft_nms=a.soft_nms))
+    model = LN.build_b(dict(width=a.width, soft_nms=a.soft_nms, ctx4=bool(a.ctx4), pix_sigma=bool(a.pix_sigma)))
     n = model.pyr.load_e271(BP.resolve(a.head))
-    what = f"B' (width {a.width}, Matrix-NMS {a.soft_nms}), pyramid from the E271 head {a.head} ({n} tensors)"
+    what = f"B' (width {a.width}, Matrix-NMS {a.soft_nms}, ctx4 {a.ctx4}, pix_sigma {a.pix_sigma}), pyramid from the E271 head {a.head} ({n} tensors)"
     if a.resume_from:
         sd, own = LN.load_checkpoint(BP.resolve(a.resume_from))["state"], model.state_dict()
         fit = {k: v for k, v in sd.items() if k in own and own[k].shape == v.shape}
         model.load_state_dict(fit, strict=False)
-        what += f", {len(fit)} of {len(own)} tensors from {a.resume_from} (not loaded: {sorted(set(own) - set(fit))[:6]})"
+        new = sorted(set(own) - set(fit))
+        what += f", {len(fit)} of {len(own)} tensors from {a.resume_from} (not loaded: {new[:12]}{f' and {len(new) - 12} more' if len(new) > 12 else ''})"
     return model, what
 
 
-def phase_loss(k, dev, pos="l1"):
+def phase_loss(k, dev, pos="l1", pix_nll=0.0, beta=0.5):
+    """the loss of phase k on a model and a batch; pix_nll, beta: the pixel scale's NLL in the pixel loss (0: none)"""
     if k == 1:
         return lambda m, b: GL.grid_loss(m(b["x"].to(dev, non_blocking=True).float()), {n: b[n].to(dev) for n in ("g05", "t05", "m05")}, per100=GL.PER100, pos=pos)
-    return lambda m, b: LQG.qgraph_loss(m, b, k, pos=pos)
+    return lambda m, b: LQG.qgraph_loss(m, b, k, pos=pos, pix_nll=pix_nll, beta=beta)
 
 
 def phase_params(model, k):
@@ -246,7 +268,8 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
                                               prefetch_factor=2 if workers > 0 else None))
             run.log(f"phase {k}: {sk} steps from step {start}, lr {LR[k]}, batch {a.bs}, trainable {sum(p.numel() for p in ps) / 1e6:.3f} M, seed {a.seed}, "
                     f"position loss {a.pos}")
-            T.fit(model, phase_loss(k, dev, a.pos), run, steps=sk, loader=dl, lr=LR[k], ckpt_every=CKPT_EVERY.get(k, 500), seed=a.seed, args=args, params=ps,
+            T.fit(model, phase_loss(k, dev, a.pos, a.pix_nll_weight if a.pix_sigma else 0.0, a.nll_beta), run, steps=sk, loader=dl, lr=LR[k],
+                  ckpt_every=CKPT_EVERY.get(k, 500), seed=a.seed, args=args, params=ps,
                   device=dev,
                   config=dict(design="qgraph", phase=k, width=a.width), control_dir=step.dir)
             res = gate(k, run.log)
@@ -254,6 +277,10 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
         run.log("GATE", json.dumps(res, default=float))
         # the gate's own numbers too (gate_node_f1, ...): a card's kill rule can stop a run on them
         nums = {"gate_" + key: float(v) for key, v in res.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        if k == 10 and model.pyr.ctx4 is not None:
+            # below 1e-2 the attention did not engage (PLAN_sigma_chain.md 6.10): a reading, no rule
+            nums["ctx4_proj_norm"] = float(model.pyr.ctx4.proj.weight.norm())
+            run.log(f"ctx4: norm of the output projection {nums['ctx4_proj_norm']:.4f}")
         step_row(step, name, k, dict(nums, step=sk, gate_pass=float(bool(res.get("pass", True)))))
         if not res.get("pass", True) and not a.smoke and (a.gate_phases is None or k in a.gate_phases):
             run.log(f"gate of phase {k} FAILED: {res.get('why')}; exit {GATE_EXIT}")

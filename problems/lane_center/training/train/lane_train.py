@@ -1,6 +1,7 @@
 """The training stages of a lane run, from the run's config (the worker composes it): stage 0 trains the lane head B' (qgraph_train: the parts
-STAGE0, the blocks of `stage0`; only with stage0.enabled; `stage0.e271_from` = a finished E271 head in place of the run's own first part; the run's gt_splits
-and gt_table reach the parts after it), the step `tokens` builds the token cache of the run's B' into <run>/tokens (TRAIN and VAL,
+STAGE0, the blocks of `stage0`; only with stage0.enabled; `stage0.e271_from` = a finished E271 head in place of the run's own first part; `stage0.e292_from` = a
+finished B' (E292 a) in place of the parts e271 - e292, so that only e293 runs: the part after e292, the sigma chain's pyramid (PLAN_sigma_chain.md), skipped
+while its `phases` are empty; the run's gt_splits and gt_table reach the parts after e271), the step `tokens` builds the token cache of the run's B' into <run>/tokens (TRAIN and VAL,
 `lane_tokcache.build`; only with tokens.enabled; B' = the run's stage 0, else the stored runs/<stage1.ident>_s<seed>), stage 1 trains the token head
 on the frozen B' from the token cache (jtoken_train; with tokens.enabled its ident is the run's own cache, runs/<run>/tokens, which stage 2, the
 predict step and the evaluation then read with the B' it was made from), stage 2 trains the head and B''s node head together (jlive_train). Each
@@ -27,7 +28,9 @@ import sys
 
 from lane_center.training import bflc_paths as BP
 
-STAGE0 = ("e271", "e273", "e292")             # the parts of stage 0 in order (blocks of stage0): the E271 grid head, B (E273 p: phases 2 - 7), B' (E292 a)
+# the parts of stage 0 in order (blocks of stage0): the E271 grid head, B (E273 p: phases 2 - 7), B' (E292 a), E293 (the pyramid's additions of the sigma chain, then
+# the E292 recipe on the changed maps; `runs_part`: off while its phases are empty)
+STAGE0 = ("e271", "e273", "e292", "e293")
 
 
 def options(block, seed):
@@ -131,6 +134,30 @@ def e271_head(cfg):
     return f"{e271_from(cfg)}/model.pt" if e271_from(cfg) else f"runs/{cfg['name']}/stage0/{STAGE0[0]}/model.pt"
 
 
+def e292_from(cfg):
+    """`stage0.e292_from`: a finished B' (a run folder, a text that may hold {seed}, e.g. runs/e292_a_s{seed}) that the run's stage 0 starts e293 from instead of
+    training the parts e271 - e292; None: the run trains its own"""
+    src = (cfg.get("stage0") or {}).get("e292_from")
+    return src.format(seed=cfg["seed"]) if src else None
+
+
+def runs_part(cfg, part):
+    """does `part` of stage 0 run in this config: e271 unless a finished E271 head (`e271_from`) or B' (`e292_from`) stands in for it, e273 and e292 unless
+    `e292_from` does, e293 when its `phases` are not empty (the base config: off)"""
+    if part == "e271":
+        return not (e271_from(cfg) or e292_from(cfg))
+    if part in ("e273", "e292"):
+        return not e292_from(cfg)
+    return bool(((cfg.get("stage0") or {}).get(part) or {}).get("phases"))
+
+
+def part_before(cfg, part):
+    """the folder of the model a B' part resumes from: the part before it in the run's stage 0; for e293 the finished B' of `e292_from` when it is set"""
+    if part == "e293" and e292_from(cfg):
+        return e292_from(cfg)
+    return f"runs/{cfg['name']}/stage0/{STAGE0[STAGE0.index(part) - 1]}"
+
+
 def finished(folder):
     """a trainer's folder that has ended: a model.pt and a `.done`, or (the runs of v1, which have none) the status.json state 'done'"""
     if not os.path.isfile(os.path.join(folder, "model.pt")):
@@ -147,7 +174,7 @@ def finished(folder):
 def stage0_args(cfg, part):
     """the argv of a part of stage 0 (STAGE0): the part's block (`options`) and what the run gives: --name <run>/stage0/<part>, --seed, the E271 head of the run
     (--head, every part after e271: the run's own, or the finished one `stage0.e271_from` names) and the model of the part before (--resume-from, every part
-    after the first B' part), and the run's labels (--gt-splits, --gt-table: every part after e271, whose grid head reads the old graph GT)"""
+    after the first B' part: `part_before`), and the run's labels (--gt-splits, --gt-table: every part after e271, whose grid head reads the old graph GT)"""
     own = ["--name", f"{cfg['name']}/stage0/{part}", "--seed", str(cfg["seed"])]
     i = STAGE0.index(part)
     if i > 0:
@@ -157,7 +184,7 @@ def stage0_args(cfg, part):
         if gt_table(cfg):
             own += ["--gt-table", gt_table(cfg)]
     if i > 1:
-        own += ["--resume-from", f"runs/{cfg['name']}/stage0/{STAGE0[i - 1]}/model.pt"]
+        own += ["--resume-from", f"{part_before(cfg, part)}/model.pt"]
     return own + options(cfg["stage0"][part], cfg["seed"])
 
 
@@ -185,16 +212,22 @@ def main(argv):
         gt_splits(cfg), gt_table(cfg)
         if e271_from(cfg) and not finished(os.path.dirname(BP.resolve(e271_head(cfg)))):
             raise SystemExit(f"stage0.e271_from: no finished E271 head at {e271_from(cfg)} (a model.pt and a .done, or the status 'done' of the runs of v1)")
+        if e292_from(cfg):
+            if not e271_from(cfg):
+                raise SystemExit("stage0.e292_from needs stage0.e271_from: the gates of e293 read the E271 head")
+            if not runs_part(cfg, "e293"):
+                raise SystemExit("stage0.e292_from: the part e293 has no phases, nothing would run (e292_from replaces the parts e271 - e292 for e293)")
+            if not finished(BP.resolve(e292_from(cfg))):
+                raise SystemExit(f"stage0.e292_from: no finished B' at {e292_from(cfg)} (a model.pt and a .done, or the status 'done' of the runs of v1)")
         step_dir = os.path.join(run_dir, "stage0")
         os.makedirs(step_dir, exist_ok=True)
         # once, before the parts: a stop request during one of them is obeyed by the next
         control.clear_stale(step_dir)
-        for part in STAGE0:
-            if part == STAGE0[0] and e271_from(cfg):
-                continue
+        parts = [p for p in STAGE0 if runs_part(cfg, p)]
+        for part in parts:
             if not complete(cfg["name"], f"stage0/{part}"):
                 qgraph_train.main(stage0_args(cfg, part), step_dir=step_dir)
-        last = os.path.join(run_dir, "stage0", STAGE0[-1], "model.pt")
+        last = os.path.join(run_dir, "stage0", parts[-1], "model.pt")
         shutil.copyfile(last, os.path.join(run_dir, "stage0", "model.pt.part"))
         os.replace(os.path.join(run_dir, "stage0", "model.pt.part"), os.path.join(run_dir, "stage0", "model.pt"))
         open(os.path.join(run_dir, "stage0", ".done"), "w").close()
