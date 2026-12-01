@@ -1,6 +1,6 @@
 {
  "title": "lane_center: the token champion, camera + radar BEV features -> lane-centre graph",
- "subtitle": "Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft.",
+ "subtitle": "Token champion (D113 - D120, D167, D182, the map assignment of E443.e2e), VAL 873 frames: topo F1 0.7031 / 0.7083 (seeds 0 / 1), 2.447 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft.",
  "root": "..",
  "kinds": {
   "input": {
@@ -253,6 +253,32 @@
    "sub": "jtoken.py::read_types"
   },
   {
+   "id": "assign",
+   "label": "Map assignment: node\n-> map piece or dustbin\n(not yet in the graph)",
+   "kind": "learned",
+   "col": 4,
+   "row": 3,
+   "code": [
+    "net/model/jtoken.py::JTokenHead.assign_map",
+    "net/model/qassign.py::MapEncoder",
+    "net/model/qassign.py::Assigner"
+   ],
+   "note": "in the champion since E443.e2e (D184, D192): every token gets a distribution over the pieces of the frame's lane map and a dustbin (a geometric cost after a soft registration of the map onto the tokens, plus a learned term); trained end to end in stage 2; the map sets no geometry. Written into the predict step's dump, not yet into the delivered graph or the score; the learned term is no better than the geometry re-tuned (E443)",
+   "sub": "qassign.py"
+  },
+  {
+   "id": "lane_map",
+   "label": "Lane map of the frame\n(simulated lane-level map\nwith errors)",
+   "kind": "input",
+   "col": 4,
+   "row": 4,
+   "code": [
+    "net/prep/map_store.py",
+    "net/prep/map_sim.py"
+   ],
+   "note": "what a lane-level navigation map would deliver: the pieces of the lane GT with their relations and simulated errors, one fixed map per frame, stored once and read like the features; used by the assignment only (D184)"
+  },
+  {
    "id": "thr_link",
    "label": "Link read-out (named)\nshort 0.3, long 0.2,\nnone gate off",
    "kind": "rule",
@@ -438,7 +464,7 @@
     "training/train/jlive_train.py",
     "net/loss/loss_qgraph.py::node_loss"
    ],
-   "note": "B' runs in the step (live tokens), its node head trains on the token loss, its own node loss without the position term and the link curve loss on the GT lane centre (net/loss/curves.py, weight 1, no node position target; D182, E441.curves); no past block, no map block"
+   "note": "B' runs in the step (live tokens), its node head trains on the token loss, its own node loss without the position term, the link curve loss on the GT lane centre (net/loss/curves.py, weight 1, no node position target; D182, E441.curves) and the map assignment loss (E443.e2e: net/prep/map_store.py makes its labels, the map encoder starts as B''s); no past block"
   },
   {
    "id": "trainer",
@@ -458,15 +484,16 @@
   },
   {
    "id": "loss",
-   "label": "Token loss (likelihood with the none slot, type CE, handle scales) + link curve loss on the lane centre",
+   "label": "Token loss (links with the none slot, types, handle scales) + curve loss on the lane centre + map assignment",
    "kind": "train",
    "col": 5,
    "row": 7,
    "code": [
     "net/loss/loss_jtoken.py::jtoken_loss",
-    "net/loss/curves.py::curve_loss"
+    "net/loss/curves.py::curve_loss",
+    "net/loss/loss_jtoken.py::assign_nll"
    ],
-   "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55). Stage 2 adds the curve loss (D182): per token the 3 most probable links as the read-out's curve, its distance across the GT lane centre + 0.5 (1 - cos)",
+   "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55). Stage 2 adds the curve loss (D182): per token the 3 most probable links as the read-out's curve, its distance across the GT lane centre + 0.5 (1 - cos); and the assignment loss (E443.e2e, weight 1): the likelihood of the map pieces of the GT lane a token lies on, or of the dustbin",
    "w": 2,
    "hpx": 52,
    "sub": "jtoken.py::jtoken_loss"
@@ -497,7 +524,7 @@
     "net/model/qassign.py",
     "net/prep/map_sim.py"
    ],
-   "note": "the lane head B is trained with these stages (phases 4 - 6); the token head replaces them; the map side simulates lane-level maps with errors",
+   "note": "the lane head B is trained with these stages (phases 4 - 6); the token head replaces them. Their map encoder and assigner (qassign) are also the champion's map assignment, as a copy in the token head; the map side simulates lane-level maps with errors",
    "w": 2,
    "hpx": 52,
    "sub": "qlinks.py +3"
@@ -572,6 +599,15 @@
    "to": "types"
   },
   {
+   "from": "attn",
+   "to": "assign"
+  },
+  {
+   "from": "lane_map",
+   "to": "assign",
+   "label": "map"
+  },
+  {
    "from": "wiring",
    "to": "thr_link",
    "label": "p(link)"
@@ -579,7 +615,8 @@
   {
    "from": "types",
    "to": "thr_keep",
-   "label": "p_none"
+   "label": "p_none",
+   "via": [[5.5, 4.0], [4.0, 4.0], [4.0, 3.5]]
   },
   {
    "from": "thr_link",
@@ -654,13 +691,14 @@
    ]
   },
   {
-   "label": "token head JTokenHead, 0.127 M parameters (stage 1, then stage 2)",
+   "label": "token head JTokenHead, 0.251 M parameters (stage 1, then stage 2; the map assignment in stage 2 only)",
    "nodes": [
     "gate",
     "embed",
     "attn",
     "wiring",
-    "types"
+    "types",
+    "assign"
    ]
   },
   {
@@ -747,7 +785,6 @@
   "net/tests/test_net_layering.py": "test of the layers: net/prep < net/model < net/loss < training | evaluation, every import (DESIGN R13)",
   "net/tests/test_foundation.py": "test of the foundation extraction and its check (net/prep/foundation)",
   "net/tests/test_qgraph_train.py": "test of stage 0 (qgraph_train.py, qgates.py) and of the step tokens",
-  "net/prep/map_store.py": "D172, off in the champion: the stored VAL maps and the labels of the head's map assignment (stage2.assign_map)",
   "evaluation/assign_eval.py": "a diagnostic beside a run's record: how its delivered nodes are assigned to the map's pieces (D172)",
   "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)"
  }
