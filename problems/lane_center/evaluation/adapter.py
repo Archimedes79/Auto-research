@@ -7,6 +7,9 @@ delivers. Two metrics: `graph` = the quality of the delivered graph by the proje
 lattice): its record of a frame is kept whole as the frame's counts, and the numbers of any set of frames are qgraph_eval.graph_numbers of
 their records (the numbers reported: REPORTED); `cost` = ms per frame, peak GPU memory and parameters of the network as the predict step
 measured them (lane_cost.py). A scene is the scene number of poses_val.npz; VAL = 873 frames in 22 scenes.
+The score GT is `graph_gt_val.pkl`; a run whose config holds `score_gt: parting`, or no `score_gt` and `gt_splits: parting`, is scored against its copy
+with the splits and merges at the point where two branches are 0.5 m apart (`graph_gt_val_parting.pkl`, written by `net/prep/lane_parting.py`; D188). The
+result records which (gt_version, gt_signature).
 Nothing of training/ and no network is imported here: only the dump's reader, the read-out and the scorer, and every one of those files is in
 the evaluator hash (EVALUATOR_FILES below)."""
 from __future__ import annotations
@@ -41,16 +44,31 @@ def _qe():
     return QE
 
 
-def frames_of(split):
-    """the scorer's frames of a split (qgraph_eval.Frame: k, row, token, scene, gt) in the order of data/splits.json"""
-    if split not in _FRAMES:
+# the score GT of a run by where its splits and merges lie (D188)
+GT_FILES = {"joint": "graph_gt_val.pkl", "parting": "graph_gt_val_parting.pkl"}
+
+
+def gt_splits(net):
+    """the score GT a run's config asks for: its `score_gt`, else its `gt_splits` (the GT it learned), default joint (the stored score GT)"""
+    cfg = json.load(open(os.path.join(net, "config.json"), encoding="utf-8"))
+    s = cfg.get("score_gt") or cfg.get("gt_splits") or "joint"
+    if s not in GT_FILES:
+        raise ValueError(f"{net}: score_gt / gt_splits {s!r}, one of {list(GT_FILES)}")
+    return s
+
+
+def frames_of(split, splits="joint"):
+    """the scorer's frames of a split (qgraph_eval.Frame: k, row, token, scene, gt) in the order of data/splits.json, with the score GT `splits`"""
+    if (split, splits) not in _FRAMES:
         QE = _qe()
         rows = np.asarray(json.load(open(os.path.join(ROOT, "data", "splits.json")))[split], int)
         tokens = json.load(open(os.path.join(BP.B123, "feats", "val_tokens.json")))
         scene = np.load(os.path.join(BP.B123, "poses_val.npz"))["scene"]
-        gt = pickle.load(open(os.path.join(BP.B123, "graph_gt_val.pkl"), "rb"))
-        _FRAMES[split] = [QE.Frame(k, int(r), tokens[r], int(scene[r]), gt[r]) for k, r in enumerate(rows)]
-    return _FRAMES[split]
+        gt = pickle.load(open(os.path.join(BP.B123, GT_FILES[splits]), "rb"))
+        if any(gt[r] is None for r in rows):
+            raise ValueError(f"{GT_FILES[splits]} holds no frame of the split {split}: the parted score GT is written for VAL only (D188)")
+        _FRAMES[(split, splits)] = [QE.Frame(k, int(r), tokens[r], int(scene[r]), gt[r]) for k, r in enumerate(rows)]
+    return _FRAMES[(split, splits)]
 
 
 def sets():
@@ -66,9 +84,9 @@ def checkpoint(net):
 
 # ------------------------------------------------------------------------------------------------ the three boxes
 class LaneSource(Source):
-    def __init__(self, split):
-        self.split = split
-        self.fr = frames_of(split)
+    def __init__(self, split, splits="joint"):
+        self.split, self.splits = split, splits
+        self.fr = frames_of(split, splits)
         self.by_scene = {}
         for f in self.fr:
             self.by_scene.setdefault(str(f.scene), []).append(f)
@@ -92,9 +110,9 @@ class LaneSource(Source):
         return Sample(ref, inputs=f.token, reference=f)
 
     def describe(self):
-        gt = os.path.join(BP.B123, "graph_gt_val.pkl")
+        gt = os.path.join(BP.B123, GT_FILES[self.splits])
         return {"class": "LaneSource", "split": self.split, "frames": len(self.fr), "scenes": len(self.by_scene), "gt_signature": file_hash(gt)[:12],
-                "gt_version": "graph_gt_val.pkl", "data_hash": file_hash(os.path.join(ROOT, "data", "splits.json"))[:12], "evaluator_hash": evaluator_now()}
+                "gt_version": GT_FILES[self.splits], "data_hash": file_hash(os.path.join(ROOT, "data", "splits.json"))[:12], "evaluator_hash": evaluator_now()}
 
 
 class LaneSubject(Subject):
@@ -179,7 +197,7 @@ class LaneTask(Task):
 def source(net, of, workers=0, control=""):
     if control:
         raise ValueError("the lane problem has no control inputs")
-    return LaneSource(of.split(".")[-1])
+    return LaneSource(of.split(".")[-1], gt_splits(net))
 
 
 def subject(net, src, device="cpu"):
