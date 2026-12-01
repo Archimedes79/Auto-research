@@ -564,7 +564,7 @@ def runs(T, w, tmp):
               token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0},
               deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
               curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link", assign_detach=lambda v: 1 - v,
-              gt_splits=lambda v: "parting")
+              gt_splits=lambda v: "parting", gt_table=lambda v: "refined")
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")

@@ -1,6 +1,8 @@
 """Self-test of lane_parting.py on a hand-made fork: a lane that splits into a straight lane and a connector turning right (radius 15 m), and its mirror image,
 a merge. Pinned: where the point lies (0.5 m apart after 3.9 m), no kink there (every branch leaves it in the common direction), the lines back on their lanes
-after the blend and never far from them, the events, the input unchanged, and the store (made from a stored lane graph, read back, resumed)."""
+after the blend and never far from them, the events and their lists, the labels of the common part and the tier lengths, two splits in a row in either order
+of the pieces, a branch with too little left and one with a second neighbour left alone, the input unchanged, and the store (made from a stored lane graph,
+read back, resumed)."""
 import copy
 import gzip
 import json
@@ -65,6 +67,59 @@ def _same(a, b):
     assert all(np.array_equal(x["pos"], y["pos"]) for x, y in zip(a["events"], b["events"]))
 
 
+def _chain():
+    """A splits into S and C at (0, 0); S splits again at its end (0, 20) into T (straight) and U (turning right)"""
+    arc = _turn() + [0.0, 20.0]
+    pieces = [_piece("A", _line(-40.0, 0.0), succ=["S", "C"]), _piece("S", _line(0.0, 20.0), succ=["T", "U"], pred=["A"]),
+              _piece("C", _turn() * [-1.0, 1.0], "connector", pred=["A"]), _piece("T", _line(20.0, 45.0), pred=["S"]), _piece("U", arc, "connector", pred=["S"])]
+    events = [_event("split", (0, 0), ["A"], ["S", "C"]), _event("split", (0, 20), ["S"], ["T", "U"])]
+    return dict(pieces=pieces, events=events, sample="toy", frame="lane", half=50.0, signature="toy")
+
+
+def _order_and_refusals(P):
+    g = _chain()
+    one, st = P.parted(g)
+    assert st["split_moved"] == 2 and st["stub"] == st["shared"] == 0, st
+    other = dict(g, pieces=g["pieces"][::-1])
+    two, st2 = P.parted(other)
+    assert st2 == st, (st, st2)
+    by = {p["id"]: p for p in two["pieces"]}
+    assert all(np.array_equal(p["pts"], by[p["id"]]["pts"]) for p in one["pieces"]), "the order of the pieces changes the result"
+    s = by["S"]["pts"]
+    assert abs(s[0][1] - S_HAND) < 0.3 and abs(s[-1][1] - (20.0 + S_HAND)) < 0.3, ("S is cut at its start and carries the next common part", s[0], s[-1])
+    # a branch with less than MIN_REST beyond the point: left as it is, and nothing of it moves
+    g = _graph()
+    g["pieces"][2] = _piece("C", _turn(S_HAND + P.MIN_REST - 0.6), "connector", pred=["A"])
+    kept, st = P.parted(g)
+    assert st["stub"] == 1 and st["split_moved"] == 0, st
+    _same(kept, g)
+    # a branch that also continues from another piece: left as it is
+    g = _graph()
+    g["pieces"].append(_piece("X", _line(-30.0, 0.0) + [0.0, 0.0], succ=["S"]))
+    kept, st = P.parted(g)
+    assert st["shared"] >= 1 and st["split_moved"] == 0, st
+    _same(kept, g)
+    # the common part takes the labels of its branches (the lowest tier, seen by any), the moved event and the tier lengths follow
+    g = _graph()
+    g["pieces"][2]["tier"][:] = 1
+    g["pieces"][2]["tier_src"][:] = 1
+    g["pieces"][1]["vis"][:] = False
+    g["events"][0].update(tier=3, vis=False)
+    g["tier_info"] = dict(length_m={1: 0.0, 2: 0.0, 3: 0.0}, visible_m={1: 0.0, 2: 0.0, 3: 0.0}, hiding_boxes=7)
+    got, _ = P.parted(g)
+    a = got["pieces"][0]
+    added = len(a["pts"]) - len(g["pieces"][0]["pts"])
+    assert added > 5 and (a["tier"][-added:] == 1).all() and (a["tier_src"][-added:] == 1).all() and a["vis"][-added:].all(), "the labels of the common part"
+    split = got["events"][0]
+    assert (split["tier"], split["vis"]) == (1, True), ("the moved event's labels", split["tier"], split["vis"])
+    total = sum(0.5 * len(p["pts"]) for p in got["pieces"])
+    assert abs(sum(got["tier_info"]["length_m"].values()) - total) < 1e-6 and got["tier_info"]["hiding_boxes"] == 7, got["tier_info"]
+    # the events' lists and directions after the move
+    assert split["dirs_out"].shape == (2, 2) and split["dirs_out"][1, 0] > split["dirs_out"][0, 0] + 0.05, ("the directions at the point", split["dirs_out"])
+    stop = got["events"][1]
+    assert stop["in"] == ["A"] and stop["out"] == ["A"] and stop["dirs_out"].shape == (1, 2), ("the entry names the pieces that reach it", stop)
+
+
 def toy():
     from . import lane_gt, lane_parting as P
     seen = []
@@ -98,6 +153,7 @@ def toy():
         assert abs(ev["s"] - (S_HAND if merge else 40.0)) < 0.3, ev["s"]
         for p in g2["pieces"]:
             assert all(len(p[k]) == len(p["pts"]) for k in P.PER_POINT) and p["segments"][-1]["i1"] == len(p["pts"]) - 1, p["id"]
+    _order_and_refusals(P)
     # the store: from a stored lane graph, read back, resumed
     with tempfile.TemporaryDirectory() as d:
         folder = os.path.join(d, "lane", lane_gt.signature(rig="lane_center"))

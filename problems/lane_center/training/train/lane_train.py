@@ -56,13 +56,27 @@ def gt_splits(cfg):
     stage 0 (whose targets are the stored GT's)"""
     s = cfg.get("gt_splits") or "joint"
     if s != "joint":
-        if not enabled(cfg, "tokens"):
-            raise SystemExit(f"gt_splits {s}: stage 1 would learn the labels of the stored cache (joint): set tokens.enabled 1")
-        if cfg.get("from_run") or (cfg.get("stage2") or {}).get("head_run"):
-            raise SystemExit(f"gt_splits {s}: the head of from_run / stage2.head_run learned another GT: leave both empty")
-        if enabled(cfg, "stage0"):
-            raise SystemExit(f"gt_splits {s}: stage 0 learns the GT as stored (joint): switch it off")
+        own_labels(cfg, f"gt_splits {s}")
     return s
+
+
+def gt_table(cfg):
+    """D198: "refined" gives a run on the stored lane GT the refined training table (`lane_table`; the parted GT has it always), else None. As gt_splits, it
+    needs its own token cache and stage 1 and no stage 0"""
+    t = cfg.get("gt_table") or None
+    if t:
+        own_labels(cfg, f"gt_table {t}")
+    return t
+
+
+def own_labels(cfg, what):
+    """a run with labels of its own trains every stage it reads on them: refused otherwise, `what` names the setting"""
+    if not enabled(cfg, "tokens"):
+        raise SystemExit(f"{what}: stage 1 would learn the labels of the stored cache (the stored GT, its table): set tokens.enabled 1")
+    if cfg.get("from_run") or (cfg.get("stage2") or {}).get("head_run"):
+        raise SystemExit(f"{what}: the head of from_run / stage2.head_run learned another GT: leave both empty")
+    if enabled(cfg, "stage0"):
+        raise SystemExit(f"{what}: stage 0 learns the GT as stored with the stored table: switch it off")
 
 
 def stage_args(cfg, stage):
@@ -71,8 +85,10 @@ def stage_args(cfg, stage):
     own = ["--name", f"{cfg['name']}/{stage}", "--seed", str(cfg["seed"])]
     if stage == "stage2" and gt_splits(cfg) != "joint":
         own += ["--gt-splits", gt_splits(cfg)]
+    if stage == "stage2" and gt_table(cfg):
+        own += ["--gt-table", gt_table(cfg)]
     if stage == "stage1":
-        gt_splits(cfg)
+        gt_splits(cfg), gt_table(cfg)
         own += ["--head-seed", str(cfg["seed"] + int(block.pop("head_seed_offset")))]
         # the run's own token cache (the step `tokens`) in place of the stored one of `ident`
         if enabled(cfg, "tokens"):
@@ -148,7 +164,7 @@ def main(argv):
         from lane_center.net.prep import lane_tokcache as LC
         t = cfg["tokens"]
         for split in ("train", "val"):                                                 # TRAIN and VAL only: the holdout rows never
-            a = argparse.Namespace(run=b, split=split, K=int(t["K"]), f2=bool(t["f2"]), limit=0, workers=int(t["workers"]), out=own_tokens(cfg), gt_splits=gt_splits(cfg))
+            a = argparse.Namespace(run=b, split=split, K=int(t["K"]), f2=bool(t["f2"]), limit=0, workers=int(t["workers"]), out=own_tokens(cfg), gt_splits=gt_splits(cfg), gt_table=gt_table(cfg))
             LC.build(a, lambda run, dev: LN.LaneNet(LN.load_b(run, dev), K=a.K), JT.pair_geometry)
         return 0
     if stage == "stage1":

@@ -131,8 +131,8 @@ The map splits a lane where its connectors start (the lane-connector joint), oft
 split to the point where two of its branches are first **0.5 m apart**, and every merge likewise: the common part (the mean of the branches) is appended to
 the incoming piece (a merge: prepended to the outgoing one), the event moves to its end P, and every branch leaves P in the common direction and is back on
 its own lane within 6 m (no kink at P; the lines stay within 0.5 m of the lane graph's on all but 0.01 % of their length). Pieces keep ids, successors and kinds; stop and exit events keep their place (they then lie inside a piece and name
-the pieces that still reach them). Left as they are, and counted in `g["parting"]`: branches that do not part within 30 m or end earlier, a piece two moves
-would cut away, a joint of a map gap. Store `<store root>/lane_parted/<signature>/<token>.pkl.gz`, signature `<lane signature>-p<version>`
+the pieces that still reach them). Left as they are, and counted in `g["parting"]`: branches that do not part within 30 m or end earlier, a branch with less
+than 3 m left beyond the point, a branch that also continues from another piece, a joint of a map gap. Store `<store root>/lane_parted/<signature>/<token>.pkl.gz`, signature `<lane signature>-p<version>`
 (`GtGenerator.parted_lane_signature()`); derived from the stored lane GT and not hashed: the version names it. Make it with
 `python -m GtGenerator generate-parted` or `GtGenerator.generate_parted_lane(tokens=[...])`.
 

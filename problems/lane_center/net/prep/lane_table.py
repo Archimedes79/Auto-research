@@ -5,7 +5,7 @@
 
 The node head holds ONE node per cell. `node_table` merges events at one place or in one cell into one node, also events of DIFFERENT lanes (they name no
 common lane piece): one lane keeps the node and the other loses its link. Here such an event moves along its own lane (into it: back for an event that ends its
-piece, forward for one that starts it) to the first place whose cell no other lane's event holds, at most MOVE_MAX = 3 m (a window point, which marks only the
+piece, forward for one that starts it; an event that names no piece of its own to carry a node stays) to the first place whose cell no other lane's event holds, at most MOVE_MAX = 3 m (a window point, which marks only the
 cut of the window, at most WINDOW_MAX = 6 m); where there is none it stays and merges as before (counted). Splits and merges are placed first and so keep their
 point, then entries and exits, then ends and window points.
 The handle scales of the long links are fitted on 13 x 13 values between 0.05 and 1.25 (the head's range), with the measure of `qtargets.fit_long_scales`.
@@ -15,7 +15,7 @@ from scipy.spatial import cKDTree
 
 from lane_center.net.prep import qtargets as QT
 
-VERSION = "r1"                          # of the refined table: in the table cache's folder; bump when `events_apart` or `fit_scales` change what a table holds
+VERSION = "r2"                          # of the refined table: in the table cache's folder; bump when `events_apart` or `fit_scales` change what a table holds
 FINE = tuple(np.linspace(0.05, 1.25, 13))
 MOVE_MAX, MOVE_STEP, APART = 3.0, 0.25, 0.35       # m: how far an event may move, in which steps; two lanes' events stay this far apart (`_groups` joins 0.3 m)
 WINDOW_MAX = 6.0                                   # m: how far a window point may move
@@ -28,7 +28,7 @@ def _ids(e):
 
 def _starts(e):
     """the piece of the event STARTS there (`qtargets.STARTERS`), else it ends there"""
-    return e["type"] in ("merge", "exit", "start") or (e["type"] == "window" and e.get("io") == "in")
+    return e["type"] in ("merge", "cross", "exit", "start") or (e["type"] == "window" and e.get("io") == "in")
 
 
 def _one_lane_groups(events):
@@ -58,12 +58,15 @@ def events_apart(g, res):
         def clash(q, ids=ids):
             return any((_cell(q, res) == c or np.linalg.norm(q - p) < APART) and not ids & other for p, c, other in placed)
 
+        forward = any(_starts(e) for e in evs)                    # `node_table`'s rule: the piece that starts there, else the one that ends there, else `on`
+        side = ([k for e in evs for k in e.get("out" if forward else "in", [])] + [e["on"] for e in evs if e.get("on") is not None])
+        line = next((pieces[k] for k in side if k in pieces), None)
+        if line is None:      # no piece of its own: `node_table` makes its node only with another event at that place, so it stays there and holds no cell
+            events += evs
+            continue
         if clash(pos):
-            forward = _starts(evs[0])
-            side = ([k for e in evs for k in e.get("out" if forward else "in", [])] + [e["on"] for e in evs if e.get("on") is not None])
-            line = next((pieces[k] for k in side if k in pieces), None)
             found = None
-            if line is not None and len(line) > 1:
+            if len(line) > 1:
                 arc = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
                 s0 = arc[int(np.argmin(np.linalg.norm(line - pos, axis=1)))]
                 reach = WINDOW_MAX if all(e["type"] == "window" for e in evs) else MOVE_MAX

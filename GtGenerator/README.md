@@ -74,7 +74,8 @@ on one thread.
 
 ## The parted lane GT
 `generate-parted` writes, from the stored lane GT, the graphs whose splits and merges lie where the branches are 0.5 m apart (AGENTS.md section 3e) to
-`<store root>/lane_parted/<lane signature>-p<version>/`; read with `GtGenerator.load_parted_lane(token)`.
+`<store root>/lane_parted/<lane signature>-p<version>/`; read with `GtGenerator.load_parted_lane(token)`. Without a token list it makes every stored keyframe:
+a problem that holds frames out passes the tokens it may read (`generate_parted_lane(tokens=...)`).
 
 ## Where the data is
 - Raw nuScenes: the views `~/data/nuscenes_full` (trainval) and `~/data/nuscenes` (mini), see [`datasets/nuscenes/`](../datasets/nuscenes/README.md). Never written to.
