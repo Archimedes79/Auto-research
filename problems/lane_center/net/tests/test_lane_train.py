@@ -6,7 +6,8 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
 1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of before this rule parsed to
    (OLD: the champion's recipe did not move); every key of a block, set to another value, reaches the trainer's option of its name; `from_run`.
 2. keys: the keys of the blocks stage1 / stage2 and of every part of stage0 are exactly the options of their parsers, without what the run gives;
-   the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; tokens.enabled points stage 1 at the run's cache.
+   the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; e293 (the sigma chain's pyramid part) is off while its
+   phases are empty, resumes from e292 or, with `stage0.e292_from` (a finished B' run, a source of weights), runs alone; tokens.enabled points stage 1 at the run's cache.
 3. recipe: the trainers take the argv of the base config for the recipe of the trained run REF (`check_start`: the same recipe is resumed) and
    refuse it with one setting changed. Skipped with a printed line where the run root does not hold REF.
 An adoption that changes the champion's recipe changes OLD and REF here with it."""
@@ -34,7 +35,8 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
        "stage2": [dict(head_run="h_s{seed}", b_run="runs/b_s{seed}", b_state_from="c_s{seed}", head_seed=9, b_weight=0.5, train_pyr=1, pyr_lr_mult=0.1, steps=7, bs=3,
                        lr=0.5, workers=1),
                   dict(train_nodes=0, live_inputs=0, token_nms="dir14", output_snap=None, deliver_nms=None, fork_loss="all", node_pos="lateral", assign_map=1,
-                       curve_weight=0.5, assign_level="link", assign_detach=1)]}
+                       curve_weight=0.5, assign_level="link", assign_detach=1, tok_sigma=1, fuse=1, fuse_window=2.5, fuse_thr=0.4, fuse_rounds=2, nll=1, nll_beta=0.25,
+                       anchor_weight=0.5)]}                                                                    # the sigma chain (PLAN_sigma_chain.md): all off in the base config
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)
 STAGE0_GIVES = ("head", "resume_from")                                     # the chain of stage 0: the run's own E271 head and the part before
 
@@ -110,8 +112,9 @@ def test_keys():
         assert keys == want, (f"{stage}: options of the trainer without a key of base.json {sorted(want - keys)}, keys without an option "
                               f"{sorted(keys - want)}")
     want = set(vars(QGT.parse_args(["--name", "x"]))) - set(RUN_GIVES) - set(STAGE0_GIVES) - {"soft_nms"}       # soft_nms: made from soft_nms_mnms
-    assert set(BASE["stage0"]) == {"enabled", "e271_from"} | set(LT.STAGE0), sorted(BASE["stage0"])
-    assert BASE["stage0"]["e271_from"] is None and "stage0.e271_from" in BASE["_weights_from"], "e271_from: off in the base config, named as a source of weights"
+    assert set(BASE["stage0"]) == {"enabled", "e271_from", "e292_from"} | set(LT.STAGE0), sorted(BASE["stage0"])
+    for key in ("e271_from", "e292_from"):
+        assert BASE["stage0"][key] is None and f"stage0.{key}" in BASE["_weights_from"], f"{key}: off in the base config, named as a source of weights"
     for part in LT.STAGE0:
         assert set(BASE["stage0"][part]) == want, f"stage0.{part}: options of qgraph_train without a key {sorted(want - set(BASE['stage0'][part]))}, keys without one {sorted(set(BASE['stage0'][part]) - want)}"
 
@@ -120,13 +123,29 @@ def test_stage0_tokens():
     """the parts of stage 0 from the base config are the recipes of the champion's B' (E271 a, E273 p, E292 a: v1 ledger), chained through the run's folders;
     tokens.enabled makes stage 1 read the run's own cache"""
     cfg = dict(cfg_of(), stage0=dict(BASE["stage0"], enabled=1), tokens=dict(BASE["tokens"], enabled=1))
-    got = {p: vars(QGT.parse_args(LT.stage0_args(cfg, p))) for p in LT.STAGE0}
+    assert [p for p in LT.STAGE0 if LT.runs_part(cfg, p)] == ["e271", "e273", "e292"], "the base config: e293 (the sigma chain's pyramid part, phases []) is skipped"
+    got = {p: vars(QGT.parse_args(LT.stage0_args(cfg, p))) for p in LT.STAGE0 if LT.runs_part(cfg, p)}
     assert {k: got["e271"][k] for k in ("phases", "steps", "bs", "width", "gate_phases")} == dict(phases=[1], steps=[4000], bs=8, width=48, gate_phases=[]), got["e271"]
     assert got["e273"]["steps"] == [QGT.STEPS[k] for k in range(2, 8)] and got["e273"]["gate_phases"] == [] and got["e273"]["soft_nms"] is None and got["e273"]["resume_from"] is None
     assert got["e273"]["head"] == got["e292"]["head"] == "runs/E1.a_s1/stage0/e271/model.pt" and got["e292"]["resume_from"] == "runs/E1.a_s1/stage0/e273/model.pt"
     assert {k: got["e292"][k] for k in ("phases", "steps", "bs", "gate_phases", "gate_node_prec", "gate_node_rec", "soft_nms", "name", "seed")} == dict(
         phases=[3, 4, 5, 6, 9], steps=[3000, 2500, 1000, 750, 1000], bs=4, gate_phases=[3], gate_node_prec=0.75, gate_node_rec=0.5, soft_nms=["mnms", 1.75, 0.1],
         name="E1.a_s1/stage0/e292", seed=1)
+    # the sigma chain's part e293 (PLAN_sigma_chain.md): off with empty phases; with its phases it resumes from the part before, or from a finished B' (e292_from),
+    # which then replaces the parts e271 - e292; its recipe is E292's (gates, soft NMS, batch) and the additions of the pyramid are its own keys
+    on = dict(cfg["stage0"]["e293"], phases=[10, 3], steps=[1500, 3000], ctx4=1, pix_sigma=1)
+    full = dict(cfg, stage0=dict(cfg["stage0"], e293=on))
+    assert [p for p in LT.STAGE0 if LT.runs_part(full, p)] == ["e271", "e273", "e292", "e293"]
+    a = vars(QGT.parse_args(LT.stage0_args(full, "e293")))
+    assert (a["resume_from"], a["head"], a["name"]) == ("runs/E1.a_s1/stage0/e292/model.pt", "runs/E1.a_s1/stage0/e271/model.pt", "E1.a_s1/stage0/e293"), a
+    assert (a["phases"], a["steps"], a["ctx4"], a["pix_sigma"]) == ([10, 3], [1500, 3000], 1, 1), a
+    assert {k: a[k] for k in ("bs", "gate_phases", "gate_node_prec", "gate_node_rec", "soft_nms")} == dict(bs=4, gate_phases=[3], gate_node_prec=0.75, gate_node_rec=0.5,
+                                                                                                         soft_nms=["mnms", 1.75, 0.1]), "e293 trains with E292's recipe"
+    chain = dict(cfg, stage0=dict(cfg["stage0"], e271_from="runs/e271_a_s{seed}", e292_from="runs/e292_a_s{seed}", e293=on))
+    assert LT.e292_from(cfg) is None and LT.e292_from(chain) == "runs/e292_a_s1"
+    assert [p for p in LT.STAGE0 if LT.runs_part(chain, p)] == ["e293"], "e292_from replaces the parts e271 - e292"
+    a = vars(QGT.parse_args(LT.stage0_args(chain, "e293")))
+    assert (a["resume_from"], a["head"]) == ("runs/e292_a_s1/model.pt", "runs/e271_a_s1/model.pt"), a
     assert parsed(cfg, "stage1")["ident"] == "runs/E1.a_s1/tokens" and LT.tokens_b(cfg) == "runs/E1.a_s1/stage0"
     assert LT.tokens_b(dict(cfg, stage0=BASE["stage0"])) == "runs/e292_a_s1", "tokens without stage 0: the stored B' of stage 1's ident"
     for stage in ("stage0", "tokens"):                                                         # the base config: both off, the steps refuse
