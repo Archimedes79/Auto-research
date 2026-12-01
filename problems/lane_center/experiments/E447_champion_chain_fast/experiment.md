@@ -46,4 +46,23 @@ No code. `research check`, `research start lane_center E447` (the GPU slots are 
 `research judge --write`; the times of each stage from the logs against E440.retrain_s0 / _s1, labelled with the load of the machine.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+`research judge` (2026-12-01): **retrain TIE** against the champion (E442.champ). VAL, 873 frames, 22 scenes, 2 seeds: topo F1 0.7103 against 0.7048,
++0.0055 [+0.0000, +0.0104] (seeds 0.7123 / 0.7082); no guard broken (junction F1 0.309 / 0.312, F1@1.0 0.858 / 0.856, lanes found 0.719 / 0.717,
+duplicates 0.061 / 0.065, variant / control). Only 22 scenes: the interval is narrow.
+
+The three parts of the hypothesis:
+1. **Stage 0's gates: refuted for seed 1.** Token coverage at K 512 is as in E440.retrain (TRAIN 0.988 / 0.988 against 0.988 / 0.988; VAL 0.961 / 0.964
+   against 0.962 / 0.962). The node gate is not within 0.005 on seed 1. The card's figures are E440's phase-3 gate of the E273 part: there node F1 is
+   0.785 / 0.783 against 0.788 / 0.790 (precision and recall within 2 m within 0.005). At stage 0's last gate (E292 part): seed 0 within (0.785
+   against 0.787), seed 1 outside (node F1 0.783 against 0.795, recall within 2 m 0.903 against 0.910). E440's own two seeds differ by 0.008 there and
+   phases 1, 2 and 7 vary run to run already with the old code, so 0.005 was tighter than the seed noise; one run per seed cannot tell more.
+2. **Time: much faster, the card's side-by-side figure does not apply.** Stage 0 took 77 / 70 min per seed (E440.retrain: 206 / 234 min). The seeds
+   did not run side by side: with `gpu_mb` 8100 two stage-0 steps do not fit on the 12 GB card (the worker fix b9f8f8d3 lets the second wait without
+   holding a slot). Both stage 0 were done after 2.5 h of wall time (E440: 3.9 h). Minutes per step, seed 0 / seed 1 (E440.retrain): stage0 77 / 70
+   (206 / 234), tokens 5 / 5 (6 / 5), stage1 39 / 40 (39 / 39), stage2 20 / 39 (24 / 25), predict 3 / 6 (2 / 2), evaluate 3 / 5 (2 / 2); sum 148 / 165
+   (280 / 308). All of it beside other jobs on a shared machine (load 7 - 20; a foreign GPU job about 08:00 - 10:00; seed 1's stage 2, predict and
+   evaluate fell into that window and into CPU checks of the ground truth). From 05:31 to 09:49 both seeds were complete.
+3. **Numbers: as predicted** (TIE, guards held). Seed 0 lies 0.0101 above the champion's seed 0, just outside the card's 0.01; seed 1 0.0010 above.
+
+What follows: the base config trains the whole chain from random weights to the champion's level; nothing to adopt. The time left per seed is stage 0
+(one at a time on this card) and stage 1 (GPU-bound).
