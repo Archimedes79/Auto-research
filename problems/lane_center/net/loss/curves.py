@@ -10,12 +10,23 @@ end (the GT points are 0.5 m apart: 0.25 m of slack), capped at CAP, plus DIR_W 
 costs at most CAP + 2 DIR_W = 3). Per source and class the TOP most probable successors (above P_MIN) are measured; the source's cost is
 the expected cost of its links GIVEN that it links (sum p c / sum p), so the loss moves mass between successors and moves the curves, but never towards the
 `none` slot: whether a token links stays the likelihood's (`loss_jtoken`). The sources are weighted by their link mass (sum p, held fixed).
-info: curve (the loss), curve_lat (the mean distance of the samples, link-mass weighted), curve_links (the measured links per frame)."""
+info: curve (the loss), curve_lat (the mean distance of the samples, link-mass weighted), curve_links (the measured links per frame).
+
+With `sigma` (the sigma chain, PLAN_sigma_chain.md 6.1 - 6.3) the distance of a sample becomes a Laplace negative log-likelihood across the GT lane: the cost of a
+sample is laplace_nll(r, b(s), beta) + alo + DIR_W (1 - cos), r = |lat| the distance across the line ONLY (R14: no pull along it), alo the plain distance beyond a
+line's end (not a lateral miss), and b(s) = sqrt((1 - s) b_i^2 + s b_j^2 + b_common^2) the scale interpolated between the fused scales of the link's two tokens plus
+a common-mode term (s the place along the curve, 0 at the source). With beta = 0.5 the gradient on a position is the one of the distance (the sign of the miss),
+whatever b is; b is trained towards |r|. `sigma` = dict(b=(B, K) the fused scales, common=() tensor, beta=float); it adds to info curve_nll (the mean of
+r / b + log b), curve_b (the mean b), curve_z (the mean r / b), link-mass weighted like curve_lat; `curve_lat` stays the mean distance d of D182.
+`anchor_loss` is the same NLL on a token's own position: it trains the scale only, never a position."""
 import torch
 import torch.nn.functional as F
 
+from lane_center.net.loss.laplace import laplace_nll
+
 S, TOP, P_MIN = 8, 3, 1e-3                           # the samples of a curve, the successors measured per source and class (class 0 short, 1 long), their floor
 CAP, DIR_W, SLACK = 2.0, 0.5, 0.25
+SIGMA_INFO = ("curve_nll", "curve_b", "curve_z")     # what a curve loss with `sigma` adds to info
 COS_GATE, FAR = 0.5, 100.0                           # the nearest GT point is taken among those of the curve's direction (`nearest`)
 CHUNK = 4096                                         # samples per block of `nearest` (its matrices are samples x GT points)
 THIRD = 1.0 / 3.0
@@ -42,29 +53,55 @@ def nearest(pts, tan, G, TG):
             if len(p) else torch.zeros(0, dtype=torch.long, device=pts.device)
 
 
-def lane_cost(pts, tan, G, TG):
-    """sample points (M, 2) and their curve tangents (M, 2) against the GT centre points G (P, 2) and unit tangents TG (P, 2) -> (cost (M,), distance (M,)):
-    the distance across the line at the nearest GT point of its direction (`nearest`; along it only beyond SLACK), capped at CAP, plus DIR_W (1 - cos) of
+def lane_terms(pts, tan, G, TG):
+    """sample points (M, 2) and their curve tangents (M, 2) against the GT centre points G (P, 2) and unit tangents TG (P, 2) -> (lat (M,), alo (M,), cos (M,))
+    at the nearest GT point of their direction (`nearest`): the signed distance across the line, the distance along it beyond SLACK (0 within), the cosine of
     the travel directions"""
     j = nearest(pts, tan, G, TG)                                                        # a choice, no gradient
     g, t = G[j], TG[j]
     v = pts - g
     lat = v[:, 0] * t[:, 1] - v[:, 1] * t[:, 0]
     alo = F.relu((v * t).sum(1).abs() - SLACK)
-    d = torch.sqrt(lat * lat + alo * alo + 1e-8).clamp(max=CAP)
     cos = (F.normalize(tan, dim=1, eps=1e-6) * t).sum(1)
+    return lat, alo, cos
+
+
+def lane_cost(pts, tan, G, TG):
+    """`lane_terms` -> (cost (M,), distance (M,)): the distance across the line (along it only beyond SLACK), capped at CAP, plus DIR_W (1 - cos) of the travel
+    directions"""
+    lat, alo, cos = lane_terms(pts, tan, G, TG)
+    d = torch.sqrt(lat * lat + alo * alo + 1e-8).clamp(max=CAP)
     return d + DIR_W * (1 - cos), d
 
 
-def curve_loss(out, pos, dirv, lines, s=S, top=TOP):
+def nll_cost(pts, tan, G, TG, bs, beta):
+    """the NLL form of `lane_cost` for L curves of s samples each: pts, tan (L s, 2), bs (L, s) the scale at the samples -> per curve, the mean over its samples of
+    (cost, d, nll, z): cost = laplace_nll(r, bs, beta) + alo (capped) + DIR_W (1 - cos) with r the distance across the line only, capped at CAP; d the distance of
+    `lane_cost` (info); nll = r / bs + log bs and z = r / bs without the weight (info, no gradient)"""
+    lat, alo, cos = lane_terms(pts, tan, G, TG)
+    L, s = bs.shape
+    d = torch.sqrt(lat * lat + alo * alo + 1e-8).clamp(max=CAP).view(L, s)
+    r = torch.sqrt(lat * lat + 1e-8).clamp(max=CAP).view(L, s)
+    cost = laplace_nll(r, bs, beta) + alo.clamp(max=CAP).view(L, s) + DIR_W * (1 - cos.view(L, s))
+    z = r.detach() / bs.detach()
+    return cost.mean(1), d.mean(1), (z + bs.detach().log()).mean(1), z.mean(1)
+
+
+def wmean(w, x):
+    """the mean of x weighted by w, as a float; no gradient"""
+    return float((w.detach() * x.detach()).sum() / w.detach().sum().clamp_min(1e-12))
+
+
+def curve_loss(out, pos, dirv, lines, s=S, top=TOP, sigma=None):
     """the module docstring -> (loss, info); out: logp (B, 2, K, K + 1), cand (B, 2, K, K), scale (B, K, K, 2), valid (B, K); lines: per frame (g05 (P, 2),
-    t05 (P, 2)) arrays or tensors"""
+    t05 (P, 2)) arrays or tensors; sigma: None (the distance of D182) or dict(b (B, K) the scale of every token, common () tensor, beta float) (the NLL)"""
     logp, cand, scale, valid = out["logp"], out["cand"], out["scale"], out["valid"]
     B, C, K, _ = logp.shape
     dev = logp.device
     ss = torch.linspace(0.0, 1.0, s, device=dev)
     p = logp[..., :K].float().exp() * cand
-    num, den, lat_num, n_links = [], [], [], 0
+    common = None if sigma is None else torch.as_tensor(sigma["common"], device=dev).float()
+    num, den, lat_num, extra, n_links = [], [], [], {}, 0
     for f in range(B):
         G, TG = (torch.as_tensor(x, dtype=torch.float32, device=dev) for x in lines[f])
         if len(G) == 0:
@@ -78,8 +115,16 @@ def curve_loss(out, pos, dirv, lines, s=S, top=TOP):
         w = p[f][c_, i_, j_]                                                            # differentiable: the choice among the successors
         ab = torch.where((c_ == 1)[:, None], scale[f][i_, j_].float(), torch.full((len(c_), 2), THIRD, device=dev))
         pts, tan = hermite(pos[f][i_].float(), dirv[f][i_].float(), pos[f][j_].float(), dirv[f][j_].float(), ab[:, 0], ab[:, 1], ss)
-        cost, d = lane_cost(pts.reshape(-1, 2), tan.reshape(-1, 2), G, TG)
-        cost, d = cost.view(-1, s).mean(1), d.view(-1, s).mean(1)
+        pts, tan = pts.reshape(-1, 2), tan.reshape(-1, 2)
+        stats = {}
+        if sigma is None:
+            cost, d = lane_cost(pts, tan, G, TG)
+            cost, d = cost.view(-1, s).mean(1), d.view(-1, s).mean(1)
+        else:
+            bi, bj = sigma["b"][f][i_].float(), sigma["b"][f][j_].float()               # the fused scales of the link's two ends
+            bs = ((1 - ss)[None] * bi[:, None] ** 2 + ss[None] * bj[:, None] ** 2 + common ** 2).sqrt()     # (L, s)
+            cost, d, nll, z = nll_cost(pts, tan, G, TG, bs, sigma["beta"])
+            stats = dict(curve_nll=nll, curve_b=bs.detach().mean(1), curve_z=z)
         src = c_ * K + i_                                                               # one row per source and class
         ws = torch.zeros(2 * K, device=dev).index_add(0, src, w)
         wc = torch.zeros(2 * K, device=dev).index_add(0, src, w * cost)
@@ -87,10 +132,37 @@ def curve_loss(out, pos, dirv, lines, s=S, top=TOP):
         mass = ws.detach()[has]
         num.append(((wc[has] / ws[has]) * mass).sum())                                  # the source's expected cost given that it links, weighted by its link mass
         den.append(mass.sum())
-        lat_num.append(float((w.detach() * d.detach()).sum() / w.detach().sum().clamp_min(1e-12)))
+        lat_num.append(wmean(w, d))
+        for k, x in stats.items():
+            extra.setdefault(k, []).append(wmean(w, x))
         n_links += len(c_)
     if not num:
         z = logp.sum() * 0.0
-        return z, dict(curve=0.0, curve_lat=float("nan"), curve_links=0.0)
+        return z, dict(curve=0.0, curve_lat=float("nan"), curve_links=0.0, **({} if sigma is None else {k: float("nan") for k in SIGMA_INFO}))
     loss = torch.stack(num).sum() / torch.stack(den).sum().clamp_min(1e-12)
-    return loss, dict(curve=float(loss), curve_lat=sum(lat_num) / len(lat_num), curve_links=n_links / B)
+    return loss, dict(curve=float(loss), curve_lat=sum(lat_num) / len(lat_num), curve_links=n_links / B, **{k: sum(v) / len(v) for k, v in extra.items()})
+
+
+def anchor_loss(btok, pos, dirv, wt, lines, beta):
+    """the token anchor of the sigma chain (PLAN_sigma_chain.md 6.3): the Laplace NLL of every token's own miss r to the GT lane (`lane_terms` at the nearest GT
+    point of its heading: across the line, and along it beyond a line's end, as a distance, capped at CAP) against its scale. btok, wt (B, K) (wt: the caller's
+    weight, e.g. valid x (1 - p none), no gradient), pos, dirv (B, K, 2), lines as for `curve_loss`, beta of `laplace_nll` -> (loss, info). The loss is the
+    weighted mean of the tokens of a frame, the mean over the frames that have a GT line. THE POSITION IS DETACHED: the anchor trains the scale only, never a
+    node position (R14, D177). info: anchor (the loss), anchor_z (the weighted mean r / b), anchor_r (the weighted mean r)"""
+    dev = btok.device
+    num, zs, rs = [], [], []
+    for f in range(len(btok)):
+        G, TG = (torch.as_tensor(x, dtype=torch.float32, device=dev) for x in lines[f])
+        if len(G) == 0:
+            continue
+        lat, alo, _ = lane_terms(pos[f].detach().float(), dirv[f].detach().float(), G, TG)
+        r = torch.sqrt(lat * lat + alo * alo + 1e-8).clamp(max=CAP)
+        b, wf = btok[f].float(), wt[f].detach().float()
+        den = wf.sum().clamp_min(1e-12)
+        num.append((wf * laplace_nll(r, b, beta)).sum() / den)
+        zs.append(float((wf * (r / b.detach())).sum() / den))
+        rs.append(float((wf * r).sum() / den))
+    if not num:
+        return btok.sum() * 0.0, dict(anchor=0.0, anchor_z=float("nan"), anchor_r=float("nan"))
+    loss = torch.stack(num).mean()
+    return loss, dict(anchor=float(loss), anchor_z=sum(zs) / len(zs), anchor_r=sum(rs) / len(rs))
