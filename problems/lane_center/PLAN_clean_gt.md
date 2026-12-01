@@ -1,7 +1,7 @@
 # A clean lane ground truth, step by step (D195)
 
-Status: 2026-12-01. Findings from scratch scripts on VAL (873 frames, no record, no TEST); nothing of the GT has been changed. No training step
-starts before the ground truth passes the checks of section 3 (D195).
+Status: 2026-12-01. Sections 1 to 5: the findings and the plan as made from scratch scripts on VAL before anything changed. Section 6: what is built
+since (D198: G1 and G2, on this branch) and what its checks give. No record, no TEST.
 
 ## 1. The ground truths of today
 
@@ -74,3 +74,30 @@ only off the lane 3 %, delivered off the lane 4 %, no kept node at an end 5 %; 3
    point (one point, past the map's stop area, F4).
 2. The node head has one node per 2 m cell. Where two lanes need a node in one cell, either the head gets two, or the nodes move to a free
    neighbouring cell, or the loss is accepted and counted.
+
+## 6. G1 and G2 built (2026-12-01, D198)
+
+- G2, the GT tool: `GtGenerator/lane_parting.py` (public `part_lane`, `part_score_graph`, `load_parted_lane`, `generate_parted_lane`). The point is
+  as in D188; new: a branch leaves it in the common direction and is back on its lane within 6 m. After a code review (the first form judged splits by
+  the order of the lane pieces and bent short branches): version p4. Store `lane_parted/9ad1d4ce30-p4`: 8414 TRAIN and 873 VAL keyframes, made by
+  `python -P -m lane_center.net.prep.lane_parting store`.
+- G1, the training table: `net/prep/lane_table.py` r2 (another lane's event moves along its lane to a free cell: window points up to 6 m and one lane
+  end on TRAIN, never a split, merge, entry or exit; handle scales on a 13 x 13 grid). Used for the parted GT; `gt_table: refined` gives it to the
+  stored GT.
+- Score GT: the evaluation reads E445's copy (the parting's first form, bf069d768c99). A copy by p4 lies beside it (`..._p4.pkl`, 39d4d181b2e2; 35 of
+  4656 junction points of E445's copy have none within 0.5 m in it); it replaces that file only on the owner's word (D195).
+
+Lane length the training table does not redraw within 0.5 m (within 1 m), links drawn as their cubics:
+
+| | today: stored GT, old table | stored GT, refined table | parted GT, refined table |
+|---|---|---|---|
+| VAL (873) | 1.65 % (1.12 %) | 0.088 % (0.011 %) | 0.245 % (0.003 %) |
+| VAL, frames with nothing missing / worst frame | 61 % / 15.2 % | 88 % / 5.9 % | 89 % / 3.0 % |
+| VAL, intersection paths badly redrawn | 0.18 % | 0.09 % | 0.23 % |
+| TRAIN (8414) | 2.10 % (1.36 %), every 10th | 0.356 % (0.100 %) | 0.443 % (0.054 %) |
+| TRAIN, intersection paths badly redrawn | 1.13 %, every 10th | 1.04 % | 1.12 % |
+
+Against section 3: 1 partly (the score lines are not yet from the tool: G4), 2 not met on TRAIN for either GT (met on VAL by the stored GT with the
+refined table), 3 met (the store equals the tool, the same in either piece order, no new bend over 20 degrees at successor joints, the lane GT's
+store audit passes; 90 - 92 % of the splits and merges move, the rest stay at the joint, mostly where a branch is too short), 4 unchanged (D188), 5
+not built, 6 met. Open point 2 of section 5 is handled by moving the event (about 1020 events stay merged on TRAIN), without a second node in a cell.
