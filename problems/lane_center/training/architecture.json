@@ -882,6 +882,8 @@
   "evaluation/assign_eval.py": "a diagnostic beside a run's record: how its delivered nodes are assigned to the map's pieces (D172)",
   "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)",
   "net/tests/test_road.py": "test of the road output (D199): its modules, the lanes unchanged by it, training, measures",
-  "evaluation/split_eval.py": "a diagnostic beside a run's record: its delivered splits and merges (nodes, parting curves, forks that rejoin) against a score GT (D188)"
+  "evaluation/split_eval.py": "a diagnostic beside a run's record: its delivered splits and merges (nodes, parting curves, forks that rejoin) against a score GT (D188)",
+  "net/model/qfuse.py": "the sigma chain (PLAN_sigma_chain.md, off in the champion): the bounded scale across the lane line and the fusion of a token with its more certain neighbour; the boxes follow when the chain is wired",
+  "net/loss/laplace.py": "the sigma chain's Laplace NLL, one form for the curve loss, the token anchor and the pixel scale; a box follows when the chain is wired"
  }
 }
