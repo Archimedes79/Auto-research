@@ -32,6 +32,10 @@ An arm can reuse stored runs (`from`) or take weights from one through a setting
 variant; INVALID: fix the control or the comparison first. Once a question is settled, an arm that is neither adopted nor kept by the
 owner's decision loses its switch: code, config key and tests go in a commit of their own; the records and the tag keep what ran (D176).
 
+Before a long training, do this without asking: time ~20 steps after warm-up on a free GPU, review the training code, and fix
+waste without changing results or touching evaluator files (max 0.5 h). Run the tests, time again the same way, commit, start
+the training, and report both timings (D189).
+
 ## Hard rules (the code enforces them; everything else is a default)
 1. **TEST** opens only for a run named in the problem's `TEST_LOG.md` under a decided decision (`research test`; every read checks the
    log again, and a run's `test.json` is written once). A design sees TEST once; what was chosen on TEST is in-sample and labelled so.
