@@ -101,18 +101,23 @@ def assign_targets(pos, valid, items, K):
         if not len(it["lane_pts"]):
             dust[b, v], w[b, v] = True, DUST_W
             continue
-        d = np.linalg.norm(pos[b][v][:, None, :] - it["lane_pts"][None], axis=-1)           # (n, P)
-        dmin = d.min(1)
-        for r, n in enumerate(v):
-            if dmin[r] <= LANE_NEAR:
-                ks = {k for p in np.unique(it["lane_piece"][d[r] <= dmin[r] + TIE]) for k in it["piece_map"][int(p)]}
-                if ks:
-                    tgt[b, n, sorted(ks)] = True
-                else:
-                    dust[b, n] = True                                       # the GT piece is not in the map
-                w[b, n] = 1.0
-            elif dmin[r] > DUST_FAR:
-                dust[b, n], w[b, n] = True, DUST_W
+        p, q = pos[b][v], it["lane_pts"]                                    # on whole arrays: a loop over the tokens took 0.2 s per training step
+        dx, dy = p[:, None, 0] - q[None, :, 0], p[:, None, 1] - q[None, :, 1]
+        d2 = dx * dx + dy * dy                                              # (n, P)
+        dmin = np.sqrt(d2.min(1))
+        far = v[dmin > DUST_FAR]
+        dust[b, far], w[b, far] = True, DUST_W
+        near = dmin <= LANE_NEAR
+        n = v[near]
+        t, j = np.nonzero(np.sqrt(d2[near]) <= dmin[near, None] + TIE)      # (near token, GT lane point at its nearest distance)
+        hit = np.zeros((len(n), len(it["piece_map"])), bool)                # (near token, GT piece)
+        hit[t, it["lane_piece"][j]] = True
+        pmap = np.zeros((len(it["piece_map"]), K), bool)                    # (GT piece, map piece)
+        for g, ks in enumerate(it["piece_map"]):
+            pmap[g, ks] = True
+        found = hit @ pmap
+        tgt[b, n], w[b, n] = found, 1.0
+        dust[b, n] = ~found.any(1)                                          # the GT piece is not in the map
     return tgt, dust, w
 
 

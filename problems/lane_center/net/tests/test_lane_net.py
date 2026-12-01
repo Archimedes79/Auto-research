@@ -772,6 +772,9 @@ def _t_amap():
     it2 = dict(it, piece_map=[[], [1]])                                                        # piece A missing from the map
     t2, d2, w2 = MST.assign_targets(pos[:1], valid[:1], [it2], 2)
     assert d2[0, 0] and w2[0, 0] == 1.0 and not t2[0, 0].any(), "on a lane the map lacks: the dustbin, full weight"
+    two = dict(piece_map=[[0], [1]], lane_pts=np.array([[0.0, 0.0], [0.5, 0.0]]), lane_piece=np.array([0, 1]))
+    t3, d3, w3 = MST.assign_targets(np.array([[[0.2, 0.0], [-0.5, 0.0]]]), np.ones((1, 2), bool), [two], 2)
+    assert t3[0].tolist() == [[True, True], [True, False]] and w3[0].tolist() == [1.0, 1.0] and not d3.any(), "within TIE of the nearest distance: both"
     P = torch.tensor([[[0.7, 0.2, 0.1], [0.1, 0.6, 0.3], [0.3, 0.3, 0.4], [0.2, 0.2, 0.6], [1 / 3] * 3]])
     l, acc = LJ.assign_nll(P, torch.from_numpy(tgt[:1]), torch.from_numpy(dust[:1]), torch.from_numpy(w[:1]))
     want = -(np.log(0.7) + np.log(0.6) + MST.DUST_W * np.log(0.6)) / (2 + MST.DUST_W)
