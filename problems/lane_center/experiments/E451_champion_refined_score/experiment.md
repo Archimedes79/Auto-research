@@ -27,4 +27,8 @@ None: a measurement.
 - Runs: predict and evaluate of both arms and seeds, on the commit E452 starts on. TEST is not touched.
 
 ## Conclusion
-After the runs.
+`research judge` 2026-12-01 (measure, snapshot 9ec6f051): VAL 873 frames, 2 seeds; TEST not touched. **The hypothesis holds:** all 43 numbers of
+each arm and seed equal E445's (parted copy bf069d768c99 / stored 5a92e34113f3, evaluator now e731a6ff80e4). Beside the record,
+`evaluation/split_eval.py` repeats E445's split numbers: on the parted score GT the champion's junction nodes find 0.17 / 0.19 of the splits within
+3 m (precision 0.06), the parting of its curves 0.23 / 0.25; on the stored GT 0.50 / 0.52 and 0.09 / 0.09. These are E452's references (forks with
+every branch delivered, as in E445: 0.24 / 0.27 parted, 0.44 / 0.45 stored).
