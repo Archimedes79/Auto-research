@@ -100,8 +100,17 @@ curves through the intersection and breaks lines into pieces. The delivered fork
 
 **Reading by the card's rule:** CUT, so the parted splits are not adopted. The splits are won (fork and merge nodes at the parting point about twice as
 often), the branches are not, and the lane length around the junctions is lost. E453 is not needed for this decision: the check it was meant for (both
-arms against the stored score GT and both parted copies) was made above for the recall, and it agrees. Not found out: why. Candidates, none tested: the
-node grid has one node per 2 m cell while the branches part by 0.5 m, so the type softmax and the wiring see two branches in one cell; the allowed-pair
-gate and the K = 512 tokens may let fewer of the parted links through than the 94.3 % of the stored ones (not measured on the parted GT). Open for the
-owner: whether the parted score copy changes from p2 to p4 (D195), and whether the splits stay a goal (D188) given this result.
+arms against the stored score GT and both parted copies) was made above for the recall, and it agrees.
+
+**Why (partly found out; token cache manifests of the two seed 0 runs, `lane_tokcache report`, read only).** The allowed-pair gate is not the cause:
+GT links reachable in the gate 0.981 (table) / 0.981 (refined) on VAL, 0.985 / 0.985 on TRAIN. The frozen lane head B' is part of it: both arms use the
+same B' (stage 0 trained on the stored GT, as the plan's risk "frozen event maps" says), and at the parted GT its node recall at the matching radius is
+lower, 0.860 -> 0.846 on VAL (0.923 -> 0.901 TRAIN); GT links with both ends covered by a token at K = 512 fall 0.953 -> 0.942 on VAL (0.984 -> 0.971
+TRAIN), GT links lost because an end is covered by no token rise 0.047 -> 0.059 (0.016 -> 0.029 TRAIN). That is about 1 point of links gone before
+stage 1 starts, against 2.2 points of topo F1; stage 2 retrains only the node head, not the pyramid. Not tested: the node grid has one node per 2 m cell
+while the branches part by 0.5 m, so the type softmax and the wiring see two branches in one cell; a stage 0 trained on the parted GT (plan P7, 4 - 5 h a
+run, the owner's word) would show how much of the loss the frozen maps explain.
+
+Open for the owner: whether the parted score copy changes from p2 to p4 (D195), whether stage 0 is retrained on the parted GT (P7), and whether the
+splits stay a goal (D188) given this result.
 Page with the architecture, the numbers and the pictures of this result: https://claude.ai/artifact/4GdTh9Wpb1XHFhFBDcTJbn (private).
