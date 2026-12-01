@@ -10,6 +10,7 @@ command line does is what Python does (`python -m GtGenerator COMMAND --help` ha
     generate DATAROOT      GtGenerator.generate          the front GT + the lane GT of every rig + the area masks of the BEV Fusion store (everything)
     generate-bev DATAROOT  GtGenerator.generate_bev_gt   BEV Fusion: the front GT + the lane GT of its rig + the packed intersection masks
     generate-lane DATAROOT GtGenerator.generate_lane_gt  the lane GT of one system (--rig: a rig, or all)
+    generate-parted        GtGenerator.generate_parted_lane  the parted lane GT (splits where the branches are 0.5 m apart) of the stored lane GT
     area-masks             GtGenerator.area_masks        only the packed masks of an existing BEV Fusion lane store
   look at GT
     key SYSTEM             GtGenerator.gt_key            the key of what is stored (exit 1 when incomplete), --json for the dict
@@ -98,6 +99,11 @@ def _parser():
     _which_scenes(ln)
     ln.add_argument("--workers", type=int, default=1)
     ln.add_argument("--rig", default="all", choices=["all"] + rig_names(), help="the system (a rig), or all")
+    pt = command("generate-parted", "generate_parted_lane", "the parted lane GT (splits and merges where the branches are 0.5 m apart) of the stored lane GT (lane_parting.generate)")
+    pt.add_argument("--rig", default="lane_center", choices=["all"] + rig_names(), help="the system (a rig) whose stored lane GT is used, or all")
+    pt.add_argument("--out", default=None, help="the ROOT of the stores (default <data root>/groundtruth, where.py): reads OUT/lane/, writes OUT/lane_parted/")
+    pt.add_argument("--workers", type=int, default=1)
+    pt.add_argument("--force", action="store_true", help="make the stored keyframes again")
     au = command("audit-lane", "audit_lane", "audit a stored lane GT before it is released: every keyframe there, every file loads and holds what the version promises; exit 1 on a problem (store_audit.audit_lane)")
     au.add_argument("system", choices=rig_names())
     au.add_argument("--dataset", default="v1.0-trainval", help="v1.0-mini | v1.0-trainval")

@@ -1,4 +1,5 @@
-"""Spec test of `net/prep/lane_parting.py` (D188) on synthetic lane GT graphs, by hand. Run: python -P -m lane_center.net.tests.test_lane_parting"""
+"""Spec test of the parted lane GT in the problem (D188, D195: `net/prep/lane_parting.py`, the moving itself in the GT tool) on synthetic lane GT graphs, by
+hand: the parted graphs, their node tables, the config switch, the score GT's copy. Run: python -P -m lane_center.net.tests.test_lane_parting"""
 import copy
 import os
 import pickle
@@ -11,6 +12,11 @@ from lane_center.net.prep import qtargets as QT
 
 R = 15.0                                                    # the radius of the turning connector
 S_HAND = R * np.arccos(1.0 - 0.5 / R)                       # its arc length where it lies 0.5 m beside the straight branch: 3.89 m
+PER_POINT = ("tier", "tier_src", "vis", "occ")
+
+
+def _arc(p):
+    return np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(np.asarray(p, float), axis=0), axis=1))]
 
 
 def _piece(pid, pts, **kw):
@@ -64,7 +70,7 @@ def merge_graph():
 def _whole(g):
     for p in g["pieces"]:
         n = len(p["pts"])
-        assert all(len(p[k]) == n for k in LP.PER_POINT), p["id"]
+        assert all(len(p[k]) == n for k in PER_POINT), p["id"]
         seg = p["segments"]
         assert seg[0]["i0"] == 0 and seg[-1]["i1"] == n - 1 and all(a["i1"] + 1 == b["i0"] for a, b in zip(seg[:-1], seg[1:])), (p["id"], seg)
         d = np.linalg.norm(np.diff(p["pts"], axis=0), axis=1)
@@ -82,7 +88,7 @@ def test_split():
     A, S, C = g2["pieces"]
     split, stop = g2["events"][:2]
     P = split["pos"]
-    s = float(LP._arc(A["pts"])[-1] - 40.0)
+    s = float(_arc(A["pts"])[-1] - 40.0)
     assert abs(s - S_HAND) < 0.3, (s, S_HAND)
     assert np.allclose(A["pts"][-1], P) and np.allclose(S["pts"][0], P) and np.allclose(C["pts"][0], P), "the trunk ends at P, the branches start there"
     assert abs(P[0] - 0.25) < 0.05 and abs(P[1] - S_HAND) < 0.3, P                       # midway between the straight lane and the connector, 0.5 m apart
@@ -151,7 +157,7 @@ def test_events_stay_wired():
     _held(g2)
     # a stop at the end of a branch of a merge: it lies in the part that became the trunk of the outgoing piece
     g = merge_graph()
-    n = float(LP._arc(g["pieces"][1]["pts"])[-1])
+    n = float(_arc(g["pieces"][1]["pts"])[-1])
     g["events"].append(dict(type="stop", pos=np.array([0.0, 0.0]), on="S", s=n, n_succ=1, **{"in": ["S"], "out": ["A"]}, dirs_in=np.zeros((1, 2)),
                             dirs_out=np.zeros((1, 2)), partial=False))
     g2, _ = LP.parted(g)
@@ -183,7 +189,7 @@ def test_merge():
     A, S, C = g2["pieces"]
     merge, ex = g2["events"][:2]
     P = merge["pos"]
-    s = float(LP._arc(A["pts"])[-1] - 40.0)
+    s = float(_arc(A["pts"])[-1] - 40.0)
     assert abs(s - S_HAND) < 0.3 and abs(P[1] + S_HAND) < 0.3, (s, P)
     assert np.allclose(A["pts"][0], P) and np.allclose(S["pts"][-1], P) and np.allclose(C["pts"][-1], P)
     assert abs(ex["s"] - s) < 0.3 and np.allclose(ex["pos"], [0, 0]), "the exit keeps its place, further along its piece"
@@ -302,10 +308,10 @@ def test_hops():
             g = GtGenerator.load_lane(td.tokens[i])
             if LP.parted(g)[1]["split_moved"] >= 1:
                 break
-        want = TD.frame_table(LP.parted(g)[0], 2.0)
+        want = TD.frame_table(LP.parted(g)[0], 2.0, refined=True)
         old = TD.frame_table(g, 2.0)
         got = td.table(i)
-        assert "parting" in td.dir and all(np.array_equal(got[k], want[k], equal_nan=got[k].dtype.kind == "f") for k in TD.TABLE), "the tables of a parted TokData"
+        assert f"parting{LP.VERSION}r" in td.dir and all(np.array_equal(got[k], want[k], equal_nan=got[k].dtype.kind == "f") for k in TD.TABLE), "the tables of a parted TokData"
         assert len(old["pos"]) != len(want["pos"]) or not np.array_equal(old["pos"], want["pos"]), "this frame's tables differ between the two GTs"
         ds = LLD.LiveData("val", 0, "e292_a", lines=True, splits="parting")
         assert ds.td.splits == "parting"

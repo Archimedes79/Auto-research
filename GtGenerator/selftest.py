@@ -27,6 +27,7 @@ CASES = [
     ("lane_graph", "lane_graph_toy",    "lane_graph_selftest:toy",              None),
     ("lane_toy",   "lane_toy",          "lane_tiers:selftest",                  None),
     ("lane_tiers", "lane_tiers",        "lane_tiers_selftest:run",              None),
+    ("lane_parting", "lane_parting_toy", "lane_parting_selftest:toy",           None),
     ("gt_api",     "gt_api_toy",        "gt_api_selftest:toy",                  None),
     ("generator",  "generator_toy",     "generator_selftest:toy",               None),
     ("cli",        "cli_toy",           "cli_selftest:toy",                     None),

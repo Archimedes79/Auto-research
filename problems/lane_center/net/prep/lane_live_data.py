@@ -100,8 +100,8 @@ class LiveData(torch.utils.data.Dataset):
                 from lane_center.net.prep import qraster as QR
                 h = g
                 if self.splits != "joint":                                   # D188: the lines of the moved splits, as the tables; the map stays the map
-                    from lane_center.net.prep import lane_parting as LPT
-                    h = LPT.parted(g)[0]
+                    from lane_center.net.prep import lane_tok_data as TD
+                    h = TD.lane_graph(o["token"], self.splits)
                 out["g05"], out["t05"] = QR.centre_points(h, box=50.0)      # the whole window (48 m, the pixel targets' box, would end lines early)
         return out
 

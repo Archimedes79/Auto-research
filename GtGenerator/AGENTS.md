@@ -27,6 +27,7 @@ problem), and `python -m GtGenerator selftest --only interface` runs it over the
 | raw nuScenes as the GT reads it | `GtGenerator.light_nuscenes(root, version, scenes=[...], cameras=(...))`, `GtGenerator.pose_matrix(record)` | a devkit-like object holding only these sequences and sensors; (4, 4) float64 of an ego_pose / calibrated_sensor record |
 | the definitions a network and its tests share with the GT | `GtGenerator.GridSpec`, `GtGenerator.AREAS`, `GtGenerator.LINES`, `GtGenerator.OBJECTS`, `GtGenerator.DIST_MAX`, `GtGenerator.cell_centres(grid)`, `GtGenerator.occlusion(gx, gy, cam_xy, footprints)`, `GtGenerator.radar_cells(gx, gy, poses)` | the grid (section 3), the layer names, the truncation of the distance layers in m, the cell centres `(gx, gy)`, bool cell masks (hidden behind a footprint; inside a radar fan) |
 | where a loss or a score counts | `GtGenerator.coverage_for(g, kind)`, `GtGenerator.shares_in(g, corners, height or group=...)`, `GtGenerator.mask_for("bev_fusion")` | section 3a: bool cells; the observed shares of a box; the static masks of a rig |
+| the lane graph with splits / merges where the lanes part | `GtGenerator.load_parted_lane(token)`, `GtGenerator.parted_lane_tokens()`, `GtGenerator.parted_lane_signature()`; made now: `GtGenerator.part_lane(g)`, `GtGenerator.part_score_graph(graph)`; the store: `GtGenerator.generate_parted_lane()` (rig-wise) | section 3e |
 | a camera picture with the lane graph on it | `GtGenerator.lane_camera_image(gt, sample, graph, channel, T_e2g_front)` | (H, W, 3) uint8 BGR |
 | to look | `python -m GtGenerator view OUT_DIR <token>` (stored) or `scene-0061:8` (mini, made now); `video SCENE OUT.mp4`; `lanegraph OUT.png scene-0061:8`; `report` (all checks, one PDF) | files |
 | to be sure after editing the generator | `python -m GtGenerator selftest --all` (it also checks that this file names every layer, meta entry and box field, and every public name; without `--all` and without nuScenes mini the data-free cases run and the rest is listed as skipped) | an "ok" line per case, or the assertion that failed |
@@ -124,6 +125,16 @@ A graph is a dict with `frame` (ego rear axle at the camera time; `lane_graph.in
 the ground point and no observed vehicle / pedestrian / two-wheeler box hides it; `occ` = in view but hidden; both False = outside every view (as within about 4.5 m of the car, so a consumer must not
 read that as "hidden"). Cameras only; buildings are not boxes, so a point behind one counts as visible; boxes are at the annotation time. Parameters (`lane_gt.DEFAULTS`; another value = another signature and
 store) include `boundary_layers`, `corner_deg`, `stop_rule` and the tier distances.
+
+## 3e. The parted lane GT (`lane_parting.py`; derived, own store)
+The map splits a lane where its connectors start (the lane-connector joint), often metres before the lanes are visibly two. The parted form moves every
+split to the point where two of its branches are first **0.5 m apart**, and every merge likewise: the common part (the mean of the branches) is appended to
+the incoming piece (a merge: prepended to the outgoing one), the event moves to its end P, and every branch leaves P in the common direction and is back on
+its own lane within 6 m (no kink at P; the lines stay within 0.5 m of the lane graph's on all but 0.01 % of their length). Pieces keep ids, successors and kinds; stop and exit events keep their place (they then lie inside a piece and name
+the pieces that still reach them). Left as they are, and counted in `g["parting"]`: branches that do not part within 30 m or end earlier, a piece two moves
+would cut away, a joint of a map gap. Store `<store root>/lane_parted/<signature>/<token>.pkl.gz`, signature `<lane signature>-p<version>`
+(`GtGenerator.parted_lane_signature()`); derived from the stored lane GT and not hashed: the version names it. Make it with
+`python -m GtGenerator generate-parted` or `GtGenerator.generate_parted_lane(tokens=[...])`.
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job
