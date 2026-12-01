@@ -35,6 +35,7 @@ problem), and `python -m GtGenerator selftest --only interface` runs it over the
 | raw nuScenes as the GT reads it | `GtGenerator.light_nuscenes(root, version, scenes=[...], cameras=(...))`, `GtGenerator.pose_matrix(record)` | a devkit-like object holding only these sequences and sensors; (4, 4) float64 of an ego_pose / calibrated_sensor record |
 | the definitions a network and its tests share with the GT | `GtGenerator.GridSpec`, `GtGenerator.AREAS`, `GtGenerator.LINES`, `GtGenerator.OBJECTS`, `GtGenerator.DIST_MAX`, `GtGenerator.cell_centres(grid)`, `GtGenerator.occlusion(gx, gy, cam_xy, footprints)`, `GtGenerator.radar_cells(gx, gy, poses)` | the grid (section 3), the layer names, the truncation of the distance layers in m, the cell centres `(gx, gy)`, bool cell masks (hidden behind a footprint; inside a radar fan) |
 | where a loss or a score counts | `GtGenerator.coverage_for(g, kind)`, `GtGenerator.shares_in(g, corners, height or group=...)`, `GtGenerator.mask_for("bev_fusion")` | section 3a: bool cells; the observed shares of a box; the static masks of a rig |
+| the graph the lane score reads (the grey lines) | `GtGenerator.score_graphs("~/data/nuscenes_full", tokens)`, `GtGenerator.score_signature()` | section 3e: one dict per keyframe; made from the map, not stored |
 | a camera picture with the lane graph on it | `GtGenerator.lane_camera_image(gt, sample, graph, channel, T_e2g_front)` | (H, W, 3) uint8 BGR |
 | to look | `python -m GtGenerator view OUT_DIR <token>` (stored) or `scene-0061:8` (mini, made now); `video SCENE OUT.mp4`; `lanegraph OUT.png scene-0061:8`; `report` (all checks, one PDF) | files |
 | to be sure after editing the generator | `python -m GtGenerator selftest --all` (it also checks that this file names every layer, meta entry and box field, and every public name; without `--all` and without nuScenes mini the data-free cases run and the rest is listed as skipped) | an "ok" line per case, or the assertion that failed |
@@ -204,6 +205,13 @@ x, column = y. Read with `GtGenerator.load_road_pixel_maps(token)` or made from 
 (the directions present, 16 soft bins), `entry` (heat at the start of a road nothing leads into), `fork` (heat at the end of a road two or more ways lead on from). The
 exact rules are in the docstring of `road_pixel.py`. A road level of the rig `bev_fusion` is refused. Version: `road_pixel.ROAD_PIXEL_VERSION`; bump it when the output
 changes (the self-test pins a digest of its made-up cases and of the maps of 10 real keyframes of nuScenes mini to the version).
+
+## 3g. The score graph (`score_graph.py`)
+`GtGenerator.score_graphs(dataroot, tokens)` gives, per keyframe and in the order of `tokens`, the graph the lane score reads: one piece per map lane or
+lane connector (not joined as the pieces of the lane GT), cut to |x|, |y| <= 50 m in the frame "lane": `tokens` (map token per piece), `kind` (lane /
+connector), `pts` ((m, 2) float32, every 0.5 m, travel order), `start_open` / `end_open`, `edges` [(i, j)] (the map's links between pieces whose ends are
+inside). A piece needs 4 points inside. It rebuilds the lane problem's `graph_gt_val.pkl` (first made by a script of the tag v1) bit for bit on all 873
+VAL keyframes (checked 2026-12-01). Not stored and not part of the lane signature; `score_signature()` names its code (`score_graph.py`, `lane_graph.py`).
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job

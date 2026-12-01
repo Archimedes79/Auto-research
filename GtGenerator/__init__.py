@@ -97,6 +97,11 @@ definitions the network and the tests share with the GT (numpy only; the PIXEL_ 
                                                        keyframe g
     mask_for(project)                          dict of bool arrays "camera", "radar", "fusion": the static coverage of a rig of rig_names(), no boxes:
                                                "bev_fusion" (120, 104), "lane_center" (200, 200)
+the ground truth of the lane score (the grey lines)
+    score_graphs(dataroot, tokens, version="v1.0-trainval", half=50.0, nusc=None)     list, one dict per keyframe in the order of `tokens`: "tokens",
+                                               "kind", "pts" (m, 2), "start_open", "end_open" per piece (one per map lane / connector, cut to |x|, |y| <= half,
+                                               frame lane) and "edges" [(i, j)] (the map's links); made from the map, not stored
+    score_signature(half=50.0)                 str, 10 hex: the code that makes these graphs, for a record that names its ground truth
 pictures
     lane_camera_image(gt, sample, graph, channel, T_e2g_front, scale=0.5)     (H, W, 3) uint8 BGR: the camera image of `channel` with the lane graph projected
     on the ground
@@ -131,6 +136,7 @@ _PUBLIC = {
     "GridSpec": ("grid", "GridSpec"), "AREAS": ("layers", "AREAS"), "LINES": ("layers", "LINES"), "OBJECTS": ("layers", "OBJECTS"), "DIST_MAX": ("layers", "DIST_MAX"),
     "cell_centres": ("layers", "cell_centres"), "occlusion": ("layers", "occlusion"), "radar_cells": ("coverage", "radar_cells"), "coverage_for": ("coverage", "coverage_for"),
     "shares_in": ("coverage", "shares_in"), "mask_for": ("rig_masks", "mask_for"),
+    "score_graphs": ("score_graph", "graphs"), "score_signature": ("score_graph", "signature"),
     "lane_camera_image": ("lane_graph_view", "camera_image"),
     "check_imports": ("interface_selftest", "check_imports"),
 }

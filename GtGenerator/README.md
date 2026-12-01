@@ -20,6 +20,7 @@ contract line per name (what goes in, what comes back as numpy / dict / str), [`
 | make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `build_road_level`, `pixel_maps`, `load_pixel_maps`, `pixel_signature`, `sparse_map`, `load_sparse_map`, `sparse_signature`, `sparse_grid_maps`, `sparse_link_scales`, `sparse_link_curves`, `hermite_curve`, `road_pixel_maps`, `load_road_pixel_maps`, `road_pixel_signature` (the pixel maps, the sparse map and the road pixel maps are made on demand, nothing is stored) |
 | raw nuScenes as the GT reads it | `light_nuscenes`, `pose_matrix` |
 | definitions shared with a network and its tests | `GridSpec`, `AREAS`, `LINES`, `OBJECTS`, `DIST_MAX`, `PIXEL_LINES`, `PIXEL_EVENTS`, `SPARSE_FLAGS`, `ROAD_PIXEL_CHANNELS`, `ROAD_PIXEL_BINS`, `cell_centres`, `occlusion`, `radar_cells`, `coverage_for`, `shares_in`, `mask_for` |
+| the ground truth of the lane score | `score_graphs`, `score_signature` |
 | pictures | `lane_camera_image` |
 | the rule | `check_imports` |
 
