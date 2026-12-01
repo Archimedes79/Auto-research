@@ -20,8 +20,8 @@ build_head after seed_all(2)) and orders the data as --seed 2, also through a sh
 champion (the default path against RECORDED numbers: the forward, the loss and the gradient sums of a seeded head at two head steps and of the stored E373 head;
 the 20 smoke steps of the champion recipe; one step on the real TRAIN cache starts as E373 did); the soft output layers, each against a brute-force or hand case
 (skip_suppress, close_gaps, fork_gate, refine_positions: off = the head bit for bit, build_head) and layers_train (the loss behind the wiring layers and every
-gradient finite, the none slot never emptied). The tests of the removed switches (E376 pos_loss max, E379 distillation, E381 noise, E392 rounds, E395 position
-head) are in the tag v1.
+gradient finite, the none slot never emptied); fork_data (P2: the cached batches with the successor groups and stage 1's --fork-loss all). The tests of the
+removed switches (E376 pos_loss max, E379 distillation, E381 noise, E392 rounds, E395 position head) are in the tag v1.
 """
 import contextlib
 import inspect
@@ -1415,9 +1415,89 @@ def test_curve():
     print(f"curve: on the line ~0, 0.2 m across = 0.2, against the direction {2 * LCV.DIR_W}, far off {LCV.CAP}, the conditional mean (no pull to none), the gradient across the line only: ok")
 
 
+def test_fork_data():
+    """P2 (`lane_fork_data`): the cached batches with the successor groups, on a tiny cache labelled by the label step itself (the two frames of
+    `_check_fork_labels`): the groups are the live path's and split the cached targets, another GT is refused; stage 1 with --fork-loss all reads them and asks
+    for every successor; on the stored VAL cache of B' where it exists"""
+    from lane_center.net.prep import lane_fork_data as LFD
+    from lane_center.net.prep import lane_live_data as LLD
+    from lane_center.net.prep import lane_tokcache as LC
+    a = _fork_table([[0, 0], [4, 2.5], [4, -2.5], [8, 3], [4, 0], [4, 6], [8, 6]], [(0, 1), (0, 2), (0, 4), (0, 5), (5, 6), (1, 3)])
+    b = _fork_table([[0, 0], [4, 2.5], [4, -2.5]], [(0, 1), (0, 2)])
+    pos = np.array([[[0, 0.1], [4, 2.5], [4, -2.4], [4, 0], [8, 6], [8, 3], [4, 1.25], [30, 30]],
+                    [[0, 0], [30, 30], [4, -2.5], [30, 30], [4, 2.5], [30, 30], [30, 30], [30, 30]]], np.float32)
+    K = pos.shape[1]
+    dirv = np.broadcast_to(np.array([1.0, 0.0], np.float32), pos.shape).copy()
+    valid, e_p = np.ones((2, K), bool), np.full((2, K), 0.9, np.float32)
+
+    class Tables:
+        tokens = ["a", "b"]
+
+        def table(self, i):
+            return (a, b)[i]
+
+    with tempfile.TemporaryDirectory(dir=SCRATCH) as d:
+        labs = [LC.label_frame(dict(pos=pos[f], dirv=dirv[f], valid=valid[f], e_p=e_p[f]), t, K=K) for f, t in enumerate((a, b))]
+        arrays = dict(pos=pos, dirv=dirv, valid=valid, e_p=e_p, e=e_p, e_raw=e_p, s=e_p, uout=e_p, uin=e_p, s_p=e_p, tok=np.zeros((2, K, 4), np.float16),
+                      flags=np.zeros((2, K, 8), np.float32), flags_p=np.zeros((2, K, 8), np.float32), cell=np.zeros((2, K), np.int16))
+        arrays.update({n: np.stack([np.asarray(lab[n]) for lab in labs]) for n in ("gt_id", "gd", "gt_type", "gt_flags", "gt_aux", "gt_out", "ypair",
+                                                                                      "ypair_long", "ypair_scale")})
+        for n, v in arrays.items():
+            np.save(os.path.join(d, n + ".npy"), v)
+        for name, content in (("frames.json", dict(rows=[0, 1], tokens=["a", "b"])), ("progress.json", dict(done=2))):
+            with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+                json.dump(content, fh)
+        batch = next(iter(LFD.loader("val", bs=2, workers=0, dir=d, tables=Tables())[1]))
+        plain = next(iter(lane_ptok_data.loader("val", bs=2, workers=0, dir=d)[1]))
+        assert sorted(batch) == sorted(list(plain) + ["ygroup"]) and all(torch.equal(batch[k], plain[k]) for k in ("y", "ylong", "valid", "ytype"))
+        tk = dict(pos=torch.from_numpy(pos), dirv=torch.from_numpy(dirv), valid=torch.from_numpy(valid), e_p=torch.from_numpy(e_p),
+                  cell=torch.zeros(2, K, dtype=torch.int16), flags_p=torch.zeros(2, K, 8), s_p=torch.zeros(2, K))
+        live = LLD.label_batch(tk, [a, b], ["a", "b"], [0, 1], K, groups=True)[0]
+        assert torch.equal(batch["ygroup"], live["ygroup"]) and int((batch["ygroup"] > 0).sum()) > 0, "the groups of the cached path are the live path's"
+
+        class Swapped(Tables):
+            def table(self, i):
+                return (b, a)[i]
+
+        must_fail(lambda: LFD.ForkData("val", dir=d, tables=Swapped())[0])
+    # the trainer: --fork-loss all reads the groups' loader and asks for every successor; another recipe in the folder and --smoke refused
+    seen, modes = {}, []
+    real = LJK.jtoken_loss
+
+    def fake(split, seed, bs, workers, **k):
+        seen.update(split=split, seed=seed, bs=bs, workers=workers, **k)
+        batches = [JK.synthetic_batch(bs, 48, seed=s) for s in range(3)]
+        return None, [dict(x, ygroup=(x["y"] > 0).to(torch.uint8)) for x in batches]
+
+    def spy(out, b_, **k):
+        modes.append(k.get("fork"))
+        return real(out, b_, **k)
+
+    with tempfile.TemporaryDirectory(dir=SCRATCH) as runs:
+        argv = ["--name", "t_fork", "--steps", "2", "--bs", "2", "--workers", "0", "--fork-loss", "all"]
+        patched(LJK, "jtoken_loss", spy, patched, LFD, "loader", fake, JKT.train, JKT.parse_args(argv), runs=runs, ckpt_every=3)
+        assert seen == dict(split="train", seed=0, bs=2, workers=0, ident="e292_a") and set(modes) == {"all"}, (seen, modes)
+        assert "fork loss all" in open(os.path.join(runs, "t_fork", "train.log"), encoding="utf-8").read()
+        must_fail(JKT.train, JKT.parse_args(argv[:-2]), runs=runs, ckpt_every=3)                              # the same folder without the option
+        must_fail(JKT.train, JKT.parse_args(argv + ["--smoke"]), runs=runs, ckpt_every=3)
+    # real frames: the stored VAL cache of B' where it exists (the groups are checked against its targets item by item)
+    try:
+        lane_ptok_data.cache_dir("val", 0, "e292_a")
+    except AssertionError:
+        print("fork_data: no stored VAL cache of e292_a: the real frames are not tested")
+        forks = None
+    else:
+        ds = LFD.loader("val", 0, bs=4, workers=0, shuffle=False)[0]
+        bits = np.stack([ds[i]["ygroup"] for i in range(40)])
+        forks = int((np.bitwise_or.reduce(bits, axis=2) > 1).sum())                                           # sources with a second GT successor
+        assert forks > 0, "40 VAL frames without one fork"
+    print(f"fork_data: a labelled toy cache gives the live path's groups, another GT table is refused, stage 1 'all' reads them (recipe and smoke refused), "
+          f"40 stored VAL frames with {forks} forking sources: ok")
+
+
 TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
-         test_live_inputs, test_head_seed, test_champion, test_curve]
+         test_live_inputs, test_head_seed, test_champion, test_curve, test_fork_data]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]
     assert all(n in {t.__name__ for t in TESTS} for n in want), want
