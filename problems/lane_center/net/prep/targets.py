@@ -21,8 +21,13 @@ def cell_targets(g05, t05, n=100, res=1.0, origin=-50.0):
     c = centres(n, res, origin, g05.device)
     d, off, head, idx = [], [], [], []
     for b in range(B):                                                   # one frame at a time: (n * n, G) floats, not (B, n * n, G)
-        # exact (the matrix product is off by 1e-3 m); padded points (1e4) are never the nearest
-        dist = torch.cdist(c, g05[b], compute_mode="donot_use_mm_for_euclid_dist")
+        # exact (the matrix product is off by 1e-3 m); padded points (1e4) are never the nearest. On the GPU the difference written out gives the
+        # numbers of cdist(compute_mode="donot_use_mm_for_euclid_dist") bit for bit (the self-test) at 1/40 of its time (0.6 s -> 15 ms a batch of
+        # 8: it was 85 % of a step of stage 0's phase 1); on the CPU it differs in the last bit, so the CPU keeps cdist
+        if g05.is_cuda:
+            dist = ((c[:, None, :] - g05[b][None, :, :]) ** 2).sum(-1).sqrt()
+        else:
+            dist = torch.cdist(c, g05[b], compute_mode="donot_use_mm_for_euclid_dist")
         dm, im = dist.min(1)
         d.append(dm.view(n, n))
         off.append(((g05[b][im] - c) / res).T.reshape(2, n, n))
@@ -47,6 +52,16 @@ def _selftest():
     assert abs(float(off[0, 1, 49, 70]) - 0.2) < 1e-4, off[0, :, 49, 70]
     assert float(d[0, 10, 10]) > 20 and float(heat(d)[0, 10, 10]) < 1e-6                 # far from the lane
     assert float(heat(d)[0, 49, 70]) > 0.8
+    # the GPU's written-out distance is cdist's exact mode bit for bit (where there is a GPU)
+    gen = torch.Generator().manual_seed(0)
+    for dev in ["cpu"] + (["cuda"] if torch.cuda.is_available() else []):
+        g = (torch.rand(2, 300, 2, generator=gen) * 96 - 48).to(dev)
+        g[:, 250:] = 1e4
+        c = centres(device=dev)
+        d, _, _, idx = cell_targets(g, torch.zeros_like(g))
+        for b in range(2):
+            dm, im = torch.cdist(c, g[b], compute_mode="donot_use_mm_for_euclid_dist").min(1)
+            assert torch.equal(d[b].flatten(), dm) and torch.equal(idx[b].flatten(), im), dev
     print("targets selftest ok")
 
 

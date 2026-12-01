@@ -33,8 +33,10 @@ import time
 
 # the CPU, also where a GPU is visible: the bit-exact resume holds on the CPU (GPU kernels may sum in another order)
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
+import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
+import GtGenerator
 from trainkit import control
 from lane_center.evaluation import lane_dump as DU
 from lane_center.net.loss import loss_qgraph as LQG
@@ -74,6 +76,14 @@ def test_phases():
     gb = GD.collate([GD.GridData("train", ks=[k])[0] for k in (0, 1)])
     ds = LD.QData("train", ks=list(range(4)), map_mode="train")
     qb = LD.collate([ds[0], ds[1]])
+    # the stored fitted scales are the per-item fit, and an item reads them when they are there
+    token = ds.tokens[int(ds.bd.rows[ds.ks[0]])]
+    live = LD.QData("train", ks=list(range(4)), map_mode="train", map_seed=0)
+    live.scales = {}
+    assert np.array_equal(LD._scales_of(token)[1], live[(0, 0)]["lk_scale"].numpy(), equal_nan=True), "the stored scales differ from the per-item fit"
+    live.scales = {token: np.full_like(live[(0, 0)]["lk_scale"].numpy(), 0.5)}
+    assert bool((live[(0, 0)]["lk_scale"] == 0.5).all()), "an item does not read the stored scales"
+    assert LD.scales_path().endswith(".pkl") and GtGenerator.lane_signature() in LD.scales_path(), LD.scales_path()
     assert QG.PHASE_FROZEN == V1_FROZEN, f"the frozen stages of the phases are not v1's: {QG.PHASE_FROZEN}"
     grid, b = QT.build(QT.parse_args(["--name", "x", "--phases", "1", "--width", "16"]))[0], LN.build_b(dict(width=16, soft_nms=["mnms", 1.75, 0.1]))
     for k in (1, 2, 3, 4, 5, 6, 7, 9):
@@ -252,6 +262,7 @@ def test_tokens(run):
 
 PREEMPTED = """import multiprocessing, sys, time
 import torch
+import GtGenerator
 from trainkit import control
 from lane_center.training import trainer as T
 root, case = sys.argv[1], sys.argv[2]

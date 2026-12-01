@@ -17,16 +17,60 @@ polygons are grown by `dilate` = 2 m (the owner: slightly enlarged; the GT itsel
 `tmask`). Run the self-test: python -P -m lane_center.net.prep.lane_gt_data
 """
 import json
+import os
+import time
 
 import numpy as np
 import torch
 
 import GtGenerator  # the ground truth: its public interface only
+from lane_center.training import bflc_paths as BP
 from lane_center.net.prep import map_sim as MS
 from lane_center.net.prep import frames as FR
 from lane_center.net.prep import qtargets as QT
 
 BOX = 48.0
+
+
+# ------------------------------------------------------------------------------------------------ the fitted handle scales, once per GT
+# `qtargets.fit_long_scales` is a grid search (36 curves per long link, KD trees): 70 ms of the 130 ms of an item, a function of the frame's lane GT
+# alone. `build_scales` stores it for every frame of TRAIN and VAL with a stored GT in one file named by the GT store and the code of qtargets.py,
+# so another GT or another fit never reads the old numbers; QData reads it, a frame not in it is fitted per item as before (the same float32 values).
+def scales_path():
+    import hashlib
+    code = hashlib.sha256(open(QT.__file__, "rb").read()).hexdigest()[:12]
+    return f"{BP.DATA}/cache/long_scales_{GtGenerator.lane_signature()}_{code}.pkl"
+
+
+def load_scales():
+    import pickle
+    p = scales_path()
+    return pickle.load(open(p, "rb")) if os.path.exists(p) else {}
+
+
+def _scales_of(token):
+    return token, QT.fit_long_scales(QT.node_table(GtGenerator.load_lane(token))).astype(np.float32)
+
+
+def build_scales(workers=6, log=print):
+    """the file of `scales_path` for every TRAIN and VAL frame with a stored lane GT, unless it is there (written atomically: two runs that build it at
+    once write the same numbers) -> its path"""
+    import multiprocessing
+    import pickle
+    p = scales_path()
+    if os.path.exists(p):
+        return p
+    stored = GtGenerator.lane_tokens()
+    tokens = sorted({t for part in ("train", "val") for t in json.load(open(f"{FR.D}/feats/{part}_tokens.json")) if t in stored})
+    t0 = time.time()
+    with multiprocessing.get_context("fork").Pool(max(1, workers)) as pool:
+        out = dict(pool.imap_unordered(_scales_of, tokens, chunksize=16))
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = f"{p}.{os.getpid()}.tmp"
+    pickle.dump(out, open(tmp, "wb"))
+    os.replace(tmp, p)
+    log(f"fitted handle scales of {len(out)} frames in {time.time() - t0:.0f} s: {p}")
+    return p
 
 
 class QData(torch.utils.data.Dataset):
@@ -45,6 +89,7 @@ class QData(torch.utils.data.Dataset):
         if strict and self.missing:
             raise FileNotFoundError(f"{self.missing} of {len(ks_all)} frames have no stored lane GT (store {GtGenerator.lane_signature()})")
         self.mm = None
+        self.scales = load_scales()                                      # {token: lk_scale} of this GT and this qtargets.py, or {} (computed per item)
 
     def __len__(self):
         return len(self.ks)
@@ -66,7 +111,7 @@ class QData(torch.utils.data.Dataset):
         nt = QT.node_table(g)
         t = QT.grid_targets(nt)
         lk, lk_long = QT.link_array(nt)
-        lk_scale = QT.fit_long_scales(nt).astype(np.float32)
+        lk_scale = self.scales[token] if token in self.scales else QT.fit_long_scales(nt).astype(np.float32)
         rng = (np.random.RandomState() if self.map_seed is None else np.random.RandomState([self.map_seed, key, i])) if self.map_mode == "train" else None
         mp = MS.make_map(g, self.map_mode, rng=rng, token=token)
         out = dict(x=torch.from_numpy(x), row=row, k=k, token=token, lk=torch.from_numpy(lk), lk_long=torch.from_numpy(lk_long),

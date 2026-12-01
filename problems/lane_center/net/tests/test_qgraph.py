@@ -37,6 +37,8 @@ def toy_batch(B=2):
 
 
 def main():
+    from lane_center.net.prep import targets as TG
+    TG._selftest()                                                  # the cell targets, also the GPU's fast distance against cdist bit for bit
     torch.manual_seed(0)
     B = 2
     m = QGraph(width=16, f05=16, d=32)

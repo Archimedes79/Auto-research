@@ -55,7 +55,7 @@
     2000
    ],
    "bs": 4,
-   "workers": 3,
+   "workers": 6,
    "width": 48,
    "soft_nms_mnms": null,
    "gate_phases": [],
@@ -79,7 +79,7 @@
     1000
    ],
    "bs": 4,
-   "workers": 3,
+   "workers": 6,
    "width": 48,
    "soft_nms_mnms": [
     1.75,

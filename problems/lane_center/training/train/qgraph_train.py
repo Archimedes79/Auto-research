@@ -201,6 +201,8 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
     gate_n, fit_n = gate_n or (8 if a.smoke else 150), fit_n or (16 if a.smoke else QGt.FIT_FRAMES)
     workers = a.workers if workers is None else workers
     model, what = build(a)
+    if a.phases != [1] and not a.smoke:
+        LD.build_scales(6, part.log)                       # once per GT and qtargets.py: the items then read the fitted scales
     ds = GD.GridData("train") if a.phases == [1] else LD.QData("train", map_mode="train", map_seed=0)
     part.log(f"stage 0 {a.name}: {what}; train frames {len(ds)}" + (f" (missing lane GT: {ds.missing})" if hasattr(ds, "missing") else "") + f", seed {a.seed}")
     name = os.path.basename(os.path.normpath(a.name))
