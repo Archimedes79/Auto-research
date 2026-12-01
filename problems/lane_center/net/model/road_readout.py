@@ -16,8 +16,9 @@ from scipy.spatial import cKDTree
 from lane_center.net.model import road as RD
 from lane_center.net.prep import road_targets as RT
 
-# the decode, chosen on TRAIN (temp scratch of 2026-12-01, ev.py tune): named thresholds and radii
-DECODE = dict(seed=0.12, on=0.5, branch=0.4, cool=2, radius=0.9, cover=True, steps=45, seeds=40, traces=64)
+# the decode: named thresholds and radii, chosen on TRAIN (every 80th frame, one value after the other, f1 + path_f + turns_found of road_eval) for the road
+# head trained on the champion E441.curves_s0 with the road GT r2 (2026-12-01)
+DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64)
 NODE = 0.5                                            # m between the nodes of the delivered graph
 SAME = np.cos(np.radians(40))
 
