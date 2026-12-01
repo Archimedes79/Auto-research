@@ -88,8 +88,8 @@ assigner included (about 0.12 M parameters).
 At an adoption only. The chain gets a stage "map assignment": every token's distribution over the map's pieces and a dustbin. The map enters
 this stage alone, and its loss trains this stage alone (`assign_detach`): the map assigns, it sets no geometry. R1: the assignment is soft;
 its loss reaches its own two modules and **not** the token head or B'. That is an exception to R1 ("a loss on the output reaches every
-module") which D184 does not grant; it is the agent's choice for D184's "the map never used for geometry" and stands as the open question
-Q-2026-11-30a. Nothing in the delivered
+module") which D184 does not grant; it was the agent's choice for D184's "the map never used for geometry", and the owner accepted it on
+2026-12-01 (D185), with the start of this experiment left to the owner's word. Nothing in the delivered
 graph reads the assignment yet (`lane_readout` asserts none); the scorer takes the most probable piece. R6: stage 2 adds the assignment loss.
 R9: the map joins here. Kept as the champion delivers them: the close-token step, the thresholds and the snap onto B''s **own** pixel map -
 the card reads "the map" of D184 as the road map; whether the snap counts is the open question Q-2026-11-30b. Named gaps against the description: types and
