@@ -53,11 +53,29 @@ def source(cfg):
     return rel
 
 
+def gt_splits(cfg):
+    """D188: where the GT's splits and merges lie in this run ("joint": as stored; "parting": `lane_parting.parted`). A run with its own value trains every
+    stage it reads on that GT: it needs its own token cache (stage 1 learns the cache's labels) and its own stage 1 (no from_run, no stage2.head_run), and no
+    stage 0 (whose targets are the stored GT's)"""
+    s = cfg.get("gt_splits") or "joint"
+    if s != "joint":
+        if not enabled(cfg, "tokens"):
+            raise SystemExit(f"gt_splits {s}: stage 1 would learn the labels of the stored cache (joint): set tokens.enabled 1")
+        if cfg.get("from_run") or (cfg.get("stage2") or {}).get("head_run"):
+            raise SystemExit(f"gt_splits {s}: the head of from_run / stage2.head_run learned another GT: leave both empty")
+        if enabled(cfg, "stage0"):
+            raise SystemExit(f"gt_splits {s}: stage 0 learns the GT as stored (joint): switch it off")
+    return s
+
+
 def stage_args(cfg, stage):
     """the argv of a stage's trainer: what the run gives (module docstring), then the stage's config block (`options`)"""
     block = dict(cfg[stage])
     own = ["--name", f"{cfg['name']}/{stage}", "--seed", str(cfg["seed"])]
+    if stage == "stage2" and gt_splits(cfg) != "joint":
+        own += ["--gt-splits", gt_splits(cfg)]
     if stage == "stage1":
+        gt_splits(cfg)
         own += ["--head-seed", str(cfg["seed"] + int(block.pop("head_seed_offset")))]
         # the run's own token cache (the step `tokens`) in place of the stored one of `ident`
         if enabled(cfg, "tokens"):
@@ -141,7 +159,7 @@ def main(argv):
         from lane_center.net.prep import lane_tokcache as LC
         t = cfg["tokens"]
         for split in ("train", "val"):                                                 # TRAIN and VAL only: the holdout rows never
-            a = argparse.Namespace(run=b, split=split, K=int(t["K"]), f2=bool(t["f2"]), limit=0, workers=int(t["workers"]), out=own_tokens(cfg))
+            a = argparse.Namespace(run=b, split=split, K=int(t["K"]), f2=bool(t["f2"]), limit=0, workers=int(t["workers"]), out=own_tokens(cfg), gt_splits=gt_splits(cfg))
             LC.build(a, lambda run, dev: LN.LaneNet(LN.load_b(run, dev), K=a.K), JT.pair_geometry)
         return 0
     if stage == "stage1":
