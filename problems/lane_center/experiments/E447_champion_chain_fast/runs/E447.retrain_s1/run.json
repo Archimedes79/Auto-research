@@ -1,0 +1,81 @@
+{
+ "run": "E447.retrain_s1",
+ "problem": "lane_center",
+ "experiment": "E447",
+ "arm": "retrain",
+ "seed": 1,
+ "commit": "6be6614b2e0adade1577e386c48e4be47e51650f",
+ "tag": "lane_center/E447",
+ "steps": {
+  "stage0": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 4225.8,
+   "log": "stage0.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 8100,
+   "gpu_free_mb": 10750
+  },
+  "tokens": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 267.4,
+   "log": "tokens.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060"
+  },
+  "stage1": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 2422.9,
+   "log": "stage1.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 2600,
+   "gpu_free_mb": 8447
+  },
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 2313.5,
+   "log": "stage2.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 6000,
+   "gpu_free_mb": 10821
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 333.0,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 8307
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 320.0,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-01 05:31:10",
+ "host": "Desktop-I511600",
+ "started": "2026-12-01 05:31:40",
+ "ended": "2026-12-01 09:48:38",
+ "resumed": "2026-12-01 05:45:20"
+}
