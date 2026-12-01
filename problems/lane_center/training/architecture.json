@@ -751,6 +751,7 @@
   "net/tests/test_qgraph_train.py": "test of stage 0 (qgraph_train.py, qgates.py) and of the step tokens",
   "net/prep/map_store.py": "D172, off in the champion: the stored VAL maps and the labels of the head's map assignment (stage2.assign_map)",
   "evaluation/assign_eval.py": "a diagnostic beside a run's record: how its delivered nodes are assigned to the map's pieces (D172)",
-  "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)"
+  "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)",
+  "evaluation/split_eval.py": "a diagnostic beside a run's record: its delivered splits and merges (nodes, parting curves, forks that rejoin) against a score GT (D188)"
  }
 }
