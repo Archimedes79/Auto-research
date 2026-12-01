@@ -15,7 +15,8 @@ kill, resume, another recipe refused, no loader import; a non-smoke run through 
 arch_options (defaults bit for bit; a stored run's removed options (`jtoken_train.REMOVED`: D117 and the closed experiments of the tag v1) at their off value
 resume and load, another value is refused with the option's name and its tag), live_inputs (S4: the default = the forward of before bit for bit, outputs and
 parameter gradients, no input gradient; live: the same values, a gradient on every float input, the full gradient against float64 central differences; textual
-mutants; build_head / load_model read it, absent = False). head_seed (--seed 0 --head-seed 2 reads the seed-0 cache, initialises (the trainer's step-0 head =
+mutants; build_head / load_model read it, absent = False). sigma_head (the sigma chain's scale head: no new key / output with sigma 0, the old state loads with exactly the three new tensors
+missing and every old output stays bit for bit, 0.3 m at the start, the scale of a known weight, bounded, the zero weight leaks no gradient; textual mutants). head_seed (--seed 0 --head-seed 2 reads the seed-0 cache, initialises (the trainer's step-0 head =
 build_head after seed_all(2)) and orders the data as --seed 2, also through a shuffling DataLoader as the loader; --head-seed = --seed is the default run).
 champion (the default path against RECORDED numbers: the forward, the loss and the gradient sums of a seeded head at two head steps and of the stored E373 head;
 the 20 smoke steps of the champion recipe; one step on the real TRAIN cache starts as E373 did); the soft output layers, each against a brute-force or hand case
@@ -40,6 +41,7 @@ import torch  # noqa: E402
 from lane_center.training import bflc_paths as BP  # noqa: E402
 from lane_center.net.model import jtok as JT  # noqa: E402
 from lane_center.net.model import jtoken as JK  # noqa: E402
+from lane_center.net.model import qfuse as QF  # noqa: E402
 from lane_center.net.loss import loss_jtoken as LJK  # noqa: E402
 from lane_center.net.tests.merged_source import merged  # noqa: E402
 # the checks below take "the model module" as a parameter (jtoken or a textual mutant of it) and call its losses on it: jtoken gets the names of its
@@ -1181,6 +1183,108 @@ def test_live_inputs():
           f"(absent = False), not in arch or the state keys: ok")
 
 
+def _sigma_ok(mod):
+    """the scale head of the sigma chain on `mod.JTokenHead` (jtoken itself or a textual mutant of it). `sigma` 0 has no module, key or output; `sigma` 1 / 2 are
+    built after every old module (the same seed gives the old weights) and take an old state with exactly their three tensors missing; every old output is
+    the old head's, bit for bit; the scale starts at 0.3 m for every token and 0.05 m common; with a known weight it is `scale(w . LN(x) + c)` of the head's own
+    normalised feature (read through a hook on `lnw`); it stays inside (0.1, 4) m for any input; the new tensors get a gradient while the trunk gets none from a
+    zero weight; `sigma` 2 reads the pixel scale at the token and trains it only under `live_inputs` -> the largest scale seen"""
+    b = JK.synthetic_batch(2, 64, seed=5)
+    assert b["logb_pix"].shape == (2, 64) and b["logb_pix"].dtype == torch.float32
+    torch.manual_seed(0)
+    old = mod.JTokenHead().eval()
+    old.set_step(mod.SWITCH + 1)
+    with torch.no_grad():
+        ref = old(b)
+    new_keys = ["sigma_common", "sigma_head.bias", "sigma_head.weight"]
+    assert not {"btok", "bcommon"} & set(ref) and not [k for k in old.state_dict() if k.startswith("sigma")], "sigma 0: no module, no key, no output"
+    widest = 0.0
+    for sigma in (1, 2):
+        torch.manual_seed(0)
+        new = mod.JTokenHead(sigma=sigma).eval()
+        assert all(torch.equal(new.state_dict()[k], v) for k, v in old.state_dict().items() if k != "step"), "the old tensors of the same seed are not the old head's"
+        missing, unexpected = new.load_state_dict(old.state_dict(), strict=False)
+        assert sorted(missing) == new_keys and not unexpected, (missing, unexpected)
+        assert new.state_dict()["sigma_head.weight"].shape == (1, 64 + (sigma == 2)) and not new.state_dict()["sigma_head.weight"].any(), "zero weights"
+        assert abs(new.sigma_head.bias.item() - QF.raw_of(QF.SIG_INIT)) < 1e-6 and new.sigma_head.bias.dtype == torch.float32
+        for ctx in (contextlib.nullcontext(), torch.autocast("cpu", dtype=torch.bfloat16)):         # the trunk's precision does not reach the scale
+            with torch.no_grad(), ctx:
+                got = new(b)
+            assert sorted(got) == sorted(set(ref) | {"btok", "bcommon"}) and all(torch.equal(got[k], ref[k]) for k in ref if torch.is_tensor(ref[k]) and not isinstance(ctx, torch.autocast)), \
+                "an old output changed, or the head's outputs are not the old ones plus btok and bcommon"
+            bt = got["btok"]
+            assert bt.shape == (2, 64) and bt.dtype == torch.float32 and got["bcommon"].shape == () and got["bcommon"].dtype == torch.float32
+            assert torch.equal(bt, bt.flatten()[0].expand_as(bt)) and abs(float(bt[0, 0]) - 0.3) < 1e-6 and abs(float(got["bcommon"]) - 0.05) < 1e-7, "the start: 0.3 m for every token, 0.05 m common"
+        # the gradient: the three new tensors are reached; the trunk gets exactly none from a zero weight
+        new.zero_grad()
+        out = new(b)
+        (out["btok"].sum() + out["bcommon"]).backward()
+        assert all(float(p.grad.abs().sum()) > 0 for p in (new.sigma_head.weight, new.sigma_head.bias, new.sigma_common)), "a new tensor gets no gradient"
+        assert all(p.grad is None or not p.grad.any() for n, p in new.named_parameters() if not n.startswith("sigma")), "the zero weight leaks a gradient into the trunk"
+        # a known weight: the scale of the head's own normalised feature (and the pixel logit as the last input with sigma 2)
+        gen = torch.Generator().manual_seed(11)
+        w, c = 0.2 * torch.randn(1, 64 + (sigma == 2), generator=gen), 0.4
+        with torch.no_grad():
+            new.sigma_head.weight.copy_(w)
+            new.sigma_head.bias.fill_(c)
+        cap = {}
+        hook = new.lnw.register_forward_hook(lambda m_, i_, o_: cap.update(xn=o_))
+        with torch.no_grad():
+            got = new(b)
+        hook.remove()
+        f = cap["xn"].float() if sigma == 1 else torch.cat([cap["xn"].float(), b["logb_pix"][..., None]], -1)
+        want = QF.scale(f @ w[0] + c)
+        assert torch.allclose(got["btok"], want, atol=1e-6) and float((got["btok"] - 0.3).abs().max()) > 0.05, "the scale is not scale(w . LN(x) + c) of the last-layer feature"
+        if sigma == 2:                                                      # the pixel scale is an input: needed, cut unless live, a gradient reaches it when live
+            try:
+                new({k: v for k, v in b.items() if k != "logb_pix"})
+            except KeyError:
+                pass
+            else:
+                raise AssertionError("sigma 2 ran without the pixel scale")
+            shifted = dict(b, logb_pix=b["logb_pix"] + 1.0)
+            with torch.no_grad():
+                assert not torch.equal(new(shifted)["btok"], got["btok"]), "the pixel scale is not read"
+            for live in (False, True):
+                head = mod.JTokenHead(sigma=2, live_inputs=live).eval()
+                head.load_state_dict(new.state_dict())
+                x = dict(b, logb_pix=b["logb_pix"].clone().requires_grad_(True))
+                head(x)["btok"].sum().backward()
+                assert (x["logb_pix"].grad is not None) == live and (not live or float(x["logb_pix"].grad.abs().sum()) > 0), f"live_inputs {live}: the pixel scale's gradient"
+        # any input stays inside the bounds (a huge weight on a large feature saturates the sigmoid)
+        with torch.no_grad():
+            new.sigma_head.weight.copy_(50.0 * torch.randn(w.shape, generator=gen))
+            for bias in (-60.0, 0.0, 60.0):
+                new.sigma_head.bias.fill_(bias)
+                bt = new(b)["btok"]
+                assert bool((bt >= QF.SIG_LO).all()) and bool((bt <= QF.SIG_HI).all()) and bool(torch.isfinite(bt).all()), (bias, float(bt.min()), float(bt.max()))
+                widest = max(widest, float(bt.max()))
+    return widest
+
+
+def test_sigma_head():
+    """the sigma chain's scale head (`JTokenHead(sigma=)`, PLAN_sigma_chain.md 6.4): `_sigma_ok` on jtoken and three textual mutants (the zero initialisation
+    lost, the unnormalised residual stream read in place of LN(x), the bound lost); a state of a scale head does not load into a head without one (strict)
+    (`build_head` reading `tok_sigma` / `sigma_pix` is in test_lane_net)"""
+    widest = _sigma_ok(JK)
+    mutants = {"the zero initialisation lost": [("nn.init.zeros_(self.sigma_head.weight)", "nn.init.normal_(self.sigma_head.weight, std=0.1)")],
+               "the unnormalised feature read": [("self.read_sigma(xn, pix)", "self.read_sigma(x, pix)")],
+               "no bound": [("QF.scale(self.sigma_head(f)[..., 0])", "QF.SIG_INIT * (self.sigma_head(f)[..., 0] - QF.raw_of(QF.SIG_INIT)).exp()")]}
+    for edits in mutants.values():
+        must_fail(_sigma_ok, _mutant(*edits))
+    with_sigma, plain = JK.JTokenHead(sigma=1), JK.JTokenHead()
+    try:
+        plain.load_state_dict(with_sigma.state_dict())
+    except RuntimeError as e:
+        assert "sigma_head" in str(e), e
+    else:
+        raise AssertionError("the state of a scale head loaded into a head without one")
+    assert JK.count_params(with_sigma) - JK.count_params(plain) == 66 and JK.count_params(JK.JTokenHead(sigma=2)) - JK.count_params(plain) == 67
+    print(f"sigma_head: sigma 0 = the old head (no key, no output), sigma 1 / 2 take the old state with the three new tensors missing and give every old output bit for bit; the scale starts at 0.3 m "
+          f"(0.05 m common), is scale(w . LN(x) + c) of a known weight, stays in [0.1, 4] ({widest:.2f} m at a huge weight), the new tensors get a gradient and the zero weight leaks none into the "
+          f"trunk; the pixel logit is read, needed, cut unless live; 66 / 67 parameters; textual mutants ({', '.join(mutants)}) fail: ok")
+
+
 def test_head_seed():
     """--head-seed N: the head's initialisation and the data order use N, --seed keeps choosing the cache (the loader's seed); head_seed in the recipe;
     --head-seed equal to --seed (and none) = the default run bit for bit"""
@@ -1497,7 +1601,7 @@ def test_fork_data():
 
 TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
-         test_live_inputs, test_head_seed, test_champion, test_curve, test_fork_data]
+         test_live_inputs, test_sigma_head, test_head_seed, test_champion, test_curve, test_fork_data]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]
     assert all(n in {t.__name__ for t in TESTS} for n in want), want
