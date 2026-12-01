@@ -78,4 +78,30 @@ its junction F1 on the parted GT not more than 0.01 below the control's on the s
 splits won - the owner decides (D188 asks for the splits). CUT, or the splits not won - the parted splits are not adopted; the report says why.
 
 ## Conclusion
-After `research judge`.
+`research judge` 2026-12-01 (compare, snapshot 1cad8530d187, records commit 2cab2d43): VAL 873 frames, 22 scenes, 2 seeds; TEST not touched. **refined:
+CUT** against table: topo F1 0.6893 against 0.7113, -0.0220 (interval [-0.0323, -0.0124]; seeds -0.0210 / -0.0229); guards broken: F1@1.0 -0.0242,
+lanes found -0.0430, vertices per 100 m +1.38. Better: junction F1 0.244 against 0.115 (on the parted score GT this favours parted labels by
+definition and decides nothing) and duplicates 0.042 against 0.061. **champ** against table: TIE (-0.0034, interval [-0.0072, -0.0002]): the table
+repair alone does not move the champion's score. Times: only the two seed 1 runs were quiet (19.8 / 20.0 ms).
+
+**The prediction.** Topo F1 +0.01: refuted (-0.022). Splits found within 3 m by junction nodes: +0.17 (0.19 -> 0.36; merges 0.21 -> 0.55; precision
+0.06 -> 0.12), above the refutation line of +0.05, short of +0.2. Forks with every branch delivered: -0.005 (0.27 -> 0.27), the +0.05 did not come.
+F1@1.0 and lanes found not more than 0.01 below: refuted (-0.024, -0.043). The parting of the delivered curves is unchanged (0.24 -> 0.26). Against
+the stored score GT the refined arm finds fewer splits (0.53 -> 0.37) and merges (0.67 -> 0.44) within 3 m, as it puts them elsewhere.
+
+**Where the length goes** (scratch, `temp/p0_gt_2026-12-01/rc452.py`, not a record): the share of GT points with a delivered point within 1 m, by distance
+to the nearest GT fork or merge, mean of two seeds, table -> refined. Parted score GT p2: 0 - 5 m 0.754 -> 0.674, 5 - 10 m 0.789 -> 0.707, 10 - 20 m 0.852 ->
+0.824, over 20 m 0.883 -> 0.876. The same predictions against p4 (the GT the refined arm trained on) and against the stored GT give the same picture
+(stored: 0.849 -> 0.824, 0.786 -> 0.727, 0.802 -> 0.724, 0.871 -> 0.857), so the loss is the network's and not the score copy's. Of the 781 VAL frames
+with a junction in the box the refined arm has lower local recall within 10 m in the mean by 0.06, by more than 0.2 in 8 % of the frames and higher by
+more than 0.2 in none; 17 of the 22 scenes lose (scene 37: -0.069, 27: -0.058, 33: -0.057). In the worst frames the arm draws far fewer connector
+curves through the intersection and breaks lines into pieces. The delivered forks whose branches meet again within 25 m rise from 0.58 / 0.59 to 0.64 /
+0.68 of the delivered forks.
+
+**Reading by the card's rule:** CUT, so the parted splits are not adopted. The splits are won (fork and merge nodes at the parting point about twice as
+often), the branches are not, and the lane length around the junctions is lost. E453 is not needed for this decision: the check it was meant for (both
+arms against the stored score GT and both parted copies) was made above for the recall, and it agrees. Not found out: why. Candidates, none tested: the
+node grid has one node per 2 m cell while the branches part by 0.5 m, so the type softmax and the wiring see two branches in one cell; the allowed-pair
+gate and the K = 512 tokens may let fewer of the parted links through than the 94.3 % of the stored ones (not measured on the parted GT). Open for the
+owner: whether the parted score copy changes from p2 to p4 (D195), and whether the splits stay a goal (D188) given this result.
+Page with the architecture, the numbers and the pictures of this result: https://claude.ai/artifact/4GdTh9Wpb1XHFhFBDcTJbn (private).
