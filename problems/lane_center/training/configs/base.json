@@ -6,7 +6,8 @@
   "stage2.head_run",
   "stage2.b_run",
   "stage2.b_state_from",
-  "stage0.e271_from"
+  "stage0.e271_from",
+  "stage0.e292_from"
  ],
  "name": "lane",
  "gt_splits": null,
@@ -26,6 +27,7 @@
  "stage0": {
   "enabled": 0,
   "e271_from": null,
+  "e292_from": null,
   "e271": {
    "phases": [
     1
@@ -40,7 +42,11 @@
    "gate_phases": [],
    "gate_node_prec": null,
    "gate_node_rec": null,
-   "pos": null
+   "pos": null,
+   "ctx4": null,
+   "pix_sigma": null,
+   "pix_nll_weight": null,
+   "nll_beta": null
   },
   "e273": {
    "phases": [
@@ -66,7 +72,11 @@
    "gate_phases": [],
    "gate_node_prec": null,
    "gate_node_rec": null,
-   "pos": null
+   "pos": null,
+   "ctx4": null,
+   "pix_sigma": null,
+   "pix_nll_weight": null,
+   "nll_beta": null
   },
   "e292": {
    "phases": [
@@ -95,7 +105,32 @@
    ],
    "gate_node_prec": 0.75,
    "gate_node_rec": 0.5,
-   "pos": null
+   "pos": null,
+   "ctx4": null,
+   "pix_sigma": null,
+   "pix_nll_weight": null,
+   "nll_beta": null
+  },
+  "e293": {
+   "phases": [],
+   "steps": [],
+   "bs": 4,
+   "workers": 6,
+   "width": 48,
+   "soft_nms_mnms": [
+    1.75,
+    0.1
+   ],
+   "gate_phases": [
+    3
+   ],
+   "gate_node_prec": 0.75,
+   "gate_node_rec": 0.5,
+   "pos": null,
+   "ctx4": null,
+   "pix_sigma": null,
+   "pix_nll_weight": null,
+   "nll_beta": null
   }
  },
  "tokens": {

@@ -16,6 +16,8 @@ Phase 4  link precision / recall / F1 on the GT-linked cells: numbers only.
 Phase 5  the most probable section start is the right node for >= 95 % of the GT nodes.
 Phase 6  assignment accuracy on the nodes with a map 1-2 m off not below the geometric start assigner's; with the exact map not more than 0.03 below.
 Phase 7 / 9  the numbers of phases 2 - 6 / 3 - 6 (phase 9 has a frozen pyramid), no condition.
+Phase 10 (E293, the pyramid's additions alone) the gate of phase 2: the stored pyramid is frozen, the additions must not lower the centre maps (E447: 0.915 / 0.910
+         against the E271 head's 0.916).
 A gate that cannot be read fails (closed; its reason starts with UNREAD). The gates of phases 4 and 5 hold no condition on the delivered graph (junction
 F1, F1@1.0, pieces per GT piece: the tag v1 has them): that needs the scorer, which lives in evaluation/ (protected), and training/ does not import
 evaluation/ (DESIGN R13), nor may a second copy of a metric exist; the champion's B' comes from runs that went on past those gates (`--gate-phases`).
@@ -292,7 +294,7 @@ def gate_assign(model, ref, n, workers):
     return dict(res, **{"pass": bool(ok), "why": "lane_acc(error) >= geometric start; lane_acc(exact) >= geometric start - 0.03"})
 
 
-GATES = {1: gate_grid, 2: gate_pixels, 3: gate_nodes, 4: gate_links, 5: gate_sections, 6: gate_assign}
+GATES = {1: gate_grid, 2: gate_pixels, 3: gate_nodes, 4: gate_links, 5: gate_sections, 6: gate_assign, 10: gate_pixels}
 
 
 def gate(model, phase, ref, n=150, prec_min=None, rec_min=None, log=print, workers=2, fit_n=FIT_FRAMES, pos="l1"):
@@ -305,7 +307,7 @@ def gate(model, phase, ref, n=150, prec_min=None, rec_min=None, log=print, worke
             res = {f"p{k}": {kk: vv for kk, vv in gate(model, k, ref, n, log=log, workers=workers, fit_n=fit_n, pos=pos).items() if kk != "pass"}
                    for k in ((2, 3, 4, 5, 6) if phase == 7 else (3, 4, 5, 6))}
             return dict(res, **{"pass": True, "why": f"phase {phase}: numbers only"})
-        r = reference(ref, _dev(model), phase == 3, fit_n, workers) if phase in (2, 3) else None
+        r = reference(ref, _dev(model), phase == 3, fit_n, workers) if phase in (2, 3, 10) else None
         extra = dict(prec_min=prec_min, rec_min=rec_min, pos=pos) if phase == 3 else {}
         return GATES[phase](model, r, n, workers, **extra)
     except Exception as e:                                                                 # fail CLOSED: a gate that cannot be read stops the stage
