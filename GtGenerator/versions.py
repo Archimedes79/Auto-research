@@ -29,7 +29,7 @@ RELEASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "releases.cs
 # the lane GT (lane_gt.py, lane_graph.py, road_graph.py, lane_lines.py, lane_tiers.py, rig_cameras.py: lane_gt.SOURCE_FILES) has its own version
 # (lane_versions.csv), not the front GT's signature
 NOT_GENERATOR = ("__init__.py", "__main__.py", "checks.py", "clean.py", "api.py", "cli.py", "pipeline.py", "store.py", "lane_gt.py", "lane_graph.py", "lane_graph_selftest.py", "lane_graph_view.py", "lane_tiers.py", "lane_tiers_selftest.py",
-                 "cli_selftest.py", "fixture.py", "flow_selftest.py", "front_selftest.py", "generator_selftest.py", "gt_api.py", "gt_api_selftest.py", "interface_selftest.py", "lane_lines.py", "lane_raster.py", "store_audit.py", "light_nusc.py", "pixel_map.py", "pixel_map_selftest.py", "report.py", "rig_cameras.py", "rig_masks.py", "road_graph.py", "road_level.py", "road_level_selftest.py", "selftest.py", "sets.py", "store_selftest.py", "suite.py", "versions.py", "versions_selftest.py", "video.py", "view.py", "where.py")
+                 "cli_selftest.py", "fixture.py", "flow_selftest.py", "front_selftest.py", "generator_selftest.py", "gt_api.py", "gt_api_selftest.py", "interface_selftest.py", "lane_lines.py", "lane_parting.py", "lane_parting_selftest.py", "lane_raster.py", "light_nusc.py", "pixel_map.py", "pixel_map_selftest.py", "report.py", "rig_cameras.py", "rig_masks.py", "road_graph.py", "road_level.py", "road_level_selftest.py", "selftest.py", "sets.py", "store_audit.py", "store_selftest.py", "suite.py", "versions.py", "versions_selftest.py", "video.py", "view.py", "where.py")
 
 
 _TABLES = {}
