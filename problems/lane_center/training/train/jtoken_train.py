@@ -2,12 +2,14 @@
 (`training/train/lane_train.py stage1`).
 
     python -P -m lane_center.training.train.jtoken_train --name R --seed 0 --ident e292_a --steps 12000 --bs 8 --lr 1e-3 --workers 4 \
-        [--none-weight 0.25] [--head-seed 2] [--smoke]
+        [--none-weight 0.25] [--head-seed 2] [--fork-loss all] [--smoke]
 
 The model is `jtoken.JTokenHead` with the champion's sizes (`lane_net.build_head`), the loss `loss_jtoken.jtoken_loss`; nothing of B' runs. Batches:
 `lane_ptok_data.loader` on the cache of `--ident` (e292_a = B') and `--seed` (or a run's own cache, `--ident runs/<run>/tokens`); `--smoke` = 20 steps
 on synthetic batches (K 384, no cache). The loop is `trainer.fit` (checkpoint every 500 steps with resume, the roll-back guard, the clock line); AdamW
 lr 1e-3, 5 % warm-up, cosine to 0. `--none-weight W` multiplies the loss of the sources without a GT successor and the type loss of the none class.
+`--fork-loss all` (off by default; P2 of PLAN_split_spline): a source with several GT successors learns each of them (`loss_jtoken` fork='all', the batches
+with the successor groups: `lane_fork_data.loader`), as stage 2's option; without it any one of them satisfies the loss.
 `--head-seed N` (default --seed) seeds the initialisation and the data order; --seed keeps choosing the cache. The head counts its own training
 forwards (a buffer in the checkpoint), so a resume keeps the switch of its key weights. A folder that holds another recipe is refused, the same recipe
 is resumed; a stored run of a removed option is refused (`lane_net.check_removed`). `main` needs a GPU unless `--smoke`; `train(a, runs, ckpt_every,
@@ -25,7 +27,7 @@ from lane_center.net.loss import loss_jtoken as LJK
 from lane_center.training import trainer as T
 from lane_center.net.prep.errors import LaneError
 
-RECIPE = ("seed", "ident", "bs", "steps", "lr", "none_weight", "head_seed")
+RECIPE = ("seed", "ident", "bs", "steps", "lr", "none_weight", "head_seed", "fork_loss")
 SMOKE_K = 384                                                               # tokens per synthetic frame of the smoke run: the memory of the real K
 
 
@@ -42,6 +44,7 @@ def parse_args(argv=None):
                     help="W: multiplies the loss of the sources with an empty G(i) (target: none) and the type cross-entropy of the none class (1 = off)")
     ap.add_argument("--head-seed", type=int, default=None, dest="head_seed",
                     help="the seed of the head's initialisation and the data order (default: --seed); --seed keeps choosing the B' cache")
+    ap.add_argument("--fork-loss", default=None, choices=("all",), dest="fork_loss", help="'all': a source with several GT successors learns each of them (loss_jtoken fork='all'); off = any one of them satisfies the loss")
     ap.add_argument("--smoke", action="store_true", help="20 steps on synthetic batches")
     return ap.parse_args(argv)
 
@@ -86,6 +89,9 @@ def train(a, runs=T.RUNS, ckpt_every=500, smoke_k=SMOKE_K):
     """the loop of the parsed arguments `a` (no GPU check: `main` has it); --seed chooses the B' cache (the loader's seed), the head seed (--head-seed, default
     --seed) the initialisation and the data order"""
     hs = a.seed if getattr(a, "head_seed", None) is None else a.head_seed
+    fork = getattr(a, "fork_loss", None)
+    if a.smoke and fork:
+        raise LaneError("--fork-loss needs the successor groups of a token cache: not with --smoke")
     T.seed_all(hs)
     args = dict(vars(a), steps=20 if a.smoke else a.steps)
     check_start(args, os.path.join(runs, a.name))
@@ -94,6 +100,8 @@ def train(a, runs=T.RUNS, ckpt_every=500, smoke_k=SMOKE_K):
         loader, batch_fn = None, lambda step: JK.synthetic_batch(a.bs, smoke_k, seed=hs * 100003 + step)
     else:
         from lane_center.net.prep import lane_ptok_data as LP  # the lane chat's loader (card 2a); lazily, so that the tests and --smoke need no cache
+        if fork:
+            from lane_center.net.prep import lane_fork_data as LP  # noqa: F811  the same batches with the successor groups
         _, loader = LP.loader("train", a.seed, a.bs, a.workers, ident=a.ident)
         batch_fn = None
     run = T.Run(a.name, root=runs)
@@ -101,9 +109,9 @@ def train(a, runs=T.RUNS, ckpt_every=500, smoke_k=SMOKE_K):
     model = LN.build_head(args)
     run.log(f"jtoken bs {a.bs}: {args['steps']} steps, lr {a.lr}, trainable {JK.count_params(model)} parameters ({JK.count_params(model) / 1e6:.3f} M: the whole head, d {LN.ARCH['d']} layers {LN.ARCH['layers']} heads {LN.ARCH['heads']} ffn {LN.ARCH['ffn']}; B' is cached), "
             f"cache seed {a.seed}, head seed {hs}{' (--head-seed)' if hs != a.seed or getattr(a, 'head_seed', None) is not None else ''}, "
-            + (f"none weight {a.none_weight}, " if a.none_weight != 1.0 else "")
+            + (f"none weight {a.none_weight}, " if a.none_weight != 1.0 else "") + (f"fork loss {fork}, " if fork else "")
             + (f"synthetic batches, K {smoke_k}" if a.smoke else f"ident {a.ident}"))
-    T.fit(model, make_loss(run, a.none_weight), run, steps=args["steps"], loader=loader, batch_fn=batch_fn, lr=a.lr, sched="cosine", warmup=0.05,
+    T.fit(model, make_loss(run, a.none_weight, fork=fork or "any"), run, steps=args["steps"], loader=loader, batch_fn=batch_fn, lr=a.lr, sched="cosine", warmup=0.05,
           ckpt_every=ckpt_every, seed=hs, args=args, device=dev, config=dict(design="jtoken"))
     run.log(f"done {a.name}")
 
