@@ -1,0 +1,34 @@
+{
+ "run": "E450.champ_s1",
+ "problem": "lane_center",
+ "experiment": "E450",
+ "arm": "champ",
+ "seed": 1,
+ "commit": "f958062d934947b9f9735025d736055887bb0807",
+ "tag": "lane_center/E450",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 156.3,
+   "log": "predict.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 10110
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 254.7,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-01 15:00:00",
+ "host": "Desktop-I511600",
+ "started": "2026-12-01 15:01:10",
+ "ended": "2026-12-01 15:16:24"
+}
