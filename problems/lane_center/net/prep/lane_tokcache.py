@@ -290,7 +290,8 @@ def build(a, load_net, pair_geometry):
     else:                                                                                                  # a limited build never shares a directory with the full one
         out = os.path.join(CACHE, cache_name(os.path.basename(os.path.normpath(run)), a.K, sig) + (f"_first{a.limit}" if a.limit else ""), split)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    ds = LT.TokData(split, res=2.0, feats=True)
+    splits = getattr(a, "gt_splits", None) or "joint"                                                       # D188: the GT of the labels
+    ds = LT.TokData(split, res=2.0, feats=True, splits=splits)
     n_all = len(ds) if not a.limit else min(a.limit, len(ds))
     m = load_net(run, dev)
     bs, kfull = 4, max(a.K, max(KST))
@@ -301,8 +302,8 @@ def build(a, load_net, pair_geometry):
         raise LaneError(f"progress {done} is not a multiple of {bs} within {n_all}")
     if not fresh:                                                                                          # a resume (or a call on a finished cache) continues the SAME build: run checkpoint, budget, features, label code, GT
         meta = json.load(open(os.path.join(out, "meta.json")))
-        want = dict(run_sha=_sha(os.path.join(run, "model.pt")), K=a.K, f2=bool(a.f2), version=VERSION, lane_gt=sig, split=split, r=R_NEAR, cos=COS_NEAR, table_version=LT.TABLE_VERSION)
-        diff = {k: (meta.get(k), v) for k, v in want.items() if meta.get(k) != v}
+        want = dict(run_sha=_sha(os.path.join(run, "model.pt")), K=a.K, f2=bool(a.f2), version=VERSION, lane_gt=sig, split=split, r=R_NEAR, cos=COS_NEAR, table_version=LT.TABLE_VERSION, gt_splits=splits)
+        diff = {k: (meta.get(k, "joint" if k == "gt_splits" else None), v) for k, v in want.items() if meta.get(k, "joint" if k == "gt_splits" else None) != v}
         if diff:
             raise LaneError(f"{out} was started with other settings (stored, now): {diff}")
         if done == n_all:                                                                                  # finished: only after the check above (a changed checkpoint under the same name is refused, not accepted)
@@ -329,7 +330,7 @@ def build(a, load_net, pair_geometry):
                 _atomic_json(os.path.join(out, "meta.json"), dict(run=a.run, run_sha=_sha(os.path.join(run, "model.pt")), split=split, K=a.K, f2=bool(a.f2), r=R_NEAR, cos=COS_NEAR, version=VERSION, lane_gt=sig,
                                                                   table_version=LT.TABLE_VERSION, node_stage="mnms" if m.b.mnms else "plain", kst=list(KST), types=list(TYPES),
                                                                   type_priority="split > merge > stop > exit > boundary (start, end, win_in, win_out) > lane point",
-                                                                  env=build_env()))                                                  # who built it: the GPU parity rule of the live path (net/tests/test_lane_net.py) asks
+                                                                  gt_splits=splits, env=build_env()))                                                  # who built it: the GPU parity rule of the live path (net/tests/test_lane_net.py) asks
                 fresh = False
             arrays = {n_: np.load(_path(out, n_), mmap_mode="r+") for n_ in FIELDS if os.path.exists(_path(out, n_))}
         B = tk["cell"].shape[0]
@@ -573,6 +574,7 @@ if __name__ == "__main__":
     s.add_argument("--no-f2", dest="f2", action="store_false")
     s.add_argument("--limit", type=int, default=0)
     s.add_argument("--workers", type=int, default=2)
+    s.add_argument("--gt-splits", dest="gt_splits", default="joint", choices=("joint", "parting"), help="D188: the GT of the labels (a run's own cache takes the run's gt_splits)")
     s = sub.add_parser("summary")
     s.add_argument("--out", required=True, help="the manifests (meta + numbers + fixture) of all finished caches under runs/e365_cache as one JSON file (text record, in git)")
     s = sub.add_parser("report")

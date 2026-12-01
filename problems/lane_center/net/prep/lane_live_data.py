@@ -67,11 +67,13 @@ class LiveData(torch.utils.data.Dataset):
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
-    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False):
+    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, splits="joint"):
+        """splits (D188): the GT's splits and merges at the map's joint ("joint") or at the parting point ("parting"): the tables and the centre lines"""
         injected = td is not None
         if not injected:
             from lane_center.net.prep import lane_tok_data as LT
-            td = LT.TokData(split, res=2.0, feats=True, tables=tables)
+            td = LT.TokData(split, res=2.0, feats=True, tables=tables, splits=splits)
+        self.splits = splits
         assert maps in (None, "train") and (maps is None or tables), f"maps {maps!r}: None, or 'train' (a random map of the lane GT per item, with the GT tables)"
         assert not lines or tables, "lines (the GT centre lines of the curve loss) come with the GT tables"
         self.td, self.split, self.seed, self.tables, self.maps, self.lines = td, split, int(seed), tables, maps, lines
@@ -96,7 +98,11 @@ class LiveData(torch.utils.data.Dataset):
                 out.update(MST.map_item(g, MS.make_map(g, "train", rng=np.random.RandomState(int(torch.randint(0, 2 ** 31 - 1, ()))))))
             if self.lines:                                                  # D177: the GT centre lines (points every 0.5 m, travel tangents) of the curve loss
                 from lane_center.net.prep import qraster as QR
-                out["g05"], out["t05"] = QR.centre_points(g, box=50.0)      # the whole window (48 m, the pixel targets' box, would end lines early)
+                h = g
+                if self.splits != "joint":                                   # D188: the lines of the moved splits, as the tables; the map stays the map
+                    from lane_center.net.prep import lane_parting as LPT
+                    h = LPT.parted(g)[0]
+                out["g05"], out["t05"] = QR.centre_points(h, box=50.0)      # the whole window (48 m, the pixel targets' box, would end lines early)
         return out
 
 
@@ -112,9 +118,9 @@ def collate(b):
     return out
 
 
-def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False):
+def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, splits="joint"):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines)
+    ds = LiveData(split, seed, ident, maps=maps, lines=lines, splits=splits)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 
