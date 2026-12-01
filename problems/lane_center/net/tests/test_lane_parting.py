@@ -326,9 +326,45 @@ def test_hops():
         assert AD.source(run, "VAL.val").describe()["gt_version"] == "graph_gt_val.pkl", "the source follows the run's config"
 
 
+def test_split_eval():
+    """`evaluation/split_eval.py` on delivered graphs drawn by hand: splits and merges at nodes and at the parting of the drawn curves, the fork kinds"""
+    from lane_center.evaluation import split_eval as SE
+
+    def seg(slope, a, b):
+        y = np.arange(a, b + 0.1, 1.0)
+        return np.stack([slope * y, y], 1)
+
+    box = (-50, 50, -50, 50)
+    trunk, on, off = seg(0.0, -20, 0), seg(0.0, 0, 20), seg(0.25, 0, 20)
+    gt = dict(pts=[trunk, on, off], edges=[(0, 1), (0, 2)])
+    # the GT as delivered: the node is hit, the drawn curves are 0.5 m apart 2.2 m after it
+    r = SE.measure([(gt, gt)], box)
+    assert r["split.node.1m"]["recall"] == r["split.node.1m"]["precision"] == 1.0, r["split.node.1m"]
+    assert r["split.curve.3m"]["recall"] == 1.0 and r["split.curve.1m"]["recall"] == 0.0, (r["split.curve.3m"], r["split.curve.1m"])
+    assert r["forks_all_branches"] == dict(share=1.0, gt=1) and r["forks"] == dict(per_frame=1.0, rejoin=0.0, same=0.0), (r["forks_all_branches"], r["forks"])
+    assert r["merge.node.3m"]["gt"] == 0 and r["frames"] == 1
+    # one branch alone: no fork, not all branches
+    r = SE.measure([(dict(pts=[trunk, on], edges=[(0, 1)]), gt)], box)
+    assert r["forks_all_branches"]["share"] == 0.0 and r["split.node.3m"]["recall"] == 0.0 and r["split.curve.3m"]["delivered"] == 0, r
+    # a jump link beside two pieces: a delivered fork that rejoins where no road splits
+    a, b = seg(0.0, 0, 4), seg(0.0, 4, 20)
+    lane = dict(pts=[trunk, a, b], edges=[(0, 1), (1, 2)])
+    jumped = dict(pts=[trunk, a, b, np.array([[0.0, 0.0], [0.15, 2.0], [0.0, 4.0]])], edges=[(0, 1), (1, 2), (0, 3), (3, 2)])
+    r = SE.measure([(jumped, lane)], box)
+    assert r["forks"]["rejoin"] == 1.0 and r["split.node.3m"]["delivered"] == 1 and r["split.curve.3m"]["delivered"] == 0, r["forks"]
+    # two copies of one lane: they never part
+    r = SE.measure([(dict(pts=[trunk, on, on + [0.1, 0.0]], edges=[(0, 1), (0, 2)]), lane)], box)
+    assert r["forks"]["same"] == 1.0, r["forks"]
+    # the mirror image, a merge
+    flip = lambda p: (p * np.array([1.0, -1.0]))[::-1]          # noqa: E731
+    mg = dict(pts=[flip(on), flip(off), flip(trunk)], edges=[(0, 2), (1, 2)])
+    r = SE.measure([(mg, mg)], box)
+    assert r["merge.node.1m"]["recall"] == 1.0 and r["merge.curve.3m"]["recall"] == 1.0 and r["split.node.3m"]["gt"] == 0, r["merge.curve.3m"]
+
+
 def main():
     for f in (test_split, test_no_kink, test_events_stay_wired, test_split_in_an_intersection, test_merge, test_left_alone, test_polylines, test_config, test_score_gt_rows,
-              test_hops):
+              test_hops, test_split_eval):
         f()
     print("test_lane_parting ok")
 
