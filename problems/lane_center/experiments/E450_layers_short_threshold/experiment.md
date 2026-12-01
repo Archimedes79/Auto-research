@@ -122,4 +122,43 @@ adoption.
   TEST is not touched.
 
 ## Conclusion
-After `research judge`.
+**Verdicts** (`research judge`, 2026-12-01, `verdict.json`) against `champ`: `skipgap` **KEEP**, topo F1 +0.0364 [+0.0294, +0.0448] (seeds
++0.0357 / +0.0372); `skipgapt04` **KEEP**, +0.0351 [+0.0281, +0.0433] (+0.0344 / +0.0359); `skipgap04` **KEEP**, +0.0304 [+0.0234, +0.0388]
+(+0.0282 / +0.0326); `champ04` TIE, -0.0032; no guard broken. VAL 873 frames in 22 scenes (scene bootstrap, 2000 draws; fewer than 30 scenes:
+the interval is likely too narrow). TEST not touched. Nothing adopted.
+
+| metric (means of the seeds) | champ | skipgap | skipgapt04 | skipgap04 | champ04 |
+|---|---|---|---|---|---|
+| topo F1 | 0.7047 | 0.7412 | 0.7399 | 0.7351 | 0.7016 |
+| topo precision / recall | 0.734 / 0.678 | 0.802 / 0.689 | 0.805 / 0.684 | 0.809 / 0.674 | 0.742 / 0.666 |
+| junction F1 | 0.312 | 0.377 | 0.394 | 0.397 | 0.341 |
+| junction precision / recall | 0.212 / 0.594 | 0.326 / 0.446 | 0.360 / 0.435 | 0.374 / 0.424 | 0.244 / 0.568 |
+| lanes found | 0.7166 | 0.7239 | 0.7226 | 0.7168 | 0.7111 |
+| F1@0.5 / F1@1.0 | 0.685 / 0.856 | 0.681 / 0.856 | 0.681 / 0.856 | 0.681 / 0.855 | 0.685 / 0.855 |
+| heading error deg | 8.74 | 9.09 | 9.01 | 8.84 | 8.59 |
+| duplicates | 0.065 | 0.018 | 0.020 | 0.019 | 0.067 |
+| vertices per 100 m | 17.45 | 14.63 | 14.21 | 14.07 | 16.47 |
+| forks found completely (diagnostic) | 0.525 | 0.330 | 0.323 | 0.316 | 0.506 |
+| false forks per frame (diagnostic) | 11.40 | 4.93 | 4.15 | 3.82 | 9.11 |
+| GT entry-exit pairs joined / right among the joined (diagnostic) | 0.561 / 0.488 | 0.576 / 0.478 | 0.574 / 0.482 | 0.565 / 0.490 | 0.555 / 0.495 |
+
+- **Validity:** all checks passed. `champ` repeats E442.champ and `skipgap` E442.skipgap exactly (18 numbers, the 22 per-scene scores, both
+  seeds); `champ04` and `skipgap04` equal the diagnostic's VAL numbers (differences below 0.000001); of the layered arms' predictions node
+  positions, p_none, node types, kept nodes and cells equal `champ`'s on all 873 frames (candidate links, links, the none shares of the
+  sources and the delivered headings differ); `champ04`'s and `skipgap04`'s predictions equal `champ`'s and `skipgap`'s in everything but the
+  times; every run holds its intended `decode`. The diagnostics: `temp/_session_scratch_e450/` (`validity.py`, `diag.py`; not in git, no
+  record).
+- **Against `skipgap`** (`research compare`, a diagnostic, seeds 0 / 1): `skipgapt04` topo F1 -0.0013 / -0.0013, junction F1 +0.020 / +0.015;
+  `skipgap04` topo F1 -0.0075 / -0.0046, junction F1 +0.019 / +0.022 (each topo interval below 0).
+- **Predictions:** every band holds. `skipgapt04` against `champ`: topo F1 +0.035 (+0.035), junction F1 +0.081 (+0.08), junction recall -0.159
+  (-0.16), lanes found +0.006 (within +-0.008); against `skipgap`: topo F1 -0.0013 (-0.001), junction F1 +0.017 (+0.015), junction recall
+  -0.011 (-0.012), lanes found -0.0013 (-0.002). Nothing refuting was found.
+- Learned: the gain comes from the layers (topo F1 +0.030 to +0.036); the threshold alone gives nothing (`champ04` TIE) and moves precision
+  against recall. With one threshold of 0.4 (`skipgapt04`) the layered system keeps nearly the topo F1 of 0.3 and most of the junction F1 of
+  the 0.4 read-out, and it loses less than `skipgap04` in topo F1 and lanes found. The differences among the three layered systems are small
+  beside the difference to the champion. Its vertices per 100 m meet R3's 14.3 as the mean (seeds 14.03 / 14.38).
+- Against it: every layered system buys junction precision with junction recall (0.59 to 0.42 - 0.45) and finds forks completely far less
+  often (0.53 to 0.32 - 0.33); junction recall is the first named gap of `PROBLEM.md`.
+- Follows: the owner's call. If a layered system is wanted: R1 / R7 (see "Design delta"), the time per frame on an idle GPU (R3) and a
+  champion review (D171). `skipgapt04` is the one with a single threshold. E443.e2e was not adopted (review: doubt), so the base stays
+  E441.curves.
