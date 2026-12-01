@@ -200,8 +200,9 @@ class RoadData(torch.utils.data.Dataset):
         if self.truth:
             roads, succ, curves = road_graph(GtGenerator.load_road(item["token"]))
             out["maps"] = torch.from_numpy(targets(roads, curves))
-            if self.paths:
-                out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, self.paths, np.random.default_rng()).items()})
+            if self.paths:                                      # drawn from torch's generator: a loader's seed (and worker) gives the same paths again
+                rng = np.random.default_rng(int(torch.randint(2**62, (1,))))
+                out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, self.paths, rng).items()})
         return out
 
 

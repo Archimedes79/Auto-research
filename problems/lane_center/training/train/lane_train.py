@@ -98,11 +98,12 @@ def stage0_args(cfg, part):
     return own + options(cfg["stage0"][part], cfg["seed"])
 
 
-def road_args(cfg, base):
-    """the argv of the road head's trainer (road_train): the block `road` but `enabled` and `base`, on the network `base`, written into the run's model.pt"""
+def road_args(cfg, base, control_dir=None):
+    """the argv of the road head's trainer (road_train): the block `road` but `enabled` and `base`, on the network `base`, written into the run's model.pt;
+    control_dir: the folder whose CONTROL stops it (None: its own)"""
     block = {k: v for k, v in cfg["road"].items() if k not in ("enabled", "base")}
     own = ["--name", f"{cfg['name']}/road", "--seed", str(cfg["seed"]), "--base", base, "--out", f"runs/{cfg['name']}/model.pt"]
-    return own + options(block, cfg["seed"])
+    return own + (["--control-dir", control_dir] if control_dir else []) + options(block, cfg["seed"])
 
 
 def main(argv):
@@ -153,6 +154,9 @@ def main(argv):
         from lane_center.training.train import jtoken_train
         return jtoken_train.main(stage_args(cfg, "stage1")) or 0
     if stage == "stage2":
+        if enabled(cfg, "road") and cfg["road"].get("base"):
+            raise SystemExit("road.base with stage 2: a run that trains its lanes trains the road head on its own network (set road.base null); a road "
+                             "head on a stored network is the step road")
         if not complete(cfg["name"], "stage2"):
             from lane_center.training.train import jlive_train
             code = jlive_train.main(stage_args(cfg, "stage2")) or 0
@@ -160,9 +164,10 @@ def main(argv):
                 return code
         shutil.copyfile(os.path.join(run_dir, "stage2", "model.pt"), os.path.join(run_dir, "model.pt.part"))
         os.replace(os.path.join(run_dir, "model.pt.part"), os.path.join(run_dir, "model.pt"))
-        if enabled(cfg, "road") and not cfg["road"].get("base"):                         # the road head on the network just made
+        if enabled(cfg, "road"):                                      # the road head on the network just made; the step's CONTROL stops it
             from lane_center.training.train import road_train
-            return road_train.main(road_args(cfg, os.path.join(run_dir, "stage2", "model.pt"))) or 0
+            step_dir = os.path.join(run_dir, "stage2")
+            return road_train.main(road_args(cfg, os.path.join(step_dir, "model.pt"), step_dir)) or 0
         return 0
     if stage == "road":
         if not enabled(cfg, "road") or not cfg["road"].get("base"):

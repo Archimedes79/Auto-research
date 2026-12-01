@@ -93,6 +93,12 @@ def stored_model(run):
     return torch.load(run.path("ckpt.pt"), map_location="cpu", weights_only=False)["model"]
 
 
+def stored_step(run):
+    """the step a fit's ckpt.pt holds, 0 without one: where a resumed fit goes on"""
+    path = run.path("ckpt.pt")
+    return int(torch.load(path, map_location="cpu", weights_only=False)["step"]) if os.path.exists(path) else 0
+
+
 def seed_all(seed):
     random.seed(seed)
     np.random.seed(seed)

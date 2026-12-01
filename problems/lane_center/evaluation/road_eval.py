@@ -5,8 +5,8 @@ the scored path of the lanes (`adapter.EVALUATOR_FILES`), and the lanes are not 
     -> <out>/road_<split>.json (measures, time), road_<split>.pkl (the delivered road graphs by token)
 
 MEASURES (a graph: a node every 0.5 m, directed edges):
-  points_right / points_covered / f1   nodes within 2 m of the other graph's, driving within 30 deg; wrong_way: of the predicted nodes near a true one, the share
-                                       whose nearest true nodes all drive against them
+  points_right / points_covered / f1   nodes within 2 m of the other graph's, driving within 30 deg
+  wrong_way                            of the predicted nodes near a true one, the share whose near true nodes all drive against them
   lateral_median_m                     distance across the true line of the matched nodes
   path_right / path_found / path_f     every pair of places 15 - 60 m apart along a graph, looked up in the other: 1 - |relative length error| (0 if no way)
   turns_found                          true turning movements (60 deg or more, 20 - 45 m, through a fork or a merge) with a directed way in the prediction

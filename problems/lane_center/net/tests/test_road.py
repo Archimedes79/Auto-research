@@ -1,10 +1,11 @@
 """Spec test of the road output (D199): the road head's modules (their self-tests), the lanes unchanged by it (bit for bit), its checkpoint, the three
-training phases on made-up frames (the lane network stays as the base holds it, a finished phase is not run again), the measures on known graphs and the
-entry `lane_train road`. CPU, about a minute, no data, nothing outside a temporary folder.
+training phases on made-up frames (the lane network stays as the base holds it, a finished phase is not run again, changed inputs and the base as the
+output are refused, a stop and a resume), the data set and the evaluation on made-up frames, the measures on known graphs and the entry `lane_train road`. CPU, about a minute, no data, nothing outside a temporary folder.
     python -P -m lane_center.net.tests.test_road
 """
 import json
 import os
+import pickle
 import sys
 import tempfile
 
@@ -15,6 +16,7 @@ os.environ["RESEARCH_RUNS"] = _TMP                                       # the r
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
+import GtGenerator  # noqa: E402
 from lane_center.evaluation import road_eval as RE  # noqa: E402
 from lane_center.net.loss import loss_road as LR  # noqa: E402
 from lane_center.net.model import jtoken as JK  # noqa: E402
@@ -24,10 +26,12 @@ from lane_center.net.model import pyramid as PY  # noqa: E402
 from lane_center.net.model import qgraph as QG  # noqa: E402
 from lane_center.net.model import road as RD  # noqa: E402
 from lane_center.net.model import road_readout as RR  # noqa: E402
+from lane_center.net.prep import lane_tok_data as LTD  # noqa: E402
 from lane_center.net.prep import road_targets as RT  # noqa: E402
 from lane_center.training import bflc_paths as BP  # noqa: E402
 from lane_center.training.train import lane_train as LT  # noqa: E402
 from lane_center.training.train import road_train as RTR  # noqa: E402
+from trainkit import control  # noqa: E402
 
 B_ARGS = dict(width=16, soft_nms=["mnms", 1.75, 0.1])
 DECODE = RO.Decode(link_thr=0.05, link_thr_long=0.05, keep_thr=0.9, none_gate=False)
@@ -131,9 +135,72 @@ def test_training():
         assert RTR.main(argv) == 0
         again = LN.load_checkpoint(out)
         assert all(torch.equal(v, again["road_state"][k]) for k, v in first["road_state"].items()) and again["road_train"]["phases_before"] == list(RTR.PHASES)
+        digest = BP.file_sha256(base)
+        refuses(lambda: RTR.main(argv[:5] + [base] + argv[6:]), "the base itself")
+        refuses(lambda: RTR.main(argv + ["--bs", "3"]), "other inputs (bs)")
+        assert BP.file_sha256(base) == digest, "the base is never rewritten"
+        # a stop in the middle of the tracker phase, then the same command again: the phase goes on at its step, with its roll-out length
+        argv2 = ["--name", "run2/road", "--control-dir", os.path.join(_TMP, "step"), "--out", os.path.join(_TMP, "run2", "model.pt")] + argv[2:4] + argv[6:]
+        argv2[argv2.index("--steps") + 1 : argv2.index("--steps") + 4] = ["2", "4", "1"]
+        os.makedirs(os.path.join(_TMP, "step"))
+        asked, rolled = [], []
+        stop, roll = control.stop_requested, RTR.roll
+        control.stop_requested = lambda folder: "test" if folder.endswith("step") and asked.append(folder) is None and len(asked) == 5 else None
+        RTR.roll = lambda phase, step, steps: (rolled.append((phase, step)), roll(phase, step, steps))[1]
+        try:
+            try:
+                RTR.main(argv2)
+            except SystemExit as e:
+                assert e.code == control.EXIT_STOPPED, e.code
+            else:
+                raise AssertionError("the stop request ends the training")
+            assert not os.path.exists(os.path.join(_TMP, "run2", "model.pt")) and rolled == [("tracker", 0), ("tracker", 1)], rolled
+            del rolled[:]
+            assert RTR.main(argv2) == 0 and rolled == [("tracker", 2), ("tracker", 3), ("joint", 0)], rolled
+        finally:
+            control.stop_requested, RTR.roll = stop, roll
     finally:
         RT.RoadData = real
     assert [RTR.roll("tracker", s, 100) for s in (0, 10, 20, 50)] == [3, 6, 9, 12] and RTR.roll("joint", 0, 100) == 12
+
+
+class _Tokens:
+    """made-up frames in the place of `lane_tok_data.TokData`"""
+
+    def __init__(self, split, **kw):
+        self.tokens = ["%032d" % i for i in range(3)]
+
+    def __len__(self):
+        return 3
+
+    def __getitem__(self, i):
+        torch.manual_seed(100 + i)
+        return dict(x=torch.randn(39, 200, 200).half(), token=self.tokens[i], row=i)
+
+
+def test_data_and_evaluation():
+    roads, _, curves = _roads()
+    gt = dict(roads=roads, conn=np.array(list(curves)), curves=list(curves.values()))
+    real = LTD.TokData, GtGenerator.load_road
+    LTD.TokData, GtGenerator.load_road = _Tokens, lambda token: gt
+    try:
+        data = RT.RoadData("train", paths=6)
+        torch.manual_seed(7)
+        a = data[1]
+        torch.manual_seed(7)
+        b = data[1]
+        assert set(a) == {"x", "row", "i", "maps", "pts", "n", "s0", "end", "dpos", "davail", "dpick", "ok"} and a["maps"].shape == (RT.CHANNELS, 100, 100)
+        assert a["pts"].shape == (6, RT.POINTS, 2) and torch.equal(a["pts"], b["pts"]), "the same seed draws the same paths"
+        assert "pts" not in RT.RoadData("train", paths=0)[0] and "maps" not in RT.RoadData("val", truth=False)[0]
+        model, out = os.path.join(_TMP, "run", "model.pt"), os.path.join(_TMP, "eval")
+        assert RE.main(["--model", model, "--split", "val", "--every", "2", "--out", out, "--workers", "0"]) == 0
+        with open(os.path.join(out, "road_val.json"), encoding="utf-8") as f:
+            result = json.load(f)
+        assert result["frames"] == 2 and result["road_signature"] == GtGenerator.road_signature() and "f1" in result["measures"], result
+        with open(os.path.join(out, "road_val.pkl"), "rb") as f:
+            assert sorted(pickle.load(f)) == ["%032d" % i for i in (0, 2)]
+    finally:
+        LTD.TokData, GtGenerator.load_road = real
 
 
 def test_losses():
@@ -200,16 +267,17 @@ def test_entry():
     assert (got.name, got.seed, got.base, got.out) == ("E1.a_s1/road", 1, "runs/E441.curves_s0/model.pt", "runs/E1.a_s1/model.pt"), got
     assert got.levels == base["road"]["levels"] and got.steps == base["road"]["steps"] and got.mem is None
     path = os.path.join(_TMP, "cfg.json")
-    for change, text in ((dict(enabled=0), "road.enabled"), (dict(base=None), "road.base")):
+    for stage, change, text in (("road", dict(enabled=0), "road.enabled"), ("road", dict(base=None), "road.base"), ("stage2", {}, "road.base with stage 2")):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(dict(cfg, out_root=BP.RUNS, road=dict(cfg["road"], **change)), f)
-        refuses(lambda: LT.main(["road", path]), text)
+        refuses(lambda: LT.main([stage, path]), text)
+    assert RTR.parse(LT.road_args(cfg, "runs/x/model.pt", "/step")).control_dir == "/step" and got.control_dir is None
 
 
 def main():
     for module in (PY, RD, RT, RR):
         module._selftest()
-    for t in (test_losses, test_network, test_training, test_measures, test_entry):
+    for t in (test_losses, test_network, test_training, test_data_and_evaluation, test_measures, test_entry):
         t()
         print(t.__name__, "ok", flush=True)
     print("test_road ok")
