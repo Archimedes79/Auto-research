@@ -48,4 +48,5 @@ its TEST rows under a decision); the base config would make `gt_splits: parting`
 -0.01, junction F1 less than +0.05, or a guard broken.
 
 ## Conclusion
-After `research judge`.
+No verdict. Stopped on 2026-12-01 before stage 2 (a shared GPU, then D195: no training before the ground truth is clean); its labels (the parting's
+first form and today's table) are not the GT of D198. Superseded by E452; not to be resumed.
