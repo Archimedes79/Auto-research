@@ -12,10 +12,13 @@ of one branch lies more than D from another branch. The trunk (the point-wise me
 now starts at its end P, and the split event moves to P. NO KINK: a branch leaves P in the trunk's direction and returns to its own lane within BLEND = 6 m (a
 cubic blend of its offset and of the direction, zero with zero slope where it is back); a piece shorter than that returns by its other end. A merge is the
 mirror image: the trunk is prepended to the outgoing piece. With three or more branches the first parting counts. Left as they are, and counted in `stats`:
-branches that do not part within HORIZON m ("never"), a branch whose first piece ends before s* ("short"), a piece that two moves would cut away
-("conflict"), a joint one continuation of which does not meet it ("gap", a gap of the map). A trunk point takes the segment of a branch that places nodes
-there, else (all suppressed) of the first branch. Stop and exit events keep their place; they then lie inside a piece (the lane format allows it) and name the
-pieces that still reach them. A `cross` event is not moved.
+branches that do not part within HORIZON m ("never"), a branch whose first piece ends before s* ("short") or has less than MIN_REST = 3 m left beyond it
+("stub": no room to come back without a kink), a joint one continuation of which does not meet it ("gap", a gap of the map), a branch that also continues
+from another piece (a merge: into another) ("shared"). The result does not depend on the order of the pieces: all splits are judged before all merges, and
+a split and a merge, or two splits one after the other, move on the same piece when it has the room. A trunk point takes the segment of a branch that places
+nodes there, else (all suppressed) of the first branch, and the labels of the branches (the lowest tier, `vis` of any, `occ` of all); the moved events get
+`tier` / `vis` and the graph its `tier_info` lengths as the lane GT computes them. Stop and exit events keep their place; they then lie inside a piece (the
+lane format allows it) and name the pieces that still reach them. A `cross` event is not moved.
 
 NOT CHANGED: pieces keep their ids, successors and kinds; frame, window, areas, painted lines and the roads are those of the lane graph.
 
@@ -31,10 +34,12 @@ import time
 
 import numpy as np
 
-PART_VERSION = "3"                      # "1", "2": the Spurmitte problem's first form of 2026-12-01 (a kink at P), never a store of this folder
+PART_VERSION = "4"                      # "1", "2": the Spurmitte problem's first form of 2026-12-01 (a kink at P), never a store of this folder; "3": judged
+                                        # splits by the order of the pieces and bent short branches (code review of 2026-12-01)
 D, HORIZON, STEP, SAMPLE = 0.5, 30.0, 0.5, 0.25          # the parting distance (m), the search length, the spacing of the trunk's points, of the search
 BLEND = 6.0                                              # m of a branch beyond the cut over which it returns from P (and from the trunk's direction) onto its lane
 JOIN = 1.0                                               # a successor belongs to the joint when it starts within JOIN m of the end
+MIN_REST = 3.0                                           # m a branch's piece must keep beyond the point (its blend back onto the lane)
 HELD = 0.75                                              # m: a piece that comes this near a stop / exit still reaches it
 PER_POINT = ("tier", "tier_src", "vis", "occ")
 
@@ -96,7 +101,7 @@ def part_pieces(polys, succ, d=D, horizon=HORIZON):
         for j in vs:
             pred[j].append(i)
     ops = [dict(cut0=0.0, cut1=0.0, pre=None, post=None) for _ in range(n)]
-    stats = dict(split=0, merge=0, split_moved=0, merge_moved=0, never=0, short=0, conflict=0, gap=0)
+    stats = dict(split=0, merge=0, split_moved=0, merge_moved=0, never=0, short=0, stub=0, gap=0, shared=0)
     moves = []
     length = [_arc(p)[-1] if len(p) > 1 else 0.0 for p in polys]
     for kind in ("split", "merge"):
@@ -115,14 +120,16 @@ def part_pieces(polys, succ, d=D, horizon=HORIZON):
             if set(bs) != set(succ[i] if kind == "split" else pred[i]) - {i}:      # a continuation that does not meet at the joint (a gap of the map):
                 stats["gap"] += 1                                                  # moving the others would run its link backwards
                 continue
+            if any(set(pred[j] if kind == "split" else succ[j]) != {i} for j in bs):   # moving it would pull the branch off its other neighbour
+                stats["shared"] += 1
+                continue
             s, why = parting(lines, d, horizon)
             if s is None:
                 stats[why] += 1
                 continue
             cut, add, other = ("cut0", "post", "cut1") if kind == "split" else ("cut1", "pre", "cut0")
-            near = "cut1" if kind == "split" else "cut0"       # the end of piece i the trunk is added to must be whole
-            if any(s + ops[j][other] > length[j] - STEP or ops[j][cut] > 0 or ops[j][add] is not None for j in bs) or ops[i][add] is not None or ops[i][near] > 0:
-                stats["conflict"] += 1
+            if any(s + ops[j][other] > length[j] - MIN_REST for j in bs):              # (`other` is set only for a merge, after every split)
+                stats["stub"] += 1
                 continue
             trunk, t = _trunk(lines, s)
             for j in bs:
@@ -287,7 +294,7 @@ def parted(g, d=D, horizon=HORIZON):
         q["length"] = float(_arc(new[i])[-1])
     # the events: split / merge at P with the directions there; `s` of a stop / exit follows its piece's new start, and its lists name the pieces that
     # still reach it (else the piece that carries it: the format's rule for an event inside a piece)
-    events = []
+    events, moved_events = [], []
     move = {(kind, i): (bs, s, P) for kind, i, bs, s, P in stats["moves"]}
     pre_len = {i: float(_arc(o["pre"])[-1]) for i, o in enumerate(ops) if o["pre"] is not None}
     touched = {pieces[j]["id"] for (_, i), (bs, _, _) in move.items() for j in (i, *bs)}
@@ -298,6 +305,7 @@ def parted(g, d=D, horizon=HORIZON):
             i = idx.get(own[0]) if len(own) == 1 else None
             if i is not None and (e["type"], i) in move:
                 P = move[(e["type"], i)][2]
+                moved_events.append(e)
                 e["pos"] = P.astype(np.asarray(e["pos"]).dtype)
                 e["dirs_in"] = np.array([_dir(new[idx[k]], True) for k in e["in"] if k in idx], np.float32).reshape(-1, 2)
                 e["dirs_out"] = np.array([_dir(new[idx[k]], False) for k in e["out"] if k in idx], np.float32).reshape(-1, 2)
@@ -318,7 +326,29 @@ def parted(g, d=D, horizon=HORIZON):
                 _renamed(e, {k: new[idx[k]] for k in {*e["in"], *e["out"], e["on"]} if k in idx})
         events.append(e)
     stats = {k: v for k, v in stats.items() if k != "moves"}
-    return dict(g, pieces=out_pieces, events=events), stats
+    return _relabelled(dict(g, pieces=out_pieces, events=events), {id(e) for e in moved_events}), stats
+
+
+def _relabelled(g, moved):
+    """`tier` / `vis` of the moved events and the lengths of `tier_info`, as `lane_tiers` computes them from the pieces (changed in place) -> g"""
+    by_id = {p["id"]: p for p in g["pieces"]}
+    for e in g["events"]:
+        if id(e) not in moved or "tier" not in e:
+            continue
+        best = (3, False)
+        for k in [*e["in"], *e["out"]]:
+            q = by_id.get(k)
+            if q is None or "tier" not in q or not len(q["pts"]):
+                continue
+            gap = np.linalg.norm(np.asarray(q["pts"], float) - np.asarray(e["pos"], float)[:2], axis=1)
+            j = int(gap.argmin())
+            if gap[j] <= 3.0 and (int(q["tier"][j]), not bool(q["vis"][j])) < (best[0], not best[1]):
+                best = (int(q["tier"][j]), bool(q["vis"][j]))
+        e["tier"], e["vis"] = best
+    if "tier_info" in g and all("tier" in p for p in g["pieces"]):
+        count = lambda t, seen: float(sum(STEP * ((p["tier"] == t) & (p["vis"] if seen else True)).sum() for p in g["pieces"]))   # noqa: E731
+        g["tier_info"] = dict(g["tier_info"], length_m={t: count(t, False) for t in (1, 2, 3)}, visible_m={t: count(t, True) for t in (1, 2, 3)})
+    return g
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the store
@@ -388,7 +418,7 @@ def generate(rig="lane_center", data=None, tokens=None, workers=1, force=False, 
     pool = mp.get_context("spawn").Pool(workers) if workers > 1 and len(jobs) > 1 else None
     try:
         for k, st in enumerate(pool.imap_unordered(_one, jobs, chunksize=8) if pool else map(_one, jobs)):
-            for name in ("split", "merge", "split_moved", "merge_moved", "never", "short", "conflict", "gap"):
+            for name in ("split", "merge", "split_moved", "merge_moved", "never", "short", "stub", "gap", "shared"):
                 counts[name] = counts.get(name, 0) + st[name]
             if verbose and (k + 1) % 2000 == 0:
                 print(f"  parted lane GT: {k + 1} of {len(jobs)} keyframes, {time.time() - t0:.0f} s", flush=True)
