@@ -10,6 +10,7 @@ command line does is what Python does (`python -m GtGenerator COMMAND --help` ha
     generate DATAROOT      GtGenerator.generate          the front GT + the lane GT of every rig + the area masks of the BEV Fusion store (everything)
     generate-bev DATAROOT  GtGenerator.generate_bev_gt   BEV Fusion: the front GT + the lane GT of its rig + the packed intersection masks
     generate-lane DATAROOT GtGenerator.generate_lane_gt  the lane GT of one system (--rig: a rig, or all)
+    generate-road          GtGenerator.generate_road_gt  the road-level GT of the stored lane GT of a system
     area-masks             GtGenerator.area_masks        only the packed masks of an existing BEV Fusion lane store
   look at GT
     key SYSTEM             GtGenerator.gt_key            the key of what is stored (exit 1 when incomplete), --json for the dict
@@ -105,6 +106,11 @@ def _parser():
     au.add_argument("--scenes", nargs="+", help="only the keyframes of these sequences")
     au.add_argument("--out", default=None, help="the ROOT of the stores (default <data root>/groundtruth, where.py)")
     au.add_argument("--limit", type=int, default=None, help="check only the first N files")
+    rd = command("generate-road", "generate_road_gt", "the road-level GT (lines per direction of travel and ways through crossings) of the stored lane GT (road_level.generate)")
+    rd.add_argument("--rig", default="lane_center", choices=["all"] + rig_names(), help="the system (a rig) whose stored lane GT is used, or all")
+    rd.add_argument("--out", default=None, help="the ROOT of the stores (default <data root>/groundtruth, where.py): reads OUT/lane/, writes OUT/road/")
+    rd.add_argument("--workers", type=int, default=1, help="processes (34k frames: about 90 min in one)")
+    rd.add_argument("--force", action="store_true", help="make the stored keyframes again")
     am = command("area-masks", "area_masks", "the packed area masks of an existing BEV Fusion lane store (lane_raster.build_mask_cache)")
     am.add_argument("--out", default=None, help="the ROOT of the stores (default <data root>/groundtruth, where.py)")
     am.add_argument("--border-m", dest="borders", type=float, nargs="+", default=[0.0, 0.5])

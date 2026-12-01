@@ -16,8 +16,8 @@ contract line per name (what goes in, what comes back as numpy / dict / str), [`
 | kind | public names |
 |---|---|
 | where the GT is, which GT it is | `store_root`, `rig_names`, `current_signature`, `lane_signature`, `current_version`, `version_of_key`, `version_names`, `gt_key`, `GtKey` |
-| read stored GT | `load`, `missing`, `load_lane`, `lane_tokens`, `scene_tokens` |
-| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt` |
+| read stored GT | `load`, `missing`, `load_lane`, `lane_tokens`, `load_road`, `road_tokens`, `road_signature`, `scene_tokens` |
+| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `build_road_level` |
 | raw nuScenes as the GT reads it | `light_nuscenes`, `pose_matrix` |
 | definitions shared with a network and its tests | `GridSpec`, `AREAS`, `LINES`, `OBJECTS`, `DIST_MAX`, `cell_centres`, `occlusion`, `radar_cells`, `coverage_for`, `shares_in`, `mask_for` |
 | pictures | `lane_camera_image` |
@@ -53,6 +53,7 @@ on one thread.
 | `generate DATAROOT` | `generate` | everything: front GT, lane GT of both systems, masks (`--set full`: trainval, 5 - 8 h on one core for the front part; `--workers N`) |
 | `generate-bev DATAROOT` | `generate_bev_gt` | BEV Fusion: front GT + lane GT of the rig `bev_fusion` + masks -> GT key |
 | `generate-lane DATAROOT` | `generate_lane_gt` | the lane GT (`--rig lane_center`, `bev_fusion` or `all`) -> GT key |
+| `generate-road` | `generate_road_gt` | the road-level GT (a line per direction of travel, ways through crossings) of the stored lane GT (`--rig`, `--workers`) |
 | `area-masks` | `area_masks` | only the packed masks of an existing BEV Fusion lane store |
 | `key SYSTEM` | `gt_key` | the key of what is stored (`bev_fusion`, `lane_center`); exit 1 when incomplete; `--json` |
 | `have` | `have` | is the front GT of this generator stored for these sequences (the check before a training); exit 1 when not |
@@ -75,7 +76,8 @@ on one thread.
 - Raw nuScenes: the views `~/data/nuscenes_full` (trainval) and `~/data/nuscenes` (mini), see [`datasets/nuscenes/`](../datasets/nuscenes/README.md). Never written to.
 - Stores, not in git, below `<data root>/groundtruth` (`where.py`: the data root is `RESEARCH_DATA`, else `data` of the machine file, shown by `research machine`; `<repository>/data/autogt` only on a machine without any machine file: a
   machine file that is named or exists and cannot be read or names no absolute data root is an error, never that fallback; the rules of `research machine`, a test compares both readers):
-  `<signature>/<token>.npz` + `index.json` (front), `lane/<signature>/<token>.pkl.gz` + `masks/` (lane), `cache/` (the tables of the light nuScenes reader), `reports/`.
+  `<signature>/<token>.npz` + `index.json` (front), `lane/<signature>/<token>.pkl.gz` + `masks/` (lane), `road/<lane signature>-r<version>/<token>.pkl.gz`
+  (road level, derived from the lane store), `cache/` (the tables of the light nuScenes reader), `reports/`.
 - Stores are derived data and can be rebuilt. One writer per folder at a time. A folder written with another resolution or supersampling is never continued.
 - The `index.json` of a front store is its manifest: sequences, stride, `complete`, resolution, `gt_version`, git `commit` and `dirty`, library versions, data identity and `release` (complete, a released
   version, a clean tree and the set `full`). Report numbers from a release store.

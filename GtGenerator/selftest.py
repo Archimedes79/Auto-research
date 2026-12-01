@@ -31,6 +31,7 @@ CASES = [
     ("generator",  "generator_toy",     "generator_selftest:toy",               None),
     ("cli",        "cli_toy",           "cli_selftest:toy",                     None),
     ("rig_masks",  "rig_masks_toy",     "rig_masks:selftest_toy",               None),
+    ("road_level", "road_level_toy",    "road_level_selftest:toy",              None),
     ("interface",  "interface_rules",   "interface_selftest:package",           None),
     ("interface",  "interface_tree",    "interface_selftest:tree",              "asked"),
     ("front",      "real_keyframes",    "front_selftest:real_keyframes",        "mini"),
@@ -52,6 +53,7 @@ CASES = [
     ("generator",  "generator",         "generator_selftest:mini",              "mini"),
     ("cli",        "cli",               "cli_selftest:mini",                    "mini"),
     ("rig_masks",  "rig_masks",         "rig_masks:selftest",                   "mini"),
+    ("road_level", "road_level",        "road_level_selftest:mini",             "mini"),
 ]
 NAMES = sorted({x for part, case, _, _ in CASES for x in (part, case)})       # what --only takes
 

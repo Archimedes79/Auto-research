@@ -21,6 +21,9 @@ problem), and `python -m GtGenerator selftest --only interface` runs it over the
 | to read through a key | `key.load(token)`, `key.lane(token)`, `key.mask(token, "intersection", border_m=0.5)` | the front keyframe; the lane graph (frame ego for `bev_fusion`, lane for `lane_center`); (120, 104) uint8, `[ix, iy]` like the GT maps (`bev_fusion` only) |
 | a stored front keyframe | `GtGenerator.load(token)` | the dict of section 3 (no nuScenes needed; FileNotFoundError names the folders that exist) |
 | a stored lane graph | `GtGenerator.load_lane(token, rig="lane_center")`, `GtGenerator.lane_tokens(rig="lane_center")` | the dict of section 3b; the set of the sample tokens that are stored |
+| the road-level GT (one line per direction of travel, section 3c) | `GtGenerator.load_road(token, rig="lane_center")`, `GtGenerator.road_tokens(rig="lane_center")`, `GtGenerator.road_signature(rig="lane_center")` | the dict of section 3c; the stored tokens; the key a record carries |
+| the road level of a lane graph made now | `GtGenerator.build_road_level(graph)` | the same dict, from any lane graph (`load_lane`, `LaneGT.graph`) |
+| the road level of every stored lane graph | `GtGenerator.generate_road_gt(rig="lane_center", workers=1)`; shell `python -m GtGenerator generate-road` | writes `road/<road signature>/`; resumable, from the stored lane GT only (no nuScenes), 0.15 s a keyframe |
 | the keyframes of a sequence | `GtGenerator.scene_tokens("scene-0561", "v1.0-trainval")` | list of sample tokens in time order (json tables only, no devkit) |
 | GT made in a loader, single keyframes | `GtGenerator.GtGenerator(root, "v1.0-mini")` = `gen` (everything after the version by keyword: `nusc=` an open devkit, `light=True, scenes=[...]` the memory-light one; options `use_flow`, `use_radar`, `flow_config`, `boxes_at`) | `gen.keyframe(token)`: the dict of section 3; `gen.training_sample(token)`: prev / cur / next (section 4); `gen.keyframes(scene)`, `gen.scenes()`; the raw side the GT itself uses: `gen.cam(token)`, `gen.camera_track(token)`, `gen.ego_steps(t0, t1, track)`, `gen.nusc` |
 | the whole GT of a system, or of a nuScenes folder | `GtGenerator.generate_bev_gt(root, set_name="full")` (front GT + lane GT of the rig `bev_fusion` + intersection masks at borders 0 and 0.5 m), `GtGenerator.generate_lane_gt(root, rig="lane_center")` (`rig="all"`: both, a dict), `GtGenerator.generate(root, set_name=..., scenes=..., workers=...)` (everything); shell `generate-bev`, `generate-lane`, `generate` | a GT key (`generate`: a dict); resumable, memory-light, no GPU, trainval takes hours |
@@ -124,6 +127,28 @@ A graph is a dict with `frame` (ego rear axle at the camera time; `lane_graph.in
 the ground point and no observed vehicle / pedestrian / two-wheeler box hides it; `occ` = in view but hidden; both False = outside every view (as within about 4.5 m of the car, so a consumer must not
 read that as "hidden"). Cameras only; buildings are not boxes, so a point behind one counts as visible; boxes are at the annotation time. Parameters (`lane_gt.DEFAULTS`; another value = another signature and
 store) include `boundary_layers`, `corner_deg`, `stop_rule` and the tier distances.
+
+## 3c. The road-level GT (`road_level.py`; derived from a stored lane graph, own version)
+One directed line per carriageway and one curve per way through a crossing: the road network as a navigation map would draw it, per direction of travel.
+Read with `GtGenerator.load_road(token, rig=...)`, made with `python -m GtGenerator generate-road` after the lane GT. Frame and window are the lane graph's.
+
+| key | what |
+|---|---|
+| `roads` | list of (n, 2) float32, a point about every 1 m in travel order; one direction each (the two directions of a street are two roads) |
+| `conn` | (k, 2) int16: road a leads on to road b |
+| `curves` | list of k (m, 2) float32, from the last point of road a to the first point of road b (two points where they meet) |
+| `signature` | `"<lane signature>-r<version>"` (`road_signature(rig)`): the store; put it next to every number |
+| `sample` `frame` `half` `window` `location` | copied from the lane graph |
+
+- A **road** is the middle between the outermost lanes of a carriageway (lane segments outside the intersection areas; lanes up to 6 m apart that drive the
+  same way). It forks and merges where its lanes part and join, and ends where they enter a crossing.
+- A **connection** is the way through a crossing: per pair of roads ONE curve (the mean of the lane paths between them, led out of the first road and into
+  the second). A turn of two lanes is one way. A path that leaves the window or starts inside a crossing is a road of its own.
+- **Not in it**: lanes, their number or width, which lane leads where, traffic rules. Directions that a map U-turn joins can form a circle in the graph.
+- Checked on VAL (every 8th keyframe, 110): lane length without a road within 8 m the same way 0.03 %, lane movements of 25 - 60 m without a road path
+  0.1 %, road length without a lane within 6 m 0.006 %, road paths without a lane path 0.07 %; sharp bends the lanes do not have: 6 per 100 keyframes (where
+  a carriageway parts in the middle of a block).
+- Version: `road_level.ROAD_VERSION`; bump it when `build` gives other output (the store gets a new folder; the lane signature is untouched).
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job

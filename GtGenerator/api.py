@@ -120,6 +120,16 @@ class Interface:
         r = lane_raster.build_mask_cache(store, borders=tuple(borders), force=force, workers=workers)
         return {**r, "text": f"{r['frames']} frames, {len(r['made'])} file(s) made, {len(r['files']) - len(r['made'])} already complete: {os.path.join(store, 'masks')}"}
 
+    @staticmethod
+    def generate_road_gt(rig="lane_center", out=None, workers=1, force=False, verbose=True):
+        """the road-level GT of every stored lane graph of a rig (rig="all": both), below <root>/road, resumable (road_level.generate)
+        -> {rig: its dict} + text; `ok` False when a rig is not complete"""
+        from . import road_level
+        done = {r: road_level.generate(r, data=out, workers=workers, force=force, verbose=verbose) for r in (rig_names() if rig == "all" else [rig])}
+        text = "\n".join(f"{r}: road level {d['signature']}, {d['keyframes']} keyframes ({d['made']} made){'' if d['complete'] else ', INCOMPLETE'}: {d['out']}"
+                         for r, d in done.items())
+        return {**done, "text": text, "ok": all(d["complete"] for d in done.values())}
+
     # ------------------------------------------------------------------------------------------------------------ look at GT
     @staticmethod
     def gt_key(*args, **kwargs):
@@ -317,5 +327,7 @@ class Interface:
         return clean.clean(delete=delete, move=move, reports=reports, stale_caches=stale_caches)
 
 
-# THE top-level `GtGenerator.generate` (the public table of __init__.py) is the method: one argument order, the keys of the GT added
+# THE top-level `GtGenerator.generate` (the public table of __init__.py) is the method: one argument order, the keys of the GT added; likewise
+# `GtGenerator.generate_road_gt`
 generate = Interface.generate
+generate_road_gt = Interface.generate_road_gt

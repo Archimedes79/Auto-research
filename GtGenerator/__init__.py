@@ -29,6 +29,10 @@ read stored GT (no nuScenes needed; `data` = another store root)
     missing(tokens, data=None, **options)      list[str]: the tokens without a stored front keyframe ([] = the store covers them)
     load_lane(token, rig="lane_center", data=None)     dict: the lane graph of a keyframe (AGENTS.md section 3b)
     lane_tokens(rig="lane_center", data=None)  set[str]: the sample tokens with a stored lane graph
+    load_road(token, rig="lane_center", data=None)     dict: the road level of a keyframe, "roads" (n, 2) lines per direction of travel, "conn" (k, 2),
+                                               "curves", "signature" (AGENTS.md section 3c)
+    road_tokens(rig="lane_center", data=None)  set[str]: the sample tokens with a stored road level
+    road_signature(rig="lane_center")          str "<lane signature>-r<version>": the road-level store of this source: what a record carries
     scene_tokens(scene, version="v1.0-mini", dataroot=None)     list[str]: the sample tokens of a sequence in time order (json tables only)
 make GT
     GtGenerator(dataroot, version, *, grid=None, ss=4, light=False, scenes=None, nusc=None)
@@ -38,12 +42,15 @@ make GT
                                                -> the CAM_FRONT sample_data record; camera_track(token) -> list of them; ego_steps(t0, t1, track) -> (dt, v,
                                                omega) per camera frame; nusc (the devkit); signature() = the code, store_signature() = the store (cache names,
                                                records). As static methods of the class, the same as the names of this table: generate, generate_bev_gt,
-                                               generate_lane_gt, gt_key; and have(set_name=None, scenes=None, ...), check_data(dataroot, ...) -> dict {ok, text,
-                                               ...}. The other static methods are the command line's, not a problem's
+                                               generate_lane_gt, generate_road_gt, gt_key; and have(set_name=None, scenes=None, ...), check_data(dataroot, ...)
+                                               -> dict {ok, text, ...}. The other static methods are the command line's, not a problem's
     generate(dataroot, out=None, ...)          dict: the front GT, the lane GT of every rig and the masks of a nuScenes folder, written below the store root;
                                                resumable
     generate_bev_gt(dataroot, set_name=None, scenes=None, ...)     GtKey: BEV Fusion (front GT + lane GT of the rig bev_fusion + area masks); resumable
     generate_lane_gt(dataroot, rig="all", ...) GtKey (a dict rig -> GtKey for "all"): the lane GT of one system or of all; resumable
+    generate_road_gt(rig="lane_center", out=None, workers=1, force=False)     dict: the road level of every stored lane graph of a rig (or "all");
+                                               resumable, no nuScenes needed
+    build_road_level(graph)                    dict as `load_road` (without "signature") made now from a lane graph dict
 raw nuScenes as the GT reads it
     light_nuscenes(dataroot, version, scenes=None, cameras=("CAM_FRONT",), radars=True)
                                                a devkit-like object (get, the tables) holding only these sequences and sensors
@@ -82,6 +89,8 @@ _PUBLIC = {
     "current_version": ("suite", "current_version"), "version_of_key": ("versions", "version_of_key"), "version_names": ("versions", "version_names"),
     "gt_key": ("gt_api", "gt_key"), "GtKey": ("gt_api", "GtKey"),
     "load": ("suite", "load"), "missing": ("suite", "missing"), "load_lane": ("gt_api", "load_lane"), "lane_tokens": ("gt_api", "lane_tokens"), "scene_tokens": ("suite", "scene_tokens"),
+    "load_road": ("road_level", "load"), "road_tokens": ("road_level", "held"), "road_signature": ("road_level", "signature"), "build_road_level": ("road_level", "build"),
+    "generate_road_gt": ("api", "generate_road_gt"),
     "GtGenerator": ("suite", "GtGenerator"), "generate": ("api", "generate"), "generate_bev_gt": ("gt_api", "generate_bev_gt"), "generate_lane_gt": ("gt_api", "generate_lane_gt"),
     "light_nuscenes": ("light_nusc", "light_nuscenes"), "pose_matrix": ("nuscenes_adapter", "pose_matrix"),
     "GridSpec": ("grid", "GridSpec"), "AREAS": ("layers", "AREAS"), "LINES": ("layers", "LINES"), "OBJECTS": ("layers", "OBJECTS"), "DIST_MAX": ("layers", "DIST_MAX"),
