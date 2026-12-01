@@ -111,6 +111,7 @@
   "ident": "e292_a",
   "head_seed_offset": 2,
   "none_weight": 0.25,
+  "fork_loss": null,
   "steps": 12000,
   "bs": 8,
   "lr": 0.001,
