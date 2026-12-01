@@ -183,3 +183,17 @@ cost the centre lines nothing measurable and did not clearly help them either.
 
 **Candidate.** Both arms meet D184's numeric conditions and `e2e` has no centre-line cost, so the candidate is `e2e` ('How the verdict is
 read', row "both meet them").
+
+**Cost and review** (2026-12-01, D196; the line "Nothing is adopted yet" above stays true). Idle RTX 3060, the predict step's `measure_cost`
+on VAL, champion and candidate in turn, two passes, all 8 measurements quiet; mean of the passes, seeds 0 / 1:
+
+| | median ms per frame | p90 ms (mean of seeds) | peak MB | parameters, M |
+|---|---|---|---|---|
+| E441.curves | 22.7 / 24.3 | 42.1 | 89.4 | 2.323 |
+| E443.e2e | 29.9 / 33.3 | 55.5 | 90.0 | 2.447 |
+
+So the candidate costs **+8.1 ms per frame (+35 %)**. A rough split, from a profile on a busy host (proportions only): about half the learned
+map encoder, most of the rest the assigner's registration rounds. The champion review (`review_e2e.md`, ar-critic) says **doubt**: no number
+failed and no guard is broken; the extra time was unknown at D196 and runs against R3, the assignment is no more accurate than the re-tuned
+geometry (also at equal input positions), and `LaneNet.graph(x)` fails for the candidate (`KeyError: 'map_pos'`). Not adopted; asked again
+(Q-2026-12-01d). The document, drawing and test changes of an adoption are prepared on the branch `lane/adopt-e2e`, not merged.
