@@ -383,9 +383,10 @@
     "net/prep/qtargets.py",
     "net/prep/qraster.py",
     "net/prep/lane_parting.py",
+    "net/prep/lane_table.py",
     "net/prep/lane_fork_data.py"
    ],
-   "note": "the 39 frozen channels of a frame and the targets drawn from the lane GT (nodes on a 2 m grid, links, pixel maps); rows, normalisation and the stored per-part files come through net/prep/frames.py, which the old chain reads too (p16_data, p8_lib); lane_parting.py moves the GT's splits and merges to where the branches part (D188, a run's gt_splits); lane_fork_data.py gives stage 1 its batches with every GT successor of a fork apart (stage1.fork_loss all)"
+   "note": "the 39 frozen channels of a frame and the targets drawn from the lane GT (nodes on a 2 m grid, links, pixel maps); rows, normalisation and the stored per-part files come through net/prep/frames.py, which the old chain reads too (p16_data, p8_lib); lane_parting.py names the GT whose splits and merges lie where the branches part (D188, a run's gt_splits; the moving is the GT tool's) and writes the score GT's copy of it; lane_table.py is the training table that redraws its lane GT (events of different lanes in cells of their own, fine link curves: the parted GT's, and a run's gt_table); lane_fork_data.py gives stage 1 its batches with every GT successor of a fork apart (stage1.fork_loss all)"
   },
   {
    "id": "st0",
@@ -867,6 +868,7 @@
   "net/tests/test_jtoken.py": "test of the token head (jtoken.py)",
   "net/tests/test_lane_net.py": "test of the lane network as one module (lane_net.py) and of the data of its live token path (lane_live_data.py)",
   "net/tests/test_lane_parting.py": "test of the moved splits and merges of the GT (lane_parting.py), run by test_sections.py",
+    "net/tests/test_lane_table.py": "test of the refined training table (lane_table.py), run by test_sections.py",
   "net/tests/test_qgraph.py": "test of the lane head B' with its loss, phase by phase (qgraph.py, loss_qgraph.py)",
   "net/tests/test_qmnms.py": "test of the Matrix-NMS layer against its hard numpy reference (qmnms.py)",
   "net/tests/test_sections.py": "test of the section stage of B' with its loss (sections.py, loss_sections.py)",

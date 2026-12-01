@@ -9,9 +9,9 @@ builds 2 m targets with sizes bound at import and must not run on another lattic
 links is the oracle's to the last bit): pos, dirv (M, 2), cell (M, 2), flags (M, 8), piece (M,), sstart (M,) of `qtargets.node_table` on the lattice; links src,
 dst (L,), long (L,) (chord > 8 m), scale (L, 2) the fitted handle scales of the long links (NaN for short ones, `qtargets.fit_long_scales`, about 0.1 s per
 frame: the reason for the cache), conn (L,) = more than half of the lane GT points on the link's path are connector points (the link classes of E346: junction
-link = long and conn). flags / piece / sstart / cell / conn are for the read-out and the tables only: no model input reads them. The refined table of the
-parted lane GT (`splits="parting"`, D195): `net/prep/lane_table.py`. Cache:
-runs/e357_cache/l<lattice>_<lane GT signature>_<TABLE_VERSION>[_parting<parting version><table version>]/<split>/<token>.npz (derived data; TABLE_VERSION is
+link = long and conn). flags / piece / sstart / cell / conn are for the read-out and the tables only: no model input reads them. The refined table
+(the parted lane GT, `splits="parting"`, and with `table="refined"` the stored one; D195): `net/prep/lane_table.py`. Cache:
+runs/e357_cache/l<lattice>_<lane GT signature>_<TABLE_VERSION>[_parting<parting version><table version> | _joint<table version>]/<split>/<token>.npz (derived data; TABLE_VERSION is
 bumped by hand when the table code changes; a file is written whole and renamed; a table missing in the cache is computed and stored by whoever asks, also a
 loader worker). Tests: through net/tests/test_lane_tokcache.py, test_lane_net.py, test_lane_parting.py, test_lane_table.py
 """
@@ -81,12 +81,14 @@ class TokData(torch.utils.data.Dataset):
     table cache): every frame of the split, VAL still exactly data/splits.json['val'] (the predict step; the rows of TRAIN are still counted on
     graph_gt_train.pkl, `frames.Frames`)"""
 
-    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint"):
-        """splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (the GT tool's parted lane graphs, and the refined table:
-        `lane_graph`, `frame_table`)"""
+    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint", table=None):
+        """splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (the GT tool's parted lane graphs: `lane_graph`);
+        table: "refined" gives the stored lane GT the refined table too (the parted GT has it always: `frame_table`, `lane_table`)"""
         if splits not in LPT.SPLITS:
             raise LaneError(f"gt splits {splits!r}: one of {LPT.SPLITS}")
-        self.splits = splits
+        if table not in (None, "refined"):
+            raise LaneError(f"gt table {table!r}: None or 'refined'")
+        self.splits, self.refined = splits, splits != "joint" or table == "refined"
         if split not in ("train", "val"):
             raise LaneError(f"split {split!r}: the token data are train and val")
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
@@ -99,7 +101,7 @@ class TokData(torch.utils.data.Dataset):
             want = [int(r) for r in json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["val"]]
             if not (self.qd.missing == 0 and len(want) == 873 and self.rows == want):
                 raise LaneError(f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)")
-        variant = "" if splits == "joint" else f"_{splits}{LPT.VERSION}{LTB.VERSION}"
+        variant = f"_{splits}{LPT.VERSION if splits != 'joint' else ''}{LTB.VERSION}" if self.refined else ""
         self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}{variant}", split)
         if self.dir:
             os.makedirs(self.dir, exist_ok=True)
@@ -115,7 +117,7 @@ class TokData(torch.utils.data.Dataset):
             if not np.array_equal(t["cell"], np.clip(np.floor((t["pos"] + QT.HALF) / self.res), 0, round(2 * QT.HALF / self.res) - 1)):
                 raise LaneError(f"{path} is not a table of the {self.res} m lattice")
             return t
-        t = frame_table(lane_graph(self.tokens[i], self.splits), self.res, refined=self.splits != "joint")
+        t = frame_table(lane_graph(self.tokens[i], self.splits), self.res, refined=self.refined)
         if path:
             _save(path, t)
         return t

@@ -30,7 +30,10 @@ class ForkData(torch.utils.data.Dataset):
             diff = {k: (meta.get(k), v) for k, v in now.items() if meta.get(k) != v}
             if diff:
                 raise LaneError(f"{self.tok.dir} was labelled with other GT tables (stored, now): {diff}")
-            tables = TD.TokData(split, res=2.0, feats=False, splits=meta.get("gt_splits", "joint"))
+            tables = TD.TokData(split, res=2.0, feats=False, splits=meta.get("gt_splits", "joint"), table=meta.get("gt_table"))
+            folder = os.path.basename(os.path.dirname(tables.dir))
+            if tables.refined and meta.get("tables") != folder:                 # D198: another parting or table version labelled the cache
+                raise LaneError(f"{self.tok.dir} was labelled with other GT tables (stored, now): {(meta.get('tables'), folder)}")
         self.gt = tables
         self.at = {t: i for i, t in enumerate(tables.tokens)}
         missing = [t for t in self.tok.tokens if t not in self.at]
