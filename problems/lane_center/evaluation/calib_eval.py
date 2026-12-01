@@ -31,8 +31,10 @@ import GtGenerator
 from lane_center.evaluation import lane_dump as DU
 from lane_center.evaluation import lateral_eval as LE
 from lane_center.net.loss import curves as LCV
+from lane_center.net.loss import losses as LS
 from lane_center.net.model import lane_net as LN
 from lane_center.net.model import qfuse as QF
+from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.prep.errors import LaneError
 from lane_center.training import bflc_paths as BP
 
@@ -152,6 +154,41 @@ def measure(frames, graph_of, common):
     return res
 
 
+# ------------------------------------------------------------------------------------------------------------------------------ the pixel scale
+def pad_lines(lines):
+    """per frame (GT centre points (n, 2), unit tangents (n, 2)) -> the padded g05, t05 (B, G, 2) and the mask m05 (B, G) of the pixel loss (padding 1e4)"""
+    n = max(len(g) for g, _ in lines)
+    g05, t05, m05 = torch.full((len(lines), n, 2), 1e4), torch.zeros(len(lines), n, 2), torch.zeros(len(lines), n)
+    for i, (g, t) in enumerate(lines):
+        g05[i, :len(g)], t05[i, :len(g)], m05[i, :len(g)] = torch.as_tensor(g, dtype=torch.float32), torch.as_tensor(t, dtype=torch.float32), 1.0
+    return g05, t05, m05
+
+
+def pixel_z1(P, lines):
+    """the pixel scale of a B' with `pix_sigma`: the maps P of a batch (`LaneNet.pyramid`) against the GT centre lines of its frames (every 0.5 m, `pad_lines`) ->
+    dict(z1, b1_mean): the mean r / b1 (a calibrated Laplace: 1) and the mean scale in metres, with r the lateral residual of the centre map's offset and the weights
+    of the pixel loss's offset term (`losses.grid_loss`: the heat of the GT distance, normalised per frame), the frames equal"""
+    g05, t05, m05 = (x.to(P["centre1"].device) for x in pad_lines(lines))
+    _, info = LS.grid_loss(P["centre1"][:, :6], dict(g05=g05, t05=t05, m05=m05), w=dict(LS.W, nll=0.0), b1=QF.scale(P["logb1"][:, 0].float()))
+    return dict(z1=info["z1"], b1_mean=info["b1_mean"])
+
+
+def pixel_scale(run, ck, runs, n=PIX_FRAMES, bs=10, dev="cpu", load=GtGenerator.load_lane):
+    """`pixel_z1` over the first n VAL frames of the run's network (the pyramid on the frames of the token cache; frames without a GT line are left out)"""
+    kw = DU.cache_kw(ck["args"])
+    net = LN.LaneNet.from_checkpoint(os.path.join(runs, run, "model.pt"), dev, b_run=None if "b_state" in ck else BP.resolve(DU.base_b(kw)))[0]
+    data = LLD.LiveData("val", kw["seed"], kw["ident"], tables=False)
+    z1, b1, frames = 0.0, 0.0, 0
+    with torch.no_grad():
+        for k in range(0, n, bs):
+            lines = {i: LE.truth(dict(pts=[p["pts"] for p in load(data.tokens[i])["pieces"]]), step=0.5) for i in range(k, min(k + bs, n))}
+            ids = [i for i, t in lines.items() if t is not None]
+            if ids:
+                r = pixel_z1(net.pyramid(torch.stack([data[i]["x"] for i in ids]).to(dev)), [lines[i] for i in ids])
+                z1, b1, frames = z1 + r["z1"] * len(ids), b1 + r["b1_mean"] * len(ids), frames + len(ids)
+    return dict(frames=frames, z1=z1 / max(frames, 1), b1_mean=b1 / max(frames, 1))
+
+
 # ------------------------------------------------------------------------------------------------------------------------------ a run
 def common_of(ck):
     """the common-mode scale of a run's head, exp of its `sigma_common`; a run without a token scale is refused"""
@@ -184,16 +221,17 @@ def lane_graph_of(token):
     return lane_truth(GtGenerator.load_lane(token))
 
 
-def evaluate(run, runs=None, read=read_checked, graph_of=lane_graph_of, pixel=None):
-    """-> the numbers of `measure` for the run, written to <runs>/<run>/calib_eval.json; `pixel` (a function ck -> dict or None) adds the pixel scale"""
+def evaluate(run, runs=None, read=read_checked, graph_of=lane_graph_of, pixel=pixel_scale):
+    """-> the numbers of `measure` for the run (and `pixel_scale` of a B' with pix_sigma), written to <runs>/<run>/calib_eval.json; `read` returns the dump's frames,
+    `graph_of(token)` the frame's `lane_truth`: the arguments of a test"""
     runs = runs or BP.RUNS
     ck = LN.load_checkpoint(os.path.join(runs, run, "model.pt"))
     common = common_of(ck)
     frames = read(run, ck, runs)
     check_frames(frames)
     res = dict(run=run, **measure(frames, graph_of, common))
-    if pixel is not None and ck.get("b_args", {}).get("pix_sigma"):
-        res["pixel"] = pixel(ck)
+    if ck.get("b_args", {}).get("pix_sigma"):
+        res["pixel"] = pixel(run, ck, runs)
     path = os.path.join(runs, run, "calib_eval.json")
     with open(path + ".tmp", "w", encoding="utf-8") as fh:
         json.dump(res, fh, indent=1)

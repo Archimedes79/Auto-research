@@ -16,7 +16,8 @@ outside 1 (a b c), inside -1 (d e), far 0.8, in the fork zone none (one link: co
 (`scale_along`: the ends' scales to the sample, the common mode in quadrature, b_i at the source), the raw scale beside the fused one, the tokens (14 kept, 12 with a
 fused scale, 1 at a bound), the wiring entropy (1.5 bits short, 1 bit long), the file written by `evaluate`, the refusals; mutants (a textual change of calib_eval.py
 each, must fail): the raw scale where the fused one is meant (the dump holds no unfused POSITION: the delivered curve is the only one), the coverage of b for 2 b,
-inside and outside swapped, the common mode dropped, the unmatched samples kept, the scale of the two ends swapped."""
+inside and outside swapped, the common mode dropped, the unmatched samples kept, the scale of the two ends swapped. The pixel scale (`pixel_z1` on the pyramid's maps, the
+loss of E293): the mean scale of a constant scale is that scale, z1 is inversely proportional to it, the frames are equal. Its driver on the real pyramid and data is not run here."""
 import json
 import math
 import os
@@ -28,6 +29,7 @@ import numpy as np
 import torch
 
 from lane_center.evaluation import calib_eval as CE
+from lane_center.net.model import qfuse as QF
 from lane_center.net.prep.errors import LaneError
 from lane_center.net.tests.merged_source import must_fail
 
@@ -136,6 +138,7 @@ def check_samples(mod):
 def check(mod):
     check_samples(mod)
     check_toy(mod)
+    check_pixel(mod)
 
 
 def mutant(old, new):
@@ -156,6 +159,7 @@ MUTANTS = {
     "the common mode dropped": ("* bj ** 2 + common ** 2)", "* bj ** 2)"),
     "the unmatched samples kept": ("r=lat[ok], b=b[ok], b0=b0[ok], inside=inside[ok], fork=fork[ok]", "r=lat, b=b, b0=b0, inside=inside, fork=fork"),
     "the scales of the two ends swapped": ("scale_along(t[src][:, None], t[dst][:, None]", "scale_along(t[dst][:, None], t[src][:, None]"),
+    "the pixel logit used as the scale": ('b1=QF.scale(P["logb1"][:, 0].float())', 'b1=P["logb1"][:, 0].float().exp()'),
 }
 
 
@@ -175,6 +179,24 @@ def test_passes():
     for z, rho in ((0.79, 0.5), (1.26, 0.5), (1.0, 0.29), (1.0, None), (None, 0.5)):
         assert not CE.passes(dict(z_abs=z, spearman=rho))["pass"], (z, rho)
     assert CE.passes(dict(z_abs=0.8, spearman=0.3))["pass"] and CE.passes(dict(z_abs=1.25, spearman=0.3))["pass"]
+
+
+def check_pixel(mod):
+    """the pixel scale (`pixel_z1`, on the loss of the pyramid's maps): with a constant scale b1 the mean scale is b1 whatever the maps are (the weights are normalised per
+    frame, the logit goes through `qfuse.scale`), and z1 = mean r / b1 is inversely proportional to it (a residual is divided by the scale, r detached from it); the padding of
+    the lines does not enter"""
+    torch.manual_seed(0)
+    y = np.arange(-40.0, 40.0, 0.5)
+    lines = [(np.stack([np.full(len(y), 0.2), y], 1), np.tile([0.0, 1.0], (len(y), 1))), (np.stack([np.full(40, -3.3), y[:40]], 1), np.tile([0.0, 1.0], (40, 1)))]   # frame 2 is shorter
+    P = dict(centre1=torch.randn(2, 12, 100, 100), logb1=torch.full((2, 1, 100, 100), QF.raw_of(0.3)))
+    a = mod.pixel_z1(P, lines)
+    assert abs(a["b1_mean"] - 0.3) < 1e-6 and a["z1"] > 0, a
+    b = mod.pixel_z1(dict(P, logb1=torch.full((2, 1, 100, 100), QF.raw_of(0.6))), lines)
+    assert abs(b["b1_mean"] - 0.6) < 1e-6 and abs(a["z1"] / b["z1"] - 2.0) < 1e-4, (a, b)
+    one = mod.pixel_z1(dict(centre1=P["centre1"][:1], logb1=P["logb1"][:1]), lines[:1])
+    assert abs(mod.pixel_z1(dict(centre1=P["centre1"][1:], logb1=P["logb1"][1:]), lines[1:])["z1"] + one["z1"] - 2 * a["z1"]) < 1e-4, "the frames are equal, the padding is not a line"
+    g05, t05, m05 = mod.pad_lines(lines)
+    assert g05.shape == (2, 160, 2) and m05.sum(1).tolist() == [160.0, 40.0] and float(g05[1, 40:].min()) == 1e4
 
 
 def test_run():
@@ -211,4 +233,4 @@ if __name__ == "__main__":
     test_passes()
     test_run()
     print("test_calib ok: the toy dump (six links) gives the hand numbers - z, cover b / 2 b, rank correlation by zone, the raw scale, the tokens, the wiring entropy; "
-          f"{len(MUTANTS)} mutants fail; the pass line; the file of a run, the refusals")
+          f"{len(MUTANTS)} mutants fail; the pass line; the pixel scale; the file of a run, the refusals")
