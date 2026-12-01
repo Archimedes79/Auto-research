@@ -16,6 +16,8 @@ CPU (forced: CUDA_VISIBLE_DEVICES is emptied before torch is imported), a small 
    with the same frames and maps, and ends with the weights of the same phase run without a stop, bit for bit.
 5. tokens: the cache of that B' on four VAL frames (`lane_tokcache.build` into <run>/tokens) is read by `lane_ptok_data` through the run's ident, whose B' is
    the run's stage 0 (`lane_ptok_data.b_run`, `lane_dump.base_b`).
+7. labels of their own (PLAN_split_spline P7): `QData(splits="parting", table="refined")` and the arguments --gt-splits / --gt-table (their recipe), and a run with them and
+   `stage0.e271_from` through `lane_train stage0` (only the two B' parts train; the parted lane GT must be stored, else that part is skipped).
 6. preemption (toy data): a SIGTERM to the process group of a `trainer.fit` over a data loader with two persistent workers and no worker_init_fn of its own
    (fit gives it `control.loader_worker_init`) stops it at its next step boundary (checkpoint, STOPPED, exit 75); when the fit has ended, by its end, the
    stop or a failure, none of its workers is alive (the fit ended them, before the exit's own clean-up), and a second fit on the same loader starts new ones;
@@ -47,7 +49,9 @@ from lane_center.net.prep import grid_data as GD
 from lane_center.net.prep.errors import LaneError
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import lane_ptok_data as LP
+from lane_center.net.prep import lane_table as LTB
 from lane_center.net.prep import lane_tokcache as LC
+from lane_center.net.prep import qtargets as QTG
 from lane_center.training import bflc_paths as BP
 from lane_center.training.train import lane_train as LT
 from lane_center.training.train import qgates as QGt
@@ -131,6 +135,64 @@ def test_pos(grid, b, gb, qb):
     print("pos: 'lateral' reaches the loss of phases 1, 2, 3, 9; an old recipe without pos is the L1's")
 
 
+def test_labels():
+    """PLAN_split_spline P7, the data and the trainer's arguments: `QData(splits="parting")` reads the parted lane GT and `QData(table="refined")` makes the node
+    table from `lane_table.events_apart` with the fine handle scales (as the token cache does), the stored GT unchanged otherwise; --gt-splits / --gt-table
+    are part of a part's recipe (an old recipe has none) and the E271 phase refuses them -> False when this machine has no parted lane GT"""
+    a = QT.parse_args(["--name", "x", "--gt-splits", "parting", "--gt-table", "refined"])
+    assert (a.gt_splits, a.gt_table) == ("parting", "refined") and QT.parse_args(["--name", "x"]).gt_splits == "joint" and QT.parse_args(["--name", "x"]).gt_table is None
+    for bad in (["--phases", "1", "--gt-splits", "parting"], ["--phases", "1", "--gt-table", "refined"]):
+        try:
+            QT.parse_args(["--name", "x"] + bad)
+            raise RuntimeError(f"{bad}: the grid head has no labels of its own, accepted")
+        except LaneError as e:
+            assert "phase 1" in str(e), e
+    with tempfile.TemporaryDirectory() as d:
+        base = vars(QT.parse_args(["--name", "x"]))
+        with open(os.path.join(d, "recipe.json"), "w", encoding="utf-8") as fh:
+            json.dump({k: base[k] for k in QT.RECIPE if k not in ("gt_splits", "gt_table")}, fh)        # written before D188 / D198
+        QT.check_start(base, d)
+        for other in (dict(gt_splits="parting"), dict(gt_table="refined")):
+            try:
+                QT.check_start(dict(base, **other), d)
+                raise RuntimeError(f"a part written on the stored GT was resumed with {other}")
+            except LaneError as e:
+                assert "another recipe" in str(e), e
+    for other in (dict(splits="middle"), dict(table="coarse")):
+        try:
+            LD.QData("train", ks=[0], held=False, **other)
+            raise RuntimeError(f"{other} accepted")
+        except LaneError as e:
+            assert "gt " in str(e), e
+    if not GtGenerator.parted_lane_tokens():
+        print("labels: the arguments are checked; the data part is skipped, no parted lane GT is stored on this machine")
+        return False
+    ks = list(range(8))
+    arms = {"joint": {}, "refined": dict(table="refined"), "parting": dict(splits="parting")}
+    ds = {n: LD.QData("train", ks=ks, map_mode="train", **kw) for n, kw in arms.items()}
+    assert all(d.missing == 0 for d in ds.values()), {n: d.missing for n, d in ds.items()}
+    assert ds["refined"].scales == {} and ds["parting"].scales == {}, "labels of their own read the fitted scales of the stored GT"
+    moved = 0
+    for i in ks:
+        token = ds["joint"].tokens[int(ds["joint"].bd.rows[ds["joint"].ks[i]])]
+        g = {"joint": GtGenerator.load_lane(token), "parting": GtGenerator.load_parted_lane(token)}
+        for name, gr, refined in (("joint", "joint", False), ("refined", "joint", True), ("parting", "parting", True)):
+            item = ds[name][i]
+            nt = QTG.node_table(LTB.events_apart(g[gr], QTG.RES)[0] if refined else g[gr])
+            want = QTG.grid_targets(nt)
+            for n in ("exists", "flags", "offset", "dirv", "sstart", "piece", "uout", "uin"):
+                assert np.array_equal(item[n].numpy(), want[n], equal_nan=True), f"{name} frame {i}: {n} is not the table of {gr} ({'refined' if refined else 'as stored'})"
+            lk, lk_long = QTG.link_array(nt)
+            assert np.array_equal(item["lk"].numpy(), lk) and np.array_equal(item["lk_long"].numpy(), lk_long), f"{name} frame {i}: the links"
+            if refined:
+                assert np.array_equal(item["lk_scale"].numpy(), LTB.fit_scales(nt).astype(np.float32), equal_nan=True), f"{name} frame {i}: the fine handle scales"
+            assert item["n_pieces"] == len(g[gr]["pieces"]), f"{name} frame {i}: the pieces of the map targets are those of {gr}"
+        moved += int(not np.array_equal(ds["parting"][i]["flags"].numpy(), ds["refined"][i]["flags"].numpy()))
+    assert moved, "the parted GT's node flags equal the stored GT's on eight frames: the labels did not change"
+    print(f"labels: --gt-splits / --gt-table in the recipe, QData's parted and refined labels are the tables of the GT tool's graphs ({moved} of 8 frames differ from the stored GT's)")
+    return True
+
+
 def test_order():
     full = list(itertools.islice(QT.StepBatches(10, 3, 7), 9))
     assert all(len(set(sum(full[e * 3:(e + 1) * 3], []))) == 9 for e in range(3)) and full[0] != full[3], "an epoch is three batches without repeats, a new order each epoch"
@@ -200,6 +262,20 @@ def test_stage0(tmp):
             raise RuntimeError("a finished part with another recipe was accepted")
         except LaneError as e:
             assert "another recipe" in str(e), e
+        # P7: a run with labels of its own and a finished E271 head of another run: only the two B' parts train, on the labels, from that head
+        if GtGenerator.parted_lane_tokens():
+            cfg = small_cfg("E1.p_s0", dict(gate_phases=[]))
+            cfg.update(gt_splits="parting", gt_table="refined")
+            cfg["stage0"]["e271_from"] = "runs/E1.s0_s0/stage0/e271"
+            trained[:] = []
+            assert run_stage0(tmp, cfg) == 0 and trained == ["E1.p_s0/stage0/e273", "E1.p_s0/stage0/e292"], trained
+            own = os.path.join(BP.RUNS, "E1.p_s0", "stage0")
+            assert not os.path.exists(os.path.join(own, "e271")), "the E271 part was trained although e271_from names one"
+            for part in ("e273", "e292"):
+                rec = json.load(open(os.path.join(own, part, "recipe.json")))
+                assert (rec["gt_splits"], rec["gt_table"], rec["head"]) == ("parting", "refined", "runs/E1.s0_s0/stage0/e271/model.pt"), (part, rec)
+                assert "labels of their own: splits parting, table refined" in open(os.path.join(own, part, "train.log")).read(), part
+            assert os.path.exists(os.path.join(own, "model.pt")), "the stage wrote no model"
     finally:
         QT.main = keep
     ck = LN.load_checkpoint(os.path.join(run, "model.pt"))
@@ -339,6 +415,7 @@ def test_preempted(tmp):
 
 if __name__ == "__main__":
     test_phases()
+    test_labels()
     test_order()
     with tempfile.TemporaryDirectory() as tmp:
         test_preempted(tmp)

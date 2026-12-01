@@ -1,5 +1,6 @@
 """The training stages of a lane run, from the run's config (the worker composes it): stage 0 trains the lane head B' (qgraph_train: the parts
-STAGE0, the blocks of `stage0`; only with stage0.enabled), the step `tokens` builds the token cache of the run's B' into <run>/tokens (TRAIN and VAL,
+STAGE0, the blocks of `stage0`; only with stage0.enabled; `stage0.e271_from` = a finished E271 head in place of the run's own first part; the run's gt_splits
+and gt_table reach the parts after it), the step `tokens` builds the token cache of the run's B' into <run>/tokens (TRAIN and VAL,
 `lane_tokcache.build`; only with tokens.enabled; B' = the run's stage 0, else the stored runs/<stage1.ident>_s<seed>), stage 1 trains the token head
 on the frozen B' from the token cache (jtoken_train; with tokens.enabled its ident is the run's own cache, runs/<run>/tokens, which stage 2, the
 predict step and the evaluation then read with the B' it was made from), stage 2 trains the head and B''s node head together (jlive_train). Each
@@ -55,8 +56,8 @@ def source(cfg):
 
 def gt_splits(cfg):
     """D188: where the GT's splits and merges lie in this run ("joint": as stored; "parting": `lane_parting.parted`). A run with its own value trains every
-    stage it reads on that GT: it needs its own token cache (stage 1 learns the cache's labels) and its own stage 1 (no from_run, no stage2.head_run), and no
-    stage 0 (whose targets are the stored GT's)"""
+    stage it reads on that GT: it needs its own token cache (stage 1 learns the cache's labels) and its own stage 1 (no from_run, no stage2.head_run). Its
+    stage 0, when it trains one (stage0.enabled), learns the same labels (phases 2 - 9); without one it reads the stored B', which learned the stored GT"""
     s = cfg.get("gt_splits") or "joint"
     if s != "joint":
         own_labels(cfg, f"gt_splits {s}")
@@ -65,7 +66,7 @@ def gt_splits(cfg):
 
 def gt_table(cfg):
     """D198: "refined" gives a run on the stored lane GT the refined training table (`lane_table`; the parted GT has it always), else None. As gt_splits, it
-    needs its own token cache and stage 1 and no stage 0"""
+    needs its own token cache and stage 1, and stage 0 learns it too"""
     t = cfg.get("gt_table") or None
     if t:
         own_labels(cfg, f"gt_table {t}")
@@ -78,8 +79,6 @@ def own_labels(cfg, what):
         raise SystemExit(f"{what}: stage 1 would learn the labels of the stored cache (the stored GT, its table): set tokens.enabled 1")
     if cfg.get("from_run") or (cfg.get("stage2") or {}).get("head_run"):
         raise SystemExit(f"{what}: the head of from_run / stage2.head_run learned another GT: leave both empty")
-    if enabled(cfg, "stage0"):
-        raise SystemExit(f"{what}: stage 0 learns the GT as stored with the stored table: switch it off")
 
 
 def stage_args(cfg, stage):
@@ -120,13 +119,30 @@ def tokens_b(cfg):
     return f"runs/{cfg['name']}/stage0" if enabled(cfg, "stage0") else LP.b_run(cfg["stage1"]["ident"], cfg["seed"])
 
 
+def e271_from(cfg):
+    """`stage0.e271_from`: a finished E271 grid head (a run folder, a text that may hold {seed}) that the run's stage 0 starts from instead of training one (its
+    grid head reads the old graph GT of B123, which the labels of the run do not touch); None: the run trains its own"""
+    src = (cfg.get("stage0") or {}).get("e271_from")
+    return src.format(seed=cfg["seed"]) if src else None
+
+
+def e271_head(cfg):
+    """the E271 head's model.pt that the B' parts of stage 0 start from"""
+    return f"{e271_from(cfg)}/model.pt" if e271_from(cfg) else f"runs/{cfg['name']}/stage0/{STAGE0[0]}/model.pt"
+
+
 def stage0_args(cfg, part):
     """the argv of a part of stage 0 (STAGE0): the part's block (`options`) and what the run gives: --name <run>/stage0/<part>, --seed, the E271 head of the run
-    (--head, every part after e271) and the model of the part before (--resume-from, every part after the first B' part)"""
+    (--head, every part after e271: the run's own, or the finished one `stage0.e271_from` names) and the model of the part before (--resume-from, every part
+    after the first B' part), and the run's labels (--gt-splits, --gt-table: every part after e271, whose grid head reads the old graph GT)"""
     own = ["--name", f"{cfg['name']}/stage0/{part}", "--seed", str(cfg["seed"])]
     i = STAGE0.index(part)
     if i > 0:
-        own += ["--head", f"runs/{cfg['name']}/stage0/{STAGE0[0]}/model.pt"]
+        own += ["--head", e271_head(cfg)]
+        if gt_splits(cfg) != "joint":
+            own += ["--gt-splits", gt_splits(cfg)]
+        if gt_table(cfg):
+            own += ["--gt-table", gt_table(cfg)]
     if i > 1:
         own += ["--resume-from", f"runs/{cfg['name']}/stage0/{STAGE0[i - 1]}/model.pt"]
     return own + options(cfg["stage0"][part], cfg["seed"])
@@ -157,6 +173,10 @@ def main(argv):
         # once, before the parts: a stop request during one of them is obeyed by the next
         control.clear_stale(step_dir)
         for part in STAGE0:
+            if part == STAGE0[0] and e271_from(cfg):
+                if not os.path.isfile(BP.resolve(e271_head(cfg))):
+                    raise SystemExit(f"stage0.e271_from: no {e271_head(cfg)}")
+                continue
             if not complete(cfg["name"], f"stage0/{part}"):
                 qgraph_train.main(stage0_args(cfg, part), step_dir=step_dir)
         last = os.path.join(run_dir, "stage0", STAGE0[-1], "model.pt")
