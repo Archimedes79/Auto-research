@@ -25,6 +25,7 @@ CPU (forced: CUDA_VISIBLE_DEVICES is emptied before torch is imported), a small 
    set of the parted store, the file of the fitted scales), the arguments --gt-splits / --gt-table (their recipe), and a run with them and `stage0.e271_from`
    through `lane_train stage0` (only the two B' parts train, on what QData is asked for; the parted lane GT must be stored, else the data parts are skipped)."""
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -91,6 +92,8 @@ def test_phases():
     live.scales = {token: np.full_like(live[(0, 0)]["lk_scale"].numpy(), 0.5)}
     assert bool((live[(0, 0)]["lk_scale"] == 0.5).all()), "an item does not read the stored scales"
     assert LD.scales_path().endswith(".pkl") and GtGenerator.lane_signature() in LD.scales_path(), LD.scales_path()
+    # the stored GT's file keeps its name (every stored run reads it): the lane signature and the hash of qtargets.py
+    assert LD.scales_path() == f"{BP.DATA}/cache/long_scales_{GtGenerator.lane_signature()}_{hashlib.sha256(open(QTG.__file__, 'rb').read()).hexdigest()[:12]}.pkl"
     assert QG.PHASE_FROZEN == V1_FROZEN, f"the frozen stages of the phases are not v1's: {QG.PHASE_FROZEN}"
     grid, b = QT.build(QT.parse_args(["--name", "x", "--phases", "1", "--width", "16"]))[0], LN.build_b(dict(width=16, soft_nms=["mnms", 1.75, 0.1]))
     for k in (1, 2, 3, 4, 5, 6, 7, 9):
@@ -212,17 +215,24 @@ def labels_data(tmpdata):
             assert np.array_equal(item["piece"].numpy(), piece), f"{name} frame {i}: the piece of the cells is not the token cache's"
         moved += int(not np.array_equal(ds["parting"][i]["flags"].numpy(), ds["refined"][i]["flags"].numpy()))
     assert moved, "the parted GT's node flags equal the stored GT's on eight frames: the labels did not change"
-    # a frame where `events_apart` moves an event (for the node table only): the pixel targets keep the graph's own events
+    # `events_apart` moves an event for the node table only: the pixel targets keep the graph's own events. In the real data it moves window points only, which
+    # `events1` does not draw, so this is decided with a stand-in that shifts every event by 1.5 m (a frame whose events1 is not empty)
     wide = LD.QData("train", ks=list(range(80)), map_mode="train", splits="parting")
-    for i in range(len(wide)):
-        g_i = GtGenerator.load_parted_lane(wide.tokens[int(wide.bd.rows[wide.ks[i]])])
-        if LTB.events_apart(g_i, QTG.RES)[1]["moved"]:
-            apart = i
+    for apart in range(len(wide)):
+        g_i = GtGenerator.load_parted_lane(wide.tokens[int(wide.bd.rows[wide.ks[apart]])])
+        if np.asarray(QR.pixel_targets(g_i, dilate=2.0)["events1"]).any():
             break
     else:
-        raise AssertionError("no event moved in 80 frames: the unmoved pixel targets were not checked")
+        raise AssertionError("no frame with an event in the event heat maps in 80 frames")
     want_ev = np.asarray(QR.pixel_targets(g_i, dilate=2.0)["events1"])
-    assert np.array_equal(wide[apart]["events1"].numpy(), want_ev), f"frame {apart}: the event heat maps are not drawn from the unmoved graph"
+    base_item, real_apart = wide[apart], LTB.events_apart
+    LTB.events_apart = lambda g, res: (dict(g, events=[dict(e, pos=np.asarray(e["pos"], float) + 1.5) for e in g["events"]]), dict(moved=[1.5], left=0))
+    try:
+        shifted = wide[apart]
+    finally:
+        LTB.events_apart = real_apart
+    assert np.array_equal(shifted["events1"].numpy(), want_ev), f"frame {apart}: the event heat maps are not drawn from the unmoved graph"
+    assert not np.array_equal(shifted["offset"].numpy(), base_item["offset"].numpy(), equal_nan=True), f"frame {apart}: the node table did not follow the moved events"
     # the held set: a TRAIN set that lacks a parted graph is shorter, and the trainer's strict mode refuses it
     real, first = GtGenerator.parted_lane_tokens, ds["parting"].tokens[int(ds["parting"].bd.rows[ds["parting"].ks[0]])]
     GtGenerator.parted_lane_tokens = lambda *a, **k: real(*a, **k) - {first}
@@ -248,8 +258,23 @@ def labels_data(tmpdata):
     import pickle
     got = pickle.load(open(p, "rb"))
     assert p == LD.scales_path("parting", True) and set(got) == tokens, (p, sorted(got))
-    for t in tokens:
-        assert np.array_equal(got[t], LD._scales_of(t, "parting", True)[1], equal_nan=True) and got[t].dtype == np.float32, t
+    for i in range(6):                  # the file's numbers are the per-item fit of the same label set (ds was made before the file existed: its items fit their own)
+        t = ds["parting"].tokens[int(ds["parting"].bd.rows[ds["parting"].ks[i]])]
+        assert got[t].dtype == np.float32 and np.array_equal(got[t], ds["parting"][i]["lk_scale"].numpy(), equal_nan=True), f"the scales' file differs from the per-item fit of frame {i}"
+    # the stored splits with the refined table (E453's control): the same, and the feature file's TEST rows are not asked for
+    vt, val_rows = json.load(open(f"{LD.FR.D}/feats/val_tokens.json")), {int(r) for r in LD.FR.Frames("val_clean").rows}
+    test_token = next(vt[r] for r in range(len(vt)) if r not in val_rows)
+    real_joint = GtGenerator.lane_tokens
+    GtGenerator.lane_tokens = lambda *a, **k: tokens | {test_token}
+    try:
+        pj = LD.build_scales(2, lambda *a: None, splits="joint", refined=True)
+    finally:
+        GtGenerator.lane_tokens = real_joint
+    gj = pickle.load(open(pj, "rb"))
+    assert pj == LD.scales_path("joint", True) and set(gj) == tokens and test_token not in gj, (pj, sorted(gj), test_token)
+    for i in range(6):
+        t = ds["refined"].tokens[int(ds["refined"].bd.rows[ds["refined"].ks[i]])]
+        assert gj[t].dtype == np.float32 and np.array_equal(gj[t], ds["refined"][i]["lk_scale"].numpy(), equal_nan=True), f"the stored-splits file differs from the per-item fit of frame {i}"
     token0 = ds["parting"].tokens[int(ds["parting"].bd.rows[ds["parting"].ks[0]])]
     planted = np.where(np.isnan(got[token0]), np.nan, 0.5).astype(np.float32)
     pickle.dump({**got, token0: planted}, open(p, "wb"))
@@ -330,28 +355,34 @@ def test_stage0(tmp):
         except LaneError as e:
             assert "another recipe" in str(e), e
         # P7: a run with labels of its own and a finished E271 head of another run: only the two B' parts train, on the labels, from that head
-        if GtGenerator.parted_lane_tokens():
-            cfg = small_cfg("E1.p_s0", dict(gate_phases=[]))
-            cfg.update(gt_splits="parting", gt_table="refined")
+        # (E453's two arms: the parted splits with the refined table, and the stored splits with the refined table)
+        if not GtGenerator.parted_lane_tokens():
+            print("stage 0 with labels of its own: skipped, no parted lane GT is stored on this machine")
+        for name, labels, want in (("E1.p_s0", dict(gt_splits="parting", gt_table="refined"), ("parting", "refined", True)),
+                                   ("E1.t_s0", dict(gt_table="refined"), ("joint", "refined", False))):
+            if want[0] == "parting" and not GtGenerator.parted_lane_tokens():
+                continue
+            cfg = small_cfg(name, dict(gate_phases=[]))
+            cfg.update(labels)
             cfg["stage0"]["e271_from"] = "runs/E1.s0_s0/stage0/e271"
             trained[:] = []
             real_qdata, real_scales, asked, built = LD.QData, LD.build_scales, [], []             # what the trainer really builds its data and the scales' file with
             LD.QData = lambda *a, **k: asked.append((a, k)) or real_qdata(*a, **k)
             LD.build_scales = lambda *a, **k: built.append(k)                                     # (the real one fits 9287 frames: tested apart in test_labels)
             try:
-                assert run_stage0(tmp, cfg) == 0 and trained == ["E1.p_s0/stage0/e273", "E1.p_s0/stage0/e292"], trained
+                assert run_stage0(tmp, cfg) == 0 and trained == [f"{name}/stage0/e273", f"{name}/stage0/e292"], trained
             finally:
                 LD.QData, LD.build_scales = real_qdata, real_scales
-            assert built == [dict(splits="parting", refined=True)] * 2, built
+            assert built == [dict(splits=want[0], refined=True)] * 2, built
             train_asked = [k for a, k in asked if a and a[0] == "train"]
-            assert len(train_asked) == 2 and all((k.get("splits"), k.get("table"), k.get("strict")) == ("parting", "refined", True) for k in train_asked), train_asked
+            assert len(train_asked) == 2 and all((k.get("splits"), k.get("table"), k.get("strict")) == want for k in train_asked), train_asked
             assert all(k.get("splits", "joint") == "joint" and k.get("table") is None for a, k in asked if a and a[0] != "train"), "a gate read the run's labels"
-            own = os.path.join(BP.RUNS, "E1.p_s0", "stage0")
+            own = os.path.join(BP.RUNS, name, "stage0")
             assert not os.path.exists(os.path.join(own, "e271")), "the E271 part was trained although e271_from names one"
             for part in ("e273", "e292"):
                 rec = json.load(open(os.path.join(own, part, "recipe.json")))
-                assert (rec["gt_splits"], rec["gt_table"], rec["head"]) == ("parting", "refined", "runs/E1.s0_s0/stage0/e271/model.pt"), (part, rec)
-                assert "labels of their own (as the data loader has them): splits parting, table refined" in open(os.path.join(own, part, "train.log")).read(), part
+                assert (rec["gt_splits"], rec["gt_table"], rec["head"]) == (want[0], "refined", "runs/E1.s0_s0/stage0/e271/model.pt"), (part, rec)
+                assert f"labels of their own (as the data loader has them): splits {want[0]}, table refined" in open(os.path.join(own, part, "train.log")).read(), part
             assert os.path.exists(os.path.join(own, "model.pt")), "the stage wrote no model"
     finally:
         QT.main = keep

@@ -19,7 +19,8 @@ LABELS OF ITS OWN (D188, D198, PLAN_split_spline P7): `QData(splits="parting")` 
 merges where two branches are 0.5 m apart), `QData(table="refined")` gives the stored graph the refined node table too (the parted one always has it). The
 node table is then made from `lane_table.events_apart` (events of different lanes in cells of their own) and its handle scales fitted on the fine grid
 (`lane_table.fit_scales`), exactly as the token cache does it (`lane_tok_data.frame_table`); the pixel targets and the simulated map come from the graph
-itself, so `events1` and the node flags can differ by up to `lane_table.MOVE_MAX` (3 m; 6 m for window points). The fitted handle scales have a file per
+itself, so `events1` and the node flags can differ by up to `lane_table.MOVE_MAX` (3 m; 6 m for window points); in the stored data the events that move
+are window points only (132 of 400 TRAIN frames, 258 events, card review), which `events1` does not draw. The fitted handle scales have a file per
 label set (`scales_path(splits, refined)`, `build_scales(..., splits=, refined=)`), the stored GT's is the one of the old table.
 """
 import json
@@ -84,7 +85,13 @@ def build_scales(workers=6, log=print, splits="joint", refined=False):
     if os.path.exists(p):
         return p
     stored = GtGenerator.lane_tokens() if splits == "joint" else GtGenerator.parted_lane_tokens()
-    tokens = sorted({t for part in ("train", "val") for t in json.load(open(f"{FR.D}/feats/{part}_tokens.json")) if t in stored})
+
+    def tokens_of(part):
+        toks = json.load(open(f"{FR.D}/feats/{part}_tokens.json"))
+        if refined and part == "val":          # the feature file of VAL also holds the TEST rows: the files of the refined labels have the 873 rows of data/splits.json only
+            toks = [toks[int(r)] for r in FR.Frames("val_clean").rows]
+        return toks
+    tokens = sorted({t for part in ("train", "val") for t in tokens_of(part) if t in stored})
     t0 = time.time()
     with multiprocessing.get_context("fork").Pool(max(1, workers)) as pool:
         out = dict(pool.imap_unordered(functools.partial(_scales_of, splits=splits, refined=refined), tokens, chunksize=16))
