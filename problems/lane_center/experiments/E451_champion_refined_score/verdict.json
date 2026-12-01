@@ -1,0 +1,107 @@
+{
+ "experiment": "E451",
+ "problem": "lane_center",
+ "tag": "lane_center/E451",
+ "snapshot": "9ec6f051764893f803678ac8eb67ba502c454766",
+ "kind": "measure",
+ "score": "graph.topo_F1",
+ "arms": {
+  "champ": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E451.champ_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7057678594927761,
+      "graph.junction_F1": 0.11365643955008539,
+      "graph.F1@1.0": 0.8508402203007479,
+      "graph.lanes_found": 0.6950806807592329,
+      "graph.dup_frac": 0.06180486199118019,
+      "graph.vert100_dp": 17.135276574344143
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.007964999895193614,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E451_champion_refined_score/runs/E451.champ_s0/result.json"
+    },
+    "1": {
+     "run": "E451.champ_s1",
+     "numbers": {
+      "graph.topo_F1": 0.7100521231356322,
+      "graph.junction_F1": 0.11681187479832204,
+      "graph.F1@1.0": 0.8568803555382867,
+      "graph.lanes_found": 0.7099416351954485,
+      "graph.dup_frac": 0.06771654674708404,
+      "graph.vert100_dp": 17.75522297298116
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006849000783404335,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E451_champion_refined_score/runs/E451.champ_s1/result.json"
+    }
+   }
+  },
+  "joint": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E451.joint_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7022360551551022,
+      "graph.junction_F1": 0.31635893214159705,
+      "graph.F1@1.0": 0.8523400496562573,
+      "graph.lanes_found": 0.7096648099286622,
+      "graph.dup_frac": 0.06180486199118019,
+      "graph.vert100_dp": 17.135276574344143
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.0067279997892910615,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E451_champion_refined_score/runs/E451.joint_s0/result.json"
+    },
+    "1": {
+     "run": "E451.joint_s1",
+     "numbers": {
+      "graph.topo_F1": 0.7072363829085127,
+      "graph.junction_F1": 0.3085020677802245,
+      "graph.F1@1.0": 0.858721757724589,
+      "graph.lanes_found": 0.7234437603830743,
+      "graph.dup_frac": 0.06771654674708404,
+      "graph.vert100_dp": 17.75522297298116
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006293001206358895,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E451_champion_refined_score/runs/E451.joint_s1/result.json"
+    }
+   }
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "34a2c8af5e94",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-01 17:49",
+ "verdict": "DONE"
+}
