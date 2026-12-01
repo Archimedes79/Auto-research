@@ -131,6 +131,19 @@ def e271_head(cfg):
     return f"{e271_from(cfg)}/model.pt" if e271_from(cfg) else f"runs/{cfg['name']}/stage0/{STAGE0[0]}/model.pt"
 
 
+def finished(folder):
+    """a trainer's folder that has ended: a model.pt and a `.done`, or (the runs of v1, which have none) the status.json state 'done'"""
+    if not os.path.isfile(os.path.join(folder, "model.pt")):
+        return False
+    if os.path.isfile(os.path.join(folder, ".done")):
+        return True
+    try:
+        with open(os.path.join(folder, "status.json"), encoding="utf-8") as fh:
+            return json.load(fh).get("state") == "done"
+    except (OSError, ValueError):
+        return False
+
+
 def stage0_args(cfg, part):
     """the argv of a part of stage 0 (STAGE0): the part's block (`options`) and what the run gives: --name <run>/stage0/<part>, --seed, the E271 head of the run
     (--head, every part after e271: the run's own, or the finished one `stage0.e271_from` names) and the model of the part before (--resume-from, every part
@@ -168,14 +181,16 @@ def main(argv):
             raise SystemExit("stage0.enabled is 0: the run uses the stored B' (set it to 1 to train one)")
         from trainkit import control
         from lane_center.training.train import qgraph_train
+        # a bad config is refused before any part trains (the E271 part would run 4000 steps before e273's argv is made)
+        gt_splits(cfg), gt_table(cfg)
+        if e271_from(cfg) and not finished(os.path.dirname(BP.resolve(e271_head(cfg)))):
+            raise SystemExit(f"stage0.e271_from: no finished E271 head at {e271_from(cfg)} (a model.pt and a .done, or the status 'done' of the runs of v1)")
         step_dir = os.path.join(run_dir, "stage0")
         os.makedirs(step_dir, exist_ok=True)
         # once, before the parts: a stop request during one of them is obeyed by the next
         control.clear_stale(step_dir)
         for part in STAGE0:
             if part == STAGE0[0] and e271_from(cfg):
-                if not os.path.isfile(BP.resolve(e271_head(cfg))):
-                    raise SystemExit(f"stage0.e271_from: no {e271_head(cfg)}")
                 continue
             if not complete(cfg["name"], f"stage0/{part}"):
                 qgraph_train.main(stage0_args(cfg, part), step_dir=step_dir)

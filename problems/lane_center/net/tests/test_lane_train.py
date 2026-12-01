@@ -151,7 +151,10 @@ def test_stage0_labels():
         a = vars(QGT.parse_args(got[p]))
         assert (a["gt_splits"], a["gt_table"]) == ("parting", "refined"), (p, a)
         assert got[p][got[p].index("--gt-splits") + 1] == "parting" and got[p][got[p].index("--gt-table") + 1] == "refined"
-    assert vars(QGT.parse_args(LT.stage0_args(dict(own, gt_splits=None), "e273")))["gt_splits"] == "joint", "the refined table alone: the splits as stored"
+    table_only = vars(QGT.parse_args(LT.stage0_args(dict(own, gt_splits=None), "e273")))                      # the control arm of E453
+    assert (table_only["gt_splits"], table_only["gt_table"]) == ("joint", "refined"), "the refined table alone: the splits as stored, the table reaches stage 0"
+    splits_only = vars(QGT.parse_args(LT.stage0_args(dict(own, gt_table=None), "e273")))
+    assert (splits_only["gt_splits"], splits_only["gt_table"]) == ("parting", None), "the parted splits alone"
     from_stored = dict(own, stage0=dict(own["stage0"], e271_from="runs/e271_a_s{seed}"))
     assert LT.e271_from(from_stored) == "runs/e271_a_s1" and LT.e271_head(from_stored) == "runs/e271_a_s1/model.pt"
     for p in ("e273", "e292"):
@@ -175,9 +178,19 @@ def test_stage0_labels():
             BP.RUNS, QGT.main = tmp, fake
             cfg_p = os.path.join(tmp, "c.json")
             json.dump(dict(from_stored, name="E1.a_s1", out_root=tmp, stage0=dict(from_stored["stage0"], e271_from="runs/head_s{seed}")), open(cfg_p, "w", encoding="utf-8"))
-            refused(lambda: LT.main(["stage0", cfg_p]), "no runs/head_s1/model.pt")
+            refused(lambda: LT.main(["stage0", cfg_p]), "no finished E271 head at runs/head_s1")
             os.makedirs(os.path.join(tmp, "head_s1"))
             open(os.path.join(tmp, "head_s1", "model.pt"), "w").close()
+            refused(lambda: LT.main(["stage0", cfg_p]), "no finished E271 head")                       # a model.pt alone is not a finished run
+            open(os.path.join(tmp, "head_s1", "status.json"), "w", encoding="utf-8").write('{"state": "running"}')
+            refused(lambda: LT.main(["stage0", cfg_p]), "no finished E271 head")
+            open(os.path.join(tmp, "head_s1", "status.json"), "w", encoding="utf-8").write('{"state": "done"}')      # the runs of v1: no .done, the state says it
+            assert not trained, "a part trained although the E271 head was refused"
+            # a bad label config is refused before any part trains
+            bad_p = os.path.join(tmp, "bad.json")
+            json.dump(dict(from_stored, name="E1.b_s1", out_root=tmp, tokens=dict(BASE["tokens"], enabled=0)), open(bad_p, "w", encoding="utf-8"))
+            refused(lambda: LT.main(["stage0", bad_p]), "tokens.enabled")
+            assert not trained and not os.path.exists(os.path.join(tmp, "E1.b_s1", "stage0")), "a part trained or a folder was made for a refused config"
             assert LT.main(["stage0", cfg_p]) == 0 and trained == ["E1.a_s1/stage0/e273", "E1.a_s1/stage0/e292"], trained
         finally:
             BP.RUNS, QGT.main = keep

@@ -21,7 +21,8 @@ F1, F1@1.0, pieces per GT piece: the tag v1 has them): that needs the scorer, wh
 evaluation/ (DESIGN R13), nor may a second copy of a metric exist; the champion's B' comes from runs that went on past those gates (`--gate-phases`).
 The node part of the network runs through the forward path (`model(batch, upto=...)`), never through the node head alone. Every pass of a gate opens its
 loader with `control.opened`: its workers outlive the one SIGTERM of a preemption (the stage stops at its next step boundary, after the gate) and end in
-order. Test: net/tests/test_qgraph_train.py"""
+order. The gates read the stored VAL GT whatever labels the run trains on (`--gt-splits`, `--gt-table` of qgraph_train): their numbers compare between runs.
+Test: net/tests/test_qgraph_train.py"""
 import traceback
 
 import numpy as np
