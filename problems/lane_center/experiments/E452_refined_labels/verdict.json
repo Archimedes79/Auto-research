@@ -1,0 +1,194 @@
+{
+ "experiment": "E452",
+ "problem": "lane_center",
+ "tag": "lane_center/E452",
+ "snapshot": "1cad8530d187d9fdd0511f655cf1fa9232bd08f9",
+ "control": "table",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {},
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "refined": {
+   "verdict": "CUT",
+   "reason": "loss -0.0220 beyond the band 0.01 and its interval [-0.0323, -0.0124] lies below 0",
+   "gain": -0.02197816766262195,
+   "interval": [
+    -0.03225620403737986,
+    -0.01240540010769884
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7113125855426281,
+     "variant": 0.6893344178800062,
+     "diff": -0.02197816766262195,
+     "lo": -0.03225620403737986,
+     "hi": -0.01240540010769884,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7102084102606774,
+      "variant": 0.6891970819741841,
+      "diff": -0.021011328286493325,
+      "lo": -0.031247915711417266,
+      "hi": -0.010773153825165504
+     },
+     "1": {
+      "control": 0.7123997606096134,
+      "variant": 0.6894727951477976,
+      "diff": -0.02292696546181583,
+      "lo": -0.034012822970523236,
+      "hi": -0.01260445512871416
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.11525386555543372,
+      "variant": 0.2440556550489048,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.857381003758982,
+      "variant": 0.8332219155790554,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.709181421354652,
+      "variant": 0.6662170778360881,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.061445645221021444,
+      "variant": 0.042474528617832054,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 17.510485819848746,
+      "variant": 18.886385848293067,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.01,
+   "prediction_hit": false,
+   "guards_broken": [
+    "graph.F1@1.0 worse by 0.0242 > 0.01",
+    "graph.lanes_found worse by 0.0430 > 0.01",
+    "graph.vert100_dp worse by 1.3759 > 1.0"
+   ]
+  },
+  "champ": {
+   "verdict": "TIE",
+   "reason": "gain -0.0034 lies inside the band 0.01 (interval [-0.0072, -0.0002])",
+   "gain": -0.003381044800337296,
+   "interval": [
+    -0.007240293099734799,
+    -0.0001692435408566043
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7113125855426281,
+     "variant": 0.7079315407422908,
+     "diff": -0.003381044800337296,
+     "lo": -0.007240293099734799,
+     "hi": -0.0001692435408566043,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7102084102606774,
+      "variant": 0.7057678594927761,
+      "diff": -0.004440550767901286,
+      "lo": -0.01067903632725418,
+      "hi": 0.0004933902871171803
+     },
+     "1": {
+      "control": 0.7123997606096134,
+      "variant": 0.7100521231356322,
+      "diff": -0.0023476374739812567,
+      "lo": -0.005405136638670577,
+      "hi": 0.0002530360695167127
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.11525386555543372,
+      "variant": 0.11530569219957837,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.857381003758982,
+      "variant": 0.8538813417955684,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.709181421354652,
+      "variant": 0.7025111579773408,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.061445645221021444,
+      "variant": 0.06481636940311993,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 17.510485819848746,
+      "variant": 17.450976796908314,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.01,
+   "prediction_hit": false,
+   "guards_broken": []
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "34a2c8af5e94",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-01 21:43",
+ "control_check": {
+  "scores": {
+   "0": 0.7102084102606774,
+   "1": 0.7123997606096134
+  },
+  "floor": 0.5,
+  "max_seed_spread": null,
+  "problems": []
+ },
+ "verdict": "DONE"
+}
