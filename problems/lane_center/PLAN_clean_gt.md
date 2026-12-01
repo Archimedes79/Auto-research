@@ -31,8 +31,17 @@ starts before the ground truth passes the checks of section 3 (D195).
 | F11 | the rest of F9: handle lengths fitted on a finer grid (13 x 13, 0.05 - 1.25, the head's range; 146 frames, parted GT, both node fixes) | not redrawn within 0.5 m 0.97 % -> 0.27 %, within 0.25 m 6.38 % -> 4.73 %, nothing beyond 1 m |
 | F12 | the second GT chat ("High Class", scratch `temp/gt_check_2026-12-01`, map areas of TRAIN and VAL; reported by it, F12 not re-measured here) | stored GT: all 402 forking entries have the split at the same point and all 419 forking exits the merge, so the gap of F3 comes from the parting alone; parted GT: the headings at a node differ by more than 15 degrees at 18 % of the nodes (stored 0 %), one cubic per link with one heading per node is within 0.5 m on 95.1 % (parted) / 94.3 % (stored) of the length |
 
-Who does what (agreed 2026-12-01): this branch has G1 - G3; the chat "High Class" takes G5 (flags for lanes that run through barriers or cones,
-a new unhashed file on branch `gt/quality`) and the feasibility of G4. The road-level chat adds `GtGenerator/road_level.py` on `gt/road-level`.
+| F13 | paths through intersections the training table redraws badly (more than a fifth beyond 0.5 m) | joint 0.2 %, parted 2.9 % (2 exits 5.9 %); none beyond 1.0 m: the links are there, the fit is too coarse. The node fixes change nothing; the finer fit grid of F11 brings the parted GT to 0.2 % (2 exits 0.6 %; every 6th frame, 950 paths) |
+
+So G1 is: events of different lanes kept apart (F8), a second node in a cell where needed (F7, open point 2), and the finer fit grid (F11, F13),
+with a new table version.
+
+Who does what (agreed 2026-12-01): this branch has G1 and the problem's `qtargets.py`, `lane_tok_data.py`, `lane_parting.py`; the chat "High
+Class" owns `GtGenerator/` and the line quality (branch `gt/quality`: lines against the painted markings, flags for lanes through barriers or
+cones, the feasibility of G4, every change opt-in with the stored signature unchanged) and takes the parting into the tool (G2, G3) once the
+owner has decided the split / entry rule. The road-level chat adds `GtGenerator/road_level.py` on `gt/road-level`. Numbers reported by "High
+Class" for that decision (not re-measured here): one cubic per link with one heading per node is within 0.5 m on 94.3 % of the stored GT
+(intersections 98.7 %) and 95.1 % of the parted GT (97.7 %).
 
 Beside the GT, the champion on VAL (E445, joint GT paths; scratch): 62 % of the paths through intersections are delivered on the lane (straight 72,
 left 36, right 49; entry with 1 / 2 / 3+ exits 74 / 41 / 28); lost: links there but below the threshold 14 %, no link candidate 11 %, candidates
