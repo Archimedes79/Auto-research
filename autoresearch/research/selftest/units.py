@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import types
 from typing import Dict, List, Tuple
 
 from research.selftest.common import CORE, REPO, ended, expect_error, say, write_card
@@ -249,8 +250,39 @@ def parts(tmp: str) -> None:
                         raise AssertionError("5000 beside 7000 of 12288 must wait, whatever looks free")
                 except worker.Stopped:
                     pass
+                try:                                                                    # one look: NotFree, no wait
+                    with worker.gpu_memory(5000, {}, quiet, free=looks_free, wait=False):
+                        raise AssertionError("5000 beside 7000 of 12288 given at one look")
+                except worker.NotFree as e:
+                    assert "memory slots are held" in str(e), e
             with worker.gpu_memory(7000, {}, quiet, free=looks_free), worker.gpu_memory(3000, {}, quiet, free=looks_free):
                 pass                                                                    # what the earlier holders held is free again
+            # a step that waits for memory gives its GPU slot back while it waits (two 8100 MiB steps on 12 GB held both slots before)
+            looks, slot_free = [], []
+
+            @contextlib.contextmanager
+            def short(need, env, beat, stopped=None, free=None, wait=True):
+                looks.append(wait)
+                if len(looks) < 3:
+                    raise worker.NotFree("test: not yet")
+                yield 4000
+
+            def beat(text=""):
+                if text.startswith("waiting for test"):
+                    got_ = worker.take([worker.slot_path(0)], 1)
+                    slot_free.append(got_ is not None)
+                    for _, fd_ in got_ or []:
+                        os.close(fd_)
+            fake = types.SimpleNamespace(p={"steps": {"train": {"run": ["x"], "gpus": 1, "gpu_mb": 6000}}}, m={"gpu_slots": 1}, cfg={},
+                                         code="", cfg_path="", out=tmp, rid="E1.a_s0", beat=beat, stop_requested=lambda: False,
+                                         command=lambda *a: ["x"], execute=lambda *a, **k: {"status": "ok"})
+            real_memory, worker.gpu_memory = worker.gpu_memory, short
+            try:
+                res = worker.Worker.run_step(fake, "train", [])
+            finally:
+                worker.gpu_memory = real_memory
+            assert res["status"] == "ok" and res["gpu_need_mb"] == 6000 and res["gpu_free_mb"] == 4000, res
+            assert looks == [False] * 3 and slot_free == [True, True], (looks, slot_free)
             with worker.gpu_memory(12000, {}, quiet, free=lambda: {"0": (12288, 12288)}):
                 pass                                                                    # a step alone may take the whole GPU
             try:

@@ -102,8 +102,9 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
   card allows, makes the verdict INVALID; a broken guard turns a KEEP into a TIE.
 - **GPU**: a step takes all its GPU slots at once (no deadlock). With a memory need (`gpu_mb` in the run's config or the step) it also
   takes that memory as slots of 512 MiB of its GPU (the GPU less 2,000 MiB for the display; a step alone may use it all) and goes once
-  that much is free now, which holds it back behind a job outside the system (`worker.gpu_memory`). Waiting has no order: a large need
-  can wait behind small ones.
+  that much is free now, which holds it back behind a job outside the system (`worker.gpu_memory`). A step waiting for memory gives its
+  GPU slot back while it waits (`worker.run_step`), so it never blocks a step that fits. Waiting has no order: a large need can wait
+  behind small ones.
 - **A run runs while its worker holds `worker.lock`**: its steps die with it (`worker.with_parent`); from another host its heartbeat counts.
 - **The core stays in shape**: no line over 140 characters, the imports one way and nothing unused (`research/selftest/units.py`).
 - **TEST and protected files**: `README.md`, hard rules 1 and 2, and their limits.

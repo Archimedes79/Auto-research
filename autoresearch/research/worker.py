@@ -5,9 +5,10 @@ words may name {python} {config} {run_dir} {data} {runs} {seed}) or the core's e
 outside the snapshot (snapcheck.py).
 A GPU step waits for as many of the machine's GPU slots as its `gpus` (`gpu_slots`); on a machine with several GPUs a step of one GPU sees
 the device of its slot (`gpu_env`); a step that declares a memory need (`spec.gpu_need`) then takes that memory as slots of its GPU and
-starts once it is also free now (`gpu_memory`). On a machine whose file names a `step_prefix` (a scheduler: `["srun", "--gpus={gpus}"]`) a
-GPU step runs as that prefix before its command (`scheduled`): the slots still cap how many run at once, the scheduler gives the device
-(no binding, no memory check here). The prefix process (srun) is the step for the worker: its pid, the stop request, the kill.
+starts once it is also free now (`gpu_memory`); while it waits for memory it gives its GPU slot back. On a machine whose file names a
+`step_prefix` (a scheduler: `["srun", "--gpus={gpus}"]`) a GPU step runs as that prefix before its command (`scheduled`): the slots still
+cap how many run at once, the scheduler gives the device (no binding, no memory check here). The prefix process (srun) is the step for
+the worker: its pid, the stop request, the kill.
 Exit 0 = done; 75 = stopped (trainkit's stop protocol; `research resume` continues); anything else = failed. A kill rule of the card that
 fires stops the training and marks the run killed; a step's log.jsonl and CONTROL lie in its folder (problem.json step "dir", default the
 run folder). run.json (in the records) changes at step boundaries only; the heartbeat lies in the run folder."""
@@ -198,14 +199,19 @@ def visible_free(env: Dict[str, str], free: Callable[[], Dict[str, Tuple[int, in
     return min(f for f, _ in mine), min(t for _, t in mine)
 
 
+class NotFree(Exception):
+    """`gpu_memory(wait=False)`: the memory is not there now (the text says why)"""
+
+
 @contextmanager
 def gpu_memory(need: int, env: Dict[str, str], beat, stopped=lambda: False,
-               free: Callable[[], Dict[str, Tuple[int, int]]] = gpu_free_mb) -> Iterator[Optional[int]]:
+               free: Callable[[], Dict[str, Tuple[int, int]]] = gpu_free_mb, wait: bool = True) -> Iterator[Optional[int]]:
     """`need` MiB of GPU memory for a step, held while it runs: its memory slots (`memory_units`) on its GPU, or on every GPU when its GPU
     is not certain (`held_device`), all at once (`take`), so a step that has not allocated yet is counted all the same. It goes only when
     that much is free now too: a job outside this system, or a step that took more than it asked for, holds it back. Waiting has no order
     (a large need can starve behind small ones). -> the free MiB it saw; None when nvidia-smi cannot be asked: no wait, nothing held.
-    More than its GPU has at all fails the step"""
+    More than its GPU has at all fails the step. wait=False: one look, NotFree when the memory is not there (the worker then gives its GPU
+    slot back while it waits, `run_step`)"""
     table = free()
     if not table:                                                # nvidia-smi under WSL fails now and then: once more
         time.sleep(2)
@@ -237,6 +243,8 @@ def gpu_memory(need: int, env: Dict[str, str], beat, stopped=lambda: False,
         finally:
             for _, fd in held:
                 os.close(fd)
+        if not wait:
+            raise NotFree(why)
         if stopped():
             raise Stopped()
         beat(f"waiting for {why}")
@@ -456,23 +464,36 @@ class Worker:
         kill = Kill(kill_rules, os.path.join(where, "log.jsonl")) if kill_rules and step["run"] != "evaluate" else None
         if not step.get("gpus", 0):
             return self.execute(name, cmd, self.code, kill, where)
+        need = spec.gpu_need(self.cfg, name, step)
         try:
-            with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
-                need = spec.gpu_need(self.cfg, name, step)
-                if self.m.get("step_prefix"):                        # a scheduler gives the device
-                    cmd = scheduled(self.m["step_prefix"], cmd, step["gpus"], need, self.rid, name)
-                    return {**self.execute(name, cmd, self.code, kill, where), "gpu_slots": slots, "scheduler": cmd[0], "gpu_need_mb": need}
-                # a step of several GPUs sees them all
-                device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}
-                held = gpu_memory(need, {**os.environ, **device}, self.beat, self.stop_requested) if need > 0 else nullcontext()
-                with held as free:
-                    res = {**self.execute(name, cmd, self.code, kill, where, device), "gpu_slots": slots,
-                           "gpu": gpu_model({**os.environ, **device})}         # judge warns when the arms ran on different ones
-                if device:
-                    res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
-                if need > 0:
-                    res.update(gpu_need_mb=need, gpu_free_mb=free)      # free: what it saw before it started (null: not asked)
-                return res
+            while True:
+                # the memory is asked for with the slot held, but not waited for with it: a step that waits for memory gives its slot back,
+                # so it never keeps a step that would fit from running (two stage-0 steps of 8100 MiB on a 12 GB GPU held both slots)
+                with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
+                    if self.m.get("step_prefix"):                    # a scheduler gives the device
+                        cmd = scheduled(self.m["step_prefix"], cmd, step["gpus"], need, self.rid, name)
+                        return {**self.execute(name, cmd, self.code, kill, where), "gpu_slots": slots, "scheduler": cmd[0],
+                                "gpu_need_mb": need}
+                    # a step of several GPUs sees them all
+                    device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}
+                    env = {**os.environ, **device}
+                    held = gpu_memory(need, env, self.beat, self.stop_requested, wait=False) if need > 0 else nullcontext()
+                    try:
+                        with held as free:                           # NotFree comes from the look at the memory, never from the step
+                            res = {**self.execute(name, cmd, self.code, kill, where, device), "gpu_slots": slots,
+                                   "gpu": gpu_model({**os.environ, **device})}     # judge warns when the arms ran on different ones
+                    except NotFree as e:
+                        why = str(e)
+                    else:
+                        if device:
+                            res["gpu_device"] = device["CUDA_VISIBLE_DEVICES"]
+                        if need > 0:
+                            res.update(gpu_need_mb=need, gpu_free_mb=free)  # free: what it saw before it started (null: not asked)
+                        return res
+                if self.stop_requested():
+                    raise Stopped()
+                self.beat(f"waiting for {why}")
+                time.sleep(BEAT_S)
         except Stopped:
             return {"status": "stopped", "why": "stop requested while it waited for GPU slots or for GPU memory"}
 
