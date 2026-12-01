@@ -1,0 +1,34 @@
+{
+ "run": "E451.joint_s0",
+ "problem": "lane_center",
+ "experiment": "E451",
+ "arm": "joint",
+ "seed": 0,
+ "commit": "9ec6f051764893f803678ac8eb67ba502c454766",
+ "tag": "lane_center/E451",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 144.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 9220
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 111.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-01 17:33:29",
+ "host": "Desktop-I511600",
+ "started": "2026-12-01 17:33:29",
+ "ended": "2026-12-01 17:37:45"
+}
