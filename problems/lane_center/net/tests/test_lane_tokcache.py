@@ -1,18 +1,22 @@
 """Tests of the predicted-node cache (`net/prep/lane_tokcache.py`) and its loader (`net/prep/lane_ptok_data.py`).
 
     python -P -m lane_center.net.tests.test_lane_tokcache            # the selftests of the two modules, then the hand mutants of the label, selection, comparison and loader code: every mutant must make the selftest of its module FAIL
+                                                                     # (left out when the same sources killed them all before: `mutant.unless_passed`, MUTANTS_FRESH=1 runs them)
     python -P -m lane_center.net.tests.test_lane_tokcache selftests  # the selftests only (about 1 minute)
 
 A mutant = one textual change of the source (a wrong assignment, a swapped link direction, the contraction removed, a padding token that becomes a node, ...); the mutated copy stands in for its module
-(`mutant.py`) and runs its selftest, four at a time. An unmutated copy must pass first: else the launcher, not a mutant, would make the child fail.
+(`mutant.py`) and runs its selftest, four at a time; KILLED = the child's output shows an AssertionError (any other failure is CRASHED and fails the
+test, like a mutant that survives). An unmutated copy must pass first: else the launcher, not a mutant, would make the child fail.
 """
 import concurrent.futures as cf
 import os
+import re
 import subprocess
 import sys
 import tempfile
 
 from lane_center.training import bflc_paths as BP
+from lane_center.net.tests import mutant as MU
 
 DATA = os.path.join(BP.ROOT, "net", "prep")
 
@@ -93,7 +97,11 @@ def one(args):
     with open(p, "w", encoding="utf-8") as fh:
         fh.write(src.replace(a, b))
     r = subprocess.run([sys.executable, "-P", "-m", "lane_center.net.tests.mutant", mod, p, "selftest"], capture_output=True, text=True)
-    return name, "killed" if r.returncode != 0 else "SURVIVED"
+    if r.returncode == 0:
+        return name, "SURVIVED"
+    if re.search(r"^AssertionError", r.stderr + r.stdout, re.M):                                # the selftest names the failure itself
+        return name, "killed"
+    return name, "CRASHED: " + (r.stderr.strip().splitlines() or ["no output"])[-1][:140]
 
 
 def run_mutants(workers=4):
@@ -113,6 +121,6 @@ def run_mutants(workers=4):
 if __name__ == "__main__":
     run_selftests()
     if len(sys.argv) < 2 or sys.argv[1] != "selftests":
-        left = run_mutants()
-        assert not left, f"mutants survived: {left}"
+        left = MU.unless_passed("test_lane_tokcache", len(MUTANTS), run_mutants)
+        assert not left, f"mutants survived or crashed: {left}"
     print("test_lane_tokcache ok")

@@ -1,6 +1,7 @@
 """Tests of the lane network as one module (`net/model/lane_net.py`: `LaneNet`, `live_tokens`, `pair_gate`) and of the data of its live token path (`net/prep/lane_live_data.py`).
 
-    python -P -m lane_center.net.tests.test_lane_net                                                   # the selftest, the real-data commands, then the hand mutants (about 15 minutes)
+    python -P -m lane_center.net.tests.test_lane_net                                                   # the selftest, the real-data commands, then the hand mutants (5 - 7 minutes in all, 2026-11-30; left out when the
+                                                                                                       # same sources killed them all before: `mutant.unless_passed`, MUTANTS_FRESH=1 runs them)
     python -P -m lane_center.net.tests.test_lane_net selftests                                         # the selftest and the real-data commands only
     python -P -m lane_center.net.tests.test_lane_net selftest                                          # no cache, no GPU (a toy `QGraph`)
     python -P -m lane_center.net.tests.test_lane_net check   [--split val] [--seed 0] [--n 20]         # the guards, the frame order and the checkpoint of the cache; node_targets against the maps of `lane_gt_data.QData`, bit for bit
@@ -47,6 +48,7 @@ from lane_center.net.model import qgraph as QG
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
 from lane_center.net.prep import qtargets as QT
+from lane_center.net.tests import mutant as MU
 
 NP_KEYS = ("pos", "dirv", "e_p", "flags_p", "s_p")                                                     # the float fields of `tokens_np` (what the read-out writer reads; plus cell and valid)
 STATS = ("n_gt", "n_gt_assigned", "n_links", "n_links_c", "gt_out", "n_nosrc", "n_reach", "n_pairs", "n_conflict", "n_valid", "n_deliv", "n_deliv_near", "n_gt_deliv_cov", "n_e50_in")      # per-frame counts of a label dict, as the cache stores them
@@ -1032,6 +1034,6 @@ if __name__ == "__main__":
     run_selftest()
     run_real()
     if len(sys.argv) < 2:
-        left = run_mutants()
+        left = MU.unless_passed("test_lane_net", len(MUTANTS), run_mutants)
         assert not left, f"mutants survived or crashed: {left}"
     print("test_lane_net ok")

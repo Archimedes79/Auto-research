@@ -1,13 +1,16 @@
 """Tests of the S4 joint trainer (`train/jlive_train.py`, E372) on the CPU: a toy `QGraph` as B' (a run folder with its model.pt, as the selftest of test_lane_net.py builds it), a small `JTokenHead` past the key-weight switch as the champion, frames whose GT tables are
 made of the toy's own tokens, K 64; no cache, no GPU.
 
-    python -P -m lane_center.net.tests.test_jlive_train            # the selftest, the real-data check (the E365 cache; skipped with the reason when it is missing), then the hand mutants of jlive_train.py ONE AT A TIME (a shared box): each must make the selftest fail
+    python -P -m lane_center.net.tests.test_jlive_train            # the selftest, the real-data check (the E365 cache; skipped with the reason when it is missing), then the hand mutants of jlive_train.py, four children at a time with
+                                                                   # one thread each (a shared box): each must make the selftest fail; left out when the same sources killed them all before (`mutant.unless_passed`, MUTANTS_FRESH=1 runs them)
     python -P -m lane_center.net.tests.test_jlive_train selftests  # the selftest and the real-data check only
 
 The rules by hand (the kill rules on records, AdamW's step against torch's, the shares on a known case); one step by hand in each arm (the loss as defined); 2-step runs through `train` in each arm (what moves and what does not, the per-group clip between two spy hooks,
 the logged numbers, the frames, model.pt read back, the export check); every kill; a step skipped by LabelOverflow = the run without it; the resume bit for bit and flagged, the roll-back flagged, every recipe key refused at a resume.
-A mutant = one textual change of jlive_train.py; the mutated copy is loaded in place of the file (`one <path>`); KILLED = the child failed with an AssertionError or a `Kill` (its last line is printed).
+A mutant = one textual change of jlive_train.py; the mutated copy is loaded in place of the file (`one <path>`); KILLED = the child failed with an AssertionError or a `Kill` (its last line is printed). An unmutated copy runs
+in a child beside the first mutants and must pass: else the launcher, not a mutant, would make the child fail (the mutants not started yet are then cancelled).
 """
+import concurrent.futures as cf
 import copy
 import json
 import math
@@ -29,7 +32,7 @@ from lane_center.net.tests import test_lane_net as TLN  # noqa: E402  (its toy G
 
 os.makedirs(BP.SCRATCH, exist_ok=True)                                                       # the temporary folders of the test live below the problem's scratch
 TRAIN = os.path.join(BP.ROOT, "training", "train", "jlive_train.py")
-ENV = dict(os.environ, OMP_NUM_THREADS="2", MKL_NUM_THREADS="2", CUDA_VISIBLE_DEVICES="")      # a shared box: 2 threads, one child at a time, no GPU
+ENV = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", CUDA_VISIBLE_DEVICES="")      # a shared box: one thread per child, four children at a time, no GPU
 SOFT = ["mnms", 1.75, 0.1]
 KT = 64                                                                                      # tokens per frame of the toy (the trainer's K = 512 is checked, then patched)
 
@@ -916,20 +919,29 @@ def real_check(train_path=TRAIN):
     print("real check ok: the B' run is the cache's checkpoint, the live loader's batches")
 
 
-def run_mutants():
+def one(args):
+    """the selftest of the copy of jlive_train.py with `a` replaced by `b` (a = None: the unmutated copy) in a child -> (name, result)"""
+    k, (name, a, b), src, tmp = args
+    if a is not None and src.count(a) != 1:
+        return name, f"NOT APPLIED ({src.count(a)} matches)"
+    p = os.path.join(tmp, f"m{k}.py")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write(src if a is None else src.replace(a, b))
+    r = subprocess.run([sys.executable, "-P", "-m", "lane_center.net.tests.test_jlive_train", "one", p], capture_output=True, text=True, env=ENV)
+    tail = ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:150]
+    return name, "SURVIVED" if r.returncode == 0 else ("killed" if tail.startswith(("AssertionError", "Kill", "jlive_train_under_test.Kill")) else "CRASHED: " + tail)
+
+
+def run_mutants(workers=4):
     left = []
-    with tempfile.TemporaryDirectory(dir=BP.SCRATCH) as tmp:
+    with tempfile.TemporaryDirectory(dir=BP.SCRATCH) as tmp, cf.ThreadPoolExecutor(workers) as ex:
         src = open(TRAIN, encoding="utf-8").read()
-        for k, (name, a, b) in enumerate(MUTANTS):
-            if src.count(a) != 1:
-                res = f"NOT APPLIED ({src.count(a)} matches)"
-            else:
-                p = os.path.join(tmp, f"m{k}.py")
-                with open(p, "w", encoding="utf-8") as fh:
-                    fh.write(src.replace(a, b))
-                r = subprocess.run([sys.executable, "-P", "-m", "lane_center.net.tests.test_jlive_train", "one", p], capture_output=True, text=True, env=ENV)
-                tail = ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1][:150]
-                res = "SURVIVED" if r.returncode == 0 else ("killed" if tail.startswith(("AssertionError", "Kill", "jlive_train_under_test.Kill")) else "CRASHED: " + tail)
+        results = ex.map(one, [("same", ("the unmutated copy", None, None), src, tmp)] + [(k, m, src, tmp) for k, m in enumerate(MUTANTS)])
+        name, res = next(results)
+        if res != "SURVIVED":
+            ex.shutdown(cancel_futures=True)                                                 # the mutants not started yet are not run
+            raise AssertionError(f"{name}: {res}: the launcher, not a mutant, makes the child fail")
+        for name, res in results:
             print(f"{res[:170]:<12} {name}", flush=True)
             if not res.startswith("killed"):
                 left.append(name)
@@ -944,6 +956,6 @@ if __name__ == "__main__":
     selftest()
     real_check()
     if len(sys.argv) < 2 or sys.argv[1] != "selftests":
-        left = run_mutants()
+        left = MU.unless_passed("test_jlive_train", len(MUTANTS), run_mutants)
         assert not left, f"mutants survived or crashed: {left}"
     print("test_jlive_train ok")
