@@ -17,7 +17,7 @@ its metrics: `PROBLEM.md`; the modules and the rules they obey: `DESIGN.md`; the
 | `experiments/` | one folder per experiment |
 
 **Road output (D199, off in the base config).** The network can put out a road-level graph per direction of travel beside the lanes, from the pyramid's
-4 m level (`DESIGN.md` R16; `net/model/road.py`). It is trained on a lane network that stays as it is, its ground truth the GT tool's road level
+2 m and 4 m levels (`DESIGN.md` R16; `net/model/road.py`). It is trained on a lane network that stays as it is, its ground truth the GT tool's road level
 (`python -m GtGenerator generate-road --rig lane_center`): a card sets `road.enabled` 1, and the road head is trained after stage 2 on the run's own
 network (stage 2's CONTROL stops it; kill rules do not read its phase logs). On a stored network, by hand only (no research step):
 `python -P -m lane_center.training.train.lane_train road <config>` with `road.base` set and a run name of its own (the base is never rewritten). Then

@@ -1,6 +1,6 @@
 {
  "title": "lane_center: the token champion, camera + radar BEV features -> lane-centre graph",
- "subtitle": "Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 4 m level.",
+ "subtitle": "Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 2 m and 4 m levels.",
  "root": "..",
  "kinds": {
   "input": {
@@ -504,14 +504,14 @@
   },
   {
    "id": "road",
-   "label": "Road head: pixel layer\n+ spline tracker\n(reads 4 m level)",
+   "label": "Road head: pixel layer\n+ spline tracker\n(reads 2 + 4 m levels)",
    "kind": "learned",
    "col": 2,
    "row": 1,
    "code": [
     "net/model/road.py::RoadHead"
    ],
-   "note": "D199: the road-level graph per direction of travel from the 4 m decoder level of the same pyramid; frozen for the lanes, trained on its own on a lane network that stays as it is",
+   "note": "D199: the road-level graph per direction of travel from the 2 m and 4 m decoder levels of the same pyramid; frozen for the lanes, trained on its own on a lane network that stays as it is",
    "sub": "road.py"
   },
   {
@@ -737,7 +737,7 @@
   {
    "from": "pyr",
    "to": "road",
-   "label": "4 m"
+   "label": "2 + 4 m"
   },
   {
    "from": "road",

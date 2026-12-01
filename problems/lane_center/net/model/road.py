@@ -1,5 +1,5 @@
-"""The road head: the road-level graph (one line per direction of travel), read from the coarse levels of the SAME pyramid the lane head reads at 0.5 - 2 m
-(DESIGN.md R16, D199). The lanes are untouched by it.
+"""The road head: the road-level graph (one line per direction of travel), read from coarse levels of the SAME pyramid the lane head reads at 0.5 - 2 m,
+in the base config 2 and 4 m (DESIGN.md R16, D199). The lanes are untouched by it.
 
     head = RoadHead(levels=(4.0,))                      # of_args(road_args) for a checkpoint
     maps, feat = head(P)                                # P = PyramidHead(x): maps (B, OUT, 100, 100) at 1 m, feat (B, NF, 100, 100)

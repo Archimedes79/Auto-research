@@ -142,6 +142,7 @@
   "enabled": 0,
   "base": null,
   "levels": [
+   2.0,
    4.0
   ],
   "steps": [

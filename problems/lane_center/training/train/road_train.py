@@ -1,7 +1,7 @@
 """Training of the road head (D199) on a lane network that stays as it is: its pyramid is frozen, the lane head is not touched, so the lanes of the written
 network are the base's bit for bit.
 
-    python -P -m lane_center.training.train.road_train --name <run>/road --base runs/<lane run>/model.pt --levels 4 --steps 6000 7000 5500 --out <model.pt>
+    python -P -m lane_center.training.train.road_train --name <run>/road --base runs/<lane run>/model.pt --levels 2 4 --steps 6000 7000 5500 --out <model.pt>
 
 Three phases, each a fit of its own below <name> (`trainer.fit`: checkpoint and resume): `pixel` the pixel layer alone (`loss_road.pixel_loss`), `tracker`
 the tracker on the frozen pixel layer (the roll-out grows from 3 to 12 steps in the first third of the phase), `joint` both together (the tracker's loss
@@ -51,7 +51,7 @@ def parse(argv):
     p.add_argument("--name", required=True, help="the folder of the phases below the run root")
     p.add_argument("--base", required=True, help="the lane network's model.pt (runs/... is below the run root)")
     p.add_argument("--out", required=True, help="the model.pt to write: the base with the road head")
-    p.add_argument("--levels", type=float, nargs="+", default=[4.0])
+    p.add_argument("--levels", type=float, nargs="+", default=[2.0, 4.0])
     p.add_argument("--steps", type=int, nargs=3, default=[6000, 7000, 5500])
     p.add_argument("--bs", type=int, default=16)
     p.add_argument("--workers", type=int, default=6)
