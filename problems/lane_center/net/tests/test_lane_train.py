@@ -110,7 +110,8 @@ def test_keys():
         assert keys == want, (f"{stage}: options of the trainer without a key of base.json {sorted(want - keys)}, keys without an option "
                               f"{sorted(keys - want)}")
     want = set(vars(QGT.parse_args(["--name", "x"]))) - set(RUN_GIVES) - set(STAGE0_GIVES) - {"soft_nms"}       # soft_nms: made from soft_nms_mnms
-    assert set(BASE["stage0"]) == {"enabled"} | set(LT.STAGE0), sorted(BASE["stage0"])
+    assert set(BASE["stage0"]) == {"enabled", "e271_from"} | set(LT.STAGE0), sorted(BASE["stage0"])
+    assert BASE["stage0"]["e271_from"] is None and "stage0.e271_from" in BASE["_weights_from"], "e271_from: off in the base config, named as a source of weights"
     for part in LT.STAGE0:
         assert set(BASE["stage0"][part]) == want, f"stage0.{part}: options of qgraph_train without a key {sorted(want - set(BASE['stage0'][part]))}, keys without one {sorted(set(BASE['stage0'][part]) - want)}"
 
@@ -135,6 +136,53 @@ def test_stage0_tokens():
             refused(lambda: LT.main([stage, p]), "enabled is 0")
 
 
+def test_stage0_labels():
+    """PLAN_split_spline P7: the run's labels (gt_splits, gt_table) reach the parts of stage 0 after the E271 head, which reads the old graph GT; stage0.e271_from
+    names a finished E271 head that replaces the run's own first part; a run with labels of its own needs its token cache, and no longer refuses a stage 0"""
+    top = dict(tokens=dict(BASE["tokens"], enabled=1))
+    cfg = dict(cfg_of(), stage0=dict(BASE["stage0"], enabled=1), **top)
+    plain = {p: LT.stage0_args(cfg, p) for p in LT.STAGE0}
+    assert not any("--gt-splits" in a or "--gt-table" in a for a in plain.values()), "a run on the stored GT passes no labels to stage 0"
+    assert LT.e271_from(cfg) is None and LT.e271_head(cfg) == "runs/E1.a_s1/stage0/e271/model.pt"
+    own = dict(cfg, gt_splits="parting", gt_table="refined")
+    got = {p: LT.stage0_args(own, p) for p in LT.STAGE0}
+    assert "--gt-splits" not in got["e271"] and "--gt-table" not in got["e271"], "the grid head reads the old graph GT: no labels"
+    for p in ("e273", "e292"):
+        a = vars(QGT.parse_args(got[p]))
+        assert (a["gt_splits"], a["gt_table"]) == ("parting", "refined"), (p, a)
+        assert got[p][got[p].index("--gt-splits") + 1] == "parting" and got[p][got[p].index("--gt-table") + 1] == "refined"
+    assert vars(QGT.parse_args(LT.stage0_args(dict(own, gt_splits=None), "e273")))["gt_splits"] == "joint", "the refined table alone: the splits as stored"
+    from_stored = dict(own, stage0=dict(own["stage0"], e271_from="runs/e271_a_s{seed}"))
+    assert LT.e271_from(from_stored) == "runs/e271_a_s1" and LT.e271_head(from_stored) == "runs/e271_a_s1/model.pt"
+    for p in ("e273", "e292"):
+        a = LT.stage0_args(from_stored, p)
+        assert a[a.index("--head") + 1] == "runs/e271_a_s1/model.pt", (p, a)
+    assert LT.stage0_args(from_stored, "e292")[LT.stage0_args(from_stored, "e292").index("--resume-from") + 1] == "runs/E1.a_s1/stage0/e273/model.pt"
+    # a run with labels of its own still needs its own cache and stage 1
+    refused(lambda: LT.stage0_args(dict(own, tokens=dict(BASE["tokens"], enabled=0)), "e273"), "tokens.enabled")
+    refused(lambda: LT.stage0_args(dict(own, from_run="E0.x_s0"), "e273"), "another GT")
+    # the step: the first part is skipped for e271_from, its head must be there
+    trained = []
+    keep = BP.RUNS, QGT.main
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            def fake(argv, step_dir):
+                trained.append(argv[argv.index("--name") + 1])
+                folder = os.path.join(tmp, argv[argv.index("--name") + 1])
+                os.makedirs(folder, exist_ok=True)
+                for f in ("model.pt", ".done"):
+                    open(os.path.join(folder, f), "w").close()
+            BP.RUNS, QGT.main = tmp, fake
+            cfg_p = os.path.join(tmp, "c.json")
+            json.dump(dict(from_stored, name="E1.a_s1", out_root=tmp, stage0=dict(from_stored["stage0"], e271_from="runs/head_s{seed}")), open(cfg_p, "w", encoding="utf-8"))
+            refused(lambda: LT.main(["stage0", cfg_p]), "no runs/head_s1/model.pt")
+            os.makedirs(os.path.join(tmp, "head_s1"))
+            open(os.path.join(tmp, "head_s1", "model.pt"), "w").close()
+            assert LT.main(["stage0", cfg_p]) == 0 and trained == ["E1.a_s1/stage0/e273", "E1.a_s1/stage0/e292"], trained
+        finally:
+            BP.RUNS, QGT.main = keep
+
+
 def test_recipe():
     run = os.path.join(BP.RUNS, REF)
     if not os.path.isdir(run):
@@ -156,5 +204,7 @@ if __name__ == "__main__":
     test_from_run()
     test_keys()
     test_stage0_tokens()
-    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run; keys = options; stage 0 = the recipes of B', tokens; "
+    test_stage0_labels()
+    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run; keys = options; stage 0 = the recipes of B', tokens, "
+          "the labels and the E271 head of a run; "
           + ("the recipe of " + REF if test_recipe() else "NO recipe check"))

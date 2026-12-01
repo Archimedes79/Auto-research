@@ -15,6 +15,11 @@ polygons are grown by `dilate` = 2 m (the owner: slightly enlarged; the GT itsel
 `piece_road`).
 `collate` stacks the fixed arrays and pads the variable ones (links with -1, g05 with 1e4, the map to the largest K / T of the batch, with masks `kmask`,
 `tmask`). Run the self-test: python -P -m lane_center.net.prep.lane_gt_data
+LABELS OF ITS OWN (D188, D198, PLAN_split_spline P7): `QData(splits="parting")` reads the GT tool's parted lane graphs (`GtGenerator.load_parted_lane`: splits and
+merges where two branches are 0.5 m apart), `QData(table="refined")` gives the stored graph the refined node table too (the parted one always has it). The
+node table is then made from `lane_table.events_apart` (events of different lanes in cells of their own) and its handle scales fitted on the fine grid
+(`lane_table.fit_scales`), exactly as the token cache does it (`lane_tok_data.frame_table`); the pixel targets and the simulated map come from the graph
+itself. These labels do not read the fitted scales' file (`build_scales` is the stored GT's, with the old table).
 """
 import json
 import os
@@ -27,7 +32,9 @@ import GtGenerator  # the ground truth: its public interface only
 from lane_center.training import bflc_paths as BP
 from lane_center.net.prep import map_sim as MS
 from lane_center.net.prep import frames as FR
+from lane_center.net.prep import lane_table as LTB
 from lane_center.net.prep import qtargets as QT
+from lane_center.net.prep.errors import LaneError
 
 BOX = 48.0
 
@@ -74,22 +81,27 @@ def build_scales(workers=6, log=print):
 
 
 class QData(torch.utils.data.Dataset):
-    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=2.0, map_seed=None, held=True):
+    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=2.0, map_seed=None, held=True, splits="joint", table=None):
         """map_seed (map_mode train): None = the simulated map of an item from OS entropy; a number = the item is asked as (key, i) and its map is drawn from
         RandomState([map_seed, key, i]) (the stage-0 trainer: map_seed from the seed and the phase, key = the step), so a run and its resume see the same
-        maps"""
+        maps. splits ("joint" | "parting") and table (None | "refined"): the labels (module docstring)"""
+        if splits not in ("joint", "parting"):
+            raise LaneError(f"gt splits {splits!r}: 'joint' or 'parting'")
+        if table not in (None, "refined"):
+            raise LaneError(f"gt table {table!r}: None or 'refined'")
+        self.splits, self.refined = splits, splits != "joint" or table == "refined"
         self.bd = FR.Frames(split, ks=ks)
         self.map_mode, self.pixels, self.dilate, self.map_seed = map_mode, pixels, dilate, map_seed
         part = "train" if split == "train" else "val"
         self.tokens = json.load(open(f"{FR.D}/feats/{part}_tokens.json"))
         ks_all = [int(k) for k in self.bd.ks]
-        stored = GtGenerator.lane_tokens() if held else None
+        stored = (GtGenerator.lane_tokens() if splits == "joint" else GtGenerator.parted_lane_tokens()) if held else None
         self.ks = ks_all if stored is None else [k for k in ks_all if self.tokens[int(self.bd.rows[k])] in stored]
         self.missing = len(ks_all) - len(self.ks)
         if strict and self.missing:
-            raise FileNotFoundError(f"{self.missing} of {len(ks_all)} frames have no stored lane GT (store {GtGenerator.lane_signature()})")
+            raise FileNotFoundError(f"{self.missing} of {len(ks_all)} frames have no stored {'parted ' if splits != 'joint' else ''}lane GT (store {GtGenerator.lane_signature()})")
         self.mm = None
-        self.scales = load_scales()                                      # {token: lk_scale} of this GT and this qtargets.py, or {} (computed per item)
+        self.scales = {} if self.refined else load_scales()              # {token: lk_scale} of this GT and this qtargets.py, or {} (computed per item)
 
     def __len__(self):
         return len(self.ks)
@@ -107,11 +119,11 @@ class QData(torch.utils.data.Dataset):
         token = self.tokens[row]
         x = np.concatenate([np.asarray(m[row], np.float32) for m in self.mm], 0)
         x = ((x - self.bd.mean[:39, None, None]) / self.bd.std[:39, None, None]).astype(np.float16)
-        g = GtGenerator.load_lane(token)
-        nt = QT.node_table(g)
+        g = GtGenerator.load_lane(token) if self.splits == "joint" else GtGenerator.load_parted_lane(token)
+        nt = QT.node_table(LTB.events_apart(g, QT.RES)[0] if self.refined else g)                      # the same pieces: only events move
         t = QT.grid_targets(nt)
         lk, lk_long = QT.link_array(nt)
-        lk_scale = self.scales[token] if token in self.scales else QT.fit_long_scales(nt).astype(np.float32)
+        lk_scale = (LTB.fit_scales(nt) if self.refined else self.scales[token] if token in self.scales else QT.fit_long_scales(nt)).astype(np.float32)
         rng = (np.random.RandomState() if self.map_seed is None else np.random.RandomState([self.map_seed, key, i])) if self.map_mode == "train" else None
         mp = MS.make_map(g, self.map_mode, rng=rng, token=token)
         out = dict(x=torch.from_numpy(x), row=row, k=k, token=token, lk=torch.from_numpy(lk), lk_long=torch.from_numpy(lk_long),

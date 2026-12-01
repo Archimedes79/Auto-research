@@ -25,7 +25,9 @@ seed, the phase and the step; after a roll-back of the loss guard the batches ru
 frames of the first pass). A folder that holds another recipe is refused, also a finished one.
 Gates: after every phase on 150 VAL frames; a failed gate of a phase in `--gate-phases` (default every phase; an empty list: none) ends the stage with exit
 code 3 (GATE_EXIT) and no model.pt. `--smoke`: 20 steps per phase, 8 VAL frames, gates only reported. TRAIN frames: `lane_gt_data.QData("train")` (phase 1:
-`grid_data.GridData("train")`), VAL for the gates, TEST never. Test: net/tests/test_qgraph_train.py"""
+`grid_data.GridData("train")`), VAL for the gates, TEST never. `--gt-splits parting` / `--gt-table refined` (D188, D198, PLAN_split_spline P7) give the TRAIN frames of
+phases 2 - 9 the parted lane GT and / or the refined node table (`lane_gt_data.QData(splits=, table=)`); the gates keep the stored VAL GT, so their
+numbers compare between arms. Test: net/tests/test_qgraph_train.py"""
 import argparse
 import json
 import os
@@ -50,7 +52,7 @@ LR = {1: 1e-3, 2: 1e-3, 3: 1e-3, 4: 1e-3, 5: 5e-4, 6: 1e-3, 7: 2e-4, 9: 2e-4}
 CKPT_EVERY = {1: 400}                                                       # the other phases: 500
 GATE_EXIT = 3                                                               # the exit code of a failed gate
 # what makes the weights (the gates may change on a resume)
-RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos")
+RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos", "gt_splits", "gt_table")
 
 
 def parse_args(argv=None):
@@ -75,6 +77,11 @@ def parse_args(argv=None):
     ap.add_argument("--pos", default="l1", choices=GL.POS,
                     help="D175: what the position terms of the grid head, the pixel map and the node head measure: 'l1' the offset to the GT point, 'lateral' the "
                          "distance across the GT line (event nodes keep their point); the node gate then reads the error across the line")
+    ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits",
+                    help="D188: the lane GT the phases 2 - 9 train on: 'joint' as stored, 'parting' the GT tool's parted one (splits and merges where two branches are "
+                         "0.5 m apart); the gates keep the stored VAL GT")
+    ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table",
+                    help="D198: 'refined' gives the stored GT the refined node table too (the parted GT always has it); see lane_gt_data")
     ap.add_argument("--smoke", action="store_true", help="20 steps per phase, 8 VAL frames, gates only reported")
     a = ap.parse_args(argv)
     a.steps = [20] * len(a.phases) if a.smoke else (a.steps or [STEPS[k] for k in a.phases])
@@ -82,8 +89,10 @@ def parse_args(argv=None):
         raise LaneError(f"--steps {a.steps}: one value per phase of --phases {a.phases}, each phase once")
     if not (set(a.phases) <= set(STEPS) and (a.phases == [1] or 1 not in a.phases)):
         raise LaneError(f"--phases {a.phases}: of {sorted(STEPS)}; phase 1 (the E271 grid head, another network) alone")
+    if a.phases == [1] and (a.gt_splits != "joint" or a.gt_table):
+        raise LaneError("--gt-splits / --gt-table: phase 1 (the E271 grid head) reads the old graph GT of B123, not the lane GT")
     a.head = a.head or f"runs/e271_a_s{a.seed}/model.pt"
-    a.soft_nms = ["mnms"] + [float(v) for v in a.soft_nms_mnms] if a.soft_nms_mnms else None
+    a.soft_nms =["mnms"] + [float(v) for v in a.soft_nms_mnms] if a.soft_nms_mnms else None
     return a
 
 
@@ -132,7 +141,8 @@ def check_start(args, folder):
     """before anything is written: a folder that already holds a part (also a finished one) is only RESUMED (the same recipe), never another one's"""
     p = os.path.join(folder, "recipe.json")
     if os.path.exists(p):
-        old = {"pos": "l1", **json.load(open(p, encoding="utf-8"))}                  # a recipe written before D175 has no pos: the L1
+        # a recipe written before D175 has no pos (the L1), one before D188 / D198 no labels of its own
+        old = {"pos": "l1", "gt_splits": "joint", "gt_table": None, **json.load(open(p, encoding="utf-8"))}
         if old != {k: args[k] for k in RECIPE}:
             raise LaneError(f"{folder} holds another recipe ({old}): use another --name")
 
@@ -201,10 +211,12 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
     gate_n, fit_n = gate_n or (8 if a.smoke else 150), fit_n or (16 if a.smoke else QGt.FIT_FRAMES)
     workers = a.workers if workers is None else workers
     model, what = build(a)
-    if a.phases != [1] and not a.smoke:
-        LD.build_scales(6, part.log)                       # once per GT and qtargets.py: the items then read the fitted scales
-    ds = GD.GridData("train") if a.phases == [1] else LD.QData("train", map_mode="train", map_seed=0)
-    part.log(f"stage 0 {a.name}: {what}; train frames {len(ds)}" + (f" (missing lane GT: {ds.missing})" if hasattr(ds, "missing") else "") + f", seed {a.seed}")
+    own_labels = a.gt_splits != "joint" or a.gt_table is not None
+    if a.phases != [1] and not a.smoke and not own_labels:
+        LD.build_scales(6, part.log)                       # once per GT and qtargets.py: the items then read the fitted scales (the stored GT's, with the old table)
+    ds = GD.GridData("train") if a.phases == [1] else LD.QData("train", map_mode="train", map_seed=0, splits=a.gt_splits, table=a.gt_table)
+    part.log(f"stage 0 {a.name}: {what}; train frames {len(ds)}" + (f" (missing lane GT: {ds.missing})" if hasattr(ds, "missing") else "") + f", seed {a.seed}"
+             + (f", labels of their own: splits {a.gt_splits}, table {a.gt_table or 'as the GT has it'} (the gates read the stored VAL GT)" if own_labels else ""))
     name = os.path.basename(os.path.normpath(a.name))
     gate = lambda k, log: QGt.gate(model.to(dev), k, BP.resolve(a.head), gate_n, a.gate_node_prec, a.gate_node_rec, log, workers, fit_n, pos=a.pos)  # noqa: E731
     for k, sk in zip(a.phases, a.steps):

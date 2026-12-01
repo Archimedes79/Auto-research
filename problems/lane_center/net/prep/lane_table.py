@@ -9,7 +9,7 @@ piece, forward for one that starts it; an event that names no piece of its own t
 cut of the window, at most WINDOW_MAX = 6 m); where there is none it stays and merges as before (counted). Splits and merges are placed first and so keep their
 point, then entries and exits, then ends and window points.
 The handle scales of the long links are fitted on 13 x 13 values between 0.05 and 1.25 (the head's range), with the measure of `qtargets.fit_long_scales`.
-Both live here and not in `qtargets.py`, which is part of the evaluator. Used by `lane_tok_data.frame_table(g, res, refined=True)`. Test: net/tests/test_lane_table.py"""
+Both live here and not in `qtargets.py`, which is part of the evaluator. Used by `lane_tok_data.frame_table(g, res, refined=True)` (token cache, stage 1, stage 2) and `lane_gt_data.QData` (stage 0). Test: net/tests/test_lane_table.py"""
 import numpy as np
 from scipy.spatial import cKDTree
 

@@ -239,7 +239,7 @@ def test_config():
     assert "--gt-splits" not in LT.stage_args(cfg, "stage1") and "--gt-splits" not in LT.stage_args(dict(cfg, gt_splits=None), "stage2")
     for stage in ("stage1", "stage2"):
         for change, why in ((dict(tokens=dict(enabled=0)), "tokens.enabled"), (dict(from_run="E0.x_s0"), "another GT"),
-                            (dict(stage2=dict(head_run="e373_cb_s0", steps=1)), "another GT"), (dict(stage0=dict(enabled=1)), "stage 0")):
+                            (dict(stage2=dict(head_run="e373_cb_s0", steps=1)), "another GT")):
             try:
                 LT.stage_args(dict(cfg, **change), stage)
             except SystemExit as e:
@@ -251,7 +251,11 @@ def test_config():
     a = LT.stage_args(r, "stage2")
     assert a[a.index("--gt-table") + 1] == "refined" and "--gt-splits" not in a, a
     assert "--gt-table" not in LT.stage_args(r, "stage1") and "--gt-table" not in LT.stage_args(cfg, "stage2")
-    for change, why in ((dict(tokens=dict(enabled=0)), "tokens.enabled"), (dict(from_run="E0.x_s0"), "another GT"), (dict(stage0=dict(enabled=1)), "stage 0")):
+    # PLAN_split_spline P7: a run with its own stage 0 is no longer refused (stage 0 learns the same labels: test_qgraph_train)
+    for stage in ("stage1", "stage2"):
+        LT.stage_args(dict(cfg, stage0=dict(enabled=1)), stage)
+        LT.stage_args(dict(r, stage0=dict(enabled=1)), stage)
+    for change, why in ((dict(tokens=dict(enabled=0)), "tokens.enabled"), (dict(from_run="E0.x_s0"), "another GT")):
         try:
             LT.stage_args(dict(r, **change), "stage2")
         except SystemExit as e:
