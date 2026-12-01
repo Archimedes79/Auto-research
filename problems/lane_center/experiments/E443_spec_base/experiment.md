@@ -140,4 +140,46 @@ assignment no better than the geometry re-tuned. The start of this experiment is
   on both (`champ`: stored for E441.curves); `research compare` per seed. TEST is not touched.
 
 ## Conclusion
-After `research judge`.
+2026-12-01, VAL (873 frames, 22 scenes), 2 seeds; verdict `cea1a7bb`. **Both arms TIE, no guard broken; by the card's rule the candidate is
+`e2e`.** Nothing is adopted yet: the champion review (D171) and the time per frame and peak memory on an idle GPU (R3) are open.
+
+**Validity.** Parity of `spec` at step 100: `head`, `b_loss` and `curve` within 0.0003 of E441.curves on both seeds. All four runs: skipped 0,
+rollbacks 0, not resumed; `clip_head` 1.0 on every logged row. Before the start the assignment labels were made faster with bit-equal labels
+(D189, `950b3602`): 0.60 to 0.48 s per step in the check; the runs' stage 2 took 0.41 - 0.44 s per step (1225 - 1323 s).
+
+**Graph** (judge, pooled seeds, against `champ`): `spec` topo F1 +0.0000 (interval -0.0003 to +0.0004), `e2e` +0.0009 (-0.0002 to +0.0023);
+junction F1 champ 0.3123, spec 0.3128, e2e 0.3104. `research compare`, `e2e` minus `spec`: +0.0010 (-0.0009 to +0.0034) and +0.0009 (0.0000 to
++0.0019).
+
+**The six centre-line measures** (means over both seeds; margin 0.003 or 0.003 m for each): `e2e` has no centre-line cost.
+
+| measure | champ | spec | e2e |
+|---|---|---|---|
+| topo F1 | 0.7047 | 0.7047 | 0.7057 |
+| F1@0.5 | 0.6850 | 0.6849 | 0.6863 |
+| F1@1.0 | 0.8555 | 0.8554 | 0.8562 |
+| lanes found | 0.7166 | 0.7165 | 0.7183 |
+| across the line, delivered nodes (m) | 0.2102 | 0.2101 | 0.2108 |
+| across the line, delivered curves (m) | 0.2288 | 0.2288 | 0.2294 |
+
+**Assignment** (`assign_eval`; lane accuracy learned / geometric / tuned, dustbin of the learned with the geometric assigner's in brackets):
+
+| run | lane accuracy | dustbin recall | dustbin precision |
+|---|---|---|---|
+| spec_s0 | 0.9507 / 0.9528 / 0.9554 | 0.721 (0.640) | 0.924 (0.949) |
+| spec_s1 | 0.9520 / 0.9535 / 0.9562 | 0.723 (0.642) | 0.926 (0.949) |
+| e2e_s0 | 0.9519 / 0.9532 / 0.9560 | 0.732 (0.641) | 0.925 (0.950) |
+| e2e_s1 | 0.9535 / 0.9533 / 0.9558 | 0.733 (0.643) | 0.930 (0.948) |
+
+**The learned term earns nothing:** learned minus tuned is -0.0023 to -0.0047 on lane accuracy, and the tuned geometry's dustbin recall (0.736 -
+0.742) is above the learned one's. What the learned assignment gains over the geometric assigner (dustbin recall) the three re-tuned numbers of
+the geometry give as well.
+
+**Node types** (`node_types.py`): every type's recall and precision within 0.02 of the champion's same seed, both arms. Node head across the
+line, `spec`: 0.2327 / 0.2299 m (E441.curves 0.2327 / 0.2300).
+
+**Prediction:** every band of "Prediction and what would refute it" holds for both arms; nothing refuting was found. The map's gradient (`e2e`)
+cost the centre lines nothing measurable and did not clearly help them either.
+
+**Candidate.** Both arms meet D184's numeric conditions and `e2e` has no centre-line cost, so the candidate is `e2e` ('How the verdict is
+read', row "both meet them").
