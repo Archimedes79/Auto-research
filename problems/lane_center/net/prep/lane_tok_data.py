@@ -23,6 +23,7 @@ import torch
 from lane_center.training import bflc_paths as BP  # where code, data and runs are
 import GtGenerator  # the ground truth: its public interface only
 from lane_center.net.prep import lane_gt_data as LD
+from lane_center.net.prep import lane_parting as LPT
 from lane_center.net.prep import qtargets as QT
 from lane_center.net.prep.errors import LaneError
 
@@ -69,7 +70,11 @@ class TokData(torch.utils.data.Dataset):
     table cache): every frame of the split, VAL still exactly data/splits.json['val'] (the predict step; the rows of TRAIN are still counted on
     graph_gt_train.pkl, `frames.Frames`)"""
 
-    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True):
+    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint"):
+        """splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (`lane_parting.parted` applied before the table)"""
+        if splits not in LPT.SPLITS:
+            raise LaneError(f"gt splits {splits!r}: one of {LPT.SPLITS}")
+        self.splits = splits
         if split not in ("train", "val"):
             raise LaneError(f"split {split!r}: the token data are train and val")
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
@@ -82,7 +87,8 @@ class TokData(torch.utils.data.Dataset):
             want = [int(r) for r in json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["val"]]
             if not (self.qd.missing == 0 and len(want) == 873 and self.rows == want):
                 raise LaneError(f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)")
-        self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}", split)
+        variant = "" if splits == "joint" else f"_{splits}{LPT.VERSION}"
+        self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}{variant}", split)
         if self.dir:
             os.makedirs(self.dir, exist_ok=True)
 
@@ -97,7 +103,8 @@ class TokData(torch.utils.data.Dataset):
             if not np.array_equal(t["cell"], np.clip(np.floor((t["pos"] + QT.HALF) / self.res), 0, round(2 * QT.HALF / self.res) - 1)):
                 raise LaneError(f"{path} is not a table of the {self.res} m lattice")
             return t
-        t = frame_table(GtGenerator.load_lane(self.tokens[i]), self.res)
+        g = GtGenerator.load_lane(self.tokens[i])
+        t = frame_table(g if self.splits == "joint" else LPT.parted(g)[0], self.res)
         if path:
             _save(path, t)
         return t
