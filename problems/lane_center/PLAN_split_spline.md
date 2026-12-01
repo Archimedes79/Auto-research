@@ -30,7 +30,7 @@ curves only (D182); a split or merge lies where two branches are 0.5 m apart, in
   decisions would add four times as many as perfect handle lengths.
 - **Smoothness has a tested lever:** a position layer (E424, `jtoken.refine_positions`, off) cut the heading error by 1.3 degrees and added 0.01 F1@0.5
   at about 6 ms, on an older champion; a scratch fit over links up to 6 m: 8.9 -> 8.0 degrees (55 TRAIN frames, rule-made links). Terms over longer
-  links made it worse (topo F1 0.849 -> 0.800).
+  links made it worse (topo F1 0.849 -> 0.800). On the champion of D182 the lever is largely gone (checked 2026-12-01, 3.4).
 - **Tried before, with little result:** reading the line map along every pair's cubic into the wiring (E432: TIE, +4.5 ms); learned handle lengths
   per pair in the older chain (E303: TIE). Training behind fixed output layers made the wiring worse (E425: CUT).
 
@@ -114,11 +114,37 @@ Per token a softmax over its successors and `none`, short (chord up to 8 m) and 
 most 130 degrees (driving direction); `p_none` classifies a false node away with all its links. Drawn straight this is the owner's first graph.
 Its weakness is the second branch of a fork (section 1): the work is in the loss, not in the structure (P1, P2).
 
-### 3.4 Smoothness (P3)
+### 3.4 Smoothness (P3): checked, not built
 
-A fixed, differentiable layer after the read-out: positions (and headings) of linked nodes moved by one small solve that penalises changes of
-curvature along links up to 6 m, none over longer ones. The layer `refine_positions` is the tested starting point; it must become cheap (6 ms as
-built). Used at the output only, not behind the loss (E425).
+The idea: a fixed, differentiable layer after the read-out that moves positions (and headings) of linked nodes by one small solve penalising
+changes of curvature along links up to 6 m, none over longer ones, used at the output only (E425).
+
+Checked on 2026-12-01 on stored predictions (scratch, no record): champion dumps of E445, parted score GT, every second VAL scene (half A, seed
+0; the other half B, seed 1). Heading error in degrees; cost of the numpy code per frame.
+
+| variant on the delivered graph | A | B | cost |
+|---|---|---|---|
+| none | 6.84 | 11.14 | |
+| two arc steps (the geometry of E424) on delivered links up to 6 m | 6.56 | 10.83 | 0.4 ms |
+| global linear solve over the same links, strength 4 | 6.42 | 10.67 | 4.4 - 5.3 ms |
+| headings re-estimated from the links | 6.99 - 7.39 | | |
+| oracle: node positions on the GT lanes | 5.92 | | |
+| oracle: positions and headings | 4.36 | 7.89 | |
+
+No variant reaches the gate (0.5 degrees at no more than 3 ms; best 0.43 / 0.47 at 4.4 - 5.3 ms), the arc and solve variants move F1 at 0.5 m by
+at most 0.001, and perfect node positions would give 0.9. The geometry that gave 1.3 degrees on the champion of 2026-11-28 (E424: offset gain 1.2
+and one arc step; here on the delivered links, with hard instead of soft weights) gives 0.07 (hypothesis: the curve loss of D182 took that gain).
+
+Where the measure comes from (A, seed 0):
+
+- 3.1 % of the delivered length differs by more than 45 degrees from the nearest GT segment and carries 50 % of the error; without it the error is
+  3.53 degrees. For 43 % of that length a GT segment at most 0.75 m farther runs within 15 degrees (crossings: the measure takes the crossing
+  lane), for 51 % none within 45 degrees.
+- Long links carry 63 % of the error. Of 5455 delivered long links 71 % connect ends the GT connects and stay within 1 m of the lanes, 11 %
+  connect right and leave the lanes (24 % of the long links' error), 13 % join ends the GT does not connect (27 %), 6 % have an end on no lane
+  running its way (11 %); the rest of the long links' error (38 %) sits on the first group.
+
+So smoothness is a matter of the junction links, their connection (P2, link validity) and their shape (P5), not of the node positions.
 
 ### 3.5 The spline from above: the curve refiner (P5, P6)
 
@@ -221,7 +247,7 @@ One change per card, code default off with tests, two seeds, the judge. Stage 1 
 | P0 | `lane_parting.py` + tests; score GT tool and the granted change; `split_eval.py`; the champion re-scored; re-measured: both branches delivered, joined pairs by number of exits, parting; coverage of GT long successors by the `T` strongest | no | the transform runs on all TRAIN / VAL frames with counted exceptions | 2 - 3 |
 | P1 | new labels: token cache, stage 1, stage 2 | yes | section 6; `entry`, `fork`, `merge` right more often | 2 |
 | P2 | every GT successor of a fork, in stage 1 and 2 | yes | both branches delivered clearly above P1; section 6 | 2 |
-| P3 | smoothing layer over short links: first on stored predictions (CPU), then cheap | first no | heading error at least 0.5 degrees lower at <= +3 ms | 2 |
+| P3 | smoothing layer over short links: first on stored predictions (CPU), then cheap. **Checked 2026-12-01: gate missed, not built (3.4)** | first no | heading error at least 0.5 degrees lower at <= +3 ms | 2 |
 | P4 | the own-branch curve loss | yes | splits (3 m) and junctions better | 1 - 2 |
 | P5 | refiner V1 | yes | the ladder after P2 shows shape matters; splits better; section 6 | 3 |
 | P6 | support points (V2), fit (V3) | yes | oracle headroom >= 0.01 topo F1 | 3 |
