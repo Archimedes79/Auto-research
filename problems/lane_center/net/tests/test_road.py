@@ -1,6 +1,7 @@
 """Spec test of the road output (D199): the road head's modules (their self-tests), the lanes unchanged by it (bit for bit), its checkpoint, the three
-training phases on made-up frames (the lane network stays as the base holds it, a finished phase is not run again, changed inputs and the base as the
-output are refused, a stop and a resume), the data set and the evaluation on made-up frames, the measures on known graphs and the entry `lane_train road`. CPU, about a minute, no data, nothing outside a temporary folder.
+training phases on made-up frames (the lane network stays as the base holds it, a finished phase is not run again, changed inputs and the base as
+the output are refused, a stop and a resume), the data set and the evaluation on made-up frames, the measures on known graphs and the entry
+`lane_train road`. CPU, about a minute, no data, nothing outside a temporary folder.
     python -P -m lane_center.net.tests.test_road
 """
 import json
