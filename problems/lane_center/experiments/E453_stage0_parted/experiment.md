@@ -1,0 +1,79 @@
+# E453 P7, the stage-0 part: the chain from the lane head B' on the parted GT against the same chain on the stored splits, both with the refined table
+
+The card is the json block below: `research check <problem> E453` checks it, `research start` freezes it in the snapshot. What the runs do,
+how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
+
+```json card
+{
+ "id": "E453",
+ "title": "P7, the stage-0 part: the chain from the lane head B' on the parted GT against the same chain on the stored splits, both with the refined table",
+ "question": "on VAL against the parted score GT: when the lane head B' (stage 0: E273 phases 2 - 7, E292 phases 3 4 5 6 9, from the stored E271 grid head) is trained on the parted lane GT with the refined table, and the token cache, stage 1 and stage 2 on the same labels, does that chain beat the same chain on the stored splits with the refined table? (E452, with the stored B', which had learned the stored GT: the parted splits lost 0.022 topo F1)",
+ "hypothesis": "E452 found where the loss is not and where it may be (token cache manifests of the two seed 0 runs; seed 1 gives the same picture). The allowed-pair gate is not it: GT links reachable in the gate 0.981 / 0.981 on VAL (table / refined). The frozen B' is part of it: its node recall at the matching radius is 0.860 / 0.846 on VAL (0.923 / 0.901 TRAIN), the GT links with both ends covered by a token at K 512 0.953 / 0.942 (0.984 / 0.971 TRAIN), the GT links reachable along the tokens 0.942 / 0.938. A regression of the card review (scratch, no record) of the per-frame topo F1 of the two E452 runs on the per-frame coverage puts 0.005 - 0.009 of the 0.022 on the frozen maps; the rest (stage 2 trains only the node head, the 2 m node cell holds one node where branches part by 0.5 m, the 3 more nodes per frame of the parted GT) is not accounted for. A B' that has seen the parted event positions places its nodes there: (1) after the tokens step the B' node recall, the covered links and the reachable links of refined0 (keys numbers b_node_recall_at_r, coverage_at_K.512.links_both_ends, links_reachable_per_gt_link of the cache manifest) are not more than 0.01 below table0's; (2) the topo F1 loss of E452 shrinks by what the frozen maps explain: refined0 minus table0 about -0.015 (-0.013 to -0.017; -0.01 would be the optimistic end), against -0.022 with the stored B'; (3) the guards F1@1.0 and lanes found are not more than 0.01 below the control's, vertices per 100 m not more than 1.0 above, duplicates not more than 0.01 above. Reported, not tested: split and merge nodes within 3 m and forks with every branch delivered on the parted score GT (E452: 0.19 table, 0.36 refined; 0.27 / 0.27), junction F1 (E452: 0.115 / 0.244). The effect of the retrained B' is read as D = (refined0 - table0) - (e452refined - e452table), see 'Prediction'",
+ "prediction": -0.015,
+ "kind": "compare",
+ "control": "table0",
+ "seeds": [0, 1],
+ "steps": ["stage0", "tokens", "stage1", "stage2", "predict", "evaluate"],
+ "arms": {
+  "table0": {"set": {"stage0": {"enabled": 1, "e271_from": "runs/e271_a_s{seed}"}, "tokens": {"enabled": 1}, "gt_table": "refined", "score_gt": "parting"}, "note": "the control: the base config from the stored E271 grid head through the whole chain (stage 0, the run's own token cache, stage 1, stage 2), the lane GT as stored with the refined table (r2) in stage 0, the cache and stage 2; scored against the parted score GT (copy p2, signature bf069d768c99)"},
+  "refined0": {"set": {"stage0": {"enabled": 1, "e271_from": "runs/e271_a_s{seed}"}, "tokens": {"enabled": 1}, "gt_splits": "parting"}, "note": "the change: the same chain on the GT tool's parted lane graphs (p4) with the refined table (r2), in stage 0 phases 2 - 9 (QData splits parting), the token cache, stage 1 and stage 2; scored against the parted score GT copy p2 (the arm trains on p4; the open question of D195 is the copy, E452 had the same pair)"},
+  "champ": {"from": "E451.champ", "note": "reference, no candidate: the champion of D182 scored against the same score GT"},
+  "e452table": {"from": "E452.table", "note": "reference: the stored B' with the stored splits and the refined table (E452's control)"},
+  "e452refined": {"from": "E452.refined", "note": "reference: the stored B' with the parted splits (E452's change, CUT)"}
+ },
+ "rule": {"max_seed_spread": 0.01},
+ "kill": [{"metric": "e273.p3.gate_node_f1", "after_step": 0, "below": 0.70},
+          {"metric": "e292.p3.gate_node_f1", "after_step": 0, "below": 0.70},
+          {"metric": "e292.p3.gate_node_prec_2m", "after_step": 0, "below": 0.85},
+          {"metric": "e292.p3.gate_node_rec_2m", "after_step": 0, "below": 0.82},
+          {"metric": "curve", "after_step": 500, "above": 0.8}, {"metric": "total", "after_step": 500, "above": 2.6}],
+ "note": "D190, D195, D198, D200 (the owner, 2026-12-01; D200 is 'Ja, vorbereiten' to the stage-0 part of P7 after E452's CUT: the start of these runs waits for the owner). This is the stage-0 part of P7 only: the 480 tokens and the junctions held out of TRAIN (the memorised-places risk of PLAN_split_spline section 8) are not part of it and stay untested. The change of code: net/prep/lane_gt_data.py (QData splits / table, a cache of the refined handle scales), training/train/qgraph_train.py (--gt-splits, --gt-table), training/train/lane_train.py (the run's labels reach the B' parts of stage 0; stage0.e271_from) and the base config's key stage0.e271_from, off. The E271 grid head reads the old graph GT of B123 (dense lane points and tangents only), not the lane GT or its events, so both arms start from the same stored head runs/e271_a_s<seed> (no noise between the arms from it; its weights are imported, named in _weights_from). The stage 0 gates (150 VAL frames) read the stored VAL GT in both arms, so their numbers compare. Kill rules: the node-F1 gate compares the delivered nodes with the GT lane points, so event places do not touch it; only prec_2m and rec_2m read the stored table's nodes, of which splits and merges are about 3 %, so the expected shift of those two is at most 0.03. The thresholds sit 0.07 - 0.095 below E447's healthy runs (node F1 0.78, precision 2 m 0.92, recall 2 m 0.90 - 0.91). They apply to both arms: a kill of table0 makes the comparison INVALID, a kill of refined0 is a CUT by rule whatever its numbers; the first node gate arrives after the E273 part, about 45 min in. The curve and total rules read stage 2's log; stage 0's rows are keyed e273.p3.total and so on, so they never fire there; stage 2 total peaked at 2.29 / 2.35 in E452.refined, the margin of 2.6 is 11 %. The verdict is the standard rule on topo F1 with the guards, refined0 against table0, with max_seed_spread 0.01 (the control's seeds were 0.004 apart in E447 and 0.002 in E452.table). The junction numbers against the parted score GT favour any system trained on parted labels by definition, so they decide nothing: split / merge nodes within 3 m and forks with every branch delivered (evaluation/split_eval.py) and the token cache's manifest numbers (`lane_tokcache report`) are read beside the verdict. A KEEP of refined0 would still need a later measure card (not yet numbered) that scores it against the stored score GT and both parted copies, the champion review and the owner's word; no adoption from this card. TEST is not touched"
+}
+```
+Keys: `prediction` = the expected gain of the score over the control; `rule` may set `min_effect` (default: the problem's band),
+`max_seed_spread` (the control's seeds further apart make the verdict INVALID) or `boot` (bootstrap draws); `kill` =
+`[{"metric": "total", "after_step": 400, "above": 0.7}]` on the training's log.jsonl; an arm can reuse stored runs (`"from": "E12.a"`)
+or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kind": "measure"` measures arms without a control and without a verdict; `steps` and `split` override the problem's defaults.
+
+## Why
+E452 (2026-12-01): training on the parted splits with the stored B' lost 0.022 topo F1 (CUT), found the forks twice as often (split nodes within 3 m 0.19 ->
+0.36) and delivered every branch of a fork no more often (0.27 -> 0.27). The loss sits within 10 m of the ground-truth forks and merges, against the parted
+copies and the stored GT alike. The token cache's manifest of the two seed 0 runs shows where: the gate is not the cause, the frozen B' is part of it (it learned
+the stored GT's event places; plan section 8: "frozen event maps"). PLAN_split_spline P7 asks for everything from stage 0 on the new labels. Stage 0 took 70 -
+77 min per seed in E447 (E440: 206 / 234 min) and the whole chain 148 - 165 min; the labels of this card refit the refined handle scales per item (0.27 -
+0.31 s an item against 0.10 s from the stored file, a scratch timing of the card review), so the card's code keeps them in a cache like the stored GT's
+(`lane_gt_data.build_scales`, one file per label set, built once for both arms and seeds); the time is to be measured before the start.
+
+## Design delta
+Code, default off, with tests (`net/tests/test_qgraph_train.py` 7, `test_lane_train.py` `test_stage0_labels`, `test_lane_parting.py` `test_config`):
+- `lane_gt_data.QData(splits="joint" | "parting", table=None | "refined")`: the parted graph from `GtGenerator.load_parted_lane`; with the refined table the node
+  table is made from `lane_table.events_apart` and its handle scales on the fine grid (the same as the token cache's `frame_table`), read from a cache file of
+  their own (`scales_path`) or fitted per item; pixel targets and the simulated map come from the graph itself.
+- `qgraph_train --gt-splits / --gt-table`: in the part's recipe (an old recipe is the stored GT's); phase 1 refuses them; the gates keep the stored VAL GT.
+- `lane_train`: the run's `gt_splits` / `gt_table` reach the parts after e271; `stage0.e271_from` replaces the first part by a finished E271 head; a run with
+  labels of its own may now train a stage 0 (it was refused: stage 0 learned the stored GT).
+At an adoption only (not from this card): a new rule R17 "a split or a merge lies where two branches are 0.5 m apart; entry and exit stay at the lane -
+connector joint (D188)", the base config's labels as in E452's design delta.
+
+## Plan
+- Tests: the three above green, then `research tests lane_center --all` on the rebased branch before any start; `research check lane_center E453`; the card
+  critic and the code critic (`ar-critic`) once more after their findings are made.
+- Start only on the owner's word (D200). Time: stage 0 about 75 - 100 min a run, the whole chain 2.5 - 3 h, in all 10 - 12 h for four runs; stage 0 reserves
+  8100 MiB and stage 2 6000 MiB (more than the 12 GB card), so a stage 0 and a stage 2 never run side by side; tokens, stage 1 and predict can. The first thing read
+  after each tokens step: `lane_tokcache report` of both arms (node recall at the matching radius, covered links) against E452's numbers.
+- Judge, split_eval on the parted score GT, D, conclusion. TEST is not touched.
+
+## Prediction and what would refute it
+`refined0` minus `table0`, pooled: topo F1 about -0.015 (the prediction_hit of the judge is |gain - prediction| within the band 0.010; the reading below decides, not
+that flag). B' node recall, covered and reachable links within 0.01 of the control's (refuted below -0.01). Guards as in the hypothesis. The reading is made on
+D = (refined0 - table0) - (e452refined - e452table), from the per-scene scores by the same paired scene bootstrap (the verdict itself compares only refined0
+with table0; the interval of D is about +-0.014 with 22 scenes and 2 seeds, so a recovery of 0.01 is seen as significant less than half of the time):
+- D at least +0.015: the frozen maps are the main cause; the loss is mostly gone.
+- D between +0.005 and +0.015: partly the maps (as predicted); 22 scenes and 2 seeds do not resolve it further.
+- D under +0.005: the frozen maps are not the cause; the 2 m node cell is the next candidate.
+A verdict INCONCLUSIVE (gain beyond the band, interval through 0): a third seed, 2 more chains (about 3.5 h), asked of the owner first. KEEP (more than +0.01):
+a candidate, needs the measure card, the champion review and the owner. TIE or CUT with the splits won: the owner decides whether the parted splits are a goal
+worth the cost (D188); at CUT they are not adopted. The references say how much a retrained B' alone changes (e452table against table0).
+
+## Conclusion
+Not started.
