@@ -52,4 +52,10 @@ refuted.** Seeds 0 / 1:
 - `joint` repeats the champion's record: the loader change of the adapter moved no number.
 - On the parted GT the champion loses 0.20 junction F1 (precision and recall both fall to about 0.37 times theirs), as predicted: its junctions sit at the joint.
   Topo F1 is 0.003 higher, lanes found 0.014 - 0.015 lower, the position and heading numbers within 0.004 and 0.17 deg.
+- Beside the record, `evaluation/split_eval.py` on the same predictions (seeds 0 / 1, within 3 m): on the parted GT the champion's junction nodes
+  find 0.17 / 0.19 of the splits and 0.21 / 0.23 of the merges (precision 0.06 - 0.08), the parting of its drawn curves 0.23 / 0.25 and 0.44 / 0.43
+  (precision 0.21 - 0.33); on the stored GT its nodes find 0.50 / 0.52 and 0.61 / 0.66 (precision 0.17 - 0.22). It delivers 6.9 / 7.9 fork nodes per
+  frame (parted GT 2.5), 58 / 60 % of them with branches that meet again within 25 m. Forks with every branch delivered: parted GT 0.24 / 0.27, stored
+  GT 0.44 / 0.45 (there the branches 10 m on are still close: the lenient reading). Ceilings on the parted GT: its own nodes 1.0, its curves 0.93 -
+  0.95 (3 m); the stored GT's curves find 0.93 - 0.96 of the parted splits and merges within 1 m, its nodes 0.18.
 - Follows: the parted score GT measures what D188 asks; a system trained on the parted GT has to win the junctions there (E446).
