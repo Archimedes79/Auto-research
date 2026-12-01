@@ -13,19 +13,24 @@ A keyframe's road level (frame and window of its lane graph; `sample`, `frame`, 
     signature   the road signature: "<lane signature>-r<ROAD_VERSION>"
 
 HOW IT IS DERIVED. A lane point is ROAD when it lies on a lane segment outside every intersection area, MOVE otherwise (connectors, crossings); straight
-movements beside road lanes of the same way and very short stretches are counted with what surrounds them. ROAD points side by side that drive the same way
-(a carriageway, gaps up to ABREAST) are moved to its middle and united into one line, which forks and merges where its lanes part and join. MOVE points are
-never united point by point: per pair (road that ends, road that begins) the lane paths between them become ONE curve (their mean, led out of the first road
-and into the second without a step or a bend). So a road forks at the way into a crossing, two turning lanes into the same road are one way, and a way
-through a crossing is never lost: a path that starts or ends inside a crossing or beyond the window becomes a road of its own.
+movements beside road lanes of the same way and very short stretches are counted with what surrounds them. A way that no road leads into, or that leads
+to no road (a leg that is all intersection, a way that begins or ends beyond the window), gets a road of its own at that end: its straight run, else all
+of it. ROAD points side by side that drive the same way (a carriageway, gaps up to ABREAST) are moved to its middle and united into one line, which
+forks and merges where its lanes part and join. MOVE points are never united point by point: per pair (road that ends, road that begins) the lane
+paths between them become ONE curve (their mean, led out of the first road and into the second without a step; of paths more than APART apart, the way
+most of them take). So a road forks at the way into a crossing, two turning lanes into the same road are one way, and every way through a crossing
+joins two roads. Where a connection runs on along a road it could take, the fork lies where the two part instead. A very short road is dissolved into
+the connections around it, which join only the ways a lane path leads through.
 
 NOT IN IT: lanes, their number or width, which lane leads where, traffic rules. A road line is the middle between the outermost lanes of its carriageway,
 not a surveyed centre line.
 
-The product is derived and not hashed: ROAD_VERSION names it, beside the signature of the lane GT it was made from. Bump it when `build` gives other
-output (the selftest pins the cases: road_level_selftest.py).
+The product is derived and not part of the lane signature: ROAD_VERSION names it, beside the signature of the lane GT it was made from. Bump it when
+`build` gives other output (the selftest pins a digest of its made-up cases to the version: road_level_selftest.py). A store records the hash of this
+file and is not resumed by other code.
 """
 import gzip
+import hashlib
 import json
 import multiprocessing as mp
 import os
@@ -34,15 +39,18 @@ import time
 
 import numpy as np
 
-ROAD_VERSION = "1"
+ROAD_VERSION = "2"
 C10, C20, C25 = np.cos(np.radians(10)), np.cos(np.radians(20)), np.cos(np.radians(25))
 ABREAST = 6.0        # m: lanes of one carriageway are at most this far apart
 UNITE = 3.0          # m: lane points moved to their carriageway's middle are united when this close sideways
 ATTACH = 12.0        # m: ways that leave (reach) a road within this distance of each other leave from one place
 APART = 6.0          # m: two lane paths between the same two roads that differ more than this are two connections
 BESIDE = 4.0         # m: a connection that stays this close to a way over another road repeats it
+SHARED = 10.0        # m: a connection that runs this far along a road it could take forks from that road where the two part
+SHARED_BY = 0.3      # m: ... and "along" is this close (further apart the way has begun to turn off, and a fork there would bend it)
 ISLAND = 8.0         # m: a shorter piece of lane between two movements belongs to them
 STUB = 2.0           # m: a shorter road is dissolved into its connections
+LEG = 3.0            # m: a straight run at a way's open end this long is a road, the way into it a movement
 EVEN = 80            # rounds of evening out the sideways offsets along the lanes
 EDGE = 1.5           # m: a lane point this close to the window's side is at the edge
 
@@ -193,7 +201,46 @@ def _lane_points(g):
             edge.add(c)
     stubs = {c for c in edge if length[c] < ISLAND and len(sides[c]) == 1}
     road = np.array([bool(road[i]) or find(i) in stubs for i in range(n)])
-    return dict(p=p, h=h, road=road, nxt=nxt, prv=prv, edges=edges, at_edge=at_edge, window=window)
+    own = _own_roads(p, road, straight, nxt, prv)
+    return dict(p=p, h=h, road=road | own, own=own, nxt=nxt, prv=prv, edges=edges, at_edge=at_edge, window=window)
+
+
+def _own_roads(p, road, straight, nxt, prv):
+    """a movement leads from a road to a road. A way that no road leads into, or that leads to no road (a leg that is all intersection, a way that
+    begins or ends in the middle of nowhere), needs a road at that end: its straight run from the open end, where that is at least LEG m long, and if
+    that leaves a way open still, all of it. So a way through a crossing is a connection, and every such leg is drawn once, forking and merging like
+    every road"""
+    def open_ways(r):
+        return ~r & ~(_reached(r, prv, nxt) & _reached(r, nxt, prv))
+    first = open_ways(road)
+    own = np.zeros(len(road), bool)
+    for ends, onward in ((nxt, prv), (prv, nxt)):                           # back from where a way ends, on from where it begins
+        for end in np.nonzero(first & straight)[0]:
+            if ends[end]:
+                continue
+            run, length, stack = set(), 0.0, [(0.0, end)]
+            while stack:
+                gone, i = stack.pop()
+                if i not in run:
+                    run.add(i)
+                    length = max(length, gone)
+                    stack += [(gone + float(np.linalg.norm(p[j] - p[i])), j) for j in onward[i] if first[j] and straight[j]]
+            if length >= LEG:
+                own[list(run)] = True
+    return own | open_ways(road | own)
+
+
+def _reached(road, behind, onward):
+    """the MOVE points that are connected to a ROAD point over MOVE points: begun where a point of `behind` is road, walked along `onward`
+    (behind = prv, onward = nxt: a road leads into them; behind = nxt, onward = prv: they lead on to a road)"""
+    got = np.zeros(len(road), bool)
+    stack = [i for i in np.nonzero(~road)[0] if any(road[j] for j in behind[i])]
+    while stack:
+        i = stack.pop()
+        if not got[i]:
+            got[i] = True
+            stack += [j for j in onward[i] if not road[j] and not got[j]]
+    return got
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ carriageway lines
@@ -203,7 +250,7 @@ def _middles(lp):
     from scipy.sparse import csr_matrix
     from scipy.spatial import cKDTree
 
-    p, h, road = lp["p"], lp["h"], lp["road"]
+    p, h, road, own = lp["p"], lp["h"], lp["road"], lp["own"]
     n = len(p)
     idx = np.nonzero(road)[0]
     mid = np.zeros(n)
@@ -223,12 +270,12 @@ def _middles(lp):
         for i, js in zip(idx, tree.query_ball_point(p[idx], 18.0)):
             js = np.asarray(js)
             d = xs[js] - p[i]
-            near = (np.abs(d @ h[i]) < 0.75) & (xh[js] @ h[i] > C25)
+            near = (np.abs(d @ h[i]) < 0.75) & (xh[js] @ h[i] > C25) & (own[who_is[js]] == own[i])   # a lane road ignores the ways of their own
             lat = d[near] @ np.array([-h[i, 1], h[i, 0]])
             who = who_is[js[near]]
             lo = hi = 0.0
             for q in np.argsort(lat):
-                if lat[q] > 0:
+                if lat[q] >= 0:                                              # 0: a lane that lies exactly on this one
                     if lat[q] - hi > ABREAST:
                         break
                     hi = lat[q]
@@ -307,6 +354,8 @@ def _unite(lp, mid, way):
     for i, j in lp["edges"]:
         if road[i] and road[j] and mine[i] != mine[j] and (pos[mine[j]] - pos[mine[i]]) @ (head[mine[i]] + head[mine[j]]) > -1.0:
             links.add((int(mine[i]), int(mine[j])))
+    ahead = lambda i, j: float((pos[j] - pos[i]) @ (head[i] + head[j]))  # noqa: E731
+    links = {(i, j) for i, j in links if (j, i) not in links or (ahead(i, j), -i) > (ahead(j, i), -j)}    # of two links between a pair: the one ahead
     return pos, head, links, mine
 
 
@@ -319,8 +368,8 @@ def _without_shortcuts(pos, links):
     for i in range(n):
         for j in sorted(out[i], key=lambda j: (-np.linalg.norm(pos[j] - pos[i]), j)):
             others = out[i] - {j}
-            two = set().union(*[out[k] for k in others]) if others else set()
-            three = set().union(*[out[k] for k in two]) if two else set()
+            two = set().union(*[out[k] - {i} for k in others]) if others else set()                    # a way back through i is no way
+            three = set().union(*[out[k] - {i} for k in two - {i}]) if two else set()
             if j in two or j in three:
                 out[i].discard(j)
     return {(i, j) for i in range(n) for j in out[i]}
@@ -328,7 +377,8 @@ def _without_shortcuts(pos, links):
 
 def _without_tails(pos, links):
     """where two lanes of a carriageway stop a metre apart the line seems to fork into two short ends: the shorter end that runs along the other
-    one goes (the same for two short beginnings)"""
+    one goes (the same for two short beginnings) -> (links, {node that went: the node of the line that stays beside it})"""
+    gone = {}
     for turn in (False, True):                                              # ends, then (the links turned round) beginnings
         links = {(j, i) for i, j in links} if turn else links
         out = [[] for _ in range(len(pos))]
@@ -356,8 +406,11 @@ def _without_tails(pos, links):
                 other = np.concatenate([other, other[-1] + np.arange(1, 9)[:, None] * d / max(np.linalg.norm(d), 1e-9)])
                 if all(np.linalg.norm(other - pos[q], axis=1).min() <= UNITE for q in way):
                     links = links - {(a, b) for a, b in links if b in way or a in way}
+                    stays = [i] + ways[-1][0]
+                    for q in way:
+                        gone[q] = stays[int(np.argmin(np.linalg.norm(pos[stays] - pos[q], axis=1)))]
         links = {(j, i) for i, j in links} if turn else links
-    return links
+    return links, gone
 
 
 def _smooth(pos, links, lam=600.0):
@@ -406,19 +459,14 @@ def _chains(n, links):
 
 # ------------------------------------------------------------------------------------------------------------------------------ movements
 def _movements(lp, limit=400):
-    """every lane path through MOVE points: [(from ROAD point or -1, [MOVE points], to ROAD point or -1)]"""
-    road, nxt, prv = lp["road"], lp["nxt"], lp["prv"]
-    starts = [(i, j) for i in np.nonzero(road)[0] for j in nxt[i] if not road[j]]
-    starts += [(-1, j) for j in np.nonzero(~road)[0] if not prv[j]]
+    """every lane path from a ROAD point through MOVE points to a ROAD point: [(from, [MOVE points], to)]"""
+    road, nxt = lp["road"], lp["nxt"]
     out = []
-    for i, j in starts:
+    for i, j in [(i, j) for i in np.nonzero(road)[0] for j in nxt[i] if not road[j]]:
         stack, found = [[j]], 0
         while stack and found < limit:
             path = stack.pop()
             k = path[-1]
-            if not nxt[k]:
-                out.append((i, path, -1))
-                found += 1
             for m in nxt[k]:
                 if road[m]:
                     out.append((i, path, m))
@@ -491,13 +539,16 @@ def _groups(items, curve_of):
 
 # ------------------------------------------------------------------------------------------------------------------------------ the road graph
 def _road_graph(lp):
-    """-> (roads [(n, 2)], {(a, b): curve or None (they meet)})"""
-    from scipy.spatial import cKDTree
-
+    """-> (roads [(n, 2)], {(a, b): curve or None (they meet)}, supports(a, b, within): does a lane path lead from road a to road b)"""
     p = lp["p"]
     mid, way = _middles(lp)
     pos, head, links, mine = _unite(lp, mid, way)
-    links = _without_tails(pos, _without_shortcuts(pos, links))
+    links, gone = _without_tails(pos, _without_shortcuts(pos, links))
+    for i in np.nonzero(mine >= 0)[0]:
+        for _ in range(len(gone)):
+            if int(mine[i]) not in gone:
+                break
+            mine[i] = gone[int(mine[i])]
     if len(pos):
         pos = _smooth(pos, links)
     chains, at = _chains(len(pos), links)
@@ -512,11 +563,18 @@ def _road_graph(lp):
             arrive.setdefault(c, []).append(place)
     forks = {(i, j) for i, j in links if not (at[i][0] == at[j][0] and at[j][1] == at[i][1] + 1)}
     forks_on, joins_on = {i for i, _ in forks}, {j for _, j in forks}
-    roads, of_start, of_end, conn, first_of, last_of = [], {}, {}, {}, {}, {}
+    roads, of_start, of_end, conn, first_of, last_of, road_of = [], {}, {}, {}, {}, {}, {}
     for c, nodes in enumerate(chains):
         x = pos[nodes]
         lv = _attach(x, leave[c], True) if c in leave else {}
         ar = _attach(x, arrive[c], False) if c in arrive else {}
+        for k in lv:                                                         # a way that arrives before a departure can take it: it leaves after that
+            lv[k] = max([lv[k]] + [ar[a] for a in ar if a <= k])
+        along = _arclength(x)                                                # no road shorter than STUB is cut off at either end of the chain
+        early, late = np.nonzero(along >= STUB)[0], np.nonzero(along <= along[-1] - STUB)[0]
+        if len(early) and len(late):
+            lv = {k: max(v, int(early[0])) for k, v in lv.items()}
+            ar = {k: min(v, int(late[-1])) for k, v in ar.items()}
         cuts = sorted({k + 1 for k in lv.values()} | set(ar.values()))
         bounds = [0] + [k for k in cuts if 0 < k < len(nodes)] + [len(nodes)]
         # what is left of a road past the place its last connections leave (before the place the first ones arrive), when the lanes there are inside
@@ -536,6 +594,8 @@ def _road_graph(lp):
         for u, v in zip(parts[:-1], parts[1:]):
             conn[(u, v)] = None
         first_of[c], last_of[c] = parts[0], parts[-1]
+        for place, node in enumerate(nodes):
+            road_of[node] = parts[min(max(int(np.searchsorted(bounds, place, "right")) - 1, 0), len(parts) - 1)]
         for place, shared in lv.items():
             of_end[(c, place)] = parts[min(max(int(np.searchsorted(bounds, shared, "right")) - 1, 0), len(parts) - 1)]
         for place, shared in ar.items():
@@ -543,74 +603,50 @@ def _road_graph(lp):
     for i, j in sorted(forks):                                              # the forks and merges between chains
         conn[(last_of[at[i][0]], first_of[at[j][0]])] = None
     # one connection per pair of roads
-    pairs, opens_end, opens_start, alone = {}, {}, {}, []
+    pairs = {}
     for i, path, k in moves:
-        a = of_end.get(at[mine[i]]) if i >= 0 else None
-        b = of_start.get(at[mine[k]]) if k >= 0 else None
-        ids = (_along(lp, i, True) + [i] if i >= 0 else []) + path + ([k] + _along(lp, k, False) if k >= 0 else [])
-        pts = p[ids]
-        if a is not None and b is not None:
-            if a != b:
-                pairs.setdefault((a, b), []).append(pts)
-        elif a is not None:
-            opens_end.setdefault(a, []).append(pts)
-        elif b is not None:
-            opens_start.setdefault(b, []).append(pts)
-        elif len(pts) >= 2:
-            alone.append(pts)
+        a, b = of_end.get(at[mine[i]]), of_start.get(at[mine[k]])
+        if a is not None and b is not None and a != b:
+            ids = _along(lp, i, True) + [i] + path + [k] + _along(lp, k, False)
+            pairs.setdefault((a, b), []).append(p[ids])
 
     def ends(r):
         return roads[r][-1], _heading(roads[r][-4:])[-1]
 
     def begins(r):
         return roads[r][0], _heading(roads[r][:4])[0]
-
-    def count(curves):
-        return max(int(np.ceil(max(_arclength(c)[-1] for c in curves))) + 1, 4)
-    extra = []                                                              # connections that are not the only one of their pair: as roads
     for (a, b), paths in sorted(pairs.items()):
-        n = count([_led(x, ends(a), begins(b), 64) for x in paths])
+        n = max(int(np.ceil(max(_arclength(_led(x, ends(a), begins(b), 64))[-1] for x in paths))) + 1, 4)
         grp = _groups(paths, lambda x: _led(x, ends(a), begins(b), n))
-        grp.sort(key=len, reverse=True)
-        for k, members in enumerate(grp):
-            curve = _fair(np.mean([c for _, c in members], axis=0))
-            if k == 0:
-                conn[(a, b)] = curve
-            elif np.linalg.norm(_resample(curve, n) - _resample(conn[(a, b)], n), axis=1).max() > APART:
-                extra.append((a, b, curve))
-    for a, b, curve in extra:
-        r = len(roads)
-        roads.append(curve[1:-1])
-        conn[(a, r)] = curve[:2]
-        conn[(r, b)] = curve[-2:]
-    for table, at_end in ((opens_end, True), (opens_start, False)):         # paths that end (begin) in no road: roads of their own
-        for r0, paths in sorted(table.items()):
-            a, b = (ends(r0), None) if at_end else (None, begins(r0))
-            full = [_led(x, a, b, 96) for x in paths]
-            keep = [x for x, c in zip(paths, full) if _length(c) > STUB]
-            if not keep:
-                continue
-            n = count([c for c in full if _length(c) > STUB])
-            for members in _groups(keep, lambda x: _led(x, a, b, n)):
-                curve = _fair(np.mean([c for _, c in members], axis=0))
-                r = len(roads)
-                roads.append(curve[1:] if at_end else curve[:-1])
-                if at_end:
-                    conn[(r0, r)] = curve[:2]
-                else:
-                    conn[(r, r0)] = curve[-2:]
-    # lane paths that begin and end inside a crossing or outside the window: those no road already shows
-    for x in sorted([_every(x) for x in alone if _length(x) > STUB], key=lambda x: -len(x)):
-        drawn = [r for r in roads if len(r) >= 2] + [c for c in conn.values() if c is not None]
-        if drawn:
-            d = np.concatenate(drawn)
-            dh = np.concatenate([_heading(r) for r in drawn])
-            near = cKDTree(d).query_ball_point(x, UNITE)
-            seen = np.array([bool(js) and bool((dh[js] @ h > 0.8).any()) for js, h in zip(near, _heading(x))])
-            if np.mean(~seen) <= 0.3:
-                continue
-        roads.append(x)
-    return roads, conn
+        # lane paths that differ by more than APART: the way most of them take (the shortest of equals) is the connection
+        main = min(grp, key=lambda m: (-len(m), np.mean([_length(c) for _, c in m])))
+        conn[(a, b)] = _fair(np.mean([c for _, c in main], axis=0))
+    return roads, conn, _support(lp, {int(i): road_of[int(mine[i])] for i in np.nonzero(mine >= 0)[0] if int(mine[i]) in road_of})
+
+
+def _support(lp, road_of_point):
+    """-> supports(a, b, within): a lane path of at most `within` m leads from a lane point of road a to one of road b (True where a road has no
+    lane point: nothing can be said)"""
+    points = {}
+    for i, r in road_of_point.items():
+        points.setdefault(r, []).append(i)
+
+    def supports(a, b, within):
+        if a not in points or b not in points:
+            return True
+        goal, gone = set(points[b]), {i: 0.0 for i in points[a]}
+        todo = list(gone)
+        while todo:
+            i = todo.pop()
+            for j in lp["nxt"][i]:
+                s = 0.0 if road_of_point.get(j) == a else gone[i] + float(np.linalg.norm(lp["p"][j] - lp["p"][i]))
+                if j in goal:
+                    return True
+                if s <= within and s < gone.get(j, np.inf):
+                    gone[j] = s
+                    todo.append(j)
+        return False
+    return supports
 
 
 def _along(lp, i, back, length=20.0):
@@ -627,9 +663,10 @@ def _along(lp, i, back, length=20.0):
     return out[::-1] if back else out
 
 
-def _tidy(roads, conn, window):
-    """connections get their curves, slivers and very short roads are dissolved into the connections around them, repeated ways go, everything is cut
-    to the window and renumbered -> (roads, conn (k, 2), curves)"""
+def _tidy(roads, conn, window, supports=None):
+    """connections get their curves, slivers and very short roads are dissolved into the connections around them (only where a lane path leads
+    through: `supports`), a fork is moved to where its ways part, repeated ways go, everything is cut to the window and renumbered
+    -> (roads, conn (k, 2), curves)"""
     from scipy.spatial import cKDTree
 
     for key, c in list(conn.items()):
@@ -663,7 +700,7 @@ def _tidy(roads, conn, window):
     dead = set()
     for s in range(len(roads)):                                             # a sliver the window leaves of a lane (road and way to it < STUB)
         into, outof = sides(s)
-        if _length(roads[s]) < 1.0 and all(_length(conn[k]) < STUB for k in into + outof) and not (into and outof):
+        if _length(_inside(roads[s], window)) < 1.0 and all(_length(conn[k]) < STUB for k in into + outof) and not (into and outof):
             dead.add(s)
             for k in into + outof:
                 del conn[k]
@@ -680,7 +717,8 @@ def _tidy(roads, conn, window):
         if into and outof:
             for a, _ in into:
                 for _, b in outof:
-                    if a != b and (a, b) not in conn:
+                    through = 1.6 * (_length(conn[(a, s)]) + length + _length(conn[(s, b)])) + 30.0
+                    if a != b and (a, b) not in conn and (supports is None or supports(a, b, through)):
                         x = _distinct(_every(np.concatenate([conn[(a, s)], roads[s], conn[(s, b)]])), 0.05)
                         conn[(a, b)] = _fair(x, 120.0) if len(x) >= 6 else x
             dead.add(s)
@@ -697,14 +735,17 @@ def _tidy(roads, conn, window):
         if s in dead:
             for k in [k for k in conn if s in k]:
                 del conn[k]
+    _part_later(roads, conn, dead)
     # a connection that only runs beside a way over another road between the same two roads says nothing new
     for a, c in sorted(conn, key=lambda k: (-_length(conn[k]), k)):
         if (a, c) not in conn:
             continue
-        mine = _every(conn[(a, c)])
+        mine = _every(conn[(a, c)], 0.5)
         for b in sorted(k[1] for k in conn if k[0] == a and k[1] != c and (k[1], c) in conn):
             other = _every(np.concatenate([conn[(a, b)], roads[b], conn[(b, c)]]), 0.5)
-            if cKDTree(other).query(mine)[0].max() <= BESIDE:
+            # each of the two ways lies beside the other and the detour is about as long: a loop between a and c is no repetition
+            if (_length(other) <= 1.2 * _length(mine) + 3.0 and cKDTree(other).query(mine)[0].max() <= BESIDE
+                    and cKDTree(mine).query(other)[0].max() <= BESIDE):
                 del conn[(a, c)]
                 break
     new = {r: k for k, r in enumerate(r for r in range(len(roads)) if r not in dead)}
@@ -716,6 +757,66 @@ def _tidy(roads, conn, window):
         c = np.concatenate([out[a][-1:], np.clip(conn[k][1:-1], low, high), out[b][:1]]) if len(conn[k]) > 2 else np.stack([out[a][-1], out[b][0]])
         curves.append(_every(_distinct(c)).astype(np.float32))
     return out, np.array([(a, b) for a, b, _ in pairs], np.int16).reshape(-1, 2), curves
+
+
+def _beside_start(curve, road):
+    """how far `curve` runs along `road` from their common start, the same way, within SHARED_BY m -> (point of the curve, point of the road)
+    where they part, as indices into both resampled every 0.5 m, with the two lines"""
+    c, r = _every(curve, 0.5), _every(road, 0.5)
+    if len(c) < 2 or len(r) < 2:
+        return 0, 0, c, r
+    ch, rh = _heading(c), _heading(r)
+    last = (0, 0)
+    for i in range(len(c)):
+        d = np.linalg.norm(r - c[i], axis=1)
+        j = int(d.argmin())
+        if d[j] > SHARED_BY or ch[i] @ rh[j] < C20:
+            break
+        last = (i, j)
+    return last[0], last[1], c, r
+
+
+def _part_later(roads, conn, dead):
+    """a road leads on to a road b, and its connection to c runs along b before it leaves it: the fork is where the two part, on b (mirrored: a
+    connection that joins a predecessor of c and runs along it into c). Only where nothing else gets a new way by it: b has no other way in
+    (the predecessor no other way out). Changes `roads` and `conn` in place"""
+    for turn in (False, True):                                              # forks, then (everything turned round) merges
+        flip = (lambda x: x[::-1]) if turn else (lambda x: x)
+        key = (lambda u, v: (v, u)) if turn else (lambda u, v: (u, v))
+        for first in sorted(conn):
+            a, c = key(*first)
+            if first not in conn or a in dead or c in dead:
+                continue
+            onward = sorted(v for u, v in (key(*k) for k in conn) if u == a and v != c and v not in dead)
+            for b in onward:
+                if sum(key(*k)[1] == b for k in conn) != 1:
+                    continue
+                link = conn[key(a, b)]
+                if _length(link) > ATTACH:                                  # b has to begin where a ends (turned round: end where a begins)
+                    continue
+                curve, road = flip(conn[first]), flip(roads[b])
+                i, j, cc, rr = _beside_start(curve, np.concatenate([flip(link), road[1:]]))
+                if len(cc) < 2:
+                    continue
+                at = int(np.argmin(np.linalg.norm(road - rr[j], axis=1)))
+                head, tail = road[: at + 1], road[at:]
+                if _arclength(cc)[i] < SHARED or _length(head) < STUB or _length(tail) < STUB:
+                    continue
+                new = len(roads)
+                roads.append(flip(tail))
+                roads[b] = flip(head)
+                for k in [k for k in conn if key(*k)[0] == b]:
+                    conn[key(new, key(*k)[1])] = conn.pop(k)
+                conn[key(b, new)] = flip(np.stack([head[-1], tail[0]]))
+                forward = _heading(head[-4:])[-1]                           # the connection goes on from the end of the head, in its direction
+                ahead = np.nonzero((cc[i:] - head[-1]) @ forward > 0.5)[0]
+                rest = cc[i + int(ahead[0]) :] if len(ahead) else cc[-1:]
+                rest = np.concatenate([head[-1:], rest])
+                if len(rest) >= 3:
+                    rest = _led(rest, (head[-1], forward), None, max(int(np.ceil(_length(rest))) + 1, 4))
+                conn[key(b, c)] = flip(rest)
+                del conn[first]
+                break
 
 
 def _inside(x, window):
@@ -733,7 +834,10 @@ def _inside(x, window):
 def build(g):
     """the road level of a lane graph (`lane_gt.load` / `LaneGT.graph`) -> dict (module docstring)"""
     lp = _lane_points(g)
-    roads, conn, curves = _tidy(*_road_graph(lp), lp["window"]) if lp is not None else ([], np.zeros((0, 2), np.int16), [])
+    roads, conn, curves = [], np.zeros((0, 2), np.int16), []
+    if lp is not None:
+        drawn, links, supports = _road_graph(lp)
+        roads, conn, curves = _tidy(drawn, links, lp["window"], supports)
     out = {k: g[k] for k in ("sample", "frame", "half", "window", "location") if k in g}
     out.update(roads=roads, conn=conn, curves=curves, road_version=ROAD_VERSION, lane_signature=g.get("signature"))
     return out
@@ -781,13 +885,36 @@ def _one(job):
     return token
 
 
+def code_hash():
+    """10 hex chars of this file (line ends aside): what a stored road level was made by"""
+    with open(os.path.abspath(__file__), "rb") as f:
+        return hashlib.sha1(f.read().replace(b"\r\n", b"\n")).hexdigest()[:10]
+
+
+def _read_index(folder):
+    try:
+        with open(os.path.join(folder, "index.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+
+
+def _write_index(folder, **index):
+    tmp = os.path.join(folder, f"index.json.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(index, f, indent=1)
+    os.replace(tmp, os.path.join(folder, "index.json"))
+
+
 def generate(rig="lane_center", data=None, tokens=None, workers=1, force=False, verbose=True):
     """the road level of every stored lane graph of `rig` (or of `tokens`) below <data>/road; keyframes already there are kept unless `force`
-    -> dict(out, signature, keyframes, made, complete)"""
+    -> dict(out, signature, keyframes, made, complete). `complete`: every stored lane graph has its road level and the lane store is complete.
+    ValueError for a folder that holds keyframes of other code of this module which this run would not all make again"""
     from . import lane_gt, store, where
     root = os.path.expanduser(data) if data else where.root()
     lane_root = os.path.join(root, "lane")
-    stored = lane_gt.held(os.path.join(lane_root, lane_gt.signature(rig=rig)))
+    lane_folder = os.path.join(lane_root, lane_gt.signature(rig=rig))
+    stored = lane_gt.held(lane_folder)
     if not stored:
         raise ValueError(f"no stored lane GT of the rig {rig} below {lane_root}: make it first with `generate-lane --rig {rig}`")
     want = set(stored) if tokens is None else set(tokens)
@@ -795,8 +922,16 @@ def generate(rig="lane_center", data=None, tokens=None, workers=1, force=False, 
         raise ValueError(f"{len(want - set(stored))} of the asked keyframes have no stored lane GT, e.g. {sorted(want - set(stored))[:3]}")
     folder = store_dir(rig, root)
     os.makedirs(folder, exist_ok=True)
-    todo = sorted(want if force else want - store.names(folder, ".pkl.gz", nonempty=True))
+    have, old, code = store.names(folder, ".pkl.gz", nonempty=True), _read_index(folder), code_hash()
+    other = bool(have) and (old or {}).get("code") != code
+    if other and not (force and have <= want):
+        raise ValueError(f"{folder} holds {len(have)} keyframes made by other code of road_level.py (theirs {(old or {}).get('code')}, this {code}): "
+                         "bump ROAD_VERSION, or make all of them again with --force")
+    todo = sorted(want if force else want - have)
     jobs = [(t, lane_root, rig, folder) for t in todo]
+    head = dict(rig=rig, road_version=ROAD_VERSION, lane_signature=lane_gt.signature(rig=rig))
+    if jobs:                                        # an interrupted run leaves a store that says so: not complete, and while other code's keyframes
+        _write_index(folder, **head, code="remaking" if other else code, keyframes=len(have), complete=False)     # remain, no code's
     t0 = time.time()
     pool = mp.get_context("spawn").Pool(workers) if workers > 1 and len(jobs) > 1 else None
     try:
@@ -808,7 +943,7 @@ def generate(rig="lane_center", data=None, tokens=None, workers=1, force=False, 
             pool.close()
             pool.join()
     have = store.names(folder, ".pkl.gz", nonempty=True)
-    index = dict(rig=rig, road_version=ROAD_VERSION, lane_signature=lane_gt.signature(rig=rig), keyframes=len(have), complete=set(stored) <= have)
-    with open(os.path.join(folder, "index.json"), "w") as f:
-        json.dump(index, f, indent=1)
-    return dict(out=folder, signature=signature(rig), keyframes=len(have), made=len(jobs), complete=index["complete"])
+    lane_index = _read_index(lane_folder)
+    complete = set(stored) <= have and (lane_index is None or bool(lane_index.get("complete")))
+    _write_index(folder, **head, code=code, keyframes=len(have), complete=complete)
+    return dict(out=folder, signature=signature(rig), keyframes=len(have), made=len(jobs), complete=complete)

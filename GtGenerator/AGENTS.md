@@ -141,14 +141,20 @@ Read with `GtGenerator.load_road(token, rig=...)`, made with `python -m GtGenera
 | `sample` `frame` `half` `window` `location` | copied from the lane graph |
 
 - A **road** is the middle between the outermost lanes of a carriageway (lane segments outside the intersection areas; lanes up to 6 m apart that drive the
-  same way). It forks and merges where its lanes part and join, and ends where they enter a crossing.
+  same way). It forks and merges where its lanes part and join, and ends where they enter a crossing. A way that no road leads into, or that leads to no
+  road (a leg inside one large intersection area, a way that begins or ends beyond the window), has a road of its own at that end.
 - A **connection** is the way through a crossing: per pair of roads ONE curve (the mean of the lane paths between them, led out of the first road and into
-  the second). A turn of two lanes is one way. A path that leaves the window or starts inside a crossing is a road of its own.
+  the second; of paths more than 6 m apart, the way most of them take). A turn of two lanes is one way.
 - **Not in it**: lanes, their number or width, which lane leads where, traffic rules. Directions that a map U-turn joins can form a circle in the graph.
-- Checked on VAL (every 8th keyframe, 110): lane length without a road within 8 m the same way 0.03 %, lane movements of 25 - 60 m without a road path
-  0.1 %, road length without a lane within 6 m 0.006 %, road paths without a lane path 0.07 %; sharp bends the lanes do not have: 6 per 100 keyframes (where
-  a carriageway parts in the middle of a block).
-- Version: `road_level.ROAD_VERSION`; bump it when `build` gives other output (the store gets a new folder; the lane signature is untouched).
+- Checked on TRAIN (3 x 421 keyframes): no lane way from a road lane through a crossing without a road way, no road lying on another, 10 roads under 1 m
+  (slivers at the window's side), one road end inside the window where its lane goes on. On VAL (every 8th, 110): lane length without a road within 8 m the
+  same way 0.01 %, road length without a lane within 6 m 0.03 %, road paths without a lane path 0.1 % (lanes of one carriageway are one road).
+- **Known weaknesses**: sharp bends the lanes do not have, 14 per 100 keyframes, mostly where lanes part from one road close to the window's side; in about
+  7 % of the keyframes a stretch of at least 3 m points more than 15 degrees off every lane (inside large intersection areas); 0.4 % of the connections run
+  15 m or more along a third road; a lane way once round a roundabout or a turning island can have no road way.
+- Version: `road_level.ROAD_VERSION`; bump it when `build` gives other output (the store gets a new folder; the lane signature is untouched). The store
+  records the hash of `road_level.py` and is not resumed by other code. **r1 is not to be used** (never in `main`): it lost 2 % of the lane ways through
+  crossings, drew 6 % of the road length twice and left roads without their continuation.
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job
