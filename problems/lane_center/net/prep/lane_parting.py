@@ -3,9 +3,11 @@ moving itself is the GT tool's (D195: `GtGenerator.part_lane` / `part_score_grap
 names of the two ground truths and the parted copy of the score GT.
 
     g2, stats = parted(g)                              # a lane GT graph of `GtGenerator.load_lane` -> the same graph with the split / merge points moved
+    python -P -m lane_center.net.prep.lane_parting store [--workers N]   # the parted lane graphs of the TRAIN and VAL keyframes (never a TEST keyframe)
     python -P -m lane_center.net.prep.lane_parting val   # the parted copy of the score GT, `graph_gt_val_parting.pkl` beside the stored one
 
-The score GT's copy holds the name `adapter.GT_FILES` reads; a copy of an earlier version of the parting is kept by hand beside it (`..._p2.pkl`).
+The score GT's copy holds the name `adapter.GT_FILES` reads. It is evaluation data: a copy of another version replaces it only on the owner's word (D195),
+other versions are kept beside it by hand (`..._p2.pkl`, ...).
 Test: net/tests/test_lane_parting.py
 """
 import argparse
@@ -52,11 +54,23 @@ def write_score_gt(folder, part, rows=None):
     return dict(total, frames=len(want), version=VERSION, file=path)
 
 
+def make_store(workers=1):
+    """the GT tool's parted lane graphs of every keyframe this problem trains or scores on: TRAIN and VAL, never TEST -> the tool's answer"""
+    from lane_center.net.prep import lane_tok_data as TD
+    tokens = [t for split in ("train", "val") for t in TD.TokData(split, res=2.0, feats=False, tables=False).tokens]
+    return GtGenerator.generate_parted_lane(rig="lane_center", tokens=tokens, workers=workers)
+
+
 def main(argv=None):
     from lane_center.training import bflc_paths as BP
-    ap = argparse.ArgumentParser(description="write the parted copy of the score GT (D188) beside the stored one: every TRAIN row, or the VAL rows of data/splits.json")
-    ap.add_argument("part", choices=("train", "val"))
-    part = ap.parse_args(argv).part
+    ap = argparse.ArgumentParser(description="the parted GT (D188): the store of the parted lane graphs of TRAIN and VAL, or the parted copy of the score GT beside the stored one (every TRAIN row, or the VAL rows of data/splits.json)")
+    ap.add_argument("part", choices=("store", "train", "val"))
+    ap.add_argument("--workers", type=int, default=1, help="of `store`")
+    a = ap.parse_args(argv)
+    part = a.part
+    if part == "store":
+        print(make_store(a.workers)["text"])
+        return
     rows = None
     if part == "val":
         with open(os.path.join(BP.ROOT, "data", "splits.json"), encoding="utf-8") as fh:

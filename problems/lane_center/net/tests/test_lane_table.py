@@ -22,9 +22,9 @@ def _ev(kind, pos, ins=(), outs=(), **kw):
                 **{"in": list(ins), "out": list(outs)}, **kw)
 
 
-def two_lanes(x2=1.2):
-    """two lanes side by side (x = 0.4 and x = x2) that both run from y = -20.5 to y = 20.5: their window events share a cell when x2 < 2"""
-    pieces = [QT._piece("A", _line((0.4, -20.5), (0.4, 20.5)), start_open=True, end_open=True), QT._piece("B", _line((x2, -20.5), (x2, 20.5)), start_open=True, end_open=True)]
+def two_lanes(x2=1.2, x1=0.4):
+    """two lanes side by side (x = x1 and x = x2) that both run from y = -20.5 to y = 20.5: their window events share a cell when both lie in [0, 2)"""
+    pieces = [QT._piece("A", _line((x1, -20.5), (x1, 20.5)), start_open=True, end_open=True), QT._piece("B", _line((x2, -20.5), (x2, 20.5)), start_open=True, end_open=True)]
     events = [_ev("window", p["pts"][-1], ins=[p["id"]], io="out") for p in pieces] + [_ev("window", p["pts"][0], outs=[p["id"]], io="in") for p in pieces]
     return _graph(pieces, events)
 
@@ -70,6 +70,25 @@ def test_apart_cells_and_one_lane_are_left_alone():
     assert nt["flags"][j, QT.FI["stop"]] and nt["flags"][j, QT.FI["win_out"]], nt["flags"][j]
 
 
+def test_close_events_in_two_cells_are_parted_too():
+    g = two_lanes(x1=1.9, x2=2.1)                                  # 0.2 m apart on the two sides of a cell border: `_groups` would join them
+    assert len(_ends(QT.node_table(g), "win_out")) == 1
+    g2, info = LT.events_apart(g, 2.0)
+    assert len(info["moved"]) == 2 and len(_ends(QT.node_table(g2), "win_out")) == 2, info
+
+
+def test_one_lanes_events_may_share_a_cell_and_a_merge_without_a_piece_stays():
+    g = two_lanes(x2=5.0)
+    g["events"] += [_ev("stop", (0.4, 18.5), ins=["A"], on="A", s=39.0, n_succ=0), _ev("end", (0.4, 19.5), ins=["A"])]
+    _, info = LT.events_apart(g, 2.0)
+    assert not info["moved"] and info["left"] == 0, ("two places of one lane in one cell: one node, as before", info)
+    g = two_lanes(x2=5.0)
+    g["events"] += [_ev("merge", (0.4, 10.5), ins=["A"]), _ev("stop", (0.4, 10.5), ins=[], on="B", s=31.0, n_succ=0)]      # as at a window border
+    g2, info = LT.events_apart(g, 2.0)
+    assert not info["moved"], ("a merge that names no piece to carry a node keeps the other event", info)
+    assert QT.node_table(g2)["flags"][:, QT.FI["merge"]].sum() == 1, "its node stays"
+
+
 def test_splits_keep_their_place_and_no_room_is_counted():
     g = two_lanes()
     g["events"].append(_ev("split", (1.2, 20.5), ins=["B"], outs=[]))                # a split at B's end: it keeps its place, A's event moves
@@ -100,6 +119,10 @@ def test_fit_scales_as_the_reference():
     grid = (0.1, 0.25, 0.4, 0.55, 0.7, 0.85)
     want, got = QT.fit_long_scales(nt, grid), LT.fit_scales(nt, grid)
     assert np.array_equal(want, got, equal_nan=True) and np.isnan(got[2]).all(), (want, got)
+    rng = np.random.default_rng(0)                                            # rough paths: the two parts of the measure pick different pairs
+    rough = np.concatenate([bend + rng.normal(0.0, 0.8, bend.shape) for _ in range(8)])
+    many = dict(pts=rough, pos=nt["pos"], dirv=nt["dirv"], src=np.full(8, 2), dst=np.full(8, 3), long=np.ones(8, bool), path=[np.arange(50 * k, 50 * k + 50) for k in range(8)])
+    assert np.array_equal(QT.fit_long_scales(many, grid), LT.fit_scales(many, grid)), "the same measure on rough paths"
     fine = LT.fit_scales(nt)
     assert len(LT.FINE) == 13 and np.allclose([LT.FINE[0], LT.FINE[-1]], [0.05, 1.25]) and all(v in LT.FINE for v in fine[:2].ravel()), fine
     curve = QT.hermite(nt["pos"][0], nt["dirv"][0], nt["pos"][1], nt["dirv"][1], *fine[0])
@@ -107,7 +130,8 @@ def test_fit_scales_as_the_reference():
 
 
 def main():
-    for f in (test_two_lanes_keep_their_nodes, test_apart_cells_and_one_lane_are_left_alone, test_splits_keep_their_place_and_no_room_is_counted, test_fit_scales_as_the_reference):
+    for f in (test_two_lanes_keep_their_nodes, test_apart_cells_and_one_lane_are_left_alone, test_close_events_in_two_cells_are_parted_too,
+              test_one_lanes_events_may_share_a_cell_and_a_merge_without_a_piece_stays, test_splits_keep_their_place_and_no_room_is_counted, test_fit_scales_as_the_reference):
         f()
     print("test_lane_table ok")
 

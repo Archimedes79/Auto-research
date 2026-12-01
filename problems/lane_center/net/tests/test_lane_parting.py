@@ -246,6 +246,18 @@ def test_config():
                 assert why in str(e), (stage, change, e)
             else:
                 raise AssertionError(f"{stage}: gt_splits parting with {change} is not refused")
+    # D198: the refined table for the stored GT reaches the same places, with the same refusals
+    r = dict(cfg, gt_splits=None, gt_table="refined")
+    a = LT.stage_args(r, "stage2")
+    assert a[a.index("--gt-table") + 1] == "refined" and "--gt-splits" not in a, a
+    assert "--gt-table" not in LT.stage_args(r, "stage1") and "--gt-table" not in LT.stage_args(cfg, "stage2")
+    for change, why in ((dict(tokens=dict(enabled=0)), "tokens.enabled"), (dict(from_run="E0.x_s0"), "another GT"), (dict(stage0=dict(enabled=1)), "stage 0")):
+        try:
+            LT.stage_args(dict(r, **change), "stage2")
+        except SystemExit as e:
+            assert why in str(e) and "gt_table" in str(e), (change, e)
+        else:
+            raise AssertionError(f"gt_table refined with {change} is not refused")
     try:
         LP.score_gt_path("x", "val", "middle")
     except Exception as e:  # noqa: BLE001
@@ -282,6 +294,7 @@ def test_hops():
     import GtGenerator
     from lane_center.evaluation import adapter as AD
     from lane_center.net.prep import lane_live_data as LLD
+    from lane_center.net.prep import lane_table as LTB
     from lane_center.net.prep import lane_tok_data as TD
     from lane_center.net.prep import lane_tokcache as LC
     from lane_center.net.prep import qraster as QR
@@ -313,7 +326,13 @@ def test_hops():
         got = td.table(i)
         assert f"parting{LP.VERSION}r" in td.dir and all(np.array_equal(got[k], want[k], equal_nan=got[k].dtype.kind == "f") for k in TD.TABLE), "the tables of a parted TokData"
         assert len(old["pos"]) != len(want["pos"]) or not np.array_equal(old["pos"], want["pos"]), "this frame's tables differ between the two GTs"
-        ds = LLD.LiveData("val", 0, "e292_a", lines=True, splits="parting")
+        stored = TD.TokData("val", res=2.0, cache=os.path.join(d, "tables"), feats=False, table="refined")
+        assert os.path.basename(os.path.dirname(stored.dir)).endswith(f"_joint{LTB.VERSION}") and stored.refined and td.refined, stored.dir
+        want_r = TD.frame_table(g, 2.0, refined=True)
+        got_r = stored.table(i)
+        assert all(np.array_equal(got_r[k], want_r[k], equal_nan=got_r[k].dtype.kind == "f") for k in TD.TABLE), "the refined tables of the stored GT"
+        assert not TD.TokData("val", res=2.0, cache=None, feats=False).refined
+        ds = LLD.LiveData("val", 0, "e292_a", td=TD.TokData("val", res=2.0, cache=os.path.join(d, "tables"), splits="parting"), lines=True, splits="parting")
         assert ds.td.splits == "parting"
         item = ds[i]
         assert np.array_equal(item["g05"], QR.centre_points(LP.parted(g)[0], box=50.0)[0]), "the centre lines of the curve loss"
