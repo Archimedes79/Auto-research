@@ -41,7 +41,8 @@ def main():
     print("start CE", float(ce), "pair loss", float(pl))
     assert float(ce) < 0.2
     # the moved GT splits (D188): run with this fast test (problem.json is protected and keeps its list of tests)
-    from lane_center.net.tests import test_lane_parting
+    from lane_center.net.tests import test_lane_parting, test_lane_table
+    test_lane_table.main()
     test_lane_parting.main()
     print("test_sections ok")
 

@@ -9,10 +9,11 @@ builds 2 m targets with sizes bound at import and must not run on another lattic
 links is the oracle's to the last bit): pos, dirv (M, 2), cell (M, 2), flags (M, 8), piece (M,), sstart (M,) of `qtargets.node_table` on the lattice; links src,
 dst (L,), long (L,) (chord > 8 m), scale (L, 2) the fitted handle scales of the long links (NaN for short ones, `qtargets.fit_long_scales`, about 0.1 s per
 frame: the reason for the cache), conn (L,) = more than half of the lane GT points on the link's path are connector points (the link classes of E346: junction
-link = long and conn). flags / piece / sstart / cell / conn are for the read-out and the tables only: no model input reads them. Cache:
-runs/e357_cache/l<lattice>_<lane GT signature>_<TABLE_VERSION>/<split>/<token>.npz (derived data; the version is bumped by hand when the table code changes; a
-file is written whole and renamed; a table missing in the cache is computed and stored by whoever asks, also a loader worker). Tests: through
-net/tests/test_lane_tokcache.py and test_lane_net.py (net/tests/test_jtok.py is in the tag v1)
+link = long and conn). flags / piece / sstart / cell / conn are for the read-out and the tables only: no model input reads them. The refined table of the
+parted lane GT (`splits="parting"`, D195): `net/prep/lane_table.py`. Cache:
+runs/e357_cache/l<lattice>_<lane GT signature>_<TABLE_VERSION>[_parting<parting version><table version>]/<split>/<token>.npz (derived data; TABLE_VERSION is
+bumped by hand when the table code changes; a file is written whole and renamed; a table missing in the cache is computed and stored by whoever asks, also a
+loader worker). Tests: through net/tests/test_lane_tokcache.py, test_lane_net.py, test_lane_parting.py, test_lane_table.py
 """
 import json
 import os
@@ -24,6 +25,7 @@ from lane_center.training import bflc_paths as BP  # where code, data and runs a
 import GtGenerator  # the ground truth: its public interface only
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import lane_parting as LPT
+from lane_center.net.prep import lane_table as LTB
 from lane_center.net.prep import qtargets as QT
 from lane_center.net.prep.errors import LaneError
 
@@ -45,17 +47,26 @@ def connector_points(g):
     return np.concatenate(out) if out else np.zeros(0, bool)
 
 
-def frame_table(g, res):
+def lane_graph(token, splits="joint"):
+    """the lane GT graph of a frame as `splits` (D188) names it: the stored lane graph, or the GT tool's parted one (D195)"""
+    return GtGenerator.load_lane(token) if splits == "joint" else GtGenerator.load_parted_lane(token)
+
+
+def frame_table(g, res, refined=False):
     """the table of a lane GT graph on the `res` m lattice (module docstring); the lattice is in force only inside this call and is checked in the calling
-    process (main or worker)"""
+    process (main or worker). refined (the parted GT, D195): the events of different lanes get cells of their own (`lane_table.events_apart`) and the handle
+    scales are fitted on the fine grid (`lane_table.fit_scales`)"""
     with QT.lattice(res):
         QT.check_lattice(res)
+        if refined:
+            g = LTB.events_apart(g, res)[0]
         nt = QT.node_table(g)
     gk = connector_points(g)
+    scale = LTB.fit_scales(nt) if refined else QT.fit_long_scales(nt)
     return dict(pos=nt["pos"].astype(np.float64), dirv=nt["dirv"].astype(np.float64), cell=nt["cell"].astype(np.int16), flags=nt["flags"].astype(bool),
                 piece=nt["piece"].astype(np.int32), sstart=nt["sstart"].astype(bool),
                 src=nt["src"].astype(np.int32), dst=nt["dst"].astype(np.int32), long=nt["long"].astype(bool),
-                scale=QT.fit_long_scales(nt).astype(np.float64).reshape(-1, 2),
+                scale=scale.astype(np.float64).reshape(-1, 2),
                 conn=np.array([gk[p].mean() > 0.5 for p in nt["path"]], bool))
 
 
@@ -71,7 +82,8 @@ class TokData(torch.utils.data.Dataset):
     graph_gt_train.pkl, `frames.Frames`)"""
 
     def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint"):
-        """splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (`lane_parting.parted` applied before the table)"""
+        """splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (the GT tool's parted lane graphs, and the refined table:
+        `lane_graph`, `frame_table`)"""
         if splits not in LPT.SPLITS:
             raise LaneError(f"gt splits {splits!r}: one of {LPT.SPLITS}")
         self.splits = splits
@@ -87,7 +99,7 @@ class TokData(torch.utils.data.Dataset):
             want = [int(r) for r in json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["val"]]
             if not (self.qd.missing == 0 and len(want) == 873 and self.rows == want):
                 raise LaneError(f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)")
-        variant = "" if splits == "joint" else f"_{splits}{LPT.VERSION}"
+        variant = "" if splits == "joint" else f"_{splits}{LPT.VERSION}{LTB.VERSION}"
         self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}{variant}", split)
         if self.dir:
             os.makedirs(self.dir, exist_ok=True)
@@ -103,8 +115,7 @@ class TokData(torch.utils.data.Dataset):
             if not np.array_equal(t["cell"], np.clip(np.floor((t["pos"] + QT.HALF) / self.res), 0, round(2 * QT.HALF / self.res) - 1)):
                 raise LaneError(f"{path} is not a table of the {self.res} m lattice")
             return t
-        g = GtGenerator.load_lane(self.tokens[i])
-        t = frame_table(g if self.splits == "joint" else LPT.parted(g)[0], self.res)
+        t = frame_table(lane_graph(self.tokens[i], self.splits), self.res, refined=self.splits != "joint")
         if path:
             _save(path, t)
         return t

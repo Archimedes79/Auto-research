@@ -71,7 +71,7 @@ def _mapping_checks():
     # command line imports nothing but the class
     from .api import Interface
     from .suite import GtGenerator
-    expected = {"generate": "generate", "generate-bev": "generate_bev_gt", "generate-lane": "generate_lane_gt", "generate-road": "generate_road_gt", "area-masks": "area_masks",
+    expected = {"generate": "generate", "generate-bev": "generate_bev_gt", "generate-lane": "generate_lane_gt", "generate-road": "generate_road_gt", "generate-parted": "generate_parted_lane", "area-masks": "area_masks",
                 "audit-lane": "audit_lane",
                 "key": "gt_key", "have": "have", "data": "check_data", "sets": "sets", "versions": "versions", "area-mask": "area_mask", "view": "view", "sheets": "sheets", "masks": "masks",
                 "lanegraph": "lanegraph", "video": "video", "check": "check", "report": "report", "digest": "digest", "clean": "clean", "selftest": "selftest"}
