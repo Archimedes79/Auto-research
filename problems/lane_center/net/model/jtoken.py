@@ -19,7 +19,10 @@ handle scales per pair from an MLP of (x_i, x_j, g_ij).
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
 `fork_gate`; `refine_positions` writes the delivered node positions `pos`.
 With `amap` (D172, off unless a run's args hold `assign_map`) the head also reads the map of the frame (AMAP_INPUTS) and gives every token a distribution over
-the map's pieces and a dustbin (`assign_map`: `qassign`'s map encoder and assigner on the final features). Tests: net/tests/test_jtoken.py"""
+the map's pieces and a dustbin (`assign_map`: `qassign`'s map encoder and assigner on the final features).
+With `sigma` (the sigma chain, PLAN_sigma_chain.md; off unless a run's args hold `tok_sigma`) a side branch reads the last-layer feature `LN(x)` (1: alone, 2:
+with the logit of the pixel scale at the token, `SIGMA_INPUTS`) by one Linear to the scale `btok` across the lane line, `qfuse.scale`: in (0.1, 4) m, 0.3 m at
+the start (zero weights, the bias is the logit), and a learned common-mode scale `bcommon`; no existing output changes. Tests: net/tests/test_jtoken.py"""
 import math
 
 import numpy as np
@@ -29,6 +32,7 @@ import torch.nn.functional as F
 
 from lane_center.net.model import jtok as JT
 from lane_center.net.model import qassign as QA
+from lane_center.net.model import qfuse as QF
 
 SHORT, NG = JT.SHORT, JT.NG
 NEG = -1e4                                                                  # the fill of a masked logit
@@ -59,6 +63,8 @@ NIN = 2 + 4 * BANDS + 2 + 1 + 1 + 8 + 3                                     # po
 INPUTS = ("tok", "pos", "dirv", "e", "e_raw", "flags", "s", "uout", "uin", "valid")      # the only batch keys the forward reads
 # D172: the map a head with `amap` reads besides (`map_store.batch_maps`: the simulated lane map of the frame, an input like the features, no GT)
 AMAP_INPUTS = ("map_pos", "map_tan", "map_frac", "map_pidx", "map_pfeat", "map_adj", "kmask", "tmask", "map_road")
+# the sigma chain: the extra input of a head with `sigma` 2, the raw logit of the pixel scale at the token (B, K); not in INPUTS (the token cache has no such field)
+SIGMA_INPUTS = ("logb_pix",)
 GT_KEYS = ("y", "ylong", "yscale", "ytype")                                 # the keys of the batch that carry GT (the loss reads them, the forward never)
 def _const(t):
     """a cached input: no gradient into B' (the one place that cuts the graph; skipped under `live_inputs`)"""
@@ -223,11 +229,13 @@ def refine_positions(pos, dirv, valid, logp, cand, pnone, cfg):
 
 
 class JTokenHead(nn.Module):
-    """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4)"""
+    """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4); sigma: 0 = no scale head, 1 = `sigma_head` on the last-layer
+    feature, 2 = also on the pixel scale at the token (`SIGMA_INPUTS`)"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False):
+                 amap_detach=False, sigma=0):
         super().__init__()
+        assert sigma in (0, 1, 2), sigma
         self.amap = bool(amap)
         # D184: the map assigns, it sets no geometry: the assignment reads the tokens detached, so its loss trains the two map modules only
         self.amap_detach = bool(amap_detach)
@@ -256,6 +264,12 @@ class JTokenHead(nn.Module):
         # the Python mirror of `step` (no device sync per forward); kept by forward, set_step and load_state_dict
         self._step_py = 0
         self.live_inputs = live_inputs
+        self.sigma = sigma                                                   # after every other module: the initialisation of the rest is the old stream
+        if sigma:                                                            # the scale across the lane line: 0.3 m everywhere at the start, a common-mode scale of 0.05 m
+            self.sigma_head = nn.Linear(d + (sigma == 2), 1)
+            nn.init.zeros_(self.sigma_head.weight)
+            nn.init.constant_(self.sigma_head.bias, QF.raw_of(QF.SIG_INIT))
+            self.sigma_common = nn.Parameter(torch.tensor(math.log(QF.COMMON_INIT)))
 
     def set_step(self, n):
         self.step.fill_(n)
@@ -295,8 +309,18 @@ class JTokenHead(nn.Module):
         zn = torch.einsum("bicd,cd->bci", q, self.none_k).float() / math.sqrt(self.dq) + self.none_b[None, :, None]
         return wiring_logp(z, zn, cand), xn
 
+    def read_sigma(self, xn, logb_pix=None):
+        """the scale across the lane line of every token (the sigma chain) from the normalised last-layer features xn (B, K, d) and, with `sigma` 2, the logit
+        of the pixel scale at the token (B, K) -> (btok (B, K) in (SIG_LO, SIG_HI) m, bcommon () m), float32 outside the autocast"""
+        with torch.autocast(device_type=xn.device.type, enabled=False):
+            f = xn.float() if self.sigma == 1 else torch.cat([xn.float(), logb_pix.float()[..., None]], -1)
+            return QF.scale(self.sigma_head(f)[..., 0]), self.sigma_common.exp()
+
     def forward(self, batch):
         b = {k: batch[k] if self.live_inputs else _const(batch[k]) for k in INPUTS}
+        pix = None
+        if self.sigma == 2:                                                 # the pixel scale at the token: an input like the others (cut from its graph unless live_inputs)
+            pix = batch[SIGMA_INPUTS[0]] if self.live_inputs else _const(batch[SIGMA_INPUTS[0]])
         valid, pos, dirv = b["valid"].bool(), b["pos"].float(), b["dirv"].float()
         w_in = b["e"].float().sigmoid()
         g, allowed = JT.pair_geometry(pos, dirv, valid, e=w_in)
@@ -330,6 +354,8 @@ class JTokenHead(nn.Module):
             out.update(self.assign_map(batch, xn, pos, dirv, valid, pt))
         if self.refine is not None:                                         # E424: the delivered node positions
             out["pos"] = refine_positions(pos, dirv, valid, logp, cand, pt[..., 0], self.refine)
+        if self.sigma:                                                      # the sigma chain: a side branch, every output above is as without it
+            out["btok"], out["bcommon"] = self.read_sigma(xn, pix)
         return out
 
 
@@ -395,6 +421,8 @@ def synthetic_batch(B=8, K=48, seed=0):
     e = np.where(ytype > 0, 2.5, np.where(valid, -1.0, -6.0)).astype(np.float32)
     flags = (-3.0 + 6.0 * (np.arange(8) == (ytype[..., None] % 8))).astype(np.float32)
     r = lambda *s: rng.randn(*s).astype(np.float32)  # noqa: E731
-    return dict(tok=torch.from_numpy(r(B, K, TOK) * valid[..., None]), pos=torch.from_numpy(pos), dirv=torch.from_numpy(dirv), e=torch.from_numpy(e), e_raw=torch.from_numpy(e + 0.3 * r(B, K)),
-                flags=torch.from_numpy(flags), s=torch.from_numpy(r(B, K)), uout=torch.from_numpy(r(B, K)), uin=torch.from_numpy(r(B, K)), valid=torch.from_numpy(valid), ytype=torch.from_numpy(ytype),
-                y=torch.from_numpy(y), ylong=torch.from_numpy(ylong), yscale=torch.from_numpy(yscale))
+    batch = dict(tok=torch.from_numpy(r(B, K, TOK) * valid[..., None]), pos=torch.from_numpy(pos), dirv=torch.from_numpy(dirv), e=torch.from_numpy(e), e_raw=torch.from_numpy(e + 0.3 * r(B, K)),
+                 flags=torch.from_numpy(flags), s=torch.from_numpy(r(B, K)), uout=torch.from_numpy(r(B, K)), uin=torch.from_numpy(r(B, K)), valid=torch.from_numpy(valid), ytype=torch.from_numpy(ytype),
+                 y=torch.from_numpy(y), ylong=torch.from_numpy(ylong), yscale=torch.from_numpy(yscale))
+    batch["logb_pix"] = torch.from_numpy(r(B, K))                              # the sigma chain's extra input (a random logit), drawn last: the values above are the old ones
+    return batch
