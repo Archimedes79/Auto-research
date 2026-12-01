@@ -1,0 +1,60 @@
+# A clean lane ground truth, step by step (D195)
+
+Status: 2026-12-01. Findings from scratch scripts on VAL (873 frames, no record, no TEST); nothing of the GT has been changed. No training step
+starts before the ground truth passes the checks of section 3 (D195).
+
+## 1. The ground truths of today
+
+| name | made by | splits / merges | used by |
+|---|---|---|---|
+| lane GT (l6.2) | the GT tool (`GtGenerator`) from the nuScenes map | at the lane-connector joint | training tables, token labels, the map input |
+| parted lane GT | `net/prep/lane_parting.parted` on the lane GT (problem code) | where two branches are 0.5 m apart (D188) | tables of runs with `gt_splits: parting` (E446, stopped) |
+| score GT (`graph_gt_val.pkl`) | an old script (tag `v1`; Q-2026-11-28b) | at the joint | the evaluator |
+| parted score GT | `lane_parting.write_score_gt` | at the parting points | the evaluator of runs with `score_gt: parting` (E445) |
+| training table | `lane_tok_data.TokData` from a lane GT: one node per 2 m cell, links, fitted handle lengths | as its lane GT | every training label |
+
+## 2. What was found
+
+| # | check | result |
+|---|---|---|
+| F1 | lines: score GT against lane GT, both ways, same direction | nowhere more than 0.5 m apart; parted lines leave the lane GT by more than 0.25 m on 0.5 % of the length, never by 0.4 m |
+| F2 | pictures against map and cameras (5 frames) | directions and junction connections fit, except at construction sites: lanes behind barriers and fences (scene 37) |
+| F3 | entry / exit against split / merge (parted GT, joints of VAL) | 18 % of entries and 23 % of exits have two or more branches within 30 m; there the split / merge lies a median 6.6 / 6.2 m from the entry / exit (p90 24 / 27 m), never within 1 m |
+| F4 | entry against the map's stop-line areas (layer `stop_line`, all types; areas, not the paint itself) | an area is crossed at 59 % of the entries: its middle a median 1.0 m before the joint, 48 % within 3 m |
+| F5 | lanes that begin or end inside the road | 25 starts and 24 ends at different map places (431 / 381 frames, 12 scenes), none with a listed continuation or another lane's end within 1 m; checked one (frame 344): the lane is on the road beside a construction site, the map's connectors end 2.9 m beside it |
+| F6 | does the training table redraw the lane GT's lines (every link as its cubic, within 0.5 m)? | no: 1.65 % (joint) / 2.38 % (parted) of the lane length is not redrawn, 68 % of it inside intersections where whole connectors have no link |
+| F7 | cause of F6 (1) | one node per 2 m cell: two lanes' events in one cell become one node, the other lane's path ends in none and its link is lost |
+| F8 | cause of F6 (2) | `qtargets._groups` merges events of different lanes at the same place (e.g. two lanes leaving the window at one point): one gets the node, the other is lost |
+| F9 | F7 and F8 switched off (291 frames, parted GT) | not redrawn 2.33 % -> 1.62 % (events per lane) -> 1.03 % (also events of different lanes apart); length with no link at all 1.19 % -> 0.54 % -> 0.00 %; the rest are links whose cubic is more than 0.5 m off; 4.2 of 189 nodes per frame then sit in an already used cell |
+| F10 | paths through intersections with entry and exit inside 48 m (joint table) | 0.2 % of 5652 are not in the training table: the lost links are mostly lanes that leave the window, so they do not explain the champion's losses inside intersections (below) |
+
+Beside the GT, the champion on VAL (E445, joint GT paths; scratch): 62 % of the paths through intersections are delivered on the lane (straight 72,
+left 36, right 49; entry with 1 / 2 / 3+ exits 74 / 41 / 28); lost: links there but below the threshold 14 %, no link candidate 11 %, candidates
+only off the lane 3 %, delivered off the lane 4 %, no kept node at an end 5 %; 33 % of the delivered entry - exit connections are not in the GT.
+
+## 3. What a clean GT must pass (proposed)
+
+1. One source: every line the score uses and every training label comes from one lane GT of the GT tool, made by one code, with one signature.
+2. Redraw: the training table redraws its lane GT within 0.5 m everywhere but a named, counted rest (target: under 0.1 % of the length).
+3. Splits / merges where the lanes part (D188), in the tool.
+4. Entry / exit: one stated rule, checked against the map's stop lines (open, section 5).
+5. Dead ends and map gaps: listed per frame and flagged; the lines stay the map's.
+6. Each rule has a test with a hand-made map case and a count over all frames.
+
+## 4. Order of work
+
+| step | content | changes | done when |
+|---|---|---|---|
+| G1 | repair the training table (F7, F8) | problem code (`qtargets`): events of different lanes stay apart; a second node in a cell where the network's one-node-per-cell head allows none is the open point of section 5 | redraw check passes; table version bumped |
+| G2 | splits / merges at the parting points move into the GT tool (option, default as today, so the stored GT keeps its signature) | `GtGenerator` | the tool's output equals `lane_parting.parted` bit for bit; new store for the option |
+| G3 | entry / exit rule | `GtGenerator` | owner's rule applied and counted |
+| G4 | score GT from the tool | evaluator (protected: a decision first) | score GT equals the tool's lines |
+| G5 | flags for dead ends and construction sites | `GtGenerator` | listed per frame |
+| then | every algorithm step against this GT: pixel maps, nodes, links, read-out | | one report per step |
+
+## 5. Open for the owner
+
+1. Entry / exit: stay at the joint (D188; F4 puts it close to the map's stop areas), move onto the stop area where there is one, or coincide with
+   the split / merge where a lane forks.
+2. The node head has one node per 2 m cell. Where two lanes need a node in one cell, either the head gets two, or the nodes move to a free
+   neighbouring cell, or the loss is accepted and counted.
