@@ -55,7 +55,7 @@ nodes find 0.17 / 0.19 of the splits within 3 m.
 The start rests on the owner's order D198 to go on with the plan; checks 1, 2 and 5 are told to the owner in chat as open.
 
 ## Design delta
-At an adoption only: a new rule R16 "a split or a merge lies where two branches are 0.5 m apart; entry and exit stay at the lane - connector joint
+At an adoption only: a new rule R17 (R16 is the owner's two-graph rule of D199) "a split or a merge lies where two branches are 0.5 m apart; entry and exit stay at the lane - connector joint
 (D188)"; the training table is the refined one (`net/prep/lane_table.py`). R12: results against the parted score GT do not compare with earlier
 records; the parted score GT holds VAL only (a TEST evaluation would need its TEST rows under a decision); the base config would make
 `gt_splits: parting` the GT of later experiments.
@@ -69,11 +69,11 @@ records; the parted score GT holds VAL only (a TEST evaluation would need its TE
   matching `gt_table` / `gt_splits`. The tables were made and checked by the same code (all VAL and TRAIN frames).
 - The parted score GT is not replaced while this experiment runs.
 - Runs: tokens, stage 1, stage 2, predict, evaluate: 4 runs, one GPU slot while another job holds the second. TEST is not touched.
-- After: E453, a measure card that scores both arms' networks against the stored score GT and both parted copies.
+- After: a measure card (never numbered: E453 became the P7 card) that scores both arms' networks against the stored score GT and both parted copies.
 
 ## Prediction and what would refute it
 `refined` minus `table`, pooled: topo F1 +0.01 (refuted below +0.005); splits found by junction nodes within 3 m +0.2 (refuted below +0.05); forks
-with every branch delivered +0.05; F1@1.0 and lanes found not more than 0.01 below. What follows: KEEP - a candidate; adopted only if E453 also shows
+with every branch delivered +0.05; F1@1.0 and lanes found not more than 0.01 below. What follows: KEEP - a candidate; adopted only if the measure card (see Plan) also shows
 its junction F1 on the parted GT not more than 0.01 below the control's on the stored GT, after the champion review and the owner's word. TIE with the
 splits won - the owner decides (D188 asks for the splits). CUT, or the splits not won - the parted splits are not adopted; the report says why.
 
@@ -99,7 +99,7 @@ curves through the intersection and breaks lines into pieces. The delivered fork
 0.68 of the delivered forks.
 
 **Reading by the card's rule:** CUT, so the parted splits are not adopted. The splits are won (fork and merge nodes at the parting point about twice as
-often), the branches are not, and the lane length around the junctions is lost. E453 is not needed for this decision: the check it was meant for (both
+often), the branches are not, and the lane length around the junctions is lost. The measure card of the Plan is not needed for this decision: the check it was meant for (both
 arms against the stored score GT and both parted copies) was made above for the recall, and it agrees.
 
 **Why (partly found out; token cache manifests of the two seed 0 runs, `lane_tokcache report`, read only).** The allowed-pair gate is not the cause:
