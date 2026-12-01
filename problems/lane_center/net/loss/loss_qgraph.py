@@ -5,11 +5,12 @@ import torch.nn.functional as F
 
 from lane_center.net.model.qgraph import PHASE_FROZEN  # noqa: E402,I001
 from lane_center.net.loss import losses as GL
+from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qnodes as QN
 from lane_center.net.loss import loss_sections as LSE  # noqa: E402
 
 
-PHASE_UPTO = {2: "pyr", 3: "nodes", 4: "links", 5: "sections", 6: "assign", 7: "assign", 9: "assign"}
+PHASE_UPTO = {2: "pyr", 3: "nodes", 4: "links", 5: "sections", 6: "assign", 7: "assign", 9: "assign", 10: "pyr"}
 
 
 W = dict(pix=1.0, node=1.0, link=1.0, sec=1.0, asg=1.0)
@@ -29,11 +30,20 @@ def dice(logit, y, eps=1.0):
     return (1 - (2 * inter + eps) / (p.sum((-2, -1)) + y.sum((-2, -1)) + eps)).mean()
 
 
-def pixel_loss(P, batch, pos="l1"):
+def pixel_loss(P, batch, pos="l1", pix_nll=0.0, beta=0.5):
+    """the pyramid's maps against the pixel targets; pix_nll > 0 (E293, `pix_sigma`): the Laplace NLL of the centre map's lateral residual against the pixel
+    scale `qfuse.scale(P['logb1'])` joins the centre loss with that weight (`losses.grid_loss`); `centre` is then the centre loss without it, the NLL, the mean
+    scale and the mean r / b are logged as `pix_nll`, `pix_b`, `pix_z`"""
     dev = P["centre1"].device
     info = {}
-    l1, i1 = GL.grid_loss(P["centre1"][:, :6], dict(g05=batch["g05"].to(dev), t05=batch["t05"].to(dev), m05=batch["m05"].to(dev)), pos=pos)
+    scale = {}
+    if pix_nll > 0:
+        assert "logb1" in P, "pix_nll > 0 needs the pyramid's pixel scale logb1 (QGraph(pix_sigma=True))"
+        scale = dict(b1=QF.scale(P["logb1"][:, 0].float()), beta=beta, w=dict(GL.W, nll=pix_nll))
+    l1, i1 = GL.grid_loss(P["centre1"][:, :6], dict(g05=batch["g05"].to(dev), t05=batch["t05"].to(dev), m05=batch["m05"].to(dev)), pos=pos, **scale)
     info["centre"] = float(l1)
+    if scale:
+        info.update(centre=float(l1) - pix_nll * i1["nll"], pix_nll=i1["nll"], pix_b=i1["b1_mean"], pix_z=i1["z1"])
     ev, evt = P["centre1"][:, 6:12].float(), batch["events1"].to(dev).float()
     l_ev = F.binary_cross_entropy_with_logits(ev, evt, pos_weight=torch.tensor(20.0, device=dev)) + dice(ev, evt)
     info["events"] = float(l_ev)
@@ -169,13 +179,14 @@ def assign_loss(A, L, batch):
     return l_a + 0.3 * l_fp + 0.5 * l_r + 0.5 * l_st, info
 
 
-def qgraph_loss(model, batch, phase, pos="l1"):
+def qgraph_loss(model, batch, phase, pos="l1", pix_nll=0.0, beta=0.5):
     """pos (D175): what the position terms of the pixel map and the node head measure: 'l1' the offset to the GT point, 'lateral' the distance across the GT
-    line (`losses.grid_loss`, `node_loss`)"""
+    line (`losses.grid_loss`, `node_loss`). pix_nll, beta (E293): the weight and the beta of the pixel scale's NLL in the pixel loss (phases 2, 7 and 10, the
+    phase that trains the pyramid's additions alone: the pixel loss of phase 2); 0 = none"""
     out = model(batch, upto=PHASE_UPTO[phase], frozen=PHASE_FROZEN[phase])
     loss, info = 0.0, {}
-    if phase in (2, 7):
-        l, i = pixel_loss(out["P"], batch, pos=pos)
+    if phase in (2, 7, 10):
+        l, i = pixel_loss(out["P"], batch, pos=pos, pix_nll=pix_nll, beta=beta)
         loss, info = loss + W["pix"] * l, {**info, **{"px_" + k: v for k, v in i.items()}}
     if phase in (3, 5, 7, 9):
         l, i = node_loss(out["no"], batch, pos=pos)
