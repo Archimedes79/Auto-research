@@ -92,7 +92,7 @@ def parse_args(argv=None):
     if a.phases == [1] and (a.gt_splits != "joint" or a.gt_table):
         raise LaneError("--gt-splits / --gt-table: phase 1 (the E271 grid head) reads the old graph GT of B123, not the lane GT")
     a.head = a.head or f"runs/e271_a_s{a.seed}/model.pt"
-    a.soft_nms =["mnms"] + [float(v) for v in a.soft_nms_mnms] if a.soft_nms_mnms else None
+    a.soft_nms = ["mnms"] + [float(v) for v in a.soft_nms_mnms] if a.soft_nms_mnms else None
     return a
 
 
@@ -212,11 +212,14 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
     workers = a.workers if workers is None else workers
     model, what = build(a)
     own_labels = a.gt_splits != "joint" or a.gt_table is not None
-    if a.phases != [1] and not a.smoke and not own_labels:
-        LD.build_scales(6, part.log)                       # once per GT and qtargets.py: the items then read the fitted scales (the stored GT's, with the old table)
-    ds = GD.GridData("train") if a.phases == [1] else LD.QData("train", map_mode="train", map_seed=0, splits=a.gt_splits, table=a.gt_table)
+    if a.phases != [1] and not a.smoke:
+        # once per label set and code: the items then read the fitted scales (the stored GT's with the old table, or the refined table's on the stored or the parted GT)
+        LD.build_scales(6, part.log, splits=a.gt_splits, refined=own_labels)
+    # a parted TRAIN set that lost frames would train stage 0 on other frames than the token cache (which stops at the first frame without a parted graph)
+    ds = GD.GridData("train") if a.phases == [1] else LD.QData("train", map_mode="train", map_seed=0, splits=a.gt_splits, table=a.gt_table, strict=a.gt_splits != "joint")
     part.log(f"stage 0 {a.name}: {what}; train frames {len(ds)}" + (f" (missing lane GT: {ds.missing})" if hasattr(ds, "missing") else "") + f", seed {a.seed}"
-             + (f", labels of their own: splits {a.gt_splits}, table {a.gt_table or 'as the GT has it'} (the gates read the stored VAL GT)" if own_labels else ""))
+             + (f", labels of their own (as the data loader has them): splits {ds.splits}, table {'refined' if ds.refined else 'as the GT has it'}; the gates read the stored VAL GT"
+                if hasattr(ds, "refined") and (ds.splits != "joint" or ds.refined) else ""))
     name = os.path.basename(os.path.normpath(a.name))
     gate = lambda k, log: QGt.gate(model.to(dev), k, BP.resolve(a.head), gate_n, a.gate_node_prec, a.gate_node_rec, log, workers, fit_n, pos=a.pos)  # noqa: E731
     for k, sk in zip(a.phases, a.steps):

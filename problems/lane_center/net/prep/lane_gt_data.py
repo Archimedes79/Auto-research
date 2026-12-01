@@ -19,7 +19,8 @@ LABELS OF ITS OWN (D188, D198, PLAN_split_spline P7): `QData(splits="parting")` 
 merges where two branches are 0.5 m apart), `QData(table="refined")` gives the stored graph the refined node table too (the parted one always has it). The
 node table is then made from `lane_table.events_apart` (events of different lanes in cells of their own) and its handle scales fitted on the fine grid
 (`lane_table.fit_scales`), exactly as the token cache does it (`lane_tok_data.frame_table`); the pixel targets and the simulated map come from the graph
-itself. These labels do not read the fitted scales' file (`build_scales` is the stored GT's, with the old table).
+itself, so `events1` and the node flags can differ by up to `lane_table.MOVE_MAX` (3 m; 6 m for window points). The fitted handle scales have a file per
+label set (`scales_path(splits, refined)`, `build_scales(..., splits=, refined=)`), the stored GT's is the one of the old table.
 """
 import json
 import os
@@ -43,35 +44,50 @@ BOX = 48.0
 # `qtargets.fit_long_scales` is a grid search (36 curves per long link, KD trees): 70 ms of the 130 ms of an item, a function of the frame's lane GT
 # alone. `build_scales` stores it for every frame of TRAIN and VAL with a stored GT in one file named by the GT store and the code of qtargets.py,
 # so another GT or another fit never reads the old numbers; QData reads it, a frame not in it is fitted per item as before (the same float32 values).
-def scales_path():
+# The labels of their own (module docstring) have a file of their own per label set: the refined table's fit (`lane_table.fit_scales` on the table of
+# `lane_table.events_apart`, 0.14 s of the 0.3 s an item takes without it) named by the GT store (the parted one has its own signature) and the code of
+# qtargets.py and lane_table.py.
+def scales_path(splits="joint", refined=False):
     import hashlib
-    code = hashlib.sha256(open(QT.__file__, "rb").read()).hexdigest()[:12]
-    return f"{BP.DATA}/cache/long_scales_{GtGenerator.lane_signature()}_{code}.pkl"
+    if splits not in ("joint", "parting"):
+        raise LaneError(f"gt splits {splits!r}: 'joint' or 'parting'")
+    h = hashlib.sha256(open(QT.__file__, "rb").read())
+    if not refined:
+        if splits != "joint":
+            raise LaneError("the parted GT has the refined table always")
+        return f"{BP.DATA}/cache/long_scales_{GtGenerator.lane_signature()}_{h.hexdigest()[:12]}.pkl"
+    h.update(open(LTB.__file__, "rb").read())
+    sig = GtGenerator.lane_signature() if splits == "joint" else GtGenerator.parted_lane_signature()
+    return f"{BP.DATA}/cache/long_scales_refined_{sig}_{h.hexdigest()[:12]}.pkl"
 
 
-def load_scales():
+def load_scales(splits="joint", refined=False):
     import pickle
-    p = scales_path()
+    p = scales_path(splits, refined)
     return pickle.load(open(p, "rb")) if os.path.exists(p) else {}
 
 
-def _scales_of(token):
-    return token, QT.fit_long_scales(QT.node_table(GtGenerator.load_lane(token))).astype(np.float32)
+def _scales_of(token, splits="joint", refined=False):
+    g = GtGenerator.load_lane(token) if splits == "joint" else GtGenerator.load_parted_lane(token)
+    if refined:
+        return token, LTB.fit_scales(QT.node_table(LTB.events_apart(g, QT.RES)[0])).astype(np.float32)
+    return token, QT.fit_long_scales(QT.node_table(g)).astype(np.float32)
 
 
-def build_scales(workers=6, log=print):
-    """the file of `scales_path` for every TRAIN and VAL frame with a stored lane GT, unless it is there (written atomically: two runs that build it at
-    once write the same numbers) -> its path"""
+def build_scales(workers=6, log=print, splits="joint", refined=False):
+    """the file of `scales_path` for every TRAIN and VAL frame with a stored lane GT (the parted one: a stored parted graph), unless it is there (written
+    atomically: two runs that build it at once write the same numbers) -> its path"""
+    import functools
     import multiprocessing
     import pickle
-    p = scales_path()
+    p = scales_path(splits, refined)
     if os.path.exists(p):
         return p
-    stored = GtGenerator.lane_tokens()
+    stored = GtGenerator.lane_tokens() if splits == "joint" else GtGenerator.parted_lane_tokens()
     tokens = sorted({t for part in ("train", "val") for t in json.load(open(f"{FR.D}/feats/{part}_tokens.json")) if t in stored})
     t0 = time.time()
     with multiprocessing.get_context("fork").Pool(max(1, workers)) as pool:
-        out = dict(pool.imap_unordered(_scales_of, tokens, chunksize=16))
+        out = dict(pool.imap_unordered(functools.partial(_scales_of, splits=splits, refined=refined), tokens, chunksize=16))
     os.makedirs(os.path.dirname(p), exist_ok=True)
     tmp = f"{p}.{os.getpid()}.tmp"
     pickle.dump(out, open(tmp, "wb"))
@@ -99,9 +115,10 @@ class QData(torch.utils.data.Dataset):
         self.ks = ks_all if stored is None else [k for k in ks_all if self.tokens[int(self.bd.rows[k])] in stored]
         self.missing = len(ks_all) - len(self.ks)
         if strict and self.missing:
-            raise FileNotFoundError(f"{self.missing} of {len(ks_all)} frames have no stored {'parted ' if splits != 'joint' else ''}lane GT (store {GtGenerator.lane_signature()})")
+            raise FileNotFoundError(f"{self.missing} of {len(ks_all)} frames have no stored {'parted ' if splits != 'joint' else ''}lane GT "
+                                    f"(store {GtGenerator.lane_signature() if splits == 'joint' else GtGenerator.parted_lane_signature()})")
         self.mm = None
-        self.scales = {} if self.refined else load_scales()              # {token: lk_scale} of this GT and this qtargets.py, or {} (computed per item)
+        self.scales = load_scales(splits, self.refined)                  # {token: lk_scale} of this label set and these codes (`scales_path`), or {} (computed per item)
 
     def __len__(self):
         return len(self.ks)
@@ -123,7 +140,7 @@ class QData(torch.utils.data.Dataset):
         nt = QT.node_table(LTB.events_apart(g, QT.RES)[0] if self.refined else g)                      # the same pieces: only events move
         t = QT.grid_targets(nt)
         lk, lk_long = QT.link_array(nt)
-        lk_scale = (LTB.fit_scales(nt) if self.refined else self.scales[token] if token in self.scales else QT.fit_long_scales(nt)).astype(np.float32)
+        lk_scale = (self.scales[token] if token in self.scales else LTB.fit_scales(nt) if self.refined else QT.fit_long_scales(nt)).astype(np.float32)
         rng = (np.random.RandomState() if self.map_seed is None else np.random.RandomState([self.map_seed, key, i])) if self.map_mode == "train" else None
         mp = MS.make_map(g, self.map_mode, rng=rng, token=token)
         out = dict(x=torch.from_numpy(x), row=row, k=k, token=token, lk=torch.from_numpy(lk), lk_long=torch.from_numpy(lk_long),
