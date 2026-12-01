@@ -1,0 +1,24 @@
+{
+ "experiment": "E443",
+ "arm": "e2e",
+ "verdict": "doubt",
+ "by": "ar-critic",
+ "date": "2026-12-01 15:15",
+ "judged": {
+  "verdict": "TIE",
+  "gain": 0.000945706507004096,
+  "seeds": [
+   "0",
+   "1"
+  ]
+ },
+ "champion": "E441.curves",
+ "champion_facts": "cb5892357fedcc6c",
+ "runs": {
+  "E443.e2e_s0": "fec6b097dc444f4d",
+  "E443.e2e_s1": "cf13185cef4a4834",
+  "E442.champ_s0": "f9fa548d448abea9",
+  "E442.champ_s1": "54a5193965235a58"
+ },
+ "report": "review_e2e.md"
+}
