@@ -33,6 +33,10 @@ read stored GT (no nuScenes needed; `data` = another store root)
                                                "curves", "signature" (AGENTS.md section 3c)
     road_tokens(rig="lane_center", data=None)  set[str]: the sample tokens with a stored road level
     road_signature(rig="lane_center")          str "<lane signature>-r<version>": the road-level store of this source: what a record carries
+    load_parted_lane(token, rig="lane_center", data=None)     dict: the parted lane graph of a keyframe: as `load_lane`, every split / merge where its
+                                               branches are 0.5 m apart (AGENTS.md section 3e), "signature", "lane_signature", "parting" (the counts)
+    parted_lane_tokens(rig="lane_center", data=None)          set[str]: the sample tokens with a stored parted lane graph
+    parted_lane_signature(rig="lane_center")   str "<lane signature>-p<version>": the parted store of this source: what a record carries
     scene_tokens(scene, version="v1.0-mini", dataroot=None)     list[str]: the sample tokens of a sequence in time order (json tables only)
 make GT
     GtGenerator(dataroot, version, *, grid=None, ss=4, light=False, scenes=None, nusc=None)
@@ -42,7 +46,7 @@ make GT
                                                -> the CAM_FRONT sample_data record; camera_track(token) -> list of them; ego_steps(t0, t1, track) -> (dt, v,
                                                omega) per camera frame; nusc (the devkit); signature() = the code, store_signature() = the store (cache names,
                                                records). As static methods of the class, the same as the names of this table: generate, generate_bev_gt,
-                                               generate_lane_gt, generate_road_gt, gt_key; and have(set_name=None, scenes=None, ...), check_data(dataroot, ...)
+                                               generate_lane_gt, generate_road_gt, generate_parted_lane, gt_key; and have(set_name=None, scenes=None, ...), check_data(dataroot, ...)
                                                -> dict {ok, text, ...}. The other static methods are the command line's, not a problem's
     generate(dataroot, out=None, ...)          dict: the front GT, the lane GT of every rig and the masks of a nuScenes folder, written below the store root;
                                                resumable
@@ -51,6 +55,10 @@ make GT
     generate_road_gt(rig="lane_center", out=None, workers=1, force=False)     dict: the road level of every stored lane graph of a rig (or "all");
                                                resumable, no nuScenes needed
     build_road_level(graph)                    dict as `load_road` (without "signature") made now from a lane graph dict
+    generate_parted_lane(rig="lane_center", out=None, tokens=None, workers=1, force=False)     dict: the parted form of the stored lane graphs of a rig
+                                               (or of `tokens`); resumable, no nuScenes needed
+    part_lane(graph)                           (dict, counts): the parted form of a lane graph dict, made now; the input is not changed
+    part_score_graph(graph)                    (dict, counts): the same for a graph of polylines "pts" with "edges" [(i, j)] (the layout of a score graph)
 raw nuScenes as the GT reads it
     light_nuscenes(dataroot, version, scenes=None, cameras=("CAM_FRONT",), radars=True)
                                                a devkit-like object (get, the tables) holding only these sequences and sensors
@@ -91,6 +99,8 @@ _PUBLIC = {
     "load": ("suite", "load"), "missing": ("suite", "missing"), "load_lane": ("gt_api", "load_lane"), "lane_tokens": ("gt_api", "lane_tokens"), "scene_tokens": ("suite", "scene_tokens"),
     "load_road": ("road_level", "load"), "road_tokens": ("road_level", "held"), "road_signature": ("road_level", "signature"), "build_road_level": ("road_level", "build"),
     "generate_road_gt": ("api", "generate_road_gt"),
+    "load_parted_lane": ("lane_parting", "load"), "parted_lane_tokens": ("lane_parting", "held"), "parted_lane_signature": ("lane_parting", "signature"),
+    "part_lane": ("lane_parting", "parted"), "part_score_graph": ("lane_parting", "parted_polylines"), "generate_parted_lane": ("api", "generate_parted_lane"),
     "GtGenerator": ("suite", "GtGenerator"), "generate": ("api", "generate"), "generate_bev_gt": ("gt_api", "generate_bev_gt"), "generate_lane_gt": ("gt_api", "generate_lane_gt"),
     "light_nuscenes": ("light_nusc", "light_nuscenes"), "pose_matrix": ("nuscenes_adapter", "pose_matrix"),
     "GridSpec": ("grid", "GridSpec"), "AREAS": ("layers", "AREAS"), "LINES": ("layers", "LINES"), "OBJECTS": ("layers", "OBJECTS"), "DIST_MAX": ("layers", "DIST_MAX"),
@@ -106,7 +116,7 @@ __all__ = sorted(_PUBLIC)
 # follow an object (`gen.clean`).
 _MEMBERS = {
     "GtGenerator": ("keyframe", "training_sample", "keyframes", "scenes", "cam", "camera_track", "ego_steps", "signature", "store_signature",
-                    "generate", "generate_bev_gt", "generate_lane_gt", "gt_key", "have", "check_data"),
+                    "generate", "generate_bev_gt", "generate_lane_gt", "generate_parted_lane", "gt_key", "have", "check_data"),
     "GtKey": ("system", "dataset", "set_name", "id", "data", "release", "out", "parts", "part", "complete", "command", "load", "lane", "mask", "as_dict"),
 }
 
