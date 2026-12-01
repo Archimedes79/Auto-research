@@ -19,7 +19,7 @@ starts before the ground truth passes the checks of section 3 (D195).
 |---|---|---|
 | F1 | lines: score GT against lane GT, both ways, same direction | nowhere more than 0.5 m apart; parted lines leave the lane GT by more than 0.25 m on 0.5 % of the length, never by 0.4 m |
 | F2 | pictures against map and cameras (5 frames) | directions and junction connections fit, except at construction sites: lanes behind barriers and fences (scene 37) |
-| F3 | entry / exit against split / merge (parted GT, joints of VAL) | 18 % of entries and 23 % of exits have two or more branches within 30 m; there the split / merge lies a median 6.6 / 6.2 m from the entry / exit (p90 24 / 27 m), never within 1 m |
+| F3 | entry / exit against split / merge (**parted** GT, joints of VAL; in the stored GT they are one point, F12) | 18 % of entries and 23 % of exits have two or more branches within 30 m; there the split / merge lies a median 6.6 / 6.2 m from the entry / exit (p90 24 / 27 m), never within 1 m |
 | F4 | entry against the map's stop-line areas (layer `stop_line`, all types; areas, not the paint itself) | an area is crossed at 59 % of the entries: its middle a median 1.0 m before the joint, 48 % within 3 m |
 | F5 | lanes that begin or end inside the road | 25 starts and 24 ends at different map places (431 / 381 frames, 12 scenes), none with a listed continuation or another lane's end within 1 m; checked one (frame 344): the lane is on the road beside a construction site, the map's connectors end 2.9 m beside it |
 | F6 | does the training table redraw the lane GT's lines (every link as its cubic, within 0.5 m)? | no: 1.65 % (joint) / 2.38 % (parted) of the lane length is not redrawn, 68 % of it inside intersections where whole connectors have no link |
@@ -27,6 +27,12 @@ starts before the ground truth passes the checks of section 3 (D195).
 | F8 | cause of F6 (2) | `qtargets._groups` merges events of different lanes at the same place (e.g. two lanes leaving the window at one point): one gets the node, the other is lost |
 | F9 | F7 and F8 switched off (291 frames, parted GT) | not redrawn 2.33 % -> 1.62 % (events per lane) -> 1.03 % (also events of different lanes apart); length with no link at all 1.19 % -> 0.54 % -> 0.00 %; the rest are links whose cubic is more than 0.5 m off; 4.2 of 189 nodes per frame then sit in an already used cell |
 | F10 | paths through intersections with entry and exit inside 48 m (joint table) | 0.2 % of 5652 are not in the training table: the lost links are mostly lanes that leave the window, so they do not explain the champion's losses inside intersections (below) |
+
+| F11 | the rest of F9: handle lengths fitted on a finer grid (13 x 13, 0.05 - 1.25, the head's range; 146 frames, parted GT, both node fixes) | not redrawn within 0.5 m 0.97 % -> 0.27 %, within 0.25 m 6.38 % -> 4.73 %, nothing beyond 1 m |
+| F12 | the second GT chat ("High Class", scratch `temp/gt_check_2026-12-01`, map areas of TRAIN and VAL; reported by it, F12 not re-measured here) | stored GT: all 402 forking entries have the split at the same point and all 419 forking exits the merge, so the gap of F3 comes from the parting alone; parted GT: the headings at a node differ by more than 15 degrees at 18 % of the nodes (stored 0 %), one cubic per link with one heading per node is within 0.5 m on 95.1 % (parted) / 94.3 % (stored) of the length |
+
+Who does what (agreed 2026-12-01): this branch has G1 - G3; the chat "High Class" takes G5 (flags for lanes that run through barriers or cones,
+a new unhashed file on branch `gt/quality`) and the feasibility of G4. The road-level chat adds `GtGenerator/road_level.py` on `gt/road-level`.
 
 Beside the GT, the champion on VAL (E445, joint GT paths; scratch): 62 % of the paths through intersections are delivered on the lane (straight 72,
 left 36, right 49; entry with 1 / 2 / 3+ exits 74 / 41 / 28); lost: links there but below the threshold 14 %, no link candidate 11 %, candidates
@@ -54,7 +60,8 @@ only off the lane 3 %, delivered off the lane 4 %, no kept node at an end 5 %; 3
 
 ## 5. Open for the owner
 
-1. Entry / exit: stay at the joint (D188; F4 puts it close to the map's stop areas), move onto the stop area where there is one, or coincide with
-   the split / merge where a lane forks.
+1. Entry / exit against split / merge where a lane forks. Today's options: as D188 (entry at the joint, split where the branches part: two
+   points, F3); the split back at the joint (the stored GT: one point, a median 6.6 m before the lanes part, F3); or the entry moved to the parting
+   point (one point, past the map's stop area, F4).
 2. The node head has one node per 2 m cell. Where two lanes need a node in one cell, either the head gets two, or the nodes move to a free
    neighbouring cell, or the loss is accepted and counted.
