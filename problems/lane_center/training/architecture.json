@@ -382,9 +382,10 @@
     "net/prep/polylines.py",
     "net/prep/qtargets.py",
     "net/prep/qraster.py",
-    "net/prep/lane_parting.py"
+    "net/prep/lane_parting.py",
+    "net/prep/lane_fork_data.py"
    ],
-   "note": "the 39 frozen channels of a frame and the targets drawn from the lane GT (nodes on a 2 m grid, links, pixel maps); rows, normalisation and the stored per-part files come through net/prep/frames.py, which the old chain reads too (p16_data, p8_lib); lane_parting.py moves the GT's splits and merges to where the branches part (D188, a run's gt_splits)"
+   "note": "the 39 frozen channels of a frame and the targets drawn from the lane GT (nodes on a 2 m grid, links, pixel maps); rows, normalisation and the stored per-part files come through net/prep/frames.py, which the old chain reads too (p16_data, p8_lib); lane_parting.py moves the GT's splits and merges to where the branches part (D188, a run's gt_splits); lane_fork_data.py gives stage 1 its batches with every GT successor of a fork apart (stage1.fork_loss all)"
   },
   {
    "id": "st0",
