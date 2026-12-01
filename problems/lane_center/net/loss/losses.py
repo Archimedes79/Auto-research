@@ -13,11 +13,14 @@ L_cov   coverage of the GT points by the vertex weights, noisy-or: C(g) = 1 - pr
 L_prec  mean over the vertex weight of the clipped distance (2 m) of the CELL CENTRE to the nearest lane point (the offset gets its gradient from L_off and
 L_cov): weight off the lane is punished
 L_bud   the vertex budget (`soft_lines.budget`), only the excess over `per100` vertices per 100 m of GT lane
+L_nll   only with b1 (E293, `pix_sigma`): the Laplace NLL of the lateral residual against the pixel scale b1 (`scale_nll`), weighted like L_off; the residual is
+        detached, the term trains the scale (and what feeds it), never the offset (R14)
 Run the self-test: python -P -m lane_center.net.loss.losses
 """
 import torch
 import torch.nn.functional as F
 
+from lane_center.net.loss.laplace import laplace_nll
 from lane_center.net.model import soft_lines as SL
 from lane_center.net.prep import targets as TG
 
@@ -25,6 +28,22 @@ W = dict(p=1.0, dice=1.0, dir=0.5, off=1.0, cov=2.0, prec=1.0, bud=1.0)
 SIGMA = 1.0
 PER100 = 12.0           # the budget the loss asks for (vertices per 100 m of GT lane); the read-out threshold is fixed separately on TRAIN
 POS = ("l1", "lateral")  # what L_off measures (module docstring)
+
+
+def lateral_residual(off, off_t, head_t, res=1.0):
+    """the distance across the GT line of a predicted offset position, per cell (B, n, n) in metres (res: metres per cell): the part of the error `off - off_t`
+    (B, 2, n, n cells; off_t the target unclipped) that lies across the line through the nearest GT point, whose unit tangent is head_t (B, 2, n, n); what
+    `sparse_terms` measures with pos="lateral" (D175) and what the pixel scale is trained against"""
+    err = off - off_t
+    return (err[:, 0] * head_t[:, 1] - err[:, 1] * head_t[:, 0]).abs() * res
+
+
+def scale_nll(r, b, wt, beta=0.5):
+    """the loss of the pixel scale (E293): the Laplace NLL (`laplace.laplace_nll`) of the lateral residual r (B, n, n) metres against the scale b (B, n, n) metres,
+    summed with the pixel weights wt (B, n, n; they sum to 1 per frame), mean over the frames -> (the loss, the weighted mean of r / b). r is detached here: the
+    term trains the scale only, a second target for the offset would break R14 (the offset has L_off)"""
+    r = r.detach()
+    return (laplace_nll(r, b, beta) * wt).sum((1, 2)).mean(), ((r / b.detach()) * wt).sum((1, 2)).mean()
 
 
 def sparse_terms(sp, d, off_t, g05, t05, m05, per100=PER100, k_along=4.0, k_across=1.0, head_t=None, pos="l1"):
@@ -38,8 +57,7 @@ def sparse_terms(sp, d, off_t, g05, t05, m05, per100=PER100, k_along=4.0, k_acro
     if pos == "l1":
         l_off = ((sp[:, 3:5] - off_t.clamp(-0.5, 0.5)).abs().sum(1) * wt).sum((1, 2))
     else:
-        err = sp[:, 3:5] - off_t                                                    # cells; the target unclipped: only its part across the line counts
-        l_off = ((err[:, 0] * head_t[:, 1] - err[:, 1] * head_t[:, 0]).abs() * wt).sum((1, 2))
+        l_off = (lateral_residual(sp[:, 3:5], off_t, head_t) * wt).sum((1, 2))      # the target unclipped: only its part across the line counts
     wv = sp[:, 0]
     pos = SL.positions(sp, 1.0, (-50.0, -50.0)).flatten(2)                       # (B, 2, n*n) metres
     pts = g05[:, ::2]                                                           # one lane point per metre
@@ -59,8 +77,10 @@ def sparse_terms(sp, d, off_t, g05, t05, m05, per100=PER100, k_along=4.0, k_acro
     return dict(off=l_off.mean(), cov=torch.stack(l_cov).mean(), prec=l_prec.mean(), bud=l_bud.mean())
 
 
-def grid_loss(out, batch, w=W, per100=PER100, sigma=SIGMA, k_along=4.0, k_across=1.0, pos="l1"):
-    """-> (loss, dict of floats); pos: what L_off measures (POS)"""
+def grid_loss(out, batch, w=W, per100=PER100, sigma=SIGMA, k_along=4.0, k_across=1.0, pos="l1", b1=None, beta=0.5):
+    """-> (loss, dict of floats); pos: what L_off measures (POS); b1 (B, n, n) the pixel scale in metres (E293): adds L_nll with the weight w["nll"] (the caller
+    passes `w=dict(W, nll=weight)`), with beta of the beta-NLL, and `b1_mean` (the pixel-weighted mean scale) and `z1` (the pixel-weighted mean r / b1; 1 =
+    calibrated) to the info; b1=None is the loss of before, bit for bit"""
     with torch.autocast(device_type="cuda", enabled=False):
         out = out.float()
         g05, t05, m05 = batch["g05"].float(), batch["t05"].float(), batch["m05"].float()
@@ -80,9 +100,15 @@ def grid_loss(out, batch, w=W, per100=PER100, sigma=SIGMA, k_along=4.0, k_across
         l_off, l_cov, l_prec, l_bud = st["off"], st["cov"], st["prec"], st["bud"]
         wv, lines_m = sp[:, 0], m05.sum(1) * 0.5
         terms = dict(p=l_p, dice=dice.mean(), dir=l_dir.mean(), off=l_off.mean(), cov=l_cov.mean(), prec=l_prec.mean(), bud=l_bud.mean())
+        if b1 is not None:
+            assert "nll" in w, "b1 given: the weight of the pixel NLL is w['nll']"
+            b1 = b1.float()
+            terms["nll"], z1 = scale_nll(lateral_residual(sp[:, 3:5], off_t, head_t), b1, wt, beta)
         loss = sum(w[k] * v for k, v in terms.items())
         info = {k: float(v) for k, v in terms.items()}
         info["vgt100"] = float((wv.sum((1, 2)) / lines_m.clamp_min(1.0)).mean() * 100)     # the soft vertex mass per 100 m (before the read-out)
+        if b1 is not None:
+            info["b1_mean"], info["z1"] = float((b1.detach() * wt).sum((1, 2)).mean()), float(z1)
     return loss, info
 
 
