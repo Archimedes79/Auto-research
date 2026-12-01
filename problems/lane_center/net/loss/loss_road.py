@@ -1,0 +1,155 @@
+"""The losses of the road head (`road.RoadHead`, D199): its pixel layer against the 1 m targets, and its tracker rolled out along paths of the road graph
+(`road_targets`), end to end through the pixel layer.
+
+    loss, parts = pixel_loss(maps, targets)
+    loss, parts, info = tracker_loss(head, maps, feat, batch, steps, noise=True)      # batch: the path arrays of `road_targets.sample_paths`
+
+TRACKER. Each path starts a trace at s0 (position and heading disturbed with `noise`); `steps` control points are predicted, with the intent of the branch the
+path took at the last fork behind it. Losses: the Catmull-Rom curve through the points close to the path (2.0) and along it (1.0), every step moves one STEP
+forward on it (0.5), "goes on" while the path goes on (1.0), the branches at a fork (1.5), no jerk of the heading (SMOOTH), and the pixel loss (PIXEL).
+Tested by net/tests/test_road.py.
+"""
+import torch
+import torch.nn.functional as F
+
+from lane_center.net.model.road import DIR, ENTRY, FORK, OFF, ON, STEP, normal, slots, unit, wrap
+from lane_center.net.prep import road_targets as RT
+
+WEIGHTS = dict(on=1.0, off=0.5, dir=4.0, entry=0.5, fork=0.5)
+TRACK = dict(curve=2.0, head=1.0, progress=0.5, on=1.0, branch=1.5, smooth=1.5, pixel=0.7)
+START_NOISE = dict(across=0.7, along=0.5, heading=0.12, keep_curve=0.7)
+
+
+def focal(logit, g):
+    h = logit.sigmoid().clamp(1e-4, 1 - 1e-4)
+    pos = (g > 0.999).float()
+    return -((pos * (1 - h) ** 2 * h.log()) + ((1 - pos) * (1 - g) ** 4 * h**2 * (1 - h).log())).sum() / pos.sum().clamp_min(1)
+
+
+def pixel_loss(maps, t):
+    """maps (B, road.OUT, 100, 100), t (B, road_targets.CHANNELS, 100, 100) -> (loss, parts): road cells (cross entropy), the offset where one way only,
+    the directions on road cells (cells where roads cross count three times), entry and fork heat (focal)"""
+    on, one = t[:, RT.ON_T], t[:, RT.ONE_T]
+    parts = {}
+    parts["on"] = F.binary_cross_entropy_with_logits(maps[:, ON], on, pos_weight=torch.full((), 2.0, device=maps.device))
+    parts["off"] = ((maps[:, OFF] - t[:, RT.OFF_T]).abs().sum(1) * one).sum() / one.sum().clamp_min(1)
+    bce = F.binary_cross_entropy_with_logits(maps[:, DIR], t[:, RT.DIR_T], pos_weight=torch.full((), 3.0, device=maps.device), reduction="none")
+    crowd = 1.0 + 2.0 * (1 - one)
+    parts["dir"] = (bce.mean(1) * on * crowd).sum() / (on * crowd).sum().clamp_min(1)
+    parts["entry"] = focal(maps[:, ENTRY], t[:, RT.ENTRY_T])
+    parts["fork"] = focal(maps[:, FORK], t[:, RT.FORK_T])
+    return sum(WEIGHTS[k] * v for k, v in parts.items()), parts
+
+
+def catmull(points, t):
+    """points (..., 4, 2), t (T,) -> (positions, derivatives) (..., T, 2) of the segment between the second and third control point"""
+    t = t[:, None]
+    p0, p1, p2, p3 = (points[..., i : i + 1, :] for i in range(4))
+    a, b, c = 2 * p1, p2 - p0, 2 * p0 - 5 * p1 + 4 * p2 - p3
+    e = -p0 + 3 * p1 - 3 * p2 + p3
+    return 0.5 * (a + b * t + c * t**2 + e * t**3), 0.5 * (b + 2 * c * t + 3 * e * t**2)
+
+
+def project(q, path, s_path, n, expect, window=6.0):
+    """the nearest place of a path for points q (N, T, 2), only on the stretch within `window` m of `expect` (N, T) -> (distance, arclength, direction)"""
+    a, b = path[:, :-1], path[:, 1:]
+    ab = b - a
+    length2 = (ab**2).sum(-1).clamp_min(1e-6)
+    u = (((q[:, :, None] - a[:, None]) * ab[:, None]).sum(-1) / length2[:, None]).clamp(0, 1)
+    c = a[:, None] + u[..., None] * ab[:, None]
+    d2 = ((q[:, :, None] - c) ** 2).sum(-1)
+    seg = torch.arange(a.shape[1], device=q.device)
+    far = ((s_path[:, :-1][:, None] - expect[..., None]).abs() > window) | (seg[None, None] >= (n - 1)[:, None, None])
+    j = (d2 + far * 1e6).argmin(-1)
+    uj = torch.gather(u, 2, j[..., None])[..., 0]
+    sj = torch.gather(s_path[:, :-1], 1, j) + uj * torch.gather(length2.sqrt(), 1, j)
+    tang = F.normalize(torch.gather(ab, 1, j[..., None].expand(-1, -1, 2)), dim=-1)
+    near = torch.gather(c, 2, j[..., None, None].expand(-1, -1, 1, 2))[:, :, 0]
+    return (q - near).norm(dim=-1), sj, tang
+
+
+def tracker_loss(head, maps, feat, batch, steps, noise=True):
+    """-> (loss, parts, info); batch on the host or the device: pts (B, count, P, 2), n, s0, end, dpos, davail, dpick, ok (B, count, ...)"""
+    dev = maps.device
+    B, count = batch["ok"].shape
+    keep = batch["ok"].reshape(-1).nonzero()[:, 0]
+    if not len(keep):
+        zero = maps.sum() * 0
+        return zero, {}, {}
+    frame = torch.arange(B).repeat_interleave(count)[keep.cpu()]
+    slot, most = slots(frame, B)
+    frame = frame.to(dev, non_blocking=True)
+    layout = (slot.to(dev, non_blocking=True), most)
+    pick = lambda k: batch[k].flatten(0, 1)[keep].to(dev, non_blocking=True)  # noqa: E731
+    path, n, s0, end, dpos, davail, dpick = (pick(k) for k in ("pts", "n", "s0", "end", "dpos", "davail", "dpick"))
+    N = len(n)
+    seg = (path[:, 1:] - path[:, :-1]).norm(dim=-1)
+    s_path = torch.cat([torch.zeros(N, 1, device=dev), seg.cumsum(1)], 1)
+    total = s_path.gather(1, (n - 1)[:, None])[:, 0]
+
+    def at(s):
+        j = (torch.searchsorted(s_path.contiguous(), s[:, None].contiguous()) - 1).clamp(0, path.shape[1] - 2)
+        j = torch.minimum(j, (n - 2)[:, None])
+        a = path.gather(1, j[..., None].expand(-1, -1, 2))[:, 0]
+        c = path.gather(1, (j + 1)[..., None].expand(-1, -1, 2))[:, 0]
+        w = (s[:, None] - s_path.gather(1, j)) / seg.gather(1, j).clamp_min(1e-6)
+        t = F.normalize(c - a, dim=-1)
+        return a + w * (c - a), torch.atan2(t[:, 1], t[:, 0])
+
+    p0, th0 = at(s0)
+    _, before = at((s0 - STEP).clamp_min(0))
+    kappa = wrap(th0 - before).clamp(-0.5, 0.5)
+    th = th0
+    if noise:
+        along, across = unit(th0), normal(unit(th0))
+        p0 = p0 + across * (torch.randn(N, 1, device=dev) * START_NOISE["across"]) + along * (torch.randn(N, 1, device=dev) * START_NOISE["along"])
+        th = th0 + torch.randn(N, device=dev) * START_NOISE["heading"]
+        kappa = kappa * (torch.rand(N, device=dev) < START_NOISE["keep_curve"])
+    p1 = p0 - STEP * unit(th)
+    pts = [p1 - STEP * unit(th - kappa), p1, p0]
+    mem = torch.zeros(N, head.hidden, device=dev)
+    ons, branches = [], []
+    for k in range(steps):
+        passed = dpos <= (s0 + STEP * k + 1.5)[:, None]
+        last = (passed.long() * torch.arange(1, dpos.shape[1] + 1, device=dev)).max(1).values
+        intent = torch.where(last > 0, dpick.gather(1, (last - 1).clamp_min(0)[:, None])[:, 0], torch.ones_like(last))
+        o = head.step(maps, feat, frame, torch.stack(pts[-3:], 1), th, kappa, mem, intent, layout)
+        pts[-2], pts[-1] = o["prev"], o["last"]
+        pts.append(o["new"])
+        th, kappa, mem = o["th"], o["kappa"], o["mem"]
+        ons.append(o["on"])
+        branches.append(o["branch"])
+    Q = torch.stack(pts, 1)
+    Q = torch.cat([Q, 2 * Q[:, -1:] - Q[:, -2:-1]], 1)
+    control = torch.stack([Q[:, 1 + k : 5 + k] for k in range(steps)], 1)
+    t = torch.arange(1, 5, device=dev) / 4.0
+    sx, sd = catmull(control, t)
+    expect = s0[:, None, None] + STEP * (torch.arange(steps, device=dev)[None, :, None] + t[None, None])
+    reached = s0[:, None] + STEP * torch.arange(1, steps + 1, device=dev)[None]
+    exists = (~end[:, None]) | (reached <= total[:, None] + 1.5)
+    inside = expect <= total[:, None, None] + 0.5
+    dist, _, tang = project(sx.flatten(1, 2), path, s_path, n, expect.flatten(1, 2))
+    w = (exists[..., None] & inside).flatten(1, 2).float()
+    parts = {}
+    parts["curve"] = (F.smooth_l1_loss(dist.clamp_max(12.0), torch.zeros_like(dist), reduction="none", beta=0.5) * w).sum() / w.sum().clamp_min(1)
+    cos = (F.normalize(sd.flatten(1, 2), dim=-1) * tang).sum(-1)
+    parts["head"] = ((1 - cos) * w).sum() / w.sum().clamp_min(1)
+    _, s, _ = project(torch.stack(pts[3:], 1), path, s_path, n, reached)
+    advance = torch.cat([s0[:, None], s], 1).diff(dim=1)
+    wp = (exists & (reached <= total[:, None])).float()
+    parts["progress"] = (F.smooth_l1_loss(advance, torch.full_like(advance, STEP), reduction="none") * wp).sum() / wp.sum().clamp_min(1)
+    ons = torch.stack(ons, 1)
+    parts["on"] = F.binary_cross_entropy_with_logits(ons, exists.float())
+    label = (((dpos[:, None] - reached[..., None]).abs() <= 1.5)[..., None].float() * davail[:, None]).amax(2)
+    branch = torch.stack(branches, 1)
+    each = F.binary_cross_entropy_with_logits(branch, label, pos_weight=torch.full((), 4.0, device=dev), reduction="none").mean(-1)
+    parts["branch"] = (each * exists).sum() / exists.sum().clamp_min(1)
+    seg2 = torch.stack(pts, 1).diff(dim=1)
+    ang = torch.atan2(seg2[..., 1], seg2[..., 0] + 1e-9)
+    jerk = wrap(wrap(ang.diff(dim=1)).diff(dim=1))
+    ws = torch.cat([torch.zeros_like(exists[:, :1]), exists[:, 1:]], 1).float()
+    parts["smooth"] = (F.smooth_l1_loss(jerk, torch.zeros_like(jerk), reduction="none", beta=0.05) * ws).sum() / ws.sum().clamp_min(1)
+    with torch.no_grad():                                                   # tensors: read (and waited for) only when printed
+        info = dict(lateral=(dist.clamp_max(12.0) * w).sum() / w.sum().clamp_min(1), advance=(advance * wp).sum() / wp.sum().clamp_min(1),
+                    forks_found=((branch.sigmoid() > 0.5) & (label > 0.5)).sum() / label.sum().clamp_min(1))
+    return sum(TRACK[k] * v for k, v in parts.items()), parts, info

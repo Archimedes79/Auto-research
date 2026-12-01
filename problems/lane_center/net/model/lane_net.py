@@ -1,7 +1,8 @@
 """The lane network as ONE module: the frozen GaussianCaR features of a frame -> the lane head B' (`qgraph.QGraph`: pyramid, node head, Matrix-NMS
 layer; its link, section and assignment heads ride in the checkpoint for stage 0) -> the K cells with the largest existence as tokens -> the token
 head (`jtoken.JTokenHead`) -> the delivered graph (`lane_readout`). The trainers, the predict step, the token cache and the evaluation build, load and
-run the network here and nowhere else.
+run the network here and nowhere else. A network may carry a road head (`road.RoadHead`, D199): a second output, the road-level graph (`road_readout`),
+read from the coarse levels of the same pyramid; it changes nothing of the lanes (`outputs`; checkpoint keys `road_state`, `road_args`).
 
     net, ck = LaneNet.from_checkpoint("<run>/model.pt")        # stage 2 (state, b_state, b_args, args); stage 1 (state, args) with b_run=<its B' run>
     # a run whose args hold output_snap (`qsnap.OUT_KEYS`) moves what it delivers, after the wiring (`LaneNet.delivered`: the head reads the tokens unmoved);
@@ -11,6 +12,7 @@ run the network here and nowhere else.
     no, tk = net.tokens(x)                                     # x (B, 39, 200, 200) -> the node-stage outputs and the K tokens, graph kept
     out, tk = net(x)                                           # the head's output on the live tokens
     preds = net.graph(x, decode)                               # the delivered graph of every frame (qformat predictions), no_grad
+    both = net.outputs(x)                                      # with a road head: dict(lanes, roads) from one pyramid pass
     batch = net.labelled(tk, tables, token, row, gate)         # the head's training batch of live tokens (`lane_live_data.live_batch`)
     net.head.parameters(), net.node_params(), net.pyr_params()  # the three groups of the optimiser and of the clip
 
@@ -38,6 +40,8 @@ from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.model import qgraph as QG
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
+from lane_center.net.model import road as RD
+from lane_center.net.model import road_readout as RR
 
 ARCH_DEFAULTS = dict(none_weight=1.0, head_seed=None, live_inputs=False)   # what a run of before these options means (the head of the first build)
 ARCH = dict(d=64, heads=4, layers=3, ffn=128)                               # the champion's architecture (the head of the first build), a constant since D117
@@ -152,9 +156,9 @@ class LaneNet(nn.Module):
     """the lane network: `b` = the lane head B' (a `QGraph`), `head` = the token head (None: B' alone, e.g. for a cache build), K = the tokens per frame.
     Everything of B' is frozen except `b.nodes.*` (`train_nodes`) and, with `train_pyr`, `b.pyr.*`; the head's tensors are left as they are (module
     docstring). out_snap = the settings of the map snap of the delivered nodes after the head (`qsnap.OUT_KEYS`), nms = of the directional close-token
-    step before the head (`qthin.soft_nms`), None = off"""
+    step before the head (`qthin.soft_nms`), None = off; road = the road head (`road.RoadHead`) or None, frozen here (its trainer unfreezes it)"""
 
-    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None):
+    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None, road=None):
         super().__init__()
         assert train_nodes or not train_pyr, "train_pyr needs train_nodes (the pyramid's gradient reaches it through the node head)"
         assert out_snap is None or sorted(out_snap) == sorted(QS.OUT_KEYS), out_snap
@@ -171,6 +175,9 @@ class LaneNet(nn.Module):
         if self.train_pyr:
             for p in self.b.pyr.parameters():
                 p.requires_grad_(True)
+        self.road = road                                                  # after b: the lane parameters come first, as before
+        if road is not None:
+            road.requires_grad_(False)
         self.train()
 
     @classmethod
@@ -187,7 +194,11 @@ class LaneNet(nn.Module):
         if "b_state" in ck:
             b.load_state_dict(ck["b_state"])
         a = ck["args"]
-        return cls(b, head, K, out_snap=a.get("output_snap"), nms=a.get("token_nms")).to(device).eval(), ck
+        road = None
+        if "road_state" in ck:
+            road = RD.RoadHead.of_args(ck["road_args"])
+            road.load_state_dict(ck["road_state"])
+        return cls(b, head, K, road=road, out_snap=a.get("output_snap"), nms=a.get("token_nms")).to(device).eval(), ck
 
     def train(self, mode=True):
         super().train(mode)
@@ -204,15 +215,25 @@ class LaneNet(nn.Module):
     def pyr_params(self):
         return [p for p in self.b.pyr.parameters() if p.requires_grad]
 
-    def tokens(self, x, K=None, f2=False, float32=True):
+    def _pyr(self, x):
+        """the pyramid in the caller's precision; no_grad unless `train_pyr`"""
+        with contextlib.nullcontext() if self.train_pyr else torch.no_grad():
+            return self.b.pyr(x.to(next(self.b.parameters()).device).float())
+
+    def pyramid(self, x):
+        """the pyramid's outputs for the features x, in float32 as `tokens` runs it: what the road head reads"""
+        with torch.autocast(device_type=next(self.b.parameters()).device.type, enabled=False):
+            return self._pyr(x)
+
+    def tokens(self, x, K=None, f2=False, float32=True, P=None):
         """pyramid + node stage + `live_tokens` -> (no, tk): the node-stage outputs and the K (default: the network's) live tokens, all with the graph of the
         node head (and of the pyramid with `train_pyr`). Device work only (asynchronous on a GPU: nothing is read back to the host). float32=False: B' follows
-        the caller's autocast (only the timing protocol of the record, `jtoken_eval.py timing`)"""
+        the caller's autocast (only the timing protocol of the record, `jtoken_eval.py timing`). P = `pyramid(x)` where it is made already"""
         dev = next(self.b.parameters()).device
         # float32, as the cache was made, also inside the trainer's autocast
         with torch.autocast(device_type=dev.type, enabled=False) if float32 else contextlib.nullcontext():
-            with contextlib.nullcontext() if self.train_pyr else torch.no_grad():
-                P = self.b.pyr(x.to(dev).float())
+            if P is None:
+                P = self._pyr(x)
             no = self.b.node_stage(P)
             tk = live_tokens(no, self.K if K is None else K, P["feat2"] if f2 else None)
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
@@ -243,20 +264,30 @@ class LaneNet(nn.Module):
         no, tk = self.tokens(x)
         return dict(no=no, batch=self.labelled(tk, tables, token, row, gate))
 
-    def forward(self, x, maps=None):
+    def forward(self, x, maps=None, P=None):
         """-> (the head's output on the live tokens of the features x, the tokens); maps = the map tensors of the frames (`map_store.batch_maps`) for a head
-        with `amap` (D172)"""
-        no, tk = self.tokens(x)
+        with `amap` (D172); P = `pyramid(x)` where it is made already"""
+        no, tk = self.tokens(x, P=P)
         return self.head(head_batch(tk, maps)), tk
 
     @torch.no_grad()
-    def graph(self, x, decode=RO.D115):
+    def outputs(self, x, decode=RO.D115, road_decode=RR.DECODE):
+        """features -> dict(lanes=`graph`, roads=the road-level graph of every frame, `road_readout.decode`) from ONE pyramid pass: the lanes from its
+        0.5 - 2 m levels, the road level from the road head's coarse levels (D199). Eval mode only"""
+        assert self.road is not None, "this network has no road head"
+        P = self.pyramid(x)
+        lanes = self.graph(x, decode, P)                                 # refuses a network in train mode
+        maps, feat = self.road(P)
+        return dict(lanes=lanes, roads=RR.decode(self.road, maps, feat, road_decode))
+
+    @torch.no_grad()
+    def graph(self, x, decode=RO.D115, P=None):
         """features -> the delivered graph of every frame (a qformat prediction) in one forward: `forward`, then the read-out (`lane_readout`: the records of
         the head's output, the decode, the writer); the default decode is the delivered one. NOT the scored path: the evaluation decodes the dump of the predict
         step, which runs B' at batch 4 and the head at batch 8 whatever the batch here (the same nodes and links; the written existence differs by up to 1e-6
         with the head's batch size). Eval mode only: a forward in train mode advances the head's step"""
         assert not self.training, "graph() is the read-out of a network in eval mode"
-        out, tk = self(x)
+        out, tk = self(x, P=P)
         tn = LLD.host_tokens(self.delivered(tk, out))
         frames = [LLD.tokens_np(tn, b) for b in range(len(x))]
         recs = RO.batch_dump(out, dict(token=[None] * len(frames), row=[-1] * len(frames), tokens_np=frames))

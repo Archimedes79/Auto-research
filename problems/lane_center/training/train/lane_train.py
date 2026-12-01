@@ -6,8 +6,11 @@ predict step and the evaluation then read with the B' it was made from), stage 2
 stage writes its own folder below the run (<run>/stage0 with a folder per part, <run>/tokens, <run>/stage1, <run>/stage2), stage 0's last part's
 model.pt is copied to <run>/stage0/model.pt, and stage 2's model.pt, byte for byte, into the run's folder, where the step `predict` reads it.
 With both blocks off (the base config) the run uses the stored B' and its stored cache.
+THE ROAD HEAD (D199; block `road`, off in the base config): a second output, the road-level graph, trained on a lane network that stays as it is
+(road_train). With road.base null it follows stage 2 on the run's own network; with road.base (a model.pt, e.g. the champion's) the step `road` trains it
+on that one. Either way the run's model.pt holds both.
 
-    python -P -m lane_center.training.train.lane_train stage0|tokens|stage1|stage2 <the run's config.json>
+    python -P -m lane_center.training.train.lane_train stage0|tokens|stage1|stage2|road <the run's config.json>
 
 Config: the blocks `stage1` and `stage2` are the options of the two trainers, key by key (`options`: --<key with dashes> <value>; null = the
 trainer's own default; a text may hold {seed}), so an arm of a card sets every one of them through the base config. What the run gives is in
@@ -95,6 +98,13 @@ def stage0_args(cfg, part):
     return own + options(cfg["stage0"][part], cfg["seed"])
 
 
+def road_args(cfg, base):
+    """the argv of the road head's trainer (road_train): the block `road` but `enabled` and `base`, on the network `base`, written into the run's model.pt"""
+    block = {k: v for k, v in cfg["road"].items() if k not in ("enabled", "base")}
+    own = ["--name", f"{cfg['name']}/road", "--seed", str(cfg["seed"]), "--base", base, "--out", f"runs/{cfg['name']}/model.pt"]
+    return own + options(block, cfg["seed"])
+
+
 def main(argv):
     stage, cfg = argv[0], json.load(open(argv[1], encoding="utf-8"))
     if os.path.normpath(cfg["out_root"]) != os.path.normpath(BP.RUNS):
@@ -150,8 +160,17 @@ def main(argv):
                 return code
         shutil.copyfile(os.path.join(run_dir, "stage2", "model.pt"), os.path.join(run_dir, "model.pt.part"))
         os.replace(os.path.join(run_dir, "model.pt.part"), os.path.join(run_dir, "model.pt"))
+        if enabled(cfg, "road") and not cfg["road"].get("base"):                         # the road head on the network just made
+            from lane_center.training.train import road_train
+            return road_train.main(road_args(cfg, os.path.join(run_dir, "stage2", "model.pt"))) or 0
         return 0
-    raise SystemExit(f"stage {stage!r}: stage0, tokens, stage1 or stage2")
+    if stage == "road":
+        if not enabled(cfg, "road") or not cfg["road"].get("base"):
+            raise SystemExit("the step road needs road.enabled 1 and road.base, the lane network's model.pt (without a base the road head is trained "
+                             "after stage 2, on the run's own network)")
+        from lane_center.training.train import road_train
+        return road_train.main(road_args(cfg, cfg["road"]["base"])) or 0
+    raise SystemExit(f"stage {stage!r}: stage0, tokens, stage1, stage2 or road")
 
 
 if __name__ == "__main__":

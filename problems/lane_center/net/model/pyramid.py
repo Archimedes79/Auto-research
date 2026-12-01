@@ -9,6 +9,7 @@ intersection).
         road2    (B, 2, 50, 50)     logits of road (drivable area) and intersection
         feat2    (B, 144, 50, 50)   the 2 m feature map of the node grid (decoder level at 2 m + the pooled 1 m level)
         feat1    (B, w, 100, 100)   the 1 m features, feat05 (B, 32, 200, 200) the 0.5 m features (the nodes sample them at their positions)
+        feat4   (B, 144, 25, 25)   the 4 m decoder level: what the road head reads (`road.py`, D199); the lane head does not
 The body is E271's `GridHead` (same module names), so the weights of a trained E271 head load with `load_e271(path)`; the 1 m tap starts from them.
 Axes: rows = x (right), columns = y (forward), 0.5 m cells on the input, origin -50 m.
 Run the self-test: python -P -m lane_center.net.model.pyramid
@@ -56,7 +57,7 @@ class PyramidHead(nn.Module):
         d0 = self.d0(torch.cat([up(d1, s), s], 1))
         f05 = self.m05(torch.cat([up(d0, x), self.s05(x)], 1))
         return dict(centre1=self.centre1(d0), lines05=self.lines05(f05), road2=self.road2(d1), feat2=torch.cat([d1, F.avg_pool2d(d0, 2)], 1), feat1=d0,
-                    feat05=f05)
+                    feat05=f05, feat4=d)
 
     def load_e271(self, path):
         """the body and the six centre channels from a trained E271 head (`runs/e271_a_s<seed>/model.pt`)"""
@@ -80,7 +81,7 @@ def _selftest():
     y = m(x)
     shapes = {k: tuple(v.shape) for k, v in y.items()}
     assert shapes == dict(centre1=(2, 12, 100, 100), lines05=(2, 6, 200, 200), road2=(2, 2, 50, 50), feat2=(2, 48, 50, 50), feat1=(2, 16, 100, 100),
-                          feat05=(2, 16, 200, 200)), shapes
+                          feat05=(2, 16, 200, 200), feat4=(2, 48, 25, 25)), shapes
     loss = sum(v.square().mean() for v in y.values())
     loss.backward()
     dead = [n for n, p in m.named_parameters() if p.grad is None or float(p.grad.abs().sum()) == 0.0]

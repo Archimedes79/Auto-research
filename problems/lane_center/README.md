@@ -16,6 +16,12 @@ its metrics: `PROBLEM.md`; the modules and the rules they obey: `DESIGN.md`; the
 | `data/splits.json` | the splits by row: TRAIN, VAL and TEST (the holdout) |
 | `experiments/` | one folder per experiment |
 
+**Road output (D199, off in the base config).** The network can put out a road-level graph per direction of travel beside the lanes, from the pyramid's
+4 m level (`DESIGN.md` R16; `net/model/road.py`). It is trained on a lane network that stays as it is, its ground truth the GT tool's road level
+(`python -m GtGenerator generate-road --rig lane_center`): a card sets `road.enabled` 1 (trained after stage 2), or by hand on a stored network:
+`python -P -m lane_center.training.train.lane_train road <config>` with `road.base` set; then `python -P -m lane_center.evaluation.road_eval --model <model.pt>`.
+Test: `net/tests/test_road.py`.
+
 ## Data and runs (not in git; where the machine file says)
 - `<data root>/lane_center/b123/`: the GaussianCaR features (`feats/{train,val}_{dec32,logit7}.npy`, tokens), the graph ground truth the
   headline numbers are scored against (`graph_gt_{train,val}.pkl`), poses (the scene of a frame). The features are made again by one

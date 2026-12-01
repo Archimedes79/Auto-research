@@ -137,5 +137,23 @@
   "bs": 8,
   "lr": 0.0001,
   "workers": 4
+ },
+ "road": {
+  "enabled": 0,
+  "base": null,
+  "levels": [
+   4.0
+  ],
+  "steps": [
+   6000,
+   7000,
+   5500
+  ],
+  "bs": 16,
+  "workers": 6,
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "mem": null
  }
 }

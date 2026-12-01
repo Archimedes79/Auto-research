@@ -1,6 +1,6 @@
 {
  "title": "lane_center: the token champion, camera + radar BEV features -> lane-centre graph",
- "subtitle": "Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft.",
+ "subtitle": "Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 4 m level.",
  "root": "..",
  "kinds": {
   "input": {
@@ -501,14 +501,105 @@
    "w": 2,
    "hpx": 52,
    "sub": "qlinks.py +3"
+  },
+  {
+   "id": "road",
+   "label": "Road head: pixel layer\n+ spline tracker\n(reads 4 m level)",
+   "kind": "learned",
+   "col": 2,
+   "row": 1,
+   "code": [
+    "net/model/road.py::RoadHead"
+   ],
+   "note": "D199: the road-level graph per direction of travel from the 4 m decoder level of the same pyramid; frozen for the lanes, trained on its own on a lane network that stays as it is",
+   "sub": "road.py"
+  },
+  {
+   "id": "road_ro",
+   "label": "Road read-out (named):\nseeds, second pass,\njoin of traces",
+   "kind": "rule",
+   "col": 1,
+   "row": 1,
+   "code": [
+    "net/model/road_readout.py::decode"
+   ],
+   "note": "named hard steps of the road output: entry maxima, a second pass from road cells no trace covers, traces joined into one graph",
+   "sub": "road_readout.py"
+  },
+  {
+   "id": "road_graph",
+   "label": "Road-level graph\nlines per direction\nof travel",
+   "kind": "output",
+   "col": 0,
+   "row": 1,
+   "code": [
+    "net/model/lane_net.py::LaneNet"
+   ],
+   "note": "LaneNet.outputs: lanes and road level from one pyramid pass",
+   "sub": "lane_net.py"
+  },
+  {
+   "id": "road_data",
+   "label": "Road targets from the\nroad-level GT\n(GtGenerator)",
+   "kind": "train",
+   "col": 3,
+   "row": 7,
+   "code": [
+    "net/prep/road_targets.py::RoadData",
+    "../../GtGenerator/road_level.py"
+   ],
+   "note": "1 m pixel targets and paths through the road graph",
+   "sub": "road_targets.py"
+  },
+  {
+   "id": "road_st",
+   "label": "Road training: pixel,\ntracker, joint; pyramid\nfrozen",
+   "kind": "train",
+   "col": 4,
+   "row": 7,
+   "code": [
+    "training/train/road_train.py",
+    "net/loss/loss_road.py::tracker_loss"
+   ],
+   "note": "block road of the config, off in the base config",
+   "sub": "road_train.py"
+  },
+  {
+   "id": "road_ev",
+   "label": "Road measures: points,\npaths, turns (VAL)",
+   "kind": "eval",
+   "col": 4,
+   "row": 4,
+   "code": [
+    "evaluation/road_eval.py::Measures"
+   ],
+   "note": "diagnostics beside the lane evaluation",
+   "sub": "road_eval.py"
   }
  ],
  "edges": [
-  {"from": "tok_live", "to": "qthin"},
-  {"from": "qthin", "to": "embed", "label": "tokens"},
-  {"from": "pyr", "to": "qsnap", "label": "pixel map"},
-  {"from": "wiring", "to": "qsnap"},
-  {"from": "qsnap", "to": "graph"},
+  {
+   "from": "tok_live",
+   "to": "qthin"
+  },
+  {
+   "from": "qthin",
+   "to": "embed",
+   "label": "tokens"
+  },
+  {
+   "from": "pyr",
+   "to": "qsnap",
+   "label": "pixel map"
+  },
+  {
+   "from": "wiring",
+   "to": "qsnap"
+  },
+  {
+   "from": "qsnap",
+   "to": "graph"
+  },
   {
    "from": "in_sens",
    "to": "gcar"
@@ -642,6 +733,33 @@
    "to": "embed",
    "label": "trains head + node head",
    "dashed": true
+  },
+  {
+   "from": "pyr",
+   "to": "road",
+   "label": "4 m"
+  },
+  {
+   "from": "road",
+   "to": "road_ro"
+  },
+  {
+   "from": "road_ro",
+   "to": "road_graph"
+  },
+  {
+   "from": "road_data",
+   "to": "road_st"
+  },
+  {
+   "from": "road_st",
+   "to": "road",
+   "label": "trains road head",
+   "dashed": true
+  },
+  {
+   "from": "road_graph",
+   "to": "road_ev"
   }
  ],
  "groups": [
@@ -698,6 +816,14 @@
     "ref_j",
     "ref_b"
    ]
+  },
+  {
+   "label": "road output (D199): off in the base config",
+   "nodes": [
+    "road",
+    "road_ro",
+    "road_graph"
+   ]
   }
  ],
  "main_path": {
@@ -749,6 +875,7 @@
   "net/tests/test_qgraph_train.py": "test of stage 0 (qgraph_train.py, qgates.py) and of the step tokens",
   "net/prep/map_store.py": "D172, off in the champion: the stored VAL maps and the labels of the head's map assignment (stage2.assign_map)",
   "evaluation/assign_eval.py": "a diagnostic beside a run's record: how its delivered nodes are assigned to the map's pieces (D172)",
-  "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)"
+  "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)",
+  "net/tests/test_road.py": "test of the road output (D199): its modules, the lanes unchanged by it, training, measures"
  }
 }

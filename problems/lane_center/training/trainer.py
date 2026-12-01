@@ -88,6 +88,11 @@ class Run:
         open(self.path(".done"), "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
 
 
+def stored_model(run):
+    """the model state a fit's ckpt.pt holds (a finished fit: its last step)"""
+    return torch.load(run.path("ckpt.pt"), map_location="cpu", weights_only=False)["model"]
+
+
 def seed_all(seed):
     random.seed(seed)
     np.random.seed(seed)
