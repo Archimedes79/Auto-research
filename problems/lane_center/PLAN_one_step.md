@@ -5,6 +5,10 @@ plan is committed (the check wants committed code and docs); E456 and E457 are d
 lane experiments chat III after the owner's wish: "E2E differenzierbar und trainierbar in einem Schritt von vorne bis hinten" and the order to prepare several
 experiments for a training run and for a one-step training and to look at how far such a training can be made cheaper.
 
+D205 (2026-12-02, main f303e40c): the owner lets the lane chats start their prepared training cards by themselves, in order: E454 and E455 first (this chat),
+then E453, then the road-token and sigma cards; D195 is read as "training on the stored GT is allowed as a comparison with the champion, the same arms are
+repeated later on the clean GT". The first question of section 7 is answered by it; E456's code (W1 - W3) is next, E457 stays on hold.
+
 ## 1. The ground truth, and what the cards use
 - The GT tool makes the lane GT, the parted GT (splits where two branches are 0.5 m apart, D188) and the refined table (D198); both are an algorithm with
   its data on the branch `lane/split-spline` (PLAN_clean_gt.md, PLAN_split_spline.md) and are not in the main checkout yet.
