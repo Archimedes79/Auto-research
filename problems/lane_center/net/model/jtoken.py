@@ -18,6 +18,8 @@ Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m},
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
 `fork_gate`; `refine_positions` writes the delivered node positions `pos`.
+With `road_fuse` (D200, off unless a run's args hold ctx 'road'; `context.RoadFuse`) the head also reads the road tokens of the 4 m grid (batch key `rtok`, (B, 625, 64),
+no GT) in one zero-initialised cross-attention layer before layer 1 (`rfuse`).
 With `amap` (D172, off unless a run's args hold `assign_map`) the head also reads the map of the frame (AMAP_INPUTS) and gives every token a distribution over
 the map's pieces and a dustbin (`assign_map`: `qassign`'s map encoder and assigner on the final features). Tests: net/tests/test_jtoken.py"""
 import math
@@ -27,6 +29,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from lane_center.net.model import context as CX
 from lane_center.net.model import jtok as JT
 from lane_center.net.model import qassign as QA
 
@@ -226,7 +229,7 @@ class JTokenHead(nn.Module):
     """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4)"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False):
+                 amap_detach=False, road_fuse=False):
         super().__init__()
         self.amap = bool(amap)
         # D184: the map assigns, it sets no geometry: the assignment reads the tokens detached, so its loss trains the two map modules only
@@ -256,6 +259,10 @@ class JTokenHead(nn.Module):
         # the Python mirror of `step` (no device sync per forward); kept by forward, set_step and load_state_dict
         self._step_py = 0
         self.live_inputs = live_inputs
+        # the sketch's block 15 (D200, PLAN_road_tokens.md): the lane tokens read the road tokens of the 4 m grid by one cross-attention layer before layer 1; its output
+        # projection starts at 0, so the head is the champion's until it learns otherwise. Off (None) unless a run's args hold ctx 'road'; last of the constructor: the order
+        # of `parameters()` of the head's other tensors stays as it was
+        self.rfuse = CX.RoadFuse(d, heads) if road_fuse else None
 
     def set_step(self, n):
         self.step.fill_(n)
@@ -307,6 +314,9 @@ class JTokenHead(nn.Module):
         feat = torch.cat([pos / JT.HALF, fourier(pos), dirv, b["e"][..., None], b["e_raw"][..., None], b["flags"], b["s"][..., None], b["uout"][..., None],
                           b["uin"][..., None]], -1).float()
         x = self.ln0(self.proj(b["tok"].float()) + self.mlp(feat))
+        if self.rfuse is not None:                                          # block 15: the road tokens (batch key `rtok`, 'live' as the other inputs)
+            rt = batch["rtok"] if self.live_inputs else _const(batch["rtok"])
+            x = x + self.rfuse(x, pos, dirv, rt.float())
         x = self.layers[0](x, g, lw(w_in), valid)
         types1, w1 = self.read_types(x)
         for layer in self.layers[1:]:

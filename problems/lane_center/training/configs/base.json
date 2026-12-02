@@ -133,10 +133,21 @@
   "curve_weight": 1.0,
   "assign_level": null,
   "assign_detach": null,
+  "ctx": null,
+  "ctx_rounds": null,
+  "road_weight": null,
+  "ctx_lr_mult": null,
+  "ctx_init": null,
   "steps": 3000,
   "bs": 8,
   "lr": 0.0001,
   "workers": 4
+ },
+ "phase_r": {
+  "steps": 0,
+  "bs": null,
+  "lr": null,
+  "workers": null
  },
  "road": {
   "enabled": 0,

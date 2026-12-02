@@ -173,7 +173,7 @@ def measure_cost(net, data, idx, store=None):
     after = _quiet_sample()
     quiet, line = JTG.quiet_verdict(before[0], after[0], before[1], after[1])
     others = sorted(set(before[2]) | set(after[2]))
-    params = sum(p.numel() for m in (net.b.pyr, net.b.nodes, net.head) for p in m.parameters())
+    params = sum(p.numel() for m in (net.b.pyr, net.b.nodes, net.head) + ((net.ctx,) if net.ctx is not None else ()) for p in m.parameters())      # D200: the context module too
     return ms, dict(peak_MB=float(peak), params_M=params / 1e6, quiet=bool(quiet and not others), host=line + (f"; other compute processes {others}" if others else ""))
 
 

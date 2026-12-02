@@ -1,7 +1,7 @@
 # Road tokens as the 4 m context of the lane tokens: detail plan
 
 Status: 2026-12-01, revised after a card critic (verdict REVISE, four blocking points, all taken in: the arms, the prediction and the cost bar, R16 / D199 and the
-missing decision row, the zero-initialisation against R1). Nothing is coded or trained. Asked for by the owner ("Ja, Detailplan") after they drew the network
+missing decision row, the zero-initialisation against R1). 2026-12-02: coded on the branch `lane/road-tokens` (default off; tests; 60-step diagnostic runs of every arm on real data) and carded as E458 (`experiments/E458_road_tokens_context`); nothing is trained or started. Asked for by the owner ("Ja, Detailplan") after they drew the network
 (`temp/road_dir_2026-12-01/graph/sketch_v2.png`, blocks numbered 1 - 15 below) and decided: block 5 one round, at most two; block 7 yes, with the features of the
 road token above the lane token ("Ja, stimmt"); block 11 yes; blocks 12 - 15 yes (D200). Base: the standing champion E441.curves (D182, topo F1 0.7022 / 0.7072 on VAL).
 
@@ -14,8 +14,8 @@ road token above the lane token ("Ja, stimmt"); block 11 yes; blocks 12 - 15 yes
   convolutions. New is the global self-attention over the 625 cells, the road supervision, and the fusion with the road tokens.
 - **Start as the champion.** Each new branch ends in one zero-initialised output projection (no extra scalar gate), so the network's lanes equal the champion's at the start.
 - **Four arms, same recipe, same steps, one control.** `base` (the champion's stage 2 continued: the control), `ctx` (blocks 5 + 6: more context, no road tokens),
-  `road_nosup` (all blocks, road loss weight 0: the architecture without the supervision), `road` (all blocks, road loss, road tokens pre-trained in phase R). The judge compares
-  each arm with the control only; `road` against `road_nosup` (supervision), `road_nosup` against `ctx` (road-token architecture) and `ctx` against `base` (context) are
+  `roadnosup` (all blocks, road loss weight 0: the architecture without the supervision), `road` (all blocks, road loss, road tokens pre-trained in phase R). The judge compares
+  each arm with the control only; `road` against `roadnosup` (supervision), `roadnosup` against `ctx` (road-token architecture) and `ctx` against `base` (context) are
   read from a script beside it, never a verdict.
 - **Training** is live stage 2 (`jlive_train`) for 9000 steps per run, about 1 h each (0.36 - 0.39 s per step in E441's stage 2 log); 4 arms x 2 seeds = 8 runs.
 - **Before any training:** G0 oracle headroom (no training, first), G2 tests, G1 road-token probe (phase R), a cost gate. Training of the arms waits for the clean-GT
@@ -66,7 +66,7 @@ crossings) is walked every 1 m and cut where it leaves the window; the 4 m cells
   **successors**: a vector of 8 bits per cell, one per neighbour cell that follows along any line through the cell.
 - Why a cell graph: a 4 m cell at an intersection holds several roads; multi-label direction bits and a multi-successor vector carry them without slots, and the exact geometry stays
   with the pixel / tracker head.
-- Loss (`net/loss/loss_road_tokens.py`): focal BCE on exist, BCE on the direction bits and flags at existing cells, L1 on the offset at existing cells, BCE per neighbour for the
+- Loss (`net/loss/loss_context.py`): focal BCE on exist, BCE on the direction bits and flags at existing cells, L1 on the offset at existing cells, BCE per neighbour for the
   successor vector. A set of successors is not a selection, so no softmax and no none slot (the "any" form of the champion's wiring loss, E437, cannot learn a set).
   Initial weights 1 / 1 / 0.5 / 1 / 1; no tuning on VAL.
 - To measure first (G1): the share of cells with a road, with two or more lines, the mean number of successors; the design changes only if crossing cells are so common that the
@@ -78,7 +78,7 @@ crossings) is walked every 1 m and cut where it leaves the window; the 4 m cells
   modules (no clip, no lr multiplier), `RECIPE` lacks their keys (so `check_start` would not catch another recipe), and the `export` check `moved` and the checkpoint keys must list them.
   These are part of WP4, each default off.
 - **Phase R (arm `road` only).** The road tokens (blocks 5, 12 - 14) are first trained alone on the frozen pyramid against the cell graph (this is G1, the probe); the arm `road` starts its
-  stage 2 from those weights. `road_nosup` starts the same blocks at random, with road weight 0 for the whole run. The difference of the two arms is the supervision: the pre-training and the
+  stage 2 from those weights. `roadnosup` starts the same blocks at random, with road weight 0 for the whole run. The difference of the two arms is the supervision: the pre-training and the
   joint road loss. The phase's steps are counted in the card (they are the road tokens' own, not the lane head's).
 - **Stage 2.** The champion's live recipe: the token loss with the head's none weight, B''s node loss without its position term, the link curve loss (D182), batch 8, lr 1e-4 for the
   existing modules, one cosine schedule with warm-up, per-group clipping; **9000 steps** for all arms (the champion's stage 2 had 3000; a random-initialised attention module at lr 1e-4 for
@@ -92,7 +92,7 @@ crossings) is walked every 1 m and cut where it leaves the window; the 4 m cells
 ## 5. The experiment (the card, written with `research new` after this plan's gates)
 - **Question** (VAL, through the system's judge): does the road-token context (arm `road`) raise topo F1 against the same stage 2 without it (`base`) without breaking a guard (junction F1, F1@1.0,
   lanes found)?
-- **Arms, seeds, control:** `base` (control), `ctx`, `road_nosup`, `road`; seeds 0, 1; an attribution arm `road_stop` (the lane side reads the road tokens detached) only if `road` shows a gain.
+- **Arms, seeds, control:** `base` (control), `ctx`, `roadnosup`, `road`; seeds 0, 1; an attribution arm `road_stop` (the lane side reads the road tokens detached) only if `road` shows a gain.
 - **Prediction** (a number the judge scores): **+0.005 topo F1**, range -0.005 to +0.02; junction F1 +0.01, range -0.01 to +0.05 (guard 0.01 in `problem.json`). The comparable context and input
   cards ended in TIE: E431 -0.004, E432 +0.0012, E439 +0.0009, E437 +0.0026, E392 +0.007 (`ledger.csv`). A KEEP needs a gain of at least 0.010 with an interval above 0.
 - **Mechanism not engaged** (read beside the verdict): the output projections of blocks 6, 7, 15 end with a weight norm below 1e-2 of their start-to-end change, or the fusion's contribution
@@ -159,3 +159,11 @@ Merge: `research tests lane_center` (and `--all` before the merge), `git merge -
 4. G0 and G1 before the lane GT of D198 is clean: they touch the road level and stored predictions only.
 5. The cost bar (+1.0 ms) and the champion rule of section 0.
 6. The grant to list the new tests in `problem.json` (with `test_road`, still open).
+
+## 10. As coded (2026-12-02)
+- Branch `lane/road-tokens`, card E458, arms `base`, `ctx`, `roadnosup`, `road` (the arm name takes lower-case letters and digits only), seeds 0 / 1, 9000 steps, the new modules' lr x 3 (one value for every arm, not tuned on VAL), phase R 4000 steps inside the step `stage2` of the arm `road` (no new step in `problem.json`).
+- Block 7 is realised inside the same zero-initialised map fusion as block 6 (`MapFuse`: the road token of the 4 m cell above is a third input next to feat2 and the context), not as a separate Linear after the node head's input convolution: the same place, the same zero start, one parameter block fewer, `qnodes.py` untouched.
+- The loss module is `net/loss/loss_context.py` (the layering test pairs `loss_<x>.py` with a model module `<x>.py`); the targets `net/prep/road_cells.py`. Fork and merge flags: a fork is two visits of a cell that go the same way (headings within 45 degrees) into two or more different cells, not any two successors (that would flag every cell of a two-way road and every crossing); the literal reading is reported beside as `fork_any` / `merge_any`.
+- First measurement of the targets (200 TRAIN frames, road store 9ad1d4ce30-r2): 12.9 % of the 625 cells hold a road, 1.12 successor bits per road cell, fork / merge / crossing flags on 4.5 / 4.5 / 4.1 % of the road cells.
+- New parameters: 0.234 M (context module, mode road) + 0.018 M (cross-attention); 60-step diagnostic runs on a busy box: base 0.39, ctx 0.56, roadnosup 0.45, road 0.44 s per step, 4.1 - 4.6 GB allocated.
+- **Revision after the card review (2026-12-02, `ar-critic`: REVISE, taken in).** The card E458 holds two arms, `base` and `road`, plus the reference `champ` (E450.champ): the owner's question is road against base, a TIE is expected, and a judge needs a finished run in every arm, so the attribution arms `ctx` and `roadnosup` (coded) wait in a second card that reuses `base` through `from` and starts on a gain or a trend: 4 runs, about 4.7 GPU hours. G0 has a pre-registered rule: go only if the road head's delivered graph gains +0.010 topo F1 (seed 0) or the 4 m coarsened true graph +0.030 (both seeds, the same sign), or +0.05 junction F1; the card is otherwise closed with the numbers. `rule.max_seed_spread` 0.01; a claim for the champion needs a gain over E441.curves itself; phase R is a diagnostic, not a gate; the cost is read in a quiet-GPU session after the runs; the engagement numbers are logged (`fuse_ratio`, `fuse_att_max`, `proj_norm_fuse`, `proj_norm_rfuse`) and an ablation copy is made by `tools/diagnose/ctx_ablate.py`.

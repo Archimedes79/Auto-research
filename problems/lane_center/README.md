@@ -23,6 +23,12 @@ network (stage 2's CONTROL stops it; kill rules do not read its phase logs). On 
 `python -P -m lane_center.training.train.lane_train road <config>` with `road.base` set and a run name of its own (the base is never rewritten). Then
 `python -P -m lane_center.evaluation.road_eval --model <model.pt>`. Test: `net/tests/test_road.py`.
 
+**4 m context and road tokens (D200, off in the base config; card E458, `PLAN_road_tokens.md`).** The owner's sketch: stage 2 can add a self-attention over the 625 cells
+of the pyramid's 4 m level to the node features (`stage2.ctx` "attn"), and road tokens on that grid, trained on the road-level GT as a cell graph and read by the lane
+head through a cross-attention (`stage2.ctx` "road", `road_weight`; `net/model/context.py`, `jtoken.RoadFuse`, targets `net/prep/road_cells.py`, loss `net/loss/loss_context.py`).
+Every new branch ends in a zero-initialised projection: the network starts as the champion. The arm `road` first trains the road tokens alone (`phase_r.steps`,
+`training/train/ctx_pretrain.py`, inside the step `stage2`). Tests: `net/tests/test_road_tokens.py`, `net/tests/test_road_cells.py`.
+
 ## Data and runs (not in git; where the machine file says)
 - `<data root>/lane_center/b123/`: the GaussianCaR features (`feats/{train,val}_{dec32,logit7}.npy`, tokens), the graph ground truth the
   headline numbers are scored against (`graph_gt_{train,val}.pkl`), poses (the scene of a frame). The features are made again by one
