@@ -86,6 +86,9 @@ def test_from_run():
     for form in (os.path.join(BP.RUNS, "E9.b_s1"), "runs/E9.b_s1"):                          # as the worker writes a card's `needs`; as a record names a run
         got = parsed(cfg_of(from_run=form), "stage2")
         assert got["head_run"] == "E9.b_s1/stage1" and got["name"] == "E1.a_s1/stage2", got
+    got = parsed(cfg_of(from_run="runs/E9.b_s{seed}"), "stage2")                              # a card's arm sets `runs/<run>_s{seed}` (E462): the seed of the run, not the text
+    assert got["head_run"] == "E9.b_s1/stage1", got
+    assert LT.source(cfg_of(from_run="runs/E9.b_s{seed}")) == "E9.b_s1", "source() names the run with the seed filled in"
     refused(lambda: LT.stage_args(cfg_of(from_run="/elsewhere/E9.b_s1"), "stage2"), "not a run below the run root")
     refused(lambda: LT.stage_args(with_block(cfg_of(from_run="runs/E9.b_s1"), "stage2", head_run="h"), "stage2"), "both name the head of stage 1")
     trained = []

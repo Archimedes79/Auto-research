@@ -55,7 +55,7 @@ def source(cfg):
     """the run, as a path below the run root, whose stage 1 this run starts from: `from_run`, else the run itself"""
     if not cfg["from_run"]:
         return cfg["name"]
-    rel = os.path.relpath(BP.resolve(cfg["from_run"]), BP.RUNS).replace(os.sep, "/")
+    rel = os.path.relpath(BP.resolve(cfg["from_run"].replace("{seed}", str(cfg["seed"]))), BP.RUNS).replace(os.sep, "/")       # a card's `runs/E9.b_s{seed}`
     if rel == "." or rel.startswith(".."):
         raise SystemExit(f"from_run {cfg['from_run']} is not a run below the run root {BP.RUNS}")
     return rel
