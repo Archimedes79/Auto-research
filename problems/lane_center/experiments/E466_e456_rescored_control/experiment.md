@@ -55,4 +55,21 @@ None.
 `research check lane_center E466`, `research start lane_center E466` (4 steps of predict and evaluate for two runs; the champion's predict is the same as E450's, about 10 min a run), `research judge lane_center E466 --write`.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-02 (`research judge lane_center E466 --write`, records commit ac19310c). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes: the judge warns that a scene bootstrap is
+narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `champ` (E441.curves' networks predicted and scored again). `champ` ran on both seeds (predict and evaluate, about 7 min a run, no kill).
+
+**Verdict: `live15k` TIE.** Pooled topo F1 0.7048 -> 0.7128, gain **+0.0081**, interval [+0.0042, +0.0117]; seed 0 0.7022 -> 0.7133 (+0.0111, [+0.0049, +0.0194]), seed 1 0.7072 -> 0.7124 (+0.0051, [-0.0022, +0.0107]).
+The prediction (+0.008) is hit. By the judge's rule the gain is inside the band (|gain| < 0.010), so it is a TIE, not a KEEP; the interval lies above 0 pooled, on seed 0, and on seed 1 it includes 0.
+
+- Validity: the control scores 0.70224 / 0.70724, the numbers E450 stored under the evaluator bf49712e5977, so the evaluator change of D206 (to 518b1fbe4116) did not change the champion's score; the evaluation blocks of both arms agree
+  (gt_signature 5a92e34113f3, engine 56f4fe59f85ced30, 873 frames); the control's seed spread is 0.0050; no kill, no guard broken.
+- Guards (pooled, control -> `live15k`): junction F1 0.3123 -> 0.3097 (-0.0026), F1@1.0 0.8556 -> 0.8594, lanes found 0.7166 -> 0.7221, duplicates 0.0648 -> 0.0556, vertices per 100 m 17.451 -> 17.452.
+- Own-lane reading (D202, 873 frames with a start, champion decode; scratch `temp/_session_scratch_e454/ego_diag455.py`): recall / precision at 15 m 0.865 / 0.877 (seed 0) and 0.866 / 0.871 (seed 1) against 0.850 / 0.868 and 0.873 / 0.860 for the champion; at 30 m
+  0.819 / 0.800 and 0.807 / 0.796 against 0.786 / 0.786 and 0.825 / 0.783. Forks complete 0.833 and 0.684 against 0.828 and 0.741, branches found 0.856 and 0.739 against 0.850 and 0.810, false forks per frame 0.314 and 0.344 against 0.281 and 0.363. The own lane is on a par with the champion;
+  seed 1 finds fewer forks and branches (-0.057 / -0.071), a size that seeds of E455's arms also scatter by (forks complete 0.707 - 0.787), so two seeds cannot tell noise from a pattern.
+
+What was learned: the one run of E456 (random token head, live tokens, B''s node head trained, no cache and no stage 1) reaches the champion's score on VAL and lies slightly above it (+0.008); it is not worse by any measure read here. This answers the card's question
+for the stored B' with the pyramid frozen: the cache and stage 1 are not needed for the score. It is a screening, not a design claim: B' and its pyramid are the stored `e292_a`, the GT is the stored one, the interval rests on 22 scenes and two seeds, and
+seed 1 of E456 was interrupted and resumed (see E456). The standard of the owner (one network from scratch in one run) is E457's.
+
+What follows: nothing is adopted and the champion does not change (a TIE is no KEEP). E465 takes `E456.live15k` as its control (the same evaluator as its runs). E456's own verdict stays INVALID by the evaluator hash and points to this card.
