@@ -135,8 +135,8 @@ def e271_head(cfg):
 
 
 def e292_from(cfg):
-    """`stage0.e292_from`: a finished B' (a run folder, a text that may hold {seed}, e.g. runs/e292_a_s{seed}) that the run's stage 0 starts e293 from instead of
-    training the parts e271 - e292; None: the run trains its own"""
+    """`stage0.e292_from`: a B' (a run folder with its model.pt, a text that may hold {seed}, e.g. runs/e292_a_s{seed}) that the run's stage 0 starts e293 from
+    instead of training the parts e271 - e292; None: the run trains its own"""
     src = (cfg.get("stage0") or {}).get("e292_from")
     return src.format(seed=cfg["seed"]) if src else None
 
@@ -217,8 +217,10 @@ def main(argv):
                 raise SystemExit("stage0.e292_from needs stage0.e271_from: the gates of e293 read the E271 head")
             if not runs_part(cfg, "e293"):
                 raise SystemExit("stage0.e292_from: the part e293 has no phases, nothing would run (e292_from replaces the parts e271 - e292 for e293)")
-            if not finished(BP.resolve(e292_from(cfg))):
-                raise SystemExit(f"stage0.e292_from: no finished B' at {e292_from(cfg)} (a model.pt and a .done, or the status 'done' of the runs of v1)")
+            # a model.pt is enough: the stored B' runs (runs/e292_a_s0, _s1) predate both markers (.done, status.json); the B' is named by its sha256 in the
+            # trainers that read it (jlive_train b_sha256), so the folder's marker adds nothing here. e271_from keeps `finished`
+            if not os.path.isfile(os.path.join(BP.resolve(e292_from(cfg)), "model.pt")):
+                raise SystemExit(f"stage0.e292_from: no B' (a model.pt) at {e292_from(cfg)}")
         step_dir = os.path.join(run_dir, "stage0")
         os.makedirs(step_dir, exist_ok=True)
         # once, before the parts: a stop request during one of them is obeyed by the next

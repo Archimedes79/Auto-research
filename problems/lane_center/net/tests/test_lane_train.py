@@ -215,6 +215,43 @@ def test_stage0_labels():
             BP.RUNS, QGT.main = keep
 
 
+def test_e292_from_step():
+    """stage0.e292_from takes a B' folder with a model.pt: the stored runs/e292_a_s0 / _s1 hold model.pt, log.txt, train.log and no marker (no .done, no
+    status.json), and the step used to refuse them (`finished`); a folder without a model.pt is still refused; e271_from keeps `finished`"""
+    chain = dict(cfg_of(), stage0=dict(BASE["stage0"], enabled=1, e271_from="runs/head_s{seed}", e292_from="runs/bprime_s{seed}",
+                                       e293=dict(BASE["stage0"]["e293"], phases=[10, 3], steps=[1500, 3000], pix_sigma=1)), tokens=dict(BASE["tokens"], enabled=1))
+    trained = []
+    keep = BP.RUNS, QGT.main
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            def fake(argv, step_dir):
+                trained.append((argv[argv.index("--name") + 1], argv[argv.index("--resume-from") + 1]))
+                folder = os.path.join(tmp, argv[argv.index("--name") + 1])
+                os.makedirs(folder, exist_ok=True)
+                for f in ("model.pt", ".done"):
+                    open(os.path.join(folder, f), "w").close()
+            BP.RUNS, QGT.main = tmp, fake
+            cfg_p = os.path.join(tmp, "c.json")
+            json.dump(dict(chain, name="E1.a_s1", out_root=tmp), open(cfg_p, "w", encoding="utf-8"))
+            head, bprime = os.path.join(tmp, "head_s1"), os.path.join(tmp, "bprime_s1")
+            os.makedirs(head)
+            for f in ("model.pt", ".done"):
+                open(os.path.join(head, f), "w").close()                                                  # a finished E271 head
+            refused(lambda: LT.main(["stage0", cfg_p]), "no B' (a model.pt) at runs/bprime_s1")           # no folder
+            os.makedirs(bprime)
+            for f in ("log.txt", "train.log"):
+                open(os.path.join(bprime, f), "w").close()
+            refused(lambda: LT.main(["stage0", cfg_p]), "no B' (a model.pt) at runs/bprime_s1")           # a folder without model.pt
+            assert not trained, "a part trained although the B' was refused"
+            open(os.path.join(bprime, "model.pt"), "w").close()                                           # as the stored runs: model.pt, no .done, no status.json
+            assert not LT.finished(bprime) and LT.main(["stage0", cfg_p]) == 0
+            assert trained == [("E1.a_s1/stage0/e293", "runs/bprime_s1/model.pt")], trained
+            os.remove(os.path.join(head, ".done"))                                                        # the E271 head still needs its marker
+            refused(lambda: LT.main(["stage0", cfg_p]), "no finished E271 head")
+        finally:
+            BP.RUNS, QGT.main = keep
+
+
 def test_recipe():
     run = os.path.join(BP.RUNS, REF)
     if not os.path.isdir(run):
@@ -237,6 +274,7 @@ if __name__ == "__main__":
     test_keys()
     test_stage0_tokens()
     test_stage0_labels()
+    test_e292_from_step()
     print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run; keys = options; stage 0 = the recipes of B', tokens, "
           "the labels and the E271 head of a run; "
           + ("the recipe of " + REF if test_recipe() else "NO recipe check"))
