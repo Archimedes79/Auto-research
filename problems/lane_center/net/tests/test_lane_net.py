@@ -804,10 +804,13 @@ def _t_chain():
     assert torch.equal(got["pos"], sp) and torch.equal(got["dirv"], QS.chord_blend(sd, sp, out, cfg["chord"], cfg["chord_mass0"])), "delivered is not the snap of the fused positions"
     assert float((got["pos"] - wrong).abs().max()) > 0.5, ("the snap and the fusion do not commute on the toy", got["pos"], wrong)
     assert torch.equal(got["btok"], fz["b"]) and torch.equal(got["btok0"], out["btok"]) and not torch.equal(got["btok"], got["btok0"]) and got["valid"] is valid, "delivered carries the fused and the head's scale"
+    assert torch.equal(got["pos_pre"], fz["pos"]) and torch.equal(got["dirv_pre"], dirv) and not torch.equal(got["pos_pre"], got["pos"]), "delivered carries the fused position and the direction before the snap (review S1)"
     no_snap = LN.LaneNet(_toy_model(), sig, K=K, chain=chain).delivered(tk, out)                                  # a chain without the snap: the fused positions, the tokens' directions
     assert torch.equal(no_snap["pos"], fz["pos"]) and no_snap["dirv"] is dirv and torch.equal(no_snap["btok"], fz["b"]), "no snap: the fused positions"
+    assert torch.equal(no_snap["pos_pre"], fz["pos"]) and torch.equal(no_snap["dirv_pre"], dirv), "no snap: before and after are the same"
     plain = LN.LaneNet(_toy_model(), sig, K=K, out_snap=cfg).delivered(dict(tk, snap_pos=s0, snap_dirv=d0), out)  # no chain: the stored snap, the scale as the head gives it
     assert torch.equal(plain["pos"], s0) and torch.equal(plain["dirv"], QS.chord_blend(d0, s0, out, cfg["chord"], cfg["chord_mass0"])) and torch.equal(plain["btok"], out["btok"]) and torch.equal(plain["btok0"], out["btok"])
+    assert torch.equal(plain["pos_pre"], pos) and torch.equal(plain["dirv_pre"], dirv) and not torch.equal(plain["pos_pre"], plain["pos"]), "no chain: the head's own tokens before the snap"
     # the network: a zero scale head with a chain is the network without them; an engaged chain moves what `graph` delivers
     x = torch.randn(1, 39, 200, 200).half()
     base = LN.build_head({})
@@ -822,6 +825,7 @@ def _t_chain():
         d0, d1 = off.delivered(t0, o0), on.delivered(t1, o1)
     assert all(torch.equal(o0[k], o1[k]) for k in o0 if torch.is_tensor(o0[k])) and sorted(set(o1) - set(o0)) == ["bcommon", "btok"], "the scale head adds two outputs and changes none"
     assert torch.equal(d0["pos"], d1["pos"]) and torch.equal(d0["dirv"], d1["dirv"]) and "btok" not in d0 and torch.equal(d1["btok"], d1["btok0"]), "the start of a chain run delivers the champion's nodes"
+    assert "pos_pre" not in d0 and "dirv_pre" not in d0 and torch.equal(d1["pos_pre"], t1["pos"]) and torch.equal(d1["dirv_pre"], t1["dirv"]), "the champion's delivered tokens are as before; a head with a scale adds the pre-snap fields"
     assert bool(on.fused(t1, o1)["parent"].eq(-1).all()), "equal scales: nobody has a parent"
     sig2 = LN.build_head(dict(tok_sigma=1))
     sig2.load_state_dict(base.state_dict(), strict=False)
@@ -1107,6 +1111,9 @@ MUTANTS = [
     ("N", "the sigma chain: a chain with refine_positions is accepted", "assert chain is None or getattr(head, \"refine\", None) is None,", "assert True,"),
     ("N", "the sigma chain: the snap is taken before the head although the chain fuses first", "                if self.chain is None:\n                    sp, sd = QS.snap(tk[\"pos\"]", "                if True:\n                    sp, sd = QS.snap(tk[\"pos\"]"),
     ("N", "the sigma chain: the pixel scale is read at the swapped coordinates", "QN.sample(P[\"logb1\"], tk[\"pos\"].detach().transpose(1, 2)[..., None])", "QN.sample(P[\"logb1\"], tk[\"pos\"].detach().flip(-1).transpose(1, 2)[..., None])"),
+    ("N", "the sigma chain: pos_pre of a snapped head is the snapped position", "dict(tk, pos=sp, dirv=dirv, btok=fz[\"b\"], btok0=fz[\"raw\"], pos_pre=fz[\"pos\"]", "dict(tk, pos=sp, dirv=dirv, btok=fz[\"b\"], btok0=fz[\"raw\"], pos_pre=sp"),
+    ("N", "the sigma chain: dirv_pre is the snapped direction", "pos_pre=fz[\"pos\"], dirv_pre=tk[\"dirv\"])\n\n    def labelled", "pos_pre=fz[\"pos\"], dirv_pre=dirv)\n\n    def labelled"),
+    ("N", "the sigma chain: the champion's delivered tokens carry pos_pre", "return dict(tk, pos=sp, dirv=dirv) if fz is None else", "return dict(tk, pos=sp, dirv=dirv, pos_pre=tk[\"pos\"]) if fz is None else"),
     ("N", "the sigma chain: the pixel scale lookup moves the node positions", "QN.sample(P[\"logb1\"], tk[\"pos\"].detach().transpose(1, 2)[..., None])", "QN.sample(P[\"logb1\"], tk[\"pos\"].transpose(1, 2)[..., None])"),
     ("N", "the sigma chain: the head's inputs lack the pixel scale", "    if \"logb_pix\" in tk:\n        b[\"logb_pix\"] = tk[\"logb_pix\"]\n", "", "KeyError: 'logb_pix'"),
     ("N", "the sigma chain: sigma_pix does not make a head with the pixel input", "(2 if args.get(\"sigma_pix\") else 1)", "1"),

@@ -290,16 +290,18 @@ class LaneNet(nn.Module):
     def delivered(self, tk, out):
         """the tokens as the graph delivers them: with a chain their positions fused (`fused`), then with the output snap their position and direction moved
         onto the pixel map (the fused positions are what the snap reads), the direction blended with the chords of the head's short links (`qsnap.chord_blend`);
-        else `tk` itself. A head with a scale adds `btok` (fused) and `btok0` (the head's) to the dict. The head's wiring is not touched"""
+        else `tk` itself. A head with a scale adds `btok` (fused) and `btok0` (the head's) to the dict, and `pos_pre` / `dirv_pre`, the fused positions and the
+        tokens' directions BEFORE the snap (review S1: the snap erases most of a fused shift; the dump keeps both, so that `calib_eval` reads the curve before
+        it). The head's wiring is not touched"""
         fz = self.fused(tk, out)
         if self.out_snap is None:
-            return tk if fz is None else dict(tk, pos=fz["pos"], btok=fz["b"], btok0=fz["raw"])
+            return tk if fz is None else dict(tk, pos=fz["pos"], btok=fz["b"], btok0=fz["raw"], pos_pre=fz["pos"], dirv_pre=tk["dirv"])
         if self.chain is None:
             sp, sd = tk["snap_pos"], tk["snap_dirv"]
         else:
             sp, sd = QS.snap(fz["pos"], tk["dirv"], tk["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
         dirv = QS.chord_blend(sd, sp, out, self.out_snap["chord"], self.out_snap["chord_mass0"])
-        return dict(tk, pos=sp, dirv=dirv) if fz is None else dict(tk, pos=sp, dirv=dirv, btok=fz["b"], btok0=fz["raw"])
+        return dict(tk, pos=sp, dirv=dirv) if fz is None else dict(tk, pos=sp, dirv=dirv, btok=fz["b"], btok0=fz["raw"], pos_pre=fz["pos"], dirv_pre=tk["dirv"])
 
     def labelled(self, tk, tables, token, row, gate=True, groups=False):
         """the batch of `lane_ptok_data` from the tokens of `tokens` and the GT tables: the label step, which reads the tokens back to the host (a sync) and

@@ -40,6 +40,7 @@ C = 0.0625                                                            # the comm
 LINKS = {"a": (0, 0.125, -40.0, 0.25), "b": (0, 0.25, 2.0, 0.375), "c": (0, 0.5, -30.0, 0.4375),            # name: frame, offset r, y of the source, b of the link
          "d": (1, 0.75, 22.0, 1.0), "e": (1, 1.5, 30.0, 0.6875), "f": (1, 3.0, -20.0, 0.5)}
 INSIDE, FORK, UNMATCHED = {"d", "e"}, {"b"}, {"f"}
+SHIFT = {"a": 0.0625, "b": 0.125, "c": 0.1875, "d": 0.25, "e": 0.3125, "f": 0.375}      # name: how far (m, across the lane) the token before the output snap lay from the delivered one
 K, S = 8, 8
 
 
@@ -61,9 +62,11 @@ def frames():
     out = []
     for fi, names in enumerate(("abc", "def")):
         pos, dirv, bt, keep = np.zeros((K, 2)), np.tile([0.0, 1.0], (K, 1)), np.full(K, 0.5, np.float16), np.zeros(K, bool)
+        pre = np.zeros((K, 2), np.float32)                                 # the fused position before the snap: the delivered one, the link tokens SHIFT farther off the lane
         for n, name in enumerate(names):
             _, x, y0, b = LINKS[name]
             pos[2 * n], pos[2 * n + 1] = (x, y0), (x, y0 + 4.0)
+            pre[2 * n], pre[2 * n + 1] = (x + SHIFT[name], y0), (x + SHIFT[name], y0 + 4.0)
             bt[2 * n:2 * n + 2], keep[2 * n:2 * n + 2] = btok_of(b), True
         b0 = bt * np.float16(2.0)                                        # the raw scale: twice the fused one
         if fi == 1:                                                        # two kept tokens without a link: no parent (btok = btok0), one at the upper bound
@@ -77,17 +80,17 @@ def frames():
         out.append(dict(token=f"t{fi}", row=fi, cell=np.arange(K, dtype=np.int16), pnone=np.zeros(K, np.float32), keep=keep, none_cls=none, cand=cand,
                         rec=dict(src=np.array([0, 2, 4], np.int16), dst=np.array([1, 3, 5], np.int16), p=np.full(3, 0.9, np.float32), long=np.zeros(3, bool),
                                  a=np.full(3, 1 / 3, np.float32), b=np.full(3, 1 / 3, np.float32)),
-                        tokens_np=dict(pos=pos, dirv=dirv, cell=np.arange(K), valid=np.ones(K, bool)), btok=bt, btok0=b0))
+                        tokens_np=dict(pos=pos, dirv=dirv, cell=np.arange(K), valid=np.ones(K, bool)), btok=bt, btok0=b0, pos_pre=pre, dirv_pre=dirv.astype(np.float32)))
     return out
 
 
-def reference(key):
-    """the numbers of the toy by hand: per group the z means and the coverage of the matched links a - e (8 samples each; the scale of a link is b, the raw one
+def reference(key, pre=False):
+    """(pre: the curve before the snap, every link SHIFT farther off the lane) the numbers of the toy by hand: per group the z means and the coverage of the matched links a - e (8 samples each; the scale of a link is b, the raw one
     sqrt((2 btok)^2 + common^2)), and the same with the capped miss: link f is unmatched, its 8 samples count with r = CAP at their scale, and the share of matched samples"""
     rows = {}
     for name, (_, x, _, b) in LINKS.items():
         bt = float(btok_of(b)) * (2.0 if key == "raw" else 1.0)
-        rows[name] = (x, math.sqrt(bt ** 2 + C ** 2))
+        rows[name] = (x + SHIFT[name] if pre else x, math.sqrt(bt ** 2 + C ** 2))
     zones = {"all": set(rows), "inside": INSIDE, "outside": set(rows) - INSIDE, "fork": FORK, "far": set(rows) - FORK}
     res = {}
     for g, names in zones.items():
@@ -110,11 +113,17 @@ def check_toy(mod):
     g = graph()
     res = mod.measure(frames(), lambda token: mod.lane_truth(g), C)
     assert res["frames"] == 2 and res["samples"] == 5 * S and close(res["matched_share"], 5 * S / (6 * S)), (res["frames"], res["samples"], res["matched_share"])
-    for key in ("fused", "raw"):
-        want = reference(key)
+    for key, got_key, want_pre in (("fused", "fused", False), ("raw", "raw", False), ("fused", "pre", True)):          # `pre`: the fused scale on the curve before the snap
+        want = reference(key, pre=want_pre)
         for grp, w in want.items():
-            got = res[key][grp]
-            assert got["n"] == w["n"] and all(close(got[k], w[k]) for k in ("z_abs", "z_sq", "cov1", "cov2", "z_abs_capped", "cov1_capped", "cov2_capped", "matched_share")), (key, grp, got, w)
+            got = res[got_key][grp]
+            assert got["n"] == w["n"] and all(close(got[k], w[k]) for k in ("z_abs", "z_sq", "cov1", "cov2", "z_abs_capped", "cov1_capped", "cov2_capped", "matched_share")), (got_key, grp, got, w)
+    assert res["pre"]["all"]["z_abs"] > res["fused"]["all"]["z_abs"], "the shift moved the pre-snap tokens off the lane: a larger miss"
+    # the snap's shift across the line: the kept, matched tokens (12: two of each link a - e and the two links-less tokens of frame 1, whose shift is 0; the two tokens of the
+    # unmatched link f are out), the median of (0 0 1 1 2 2 3 3 4 4 5 5) / 16 m = 2.5 / 16
+    assert close(res["snap_shift_median_m"], 2.5 / 16) and res["snap_shift_n"] == 12, (res["snap_shift_median_m"], res["snap_shift_n"])
+    old = mod.measure([{k: v for k, v in f.items() if k not in ("pos_pre", "dirv_pre")} for f in frames()], lambda token: mod.lane_truth(g), C)      # a dump of before: no pre-snap tokens
+    assert "pre" not in old and "snap_shift_median_m" not in old and old["fused"] == res["fused"], "a dump without pos_pre"
     assert close(res["fused"]["all"]["cov1"], 3 / 5) and close(res["fused"]["all"]["cov2"], 4 / 5)             # the links that b and 2 b cover
     # the capped numbers: link f (3 m off the lane, b 0.5) is a miss of CAP = 2 m at z = 4: of the six links b covers 3 and 2 b 4 (f covered by neither), and the mean |r| / b
     # over all six is higher than over the five matched ones (a miss that the matched numbers do not see)
@@ -190,9 +199,42 @@ MUTANTS = {
     "the capped coverage of b for 2 b": ("cov2_capped=float((r <= 2 * b).mean())", "cov2_capped=float((r <= b).mean())"),
     "the pass ignores the matched share": ('if res["pass"] and (share is None or share < PASS_MATCHED):', "if False:"),
     "the matched share is read as 0.5": ("PASS_Z, PASS_RHO, PASS_MATCHED = (0.8, 1.25), 0.3, 0.8", "PASS_Z, PASS_RHO, PASS_MATCHED = (0.8, 1.25), 0.3, 0.5"),
+    "the pre-snap curve is the delivered one": ('for x in ((f["pos_pre"], f["dirv_pre"]) if pre else (tk["pos"], tk["dirv"])))', 'for x in ((f["pos_pre"], f["dirv_pre"]) if False else (tk["pos"], tk["dirv"])))'),
+    "the snap's shift along the line": ("np.abs(t[:, 0] * d[:, 1] - t[:, 1] * d[:, 0])[ok & np.asarray(f[\"keep\"], bool)]", "np.abs(t[:, 0] * d[:, 0] + t[:, 1] * d[:, 1])[ok & np.asarray(f[\"keep\"], bool)]"),
+    "the snap's shift of the tokens that are not kept": ("[ok & np.asarray(f[\"keep\"], bool)]", "[ok]"),
     "the scales of the two ends swapped": ("scale_along(t[src][:, None], t[dst][:, None]", "scale_along(t[dst][:, None], t[src][:, None]"),
     "the pixel logit used as the scale": ('b1=QF.scale(P["logb1"][:, 0].float())', 'b1=P["logb1"][:, 0].float().exp()'),
 }
+
+
+def check_dump(mod):
+    """`lane_predict.add_scales` (the live dump's fields of a net with a scale): btok / btok0 float16, the positions before the snap float32 (a float16 position has 0.03 m
+    steps at 50 m: 47.3 would come back as 47.28), per frame its own row; a net without a scale adds nothing"""
+    dtk = dict(btok=torch.tensor([[0.25, 0.5], [0.75, 1.0]]), btok0=torch.tensor([[0.5, 1.0], [1.5, 2.0]]), pos_pre=torch.tensor([[[47.3, 0.1], [1.0, 2.0]], [[3.0, 4.0], [5.0, 6.0]]]),
+               dirv_pre=torch.tensor([[[0.0, 1.0], [0.6, 0.8]], [[1.0, 0.0], [0.0, 1.0]]]), pos=torch.zeros(2, 2, 2))
+    recs = [dict(), dict()]
+    mod.add_scales(recs, dtk)
+    assert recs[0]["btok"].dtype == recs[0]["btok0"].dtype == np.float16 and recs[0]["pos_pre"].dtype == recs[0]["dirv_pre"].dtype == np.float32
+    assert recs[1]["btok"].tolist() == [0.75, 1.0] and recs[1]["btok0"].tolist() == [1.5, 2.0] and recs[1]["pos_pre"].tolist() == [[3.0, 4.0], [5.0, 6.0]]
+    assert recs[0]["pos_pre"][0, 0] == np.float32(47.3) and abs(float(recs[0]["pos_pre"][0, 0]) - 47.3) < 1e-5 and np.allclose(recs[0]["dirv_pre"], [[0.0, 1.0], [0.6, 0.8]], atol=1e-7)
+    none = [dict()]
+    mod.add_scales(none, {k: v for k, v in dtk.items() if k != "btok"})
+    assert none == [dict()], "a net without a scale adds nothing"
+
+
+def test_dump():
+    from lane_center.evaluation import lane_predict as PR
+    check_dump(PR)
+    with open(PR.__file__, encoding="utf-8") as fh:
+        src = fh.read()
+    for what, old, new in (("pos_pre stored as float16", 'astype(np.float32) for k in ("pos_pre", "dirv_pre")', 'astype(np.float16) for k in ("pos_pre", "dirv_pre")'),
+                           ("pos_pre of the wrong frame", 'f["pos_pre"], f["dirv_pre"] = (dtk[k][j]', 'f["pos_pre"], f["dirv_pre"] = (dtk[k][0]')):
+        assert src.count(old) == 1, old
+        mod = types.ModuleType(PR.__name__ + "_mutant")
+        mod.__file__ = PR.__file__
+        exec(compile(src.replace(old, new), PR.__file__, "exec"), mod.__dict__)
+        must_fail(check_dump, mod)
+        print(f"  mutant fails: {what}")
 
 
 def test_toy():
@@ -253,6 +295,7 @@ def test_run():
 
 if __name__ == "__main__":
     test_toy()
+    test_dump()
     test_run()
     print("test_calib ok: the toy dump (six links) gives the hand numbers - z, cover b / 2 b, rank correlation by zone, the raw scale, the tokens, the wiring entropy; "
-          f"{len(MUTANTS)} mutants fail; the pass line; the pixel scale; the file of a run, the refusals")
+          f"{len(MUTANTS)} mutants fail; the pass line; the pixel scale; the file of a run, the refusals; the pre-snap curve and the snap's shift; the dump's fields")

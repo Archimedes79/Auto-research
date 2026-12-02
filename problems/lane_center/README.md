@@ -26,9 +26,10 @@ network (stage 2's CONTROL stops it; kill rules do not read its phase logs). On 
 **Sigma chain (off in the base config; `PLAN_sigma_chain.md`, cards E459 / E460).** A scale across the lane line for every token (`stage2.tok_sigma`), the fusion of a
 token's lateral offset with its more certain neighbour's (`stage2.fuse`, `fuse_window`, `fuse_thr`, `fuse_rounds`; `net/model/qfuse.py`), a Laplace NLL on the output curve in
 place of its distance term (`stage2.nll`, `nll_beta`) and on the token (`stage2.anchor_weight`); with the new pyramid (a pixel scale) trained in the extra stage 0
-part `stage0.e293` (phase 10) on the stored B' (`stage0.e292_from`). A run with `tok_sigma` writes the scales into its dump (`btok` fused, `btok0` raw); whether they are an
-uncertainty: `python -P -m lane_center.evaluation.calib_eval <run>` -> `<run>/calib_eval.json` (mean |r| / b, the coverage of one and two scales, the rank correlation, inside
-and outside the GT intersections and near the GT forks; the pass line is in its docstring), by hand after the evaluation step.
+part `stage0.e293` (phase 10) on the stored B' (`stage0.e292_from`). A run with `tok_sigma` writes the scales into its dump (`btok` fused, `btok0` raw) and the fused position and direction before the output snap (`pos_pre`, `dirv_pre`); whether
+they are an uncertainty: `python -P -m lane_center.evaluation.calib_eval <run>` -> `<run>/calib_eval.json` (mean |r| / b, the coverage of one and two scales, the rank correlation, inside
+and outside the GT intersections and near the GT forks, on the matched samples and with the unmatched ones counted at the loss's cap, also on the curve before the snap (`pre`) with
+the median shift of the snap (`snap_shift_median_m`); the pass line is in its docstring), by hand after the evaluation step.
 
 ## Data and runs (not in git; where the machine file says)
 - `<data root>/lane_center/b123/`: the GaussianCaR features (`feats/{train,val}_{dec32,logit7}.npy`, tokens), the graph ground truth the

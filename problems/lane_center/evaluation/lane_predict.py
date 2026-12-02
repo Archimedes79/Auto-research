@@ -95,6 +95,17 @@ def live_records(out, b):
     return frames
 
 
+def add_scales(recs, dtk):
+    """the sigma chain's fields of the delivered tokens `dtk` (`LaneNet.delivered`: a head with a scale) into the frames' records: per token the scale across its
+    line, fused and the head's own, `btok` / `btok0` (metres, float16), and the fused position and direction before the output snap, `pos_pre` / `dirv_pre` (float32:
+    a float16 position has 0.03 m steps at 50 m, and the shift that the snap makes is measured in centimetres); a net without a scale adds nothing"""
+    if "btok" not in dtk:
+        return
+    for j, f in enumerate(recs):
+        f["btok"], f["btok0"] = (dtk[k][j].detach().cpu().numpy().astype(np.float16) for k in ("btok", "btok0"))
+        f["pos_pre"], f["dirv_pre"] = (dtk[k][j].detach().cpu().numpy().astype(np.float32) for k in ("pos_pre", "dirv_pre"))
+
+
 def same_tokens_as_cache(tk, ds, idx):
     """per frame of the live tokens `tk` (B, K, ...) of the cache frames idx: every field of TOKEN_KEYS bit-equal to the cache's (values compared in float64,
     which holds both exactly; tok is float16 in the cache)"""
@@ -108,7 +119,7 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
     no_grad `tokens` -> the head on the tokens (no label is made: no ground truth is read) -> (frames, the meta entries LIVE_META: live, b_source, bs_b,
     bs_head, device, env (torch, CUDA, cuDNN, the GPU), tokens_exact = the token fields of every frame bit-equal to the cache's (`same_tokens_as_cache`; the
     parity read of a cache-trained run), tokens_exact_frames); a network with a token scale (the sigma chain) adds to every frame `btok` (the delivered, fused
-    scale of each token) and `btok0` (the head's own), float16"""
+    scale of each token) and `btok0` (the head's own), float16, and `pos_pre` / `dirv_pre` (`add_scales`)"""
     src, b_source = live_source(os.path.join(runs, a.run, "model.pt"), ck, kw, ds.K)
     src = src.to(dev)
     data = live_data(a.split, kw["seed"], kw["ident"])
@@ -125,9 +136,7 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
             dtk = src.delivered(tk, out)                                  # the nodes as delivered (the fusion and the output snap of the run, when it has them)
             tn = LLD.host_tokens(dtk)
             recs = live_records(out, dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
-            if "btok" in dtk:                                             # the sigma chain: every token's scale across its line, fused and the head's own (metres, float16)
-                for j, f in enumerate(recs):
-                    f["btok"], f["btok0"] = (dtk[k][j].detach().cpu().numpy().astype(np.float16) for k in ("btok", "btok0"))
+            add_scales(recs, dtk)
             if store is not None:                                         # every token's distribution over the frame's map pieces and the dustbin (last)
                 P = out["assign"].float().cpu().numpy()
                 for j, f in enumerate(recs):

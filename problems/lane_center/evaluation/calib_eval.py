@@ -8,7 +8,9 @@ direction after the fusion and the snap) at LCV.S samples (`curves.hermite`, the
 line at the nearest GT point (`lateral_eval.across`, its evaluation twin of the loss: the samples within 2 m of a line and within its heading; `matched_share` is
 their share), its scale b(s) = sqrt((1 - s) b_i^2 + s b_j^2 + b_common^2) with b_i, b_j the dump's `btok` (the fused scale of the two tokens) and b_common = exp
 of the head's `sigma_common` in the run's model.pt: the scale of the loss, `curves.curve_loss` with `sigma`. The same numbers with `btok0`, the raw scale of the
-head before the fusion, stand beside as `raw`.
+head before the fusion, stand beside as `raw`. A dump with `pos_pre` / `dirv_pre` (the fused position and the direction before the output snap: the snap is
+after the fusion and erases most of a fused shift, so the delivered curve is no longer the one that the NLL was trained on) gets the same numbers of the fused
+scale on the curve before the snap as `pre`, and `snap_shift_median_m`: the median across-line shift that the snap made on the kept tokens near a line.
 Per group of samples (all; inside / outside the GT intersection polygons (`areas`, undilated); within 10 m of a GT split event / far from them): `z_abs` the mean
 |r| / b (a calibrated Laplace: 1), `z_sq` the mean (r / b)^2 (2), `cov1` P(|r| <= b) (0.632), `cov2` P(|r| <= 2 b) (0.865), `spearman` the rank correlation of b with
 |r| (the log of both is monotone: not taken; None when one is constant). Those numbers read the MATCHED samples only, so they are biased down on exactly the large
@@ -66,15 +68,16 @@ def scale_along(bi, bj, common, s):
     return np.sqrt((1.0 - s) * bi ** 2 + s * bj ** 2 + common ** 2)
 
 
-def frame_rows(f, truth, common):
+def frame_rows(f, truth, common, pre=False):
     """the samples of the links of record of a dump frame f against the frame's `lane_truth`, ALL of them -> dict(r, b, b0 (n,) the distance across the line at the
     nearest GT point, the fused and the raw scale, ok (n,) bool: the sample is matched (`lateral_eval.across`: within NEAR of a line and its heading; r is a miss
-    only for these), inside, fork (n,) bool: the sample lies in an intersection polygon / within FORK_M of a split event; n_samples the samples of all links)"""
+    only for these), inside, fork (n,) bool: the sample lies in an intersection polygon / within FORK_M of a split event; n_samples the samples of all links).
+    pre: the curve before the output snap (the dump's `pos_pre` / `dirv_pre`) in place of the delivered one"""
     tk, rec = f["tokens_np"], f["rec"]
     src, dst = np.asarray(rec["src"], int), np.asarray(rec["dst"], int)
     if len(src) == 0:
         return dict(r=np.zeros(0), b=np.zeros(0), b0=np.zeros(0), ok=np.zeros(0, bool), inside=np.zeros(0, bool), fork=np.zeros(0, bool), n_samples=0)
-    pos, dirv = (torch.as_tensor(np.asarray(tk[k], float), dtype=torch.float64) for k in ("pos", "dirv"))
+    pos, dirv = (torch.as_tensor(np.asarray(x, float), dtype=torch.float64) for x in ((f["pos_pre"], f["dirv_pre"]) if pre else (tk["pos"], tk["dirv"])))
     ab = [torch.as_tensor(np.asarray(rec[k], float), dtype=torch.float64) for k in ("a", "b")]
     s = torch.linspace(0.0, 1.0, LCV.S, dtype=torch.float64)
     pts, tan = LCV.hermite(pos[src], dirv[src], pos[dst], dirv[dst], ab[0], ab[1], s)
@@ -153,23 +156,48 @@ def token_stats(frames):
     return dict(kept=int(len(b)), at_bound=float(((b0 < BOUND_LO) | (b0 > BOUND_HI)).mean()), fuse_share=float((b < b0).mean()), entropy_bits=bits)
 
 
+def group_numbers(rows, key):
+    """the `frame_rows` of the frames, the scale `key` ("b" fused, "b0" raw) -> {group: the numbers of `calibration` of the matched samples + `capped`} for the
+    groups all / inside / outside / fork / far"""
+    cat = {k: np.concatenate([r[k] for r in rows]) if rows else np.zeros(0) for k in ("r", "b", "b0", "ok", "inside", "fork")}
+    ok, inside, fork = (cat[k].astype(bool) for k in ("ok", "inside", "fork"))
+    groups = {"all": np.ones(len(inside), bool), "inside": inside, "outside": ~inside, "fork": fork, "far": ~fork}
+    return {g: dict(calibration(cat["r"][m & ok], cat[key][m & ok]), **capped(cat["r"][m], ok[m], cat[key][m])) for g, m in groups.items()}
+
+
+def snap_shift(f, truth):
+    """the dump frame f holds `pos_pre`: the shift that the output snap made across the line, |the component across the GT line of (delivered - pre-snap position)|
+    in metres (the line's tangent at the nearest GT point of the delivered one), per kept token that matches the line -> (n,)"""
+    tk = f["tokens_np"]
+    pos, pre = np.asarray(tk["pos"], float), np.asarray(f["pos_pre"], float)
+    ok, _, _, t = LE.across(pos, np.asarray(tk["dirv"], float), *truth["line"])
+    d = pos - pre
+    return np.abs(t[:, 0] * d[:, 1] - t[:, 1] * d[:, 0])[ok & np.asarray(f["keep"], bool)]
+
+
 def measure(frames, graph_of, common):
-    """dump frames (dicts with token, tokens_np, rec, keep, cand, none_cls, btok, btok0), `graph_of(token)` -> the frame's `lane_truth` (None: no line, the frame
-    is left out), the common-mode scale -> the numbers of the module docstring"""
-    rows, n_frames, n_samples = [], 0, 0
+    """dump frames (dicts with token, tokens_np, rec, keep, cand, none_cls, btok, btok0 and, from the sigma chain's dump on, pos_pre, dirv_pre), `graph_of(token)` ->
+    the frame's `lane_truth` (None: no line, the frame is left out), the common-mode scale -> the numbers of the module docstring. With `pos_pre`: `pre`, the groups of
+    the fused scale on the curve before the snap, and `snap_shift_median_m` (`snap_shift`, over `snap_shift_n` tokens)"""
+    rows, pre_rows, shifts, n_frames, n_samples = [], [], [], 0, 0
     for f in frames:
         truth = graph_of(f["token"])
         if truth is None:
             continue
         rows.append(frame_rows(f, truth, common))
+        if "pos_pre" in f:
+            pre_rows.append(frame_rows(f, truth, common, pre=True))
+            shifts.append(snap_shift(f, truth))
         n_frames += 1
         n_samples += rows[-1]["n_samples"]
-    cat = {k: np.concatenate([r[k] for r in rows]) if rows else np.zeros(0) for k in ("r", "b", "b0", "ok", "inside", "fork")}
-    ok, inside, fork = (cat[k].astype(bool) for k in ("ok", "inside", "fork"))
-    groups = {"all": np.ones(len(inside), bool), "inside": inside, "outside": ~inside, "fork": fork, "far": ~fork}
-    res = dict(frames=n_frames, samples=int(ok.sum()), matched_share=int(ok.sum()) / max(n_samples, 1), b_common=float(common))
+    n_ok = int(sum(r["ok"].sum() for r in rows))
+    res = dict(frames=n_frames, samples=n_ok, matched_share=n_ok / max(n_samples, 1), b_common=float(common))
     for name, key in (("fused", "b"), ("raw", "b0")):
-        res[name] = {g: dict(calibration(cat["r"][m & ok], cat[key][m & ok]), **capped(cat["r"][m], ok[m], cat[key][m])) for g, m in groups.items()}
+        res[name] = group_numbers(rows, key)
+    if pre_rows:
+        res["pre"] = group_numbers(pre_rows, "b")
+        shift = np.concatenate(shifts)
+        res["snap_shift_median_m"], res["snap_shift_n"] = (float(np.median(shift)) if len(shift) else None), int(len(shift))
     res["tokens"] = token_stats(frames)
     res["pass"] = passes(res["fused"]["outside"])
     return res
