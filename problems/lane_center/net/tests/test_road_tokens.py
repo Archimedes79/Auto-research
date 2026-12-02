@@ -369,8 +369,25 @@ def _t_hook():
     assert "r" not in JL.Joint(toy_b(0), JK.JTokenHead(live_inputs=True), 64, True, False).rec and "r" not in j.rec and "r" in make()[0].rec
 
 
+def _t_delta():
+    """E463: `MapFuse` keeps the sizes of its last delta only with `track` (`fuse_delta` of the trainer = delta over feat2): the delta is exactly 0 at the start, the norms are those of a non-zero projection by hand, and without `track` nothing is kept"""
+    f = CX.MapFuse(c2=16, d=8)
+    f2, g = torch.randn(2, 16, 50, 50), torch.randn(2, 8, 25, 25)
+    assert f.last is None
+    f(f2, g)
+    assert f.last is None, "nothing is kept without track"
+    f.track = True
+    out = f(f2, g)
+    assert torch.equal(out, f2) and float(f.last["delta_norm"]) == 0.0 and abs(float(f.last["x_norm"]) - float(f2.norm())) < 1e-3 * float(f2.norm()), "the zero start: no delta"
+    torch.nn.init.normal_(f.out.weight, std=0.1)
+    out = f(f2, g)
+    d = float((out - f2).norm())
+    assert d > 0 and abs(float(f.last["delta_norm"]) - d) < 1e-4 * d and not f.last["delta_norm"].requires_grad, "the delta's norm by hand, detached"
+
+
 def selftest():
     CX._selftest()
+    _t_delta()
     for mode, fuse in (("attn", False), ("road", True)):
         _t_zero(mode, fuse)
     _t_reach()

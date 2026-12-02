@@ -142,7 +142,7 @@ MUTANTS = [
     ("guard_ratio is not passed to fit (E456)", "**({\"guard_ratio\": a.guard_ratio} if a.guard_ratio else {}), ", ""),
     ("a guard ratio at or below 1 is accepted (E456)", "    assert a.guard_ratio is None or a.guard_ratio > 1.0,", "    assert True,"),
     ("a curve ramp longer than the run is accepted (E456)", "    assert 0 <= a.curve_ramp <= a.steps and", "    assert 0 <= a.curve_ramp and"),
-    ("a random head with --ctx is accepted (E456 with D200)", "    assert a.head_init == \"stage1\" or not a.ctx,", "    assert True,"),
+    ("a random head with --ctx road is accepted (E456 with D200)", "    assert a.head_init == \"stage1\" or a.ctx in (None, \"attn\"),", "    assert True,"),
     ("the ctx modules are no group of their own (E456 with D200)", "        groups.append(dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult))\n", "        pass\n"),
     ("the head's group keeps the ctx tensors (E456 with D200)", "    head = joint.head_params() if a.ctx else list(joint.head.parameters())\n", "    head = list(joint.head.parameters())\n"),
 ]
@@ -980,7 +980,8 @@ def e456(T, w, tmp):
     assert T.parse_args(rcli("x", steps=2, extra=["--curve-weight", "1", "--curve-ramp", "2"])).curve_ramp == 2, "a ramp as long as the run is accepted"
     refuses(lambda: T.parse_args(rcli("x", extra=["--guard-ratio", "1.0"])), "--guard-ratio 1.0")
     refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--guard-ratio", "0.5"])), "--guard-ratio 0.5")
-    refuses(lambda: T.parse_args(rcli("x", extra=["--ctx", "attn"])), "not combined with --ctx")                  # the pair of the two cards is not tested: refused
+    refuses(lambda: T.parse_args(rcli("x", extra=["--ctx", "road"])), "--ctx attn only")                          # the road tokens start from a stage 1 head and phase R: that pair is not tested
+    assert T.parse_args(rcli("x", extra=["--ctx", "attn"])).ctx == "attn", "a random head with the sketch's attention (E462) is accepted"
     # what a head run gives otherwise: the cache, the none weight, the head seed (default --seed: jtoken_train's rule), no file and no sha256 of a head
     a = T.resolve(T.parse_args(rcli("x")), tmp)
     assert a["head_run"] is None and a["head_sha256"] is None and a["ident"] == "e292_a" and a["none_weight"] == 0.25 and a["head_seed"] == 0 and a["b_run"] == w["b_dir"] and a["head_init"] == "random", a
@@ -1005,6 +1006,22 @@ def e456(T, w, tmp):
     assert all(torch.equal(v, jm.b.menc.state_dict()[k]) for k, v in jm.head.amap_enc.state_dict().items()), "a random head's map encoder starts as B''s"
     # the groups: B''s node head at its multiple of the head's lr (fit's `lr_mult`), the pyramid as a third group; one group as before without a multiple
     cb = curve_batch(w)
+    # E462: the sketch's attention on a random head (--ctx attn): the head is the no-ctx arm's (the same seed), the context module is there with its start weights, and its start changes nothing: the loss of the first step is the
+    # no-ctx arm's bit for bit (every branch ends in a zero-initialised projection); --ctx-rounds 2 builds the second round
+    jc = head("--ctx", "attn")
+    assert jc.ctx is not None and jc.ctx.mode == "attn" and same(jc.head.state_dict(), j0.head.state_dict()), "random head + --ctx attn: the head is the one of the arm without it"
+    assert len(list(head("--ctx", "attn", "--ctx-rounds", "2").ctx.parameters())) > len(list(jc.ctx.parameters())), "two rounds hold more tensors than one"
+
+    def first_loss(extra, poke=False):
+        a_ = T.resolve(T.parse_args(rcli("x", extra=extra)), tmp)
+        j_ = T.build(a_, tmp)[0]
+        run_ = NoRun()
+        if poke:                                                                                    # the projection made non-zero: the module is in the path of the loss
+            torch.nn.init.normal_(j_.ctx.fuse.out.weight, std=0.05)
+        j_.train()
+        return float(T.make_loss(run_, j_, a_, T.StepHook(run_, j_))(j_, w["B"])[0])
+    assert first_loss([]) == first_loss(["--ctx", "attn"]) == first_loss(["--ctx", "attn", "--ctx-rounds", "2"]), "the context module's zero start: the first loss is the arm without it"
+    assert first_loss(["--ctx", "attn"], poke=True) != first_loss([]), "a non-zero projection changes the loss: the module is in the loss's path"
     params, lrs, j, kw = spy_groups(T, tmp, cli(w, "g1", 1, extra=["--lr", "0.001", "--node-lr-mult", "0.1"]), w["B"])
     assert "guard_ratio" not in kw and "guard" not in kw, "without --guard-ratio fit is called as before: its own guard and ratio"
     assert [id(p) for p in params[0]["params"]] == [id(p) for p in j.head.parameters()] and [id(p) for p in params[1]["params"]] == [id(p) for p in j.node_params()] and len(params) == 2, "the head, then B''s node head"
@@ -1056,6 +1073,17 @@ def e456(T, w, tmp):
     T.check_start(arm_args, os.path.join(tmp, "arm"))
     refuses(lambda: T.check_start(dict(arm_args, guard_ratio=3.0), os.path.join(tmp, "arm")), "of another run")
     assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "arm", "model.pt"))[0].head.live_inputs, "model.pt of a random head builds the network"
+    # E463: the same arm with the sketch's attention through `train()`: three groups (the head at 1e-3, B''s node head at 1e-4, the context module at the head's lr: ctx_lr_mult 1), the first step's gradient on the zero projection (`ctx_reach`),
+    # `fuse_delta` in the log (the card's engagement number: finite, small at the start), the export with `ctx_state` and `ctx_args` read back, a model.pt that builds the network with its module, and a resume of the finished run is refused only for another recipe
+    params, lrs, j, kw = spy_groups(T, tmp, rcli("armctx", 4, arm + ["--ctx", "attn"]), cb)
+    row = rd("armctx")[-1]
+    assert row["step"] == 4 and math.isfinite(row["total"]) and 0.0 <= row["fuse_delta"] < 1.0 and row["proj_norm_fuse"] > 0 and "fuse_ratio" not in row, row
+    assert len(params) == 3 and [id(p) for p in params[2]["params"]] == [id(p) for p in j.ctx_params()] and all(abs(x[2] - x[0]) < 1e-15 and abs(x[1] - 0.1 * x[0]) < 1e-15 for x in lrs), lrs
+    mc = torch.load(os.path.join(tmp, "armctx", "model.pt"), weights_only=False)
+    assert mc["args"]["ctx"] == "attn" and mc["args"]["head_init"] == "random" and mc["ctx_args"]["mode"] == "attn" and any(k.startswith("fuse.out.") for k in mc["ctx_state"]), "model.pt names the module and holds its state"
+    assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "armctx", "model.pt"))[0].ctx is not None, "model.pt of a random head with the module builds the network with it"
+    T.check_start(json.load(open(os.path.join(tmp, "armctx", "config.json")))["args"], os.path.join(tmp, "armctx"))
+    refuses(lambda: T.check_start(dict(json.load(open(os.path.join(tmp, "armctx", "config.json")))["args"], ctx_rounds=2), os.path.join(tmp, "armctx")), "of another run")
     with Built(T, [cb]):
         real_make, n = T.make_loss, [0]
 

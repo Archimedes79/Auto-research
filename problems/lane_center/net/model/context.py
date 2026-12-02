@@ -146,10 +146,14 @@ class MapFuse(nn.Module):
         self.out = nn.Conv2d(hid, c2, 1)
         nn.init.zeros_(self.out.weight)
         nn.init.zeros_(self.out.bias)
+        self.track, self.last = False, None                                  # E463: with `track` the sizes of the last forward's delta, read on logged steps (`fuse_delta` = delta over feat2)
 
     def forward(self, feat2, ctx_grid, road_grid=None):
         x = [feat2, up2(ctx_grid).to(feat2.dtype)] + ([up2(road_grid).to(feat2.dtype)] if road_grid is not None else [])
-        return feat2 + self.out(self.body(torch.cat(x, 1)))
+        delta = self.out(self.body(torch.cat(x, 1)))
+        if self.track:
+            self.last = dict(delta_norm=delta.detach().float().norm(), x_norm=feat2.detach().float().norm())
+        return feat2 + delta
 
 
 class Context(nn.Module):

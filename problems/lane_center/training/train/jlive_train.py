@@ -172,7 +172,7 @@ def parse_args(argv=None):
     assert (a.head_init == "random") == (a.head_run is None), "--head-init random takes no --head-run (the head starts from a random init); --head-init stage1 needs one"
     assert a.head_init == "random" or (a.ident is None and a.none_weight is None), "--ident and --none-weight go with --head-init random: a head run gives its own"
     assert a.head_init == "stage1" or a.none_weight is not None, "--head-init random needs --none-weight (there is no head run to take it from)"
-    assert a.head_init == "stage1" or not a.ctx, "--head-init random is not combined with --ctx (the road-token cards start from a stage 1 head; the pair is not tested)"
+    assert a.head_init == "stage1" or a.ctx in (None, "attn"), "--head-init random takes --ctx attn only (--ctx road starts from a stage 1 head and phase R; that pair is not tested)"
     assert a.assign_map or not a.assign_detach, "--assign-detach 1 needs --assign-map 1"
     assert not (a.token_nms and a.deliver_nms), "--token-nms trains with the step, --deliver-nms only delivers with it: give one"
     assert a.curve_weight >= 0, f"--curve-weight {a.curve_weight}: not negative"
@@ -548,6 +548,8 @@ def make_loss(run, joint, args, hook):
     ctx_road, road_w, pre = args.get("ctx") == "road", args.get("road_weight") or 0.0, bool(args.get("ctx_init"))      # D200: the road tokens' loss (road_w 0: logged, no gradient)
     if ctx_road:
         joint.head.rfuse.track = True                                                           # the head keeps the numbers of its last forward (`context.RoadFuse.last`), read on logged steps
+    if args.get("ctx"):
+        joint.ctx.fuse.track = True                                                             # E463: the map fusion keeps the sizes of its last delta (`context.MapFuse.last`), read on logged steps
     base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork)
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
     b_rise = tn and w > 0                                                                       # B''s node loss is in the loss: its rise is a kill (E393 n / e: logged only)
@@ -598,6 +600,9 @@ def make_loss(run, joint, args, hook):
             info.update(info_c)
             if ramp:                                                                            # E456: the weight of this step in the log
                 info.update(curve_w=cw)
+        if args.get("ctx") and (i % LOG_EVERY == 0 or i == steps):                              # E463 'engaged or not': the delta that block 7 adds to feat2 over feat2 (the card's rule reads its mean over the last 1000 steps)
+            lf = m.ctx.fuse.last
+            info.update(fuse_delta=float(lf["delta_norm"] / lf["x_norm"].clamp_min(1e-9)))
         if ctx_road:                                                                            # D200: the road tokens' cell graph against the frame's road-level GT (float32)
             if i % LOG_EVERY == 0 or i == steps:                                                # 'engaged or not' (the card): the cross-attention's output against the lane token's, the sharpest attention weight
                 lf = m.head.rfuse.last
