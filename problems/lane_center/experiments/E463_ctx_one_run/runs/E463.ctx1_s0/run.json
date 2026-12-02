@@ -1,0 +1,46 @@
+{
+ "run": "E463.ctx1_s0",
+ "problem": "lane_center",
+ "experiment": "E463",
+ "arm": "ctx1",
+ "seed": 0,
+ "commit": "27a7d02a8cb821e65757e113b1f613a20815a7ee",
+ "tag": "lane_center/E463",
+ "steps": {
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 6155.8,
+   "log": "stage2.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 6500,
+   "gpu_free_mb": 11057
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 143.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 11057
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 127.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-02 17:03:14",
+ "host": "Desktop-I511600",
+ "started": "2026-12-02 17:04:18",
+ "ended": "2026-12-02 19:01:28"
+}
