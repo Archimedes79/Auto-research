@@ -50,7 +50,7 @@ LR = {1: 1e-3, 2: 1e-3, 3: 1e-3, 4: 1e-3, 5: 5e-4, 6: 1e-3, 7: 2e-4, 9: 2e-4}
 CKPT_EVERY = {1: 400}                                                       # the other phases: 500
 GATE_EXIT = 3                                                               # the exit code of a failed gate
 # what makes the weights (the gates may change on a resume)
-RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos")
+RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos", "pyr")
 
 
 def parse_args(argv=None):
@@ -75,6 +75,9 @@ def parse_args(argv=None):
     ap.add_argument("--pos", default="l1", choices=GL.POS,
                     help="D175: what the position terms of the grid head, the pixel map and the node head measure: 'l1' the offset to the GT point, 'lateral' the "
                          "distance across the GT line (event nodes keep their point); the node gate then reads the error across the line")
+    ap.add_argument("--pyr", default=None, type=json.loads,
+                    help="the structure options of the pyramid as a JSON object (`pyramid.PyramidHead`: r8, r4, conv4, no8, cm, x_stem, x_e1, x_e2; plan PLAN_pyramid.md); "
+                         "default: the stored pyramid. It travels with the checkpoint (args['pyr'])")
     ap.add_argument("--smoke", action="store_true", help="20 steps per phase, 8 VAL frames, gates only reported")
     a = ap.parse_args(argv)
     a.steps = [20] * len(a.phases) if a.smoke else (a.steps or [STEPS[k] for k in a.phases])
@@ -132,7 +135,7 @@ def check_start(args, folder):
     """before anything is written: a folder that already holds a part (also a finished one) is only RESUMED (the same recipe), never another one's"""
     p = os.path.join(folder, "recipe.json")
     if os.path.exists(p):
-        old = {"pos": "l1", **json.load(open(p, encoding="utf-8"))}                  # a recipe written before D175 has no pos: the L1
+        old = {"pos": "l1", "pyr": None, **json.load(open(p, encoding="utf-8"))}    # a recipe written before D175 has no pos: the L1; before the structure options no pyr: the stored pyramid
         if old != {k: args[k] for k in RECIPE}:
             raise LaneError(f"{folder} holds another recipe ({old}): use another --name")
 
@@ -142,9 +145,9 @@ def build(a):
     T.seed_all(a.seed)
     if a.phases == [1]:
         return GH.GridHead(width=a.width), "E271 grid head"
-    model = LN.build_b(dict(width=a.width, soft_nms=a.soft_nms))
+    model = LN.build_b(dict(width=a.width, soft_nms=a.soft_nms, pyr=a.pyr))
     n = model.pyr.load_e271(BP.resolve(a.head))
-    what = f"B' (width {a.width}, Matrix-NMS {a.soft_nms}), pyramid from the E271 head {a.head} ({n} tensors)"
+    what = f"B' (width {a.width}, Matrix-NMS {a.soft_nms}, pyramid options {a.pyr}), pyramid from the E271 head {a.head} ({n} tensors)"
     if a.resume_from:
         sd, own = LN.load_checkpoint(BP.resolve(a.resume_from))["state"], model.state_dict()
         fit = {k: v for k, v in sd.items() if k in own and own[k].shape == v.shape}

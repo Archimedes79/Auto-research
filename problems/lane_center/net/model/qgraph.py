@@ -36,7 +36,7 @@ REMOVED = dict(ev_w=1.0, node_w_evt=0.0, node_w_inter=0.0, long_match=0.0, tier_
 
 
 class QGraph(torch.nn.Module):
-    def __init__(self, width=48, f05=32, d=64, soft_nms=None):
+    def __init__(self, width=48, f05=32, d=64, soft_nms=None, pyr=None):
         """soft_nms = None (the E273 head) or ('mnms', radius m, sigma) of `qmnms.matrix_nms_logit` (E292: the one-pass Matrix-NMS decay right after the node
         head, with a hard neighbour ORDER and a smooth decision to drop; no parameters: the existence logit `no['e']` that every later stage, the loss and the
         read-out see is the damped one; the head's own logit stays in `no['e_raw']`). A property of the model, not of the loss: it travels with the checkpoint
@@ -49,7 +49,7 @@ class QGraph(torch.nn.Module):
             # (radius m, sigma): the asserts of `qmnms.matrix_nms_logit` apply when it runs, here at build time
             self.mnms = (float(soft_nms[1]), float(soft_nms[2]))
             assert 0.0 < self.mnms[0] <= 2.0 and self.mnms[1] > 0.0, soft_nms
-        self.pyr = PyramidHead(width=width, f05=f05)
+        self.pyr = PyramidHead(width=width, f05=f05, **(pyr or {}))      # pyr: the structure options of `pyramid.PyramidHead` (the checkpoint's args['pyr']); none = the stored one
         self.nodes = QN.NodeHead(c2=3 * width, c1=width, c05=f05, d=d)
         self.links = QL.LinkHead(d=d)
         self.menc = QA.MapEncoder(d=d)
@@ -114,7 +114,7 @@ def from_args(args):
     `lane_net.LaneNet.from_checkpoint`). Args that hold an option of REMOVED at another value are refused: that head or loss no longer exists"""
     held = {k: args[k] for k, v in REMOVED.items() if args.get(k) not in (None, v)}
     assert not held, f"the run's args hold {held}: options of the lane head that no longer exist (the tag v1 keeps them)"
-    return QGraph(width=int(args.get("width", 48)), soft_nms=args.get("soft_nms"))
+    return QGraph(width=int(args.get("width", 48)), soft_nms=args.get("soft_nms"), pyr=args.get("pyr"))
 
 
 def trainable_params(model, phase):
