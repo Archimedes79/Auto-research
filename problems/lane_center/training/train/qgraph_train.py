@@ -56,9 +56,9 @@ CKPT_EVERY = {1: 400}                                                       # th
 GATE_EXIT = 3                                                               # the exit code of a failed gate
 # what makes the weights (the gates may change on a resume)
 RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft_nms", "smoke", "pos", "gt_splits", "gt_table", "pix_sigma", "pix_nll_weight",
-          "nll_beta")
-# what a recipe written before a key existed holds for it (the key's default): D175 pos, D188 / D198 the labels, E293 the pyramid's pixel scale
-OLD_RECIPE = dict(pos="l1", gt_splits="joint", gt_table=None, pix_sigma=0, pix_nll_weight=0.1, nll_beta=0.5)
+          "nll_beta", "pyr")
+# what a recipe written before a key existed holds for it (the key's default): D175 pos, D188 / D198 the labels, E293 the pyramid's pixel scale, the pyramid's structure options
+OLD_RECIPE = dict(pos="l1", gt_splits="joint", gt_table=None, pix_sigma=0, pix_nll_weight=0.1, nll_beta=0.5, pyr=None)
 
 
 def parse_args(argv=None):
@@ -93,6 +93,9 @@ def parse_args(argv=None):
     ap.add_argument("--pix-nll-weight", type=float, default=0.1, dest="pix_nll_weight", help="E293: the weight of the pixel scale's NLL (with --pix-sigma 1)")
     ap.add_argument("--nll-beta", type=float, default=0.5, dest="nll_beta", help="E293: beta of the beta-NLL of the pixel scale (0.5: the gradient on the offset's "
                                                                                  "residual stays the sign of the miss)")
+    ap.add_argument("--pyr", default=None, type=json.loads,
+                    help="the structure options of the pyramid as a JSON object (`pyramid.PyramidHead`: r8, r4, conv4, no8, cm, x_stem, x_e1, x_e2; plan PLAN_pyramid.md); "
+                         "default: the stored pyramid. It travels with the checkpoint (args['pyr'])")
     ap.add_argument("--smoke", action="store_true", help="20 steps per phase, 8 VAL frames, gates only reported")
     a = ap.parse_args(argv)
     a.steps = [20] * len(a.phases) if a.smoke else (a.steps or [STEPS[k] for k in a.phases])
@@ -160,7 +163,8 @@ def check_start(args, folder):
     """before anything is written: a folder that already holds a part (also a finished one) is only RESUMED (the same recipe), never another one's"""
     p = os.path.join(folder, "recipe.json")
     if os.path.exists(p):
-        # a recipe written before D175 has no pos (the L1), one before D188 / D198 no labels of its own, one before E293 no pixel scale of the pyramid
+        # a recipe written before D175 has no pos (the L1), one before D188 / D198 no labels of its own, one before E293 no pixel scale of the pyramid, one before the
+        # structure options no pyr (the stored pyramid)
         old = {**OLD_RECIPE, **json.load(open(p, encoding="utf-8"))}
         if old != {k: args[k] for k in RECIPE}:
             raise LaneError(f"{folder} holds another recipe ({old}): use another --name")
@@ -187,9 +191,9 @@ def build(a):
     T.seed_all(a.seed)
     if a.phases == [1]:
         return GH.GridHead(width=a.width), "E271 grid head"
-    model = LN.build_b(dict(width=a.width, soft_nms=a.soft_nms, pix_sigma=bool(a.pix_sigma)))
+    model = LN.build_b(dict(width=a.width, soft_nms=a.soft_nms, pix_sigma=bool(a.pix_sigma), pyr=a.pyr))
     n = model.pyr.load_e271(BP.resolve(a.head))
-    what = f"B' (width {a.width}, Matrix-NMS {a.soft_nms}, pix_sigma {a.pix_sigma}), pyramid from the E271 head {a.head} ({n} tensors)"
+    what = f"B' (width {a.width}, Matrix-NMS {a.soft_nms}, pix_sigma {a.pix_sigma}, pyramid options {a.pyr}), pyramid from the E271 head {a.head} ({n} tensors)"
     if a.resume_from:
         own = model.state_dict()
         fit = resume_tensors(own, LN.load_checkpoint(BP.resolve(a.resume_from))["state"], a.resume_from)
