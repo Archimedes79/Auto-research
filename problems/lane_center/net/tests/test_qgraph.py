@@ -2,10 +2,10 @@
 phase gives a finite loss, the gradient reaches the trainable groups of the phase and none of its frozen stages, with and without the Matrix-NMS layer; a stored
 run's args with a removed option at its off value build the head, another value is refused (`from_args`). CPU, about a minute.
 
-The additions of the sigma chain to the pyramid (E293, PLAN_sigma_chain.md 6.5), each with a known answer and a textual mutant that must fail it (`mutated`,
-`killed`): `zero_init` (off = today's keys; on = those + 9 tensors; the maps and the node stage's outputs equal bit for bit, also under bf16 autocast; the
-parameters), `attention` (the relative-position bias by hand), `logb1` (the scale starts at 0.3 m), `pixel_nll` (the Laplace NLL of the pixel scale by hand, r
-detached, the residual across the line), `phase10` (only the additions train), `args` (`from_args`)."""
+The addition of the sigma chain to the pyramid (E293, PLAN_sigma_chain.md 6.5: the pixel scale `logb1`), each rule with a known answer and a textual mutant that must
+fail it (`mutated`, `killed`): `zero_init` (off = today's keys; on = those + logb1's two; the maps and the node stage's outputs equal bit for bit, also under bf16
+autocast; the 49 parameters), `logb1` (the scale starts at 0.3 m), `pixel_nll` (the Laplace NLL of the pixel scale by hand, r detached, the residual across the
+line), `phase10` (only logb1 trains), `args` (`from_args`)."""
 import hashlib
 import math
 import types
@@ -28,8 +28,7 @@ from lane_center.net.tests.merged_source import merged
 
 # today's QGraph (width-independent): the number of state-dict keys and the hash of the sorted list (before E293: no key may be added to the off network)
 OFF_KEYS = (192, "28c585353ee9b5e5")
-ADDED = {"pyr.ctx4.norm.weight", "pyr.ctx4.norm.bias", "pyr.ctx4.qkv.weight", "pyr.ctx4.qkv.bias", "pyr.ctx4.proj.weight", "pyr.ctx4.proj.bias", "pyr.ctx4.bias",
-         "pyr.logb1.weight", "pyr.logb1.bias"}
+ADDED = {"pyr.logb1.weight", "pyr.logb1.bias"}
 
 
 def toy_batch(B=2):
@@ -193,34 +192,34 @@ def killed(name, check, mod, *args):
 
 
 def zero_init(py):
-    """E293: the pyramid with its additions off is today's (no key, no module); on, it has the 9 tensors of ctx4 and logb1 and every other tensor of a seed is the
-    same (the additions are made after the old layers); the maps of the old network and the new one, loaded with the old state, are equal bit for bit, also
-    under bf16 autocast; the additions are 93,412 + 49 parameters at the champion's width 48"""
+    """E293: the pyramid with the pixel scale off is today's (no key, no module); on, it has logb1's weight and bias and every other tensor of a seed is the same
+    (the addition is made after the old layers); the maps of the old network and the new one, loaded with the old state, are equal bit for bit, also under bf16
+    autocast; the addition is 49 parameters at the champion's width 48 (a 1 x 1 conv from 48 channels, weight and bias)"""
     torch.manual_seed(0)
     off = py.PyramidHead(width=16, f05=16)
     torch.manual_seed(0)
-    on = py.PyramidHead(width=16, f05=16, ctx4=True, pix_sigma=True)
+    on = py.PyramidHead(width=16, f05=16, pix_sigma=True)
     so, sn = off.state_dict(), on.state_dict()
     assert set(sn) - set(so) == {k[4:] for k in ADDED} and set(so) < set(sn), sorted(set(sn) ^ set(so))
-    assert off.ctx4 is None and off.logb1 is None and not off.added_params()
-    assert all(torch.equal(so[k], sn[k]) for k in so), "the old tensors of a seed differ: the additions were made before them"
+    assert off.logb1 is None and not off.added_params()
+    assert all(torch.equal(so[k], sn[k]) for k in so), "the old tensors of a seed differ: the addition was made before them"
     x = torch.randn(1, off.c_in, 200, 200)
     for autocast in (False, True):
         with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16, enabled=autocast):
             yo, yn = off(x), on(x)
         assert set(yn) == set(yo) | {"logb1"} and all(torch.equal(yo[k], yn[k]) for k in yo), (autocast, [k for k in yo if not torch.equal(yo[k], yn[k])])
-    wide = py.PyramidHead(width=48, ctx4=True, pix_sigma=True)
-    assert [sum(p.numel() for p in m.parameters()) for m in (wide.ctx4, wide.logb1)] == [93412, 49] and sum(p.numel() for p in wide.added_params()) == 93461
+    wide = py.PyramidHead(width=48, pix_sigma=True)
+    assert sum(p.numel() for p in wide.parameters()) == 2096708 + 49 and sum(p.numel() for p in wide.added_params()) == 49
 
 
 def node_stage_equal(b):
-    """E293: a QGraph with the additions that loads the old state gives the old node stage's outputs bit for bit (also under bf16 autocast); the old network's
+    """E293: a QGraph with the pixel scale that loads the old state gives the old node stage's outputs bit for bit (also under bf16 autocast); the old network's
     state-dict keys are today's (the number and the hash of the sorted list)"""
     torch.manual_seed(0)
     nms = ["mnms", 1.75, 0.1]
-    off, on = QGraph(width=16, f05=16, d=32, soft_nms=nms).eval(), QGraph(width=16, f05=16, d=32, soft_nms=nms, ctx4=True, pix_sigma=True).eval()
+    off, on = QGraph(width=16, f05=16, d=32, soft_nms=nms).eval(), QGraph(width=16, f05=16, d=32, soft_nms=nms, pix_sigma=True).eval()
     keys = sorted(off.state_dict())
-    assert (len(keys), hashlib.sha256("\n".join(keys).encode()).hexdigest()[:16]) == OFF_KEYS, "the keys of the network without the additions are not today's"
+    assert (len(keys), hashlib.sha256("\n".join(keys).encode()).hexdigest()[:16]) == OFF_KEYS, "the keys of the network without the pixel scale are not today's"
     got = on.load_state_dict(off.state_dict(), strict=False)
     assert set(got.missing_keys) == ADDED and not got.unexpected_keys, got
     for autocast in (False, True):
@@ -229,27 +228,6 @@ def node_stage_equal(b):
         for part in ("P", "no"):
             same = {k: torch.equal(v, n[part][k]) for k, v in o[part].items() if torch.is_tensor(v)}
             assert same and all(same.values()), (autocast, part, [k for k, v in same.items() if not v])
-
-
-def attention(py):
-    """E293, `CtxAttn`: with q = k = 0 the logits are the relative-position bias; a bias that favours the offset (+1 row, 0) in head 0 and (0, +1 column) in head 1
-    makes cell (i, j) read the value of (i + 1, j) / (i, j + 1) (v = the group-normalised input, `proj` the identity): out = x + that, by hand on a ramp"""
-    c, heads, n = 8, 2, 5
-    m = py.CtxAttn(c, heads, n)
-    with torch.no_grad():
-        m.qkv.weight.zero_(), m.qkv.bias.zero_(), m.bias.zero_()
-        m.qkv.weight[2 * c:, :, 0, 0] = torch.eye(c)
-        m.proj.weight[:, :, 0, 0] = torch.eye(c)
-        m.bias[0, n, n - 1] = 40.0                                                 # the table's index of the offset (+1, 0) is (1 + n - 1, 0 + n - 1)
-        m.bias[1, n - 1, n] = 40.0
-    x = (1 + torch.arange(c)).view(1, c, 1, 1) * torch.arange(n * n).view(1, 1, n, n).float()
-    x = torch.cat([x, x.sqrt()])
-    vn = (x - x.mean((1, 2, 3), keepdim=True)) / (x.var((1, 2, 3), unbiased=False, keepdim=True) + 1e-5).sqrt()
-    with torch.no_grad():
-        y = m(x)
-    h0, h1 = slice(0, c // 2), slice(c // 2, c)
-    assert torch.allclose(y[:, h0, :-1, :], x[:, h0, :-1, :] + vn[:, h0, 1:, :], atol=1e-4), "head 0 does not read the cell one row on"
-    assert torch.allclose(y[:, h1, :, :-1], x[:, h1, :, :-1] + vn[:, h1, :, 1:], atol=1e-4), "head 1 does not read the cell one column on"
 
 
 def logb1(py):
@@ -320,11 +298,11 @@ def pixel_nll(gl):
 
 
 def phase10(mod, b):
-    """E293 phase 10: `trainable_params` are exactly the 9 tensors of ctx4 and logb1 (93,461 at width 48); with a zero projection the pixel loss's gradient reaches
-    the projection and logb1 only, with a small one the attention's qkv, bias and norm too; one AdamW step (no decay) changes those tensors and no other of the
-    network, the node, link and assignment heads included; the pixel scale's NLL is in the loss"""
+    """E293 phase 10: `trainable_params` are exactly the two tensors of logb1; the pixel loss (the stored taps' terms + the pixel scale's NLL) is finite and logs
+    the scale; its gradient reaches both of them; one AdamW step (no decay) changes those two tensors and no other of the network, the stored pyramid, the node,
+    link and assignment heads included; with no NLL weight the scale is not in the loss"""
     torch.manual_seed(0)
-    m = mod.QGraph(width=16, f05=16, d=32, ctx4=True, pix_sigma=True)
+    m = mod.QGraph(width=16, f05=16, d=32, pix_sigma=True)
     ps = mod.trainable_params(m, 10)
     names = {n for n, p in m.named_parameters() if any(p is q for q in ps)}
     assert names == ADDED and len(ps) == len(ADDED), sorted(names ^ ADDED)
@@ -334,32 +312,23 @@ def phase10(mod, b):
         p.requires_grad_(True)
     before = {k: v.clone() for k, v in m.state_dict().items()}
     loss, info = mod.qgraph_loss(m, b, 10, pix_nll=0.1)
-    assert torch.isfinite(loss) and {"px_pix_nll", "px_pix_b", "px_pix_z"} <= set(info), info
+    assert torch.isfinite(loss) and {"px_centre", "px_pix_nll", "px_pix_b", "px_pix_z"} <= set(info), info
     loss.backward()
     got = {n for n, p in m.named_parameters() if p.grad is not None and float(p.grad.abs().sum()) > 0}
-    assert got == {"pyr.ctx4.proj.weight", "pyr.ctx4.proj.bias", "pyr.logb1.weight", "pyr.logb1.bias"}, sorted(got)
+    assert got == ADDED, sorted(got)
     torch.optim.AdamW(ps, lr=1e-3, weight_decay=0.0).step()
     after = m.state_dict()
-    assert {k for k in before if not torch.equal(before[k], after[k])} == {"pyr.ctx4.proj.weight", "pyr.ctx4.proj.bias", "pyr.logb1.weight", "pyr.logb1.bias"}
-    with torch.no_grad():
-        m.pyr.ctx4.proj.weight.normal_(0.0, 0.02)
-    m.zero_grad()
-    mod.qgraph_loss(m, b, 10, pix_nll=0.1)[0].backward()
-    got = {n for n, p in m.named_parameters() if p.grad is not None and float(p.grad.abs().sum()) > 0}
-    assert got == ADDED, sorted(ADDED - got)
-    loss0, i0 = mod.qgraph_loss(m, b, 10)
-    assert not {"px_pix_nll", "px_pix_b", "px_pix_z"} & set(i0), "pix_nll 0 logged the pixel scale"
+    assert {k for k in before if not torch.equal(before[k], after[k])} == ADDED
+    assert not {"px_pix_nll", "px_pix_b", "px_pix_z"} & set(mod.qgraph_loss(m, b, 10)[1]), "pix_nll 0 logged the pixel scale"
 
 
 def args_build(qg):
-    """E293, `from_args`: the args' ctx4 / pix_sigma build the additions, absent or 0 (every stored run) the old network, which a stored state loads strictly"""
-    on = qg.from_args(dict(width=16, ctx4=1, pix_sigma=1))
-    one = qg.from_args(dict(width=16, ctx4=1, pix_sigma=0))
-    assert on.pyr.ctx4 is not None and on.pyr.logb1 is not None and one.pyr.ctx4 is not None and one.pyr.logb1 is None
+    """E293, `from_args`: the args' pix_sigma builds logb1, absent or 0 (every stored run) the old network, which a stored state loads strictly"""
+    assert qg.from_args(dict(width=16, pix_sigma=1)).pyr.logb1 is not None
     state = qg.from_args(dict(width=16)).state_dict()
-    for args in (dict(width=16), dict(width=16, ctx4=0, pix_sigma=0)):
+    for args in (dict(width=16), dict(width=16, pix_sigma=0)):
         m = qg.from_args(args)
-        assert m.pyr.ctx4 is None and m.pyr.logb1 is None
+        assert m.pyr.logb1 is None
         m.load_state_dict(state)
 
 
@@ -368,19 +337,14 @@ def sigma_chain(b):
     real = types.SimpleNamespace(QGraph=QGraph, trainable_params=trainable_params, qgraph_loss=qgraph_loss)
     zero_init(PY)
     node_stage_equal(b)
-    attention(PY)
     logb1(PY)
     pixel_nll(GL)
     phase10(real, b)
     args_build(QG)
     py = lambda *edits: mutated(PY.__file__, *edits)  # noqa: E731
-    killed("proj weight std 0.01", zero_init, py(("nn.init.zeros_(self.proj.weight)", "nn.init.normal_(self.proj.weight, std=0.01)")))
-    killed("residual dropped", zero_init, py(("return x + self.proj(out)", "return self.proj(out)")))
-    killed("ctx4 built when off", zero_init, py(("self.ctx4 = CtxAttn(3 * w) if ctx4 else None", "self.ctx4 = CtxAttn(3 * w)")))
-    killed("offset index negated", attention, py(("(row[None, :] - row[:, None] + n - 1) * (2 * n - 1) + (col[None, :] - col[:, None] + n - 1)",
-                                                  "(row[:, None] - row[None, :] + n - 1) * (2 * n - 1) + (col[:, None] - col[None, :] + n - 1)")))
-    killed("bias table not used", attention, py((" + self.bias.flatten(1)[:, self.rel]", "")))
+    killed("logb1 built when off", zero_init, py(("        if pix_sigma:\n", "        if True:\n")))
     killed("scale bias 0", logb1, py(("nn.init.constant_(self.logb1.bias, QF.raw_of(QF.SIG_INIT))", "nn.init.zeros_(self.logb1.bias)")))
+    killed("scale weight not 0", logb1, py(("nn.init.zeros_(self.logb1.weight)", "nn.init.normal_(self.logb1.weight, std=0.1)")))
     gl = lambda *edits: mutated(GL.__file__, *edits)  # noqa: E731
     killed("r is the full distance", pixel_nll, gl(("return (err[:, 0] * head_t[:, 1] - err[:, 1] * head_t[:, 0]).abs() * res", "return err.norm(dim=1) * res")))
     killed("r not detached", pixel_nll, gl(("    r = r.detach()\n", "")))
@@ -388,10 +352,9 @@ def sigma_chain(b):
     qg = lambda *edits: mutated(QG.__file__, *edits, model=True)  # noqa: E731
     killed("phase 10 trains the whole pyramid", phase10, qg(('PHASE_TRAIN[10] = ("pyr_new",)', 'PHASE_TRAIN[10] = ("pyr",)')), b)
     killed("PHASE_UPTO[10] missing", phase10, qg((', 10: "pyr"}', "}")), b)
-    killed("from_args ignores ctx4", args_build, mutated(QG.__file__, ('ctx4=bool(args.get("ctx4"))', "ctx4=False")))
-    print("sigma chain ok: the additions off are today's network, on they reproduce the stored maps and node stage bit for bit (also bf16), the attention reads the "
-          "cell its bias names, the pixel scale starts at 0.3 m, its NLL is right by hand and trains the scale only, phase 10 trains the 9 tensors and no other; "
-          "12 mutants fail their test")
+    killed("from_args ignores pix_sigma", args_build, mutated(QG.__file__, ('pix_sigma=bool(args.get("pix_sigma"))', "pix_sigma=False")))
+    print("sigma chain ok: the pixel scale off is today's network, on it reproduces the stored maps and node stage bit for bit (also bf16), it starts at 0.3 m, its NLL "
+          "is right by hand and trains the scale only, phase 10 trains its two tensors and no other; 9 mutants fail their test")
 
 
 def node_pos_lateral():
