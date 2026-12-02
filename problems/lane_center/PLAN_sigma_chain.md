@@ -1,6 +1,9 @@
 # The sigma chain: pyramid with context and uncertainty, tokens with a lateral sigma, fusion to the more certain neighbour, an NLL on the output curve
 
-Status: 2026-12-02, written by the lane experiments chat I (branch `lane/stage0-parted`, worktree `.claude/worktrees/stage0-parted`). Ordered by the owner in chat ("plane im Detail die Kette aus, so dass das Experiment vollstaendig ausfuehrbar ist ueber Nacht und fertig codiert"; scope chosen: the whole chain with the new pyramid). Not yet a decided row; the start of its runs waits for the owner's word (as D203, renumbered after the rebase: main holds D200 - D202). Sections 0 - 5 and 7 are the design; section 6 is the code-level plan (files, signatures, tests) by the planner; section 8 is the overnight run.
+Status: 2026-12-02, written by the lane experiments chat I (branch `lane/stage0-parted`, worktree `.claude/worktrees/stage0-parted`). Ordered by the owner in chat ("plane im Detail die Kette aus, so dass das Experiment vollstaendig ausfuehrbar ist ueber Nacht und fertig codiert"; scope chosen: the whole chain with the new pyramid). D205 names the chain's cards (E459, E460) and lets the chat that holds them start them in the queue's order; the owner's correction D200 (sketch_v2) took the 4 m attention out of this chain (it is the road tokens' block 5). Sections 0 - 5 and 7 are the design; section 6 is the code-level plan (files, signatures, tests) by the planner; section 8 is the overnight run.
+
+
+**Revision of 2026-12-02 (D200 and two reviews of the branch; read this before section 6).** (1) `ctx4`, the self-attention on the 4 m level, is no longer part of the chain (commit 7028dd26: the pyramid keeps only the pixel scale `logb1`); sections 0 - 2 and 6 still describe it as the planner wrote them, the code and the cards E459 / E460 are the record: the maps of the pyramid are the stored ones always, phase 10 of stage 0 trains only `logb1` (49 parameters), chainx adds 116 parameters. (2) E460 is therefore one arm, `chainx` (phase 10 only, own cache and stage 1), against E459's `chain_a`; the first plan's second control `ctrl0` and the retraining phases are dropped (they would retrain the node head on unchanged maps, twice, for 8 h). (3) E459 has a third arm, `chainb` (no fusion), for attribution. (4) Code fixes after the code review: the `b log b` part of the NLL no longer pushes the wiring (the link weight of that part is detached), a resumed B' must miss exactly the new tensors, `fuse_thr > 0`, the pixel-scale lookup takes the token position detached, `calib_eval` reports the capped residuals and needs a matched share for a pass, and the pre-snap fused curve is read beside the delivered one where the dump holds it (the snap erases most of a fused shift where the pixel map is confident: a probe moved a token 0.4 m and the delivered node moved 0.02 m). (5) Known, not fixed, named as risks: the fusion's slope term is first order, so on a curve of radius 8 - 20 m the fused position carries an outward bias of the size of the champion's median miss (read a curvature bin); training fuses over tokens that the delivery's close-token step later thins; `fuse_rounds` stays 1.
 
 ## 0. In short
 The owner's drawing and the chat of 2026-12-01/02, as one chain with switches (all default off, the champion unchanged):
@@ -54,13 +57,13 @@ Base for all arms: the champion's stored B' and stored token cache (`e292_a_s{se
 |---|---|---|---|---|---|
 | `ctrl2` | none: the champion's stage 2 again | no (stored B') | stored | stored head | yes |
 | `chain_a` | `tok_sigma`, `fuse`, `nll` (the back half; the stored pyramid) | no | stored | stored head | yes |
-| `ctrl0` | the extra stage 0 part `e293` WITHOUT additions (the same extra steps, the stored losses), then the run's own token cache, stage 1 and 2 | yes (e293) | own | own | yes |
-| `chain_x` | `ctx4`, `pix_sigma` in the extra stage 0 part, then `tok_sigma`, `fuse`, `nll` | yes (e293) | own | own | yes |
+| `chainb` (E459) | `tok_sigma`, `nll`, the anchor WITHOUT the fusion: the attribution arm | no | stored | stored head | yes |
+| `chainx` (E460) | `pix_sigma` in a short stage 0 part (`e293`, phase 10: 1500 steps, only the pixel scale), then `tok_sigma`, `fuse`, `nll`; the head reads the pixel scale | yes (e293, phase 10) | own | own | yes |
 | references | `champ` (E451.champ, E442.champ numbers on file) | - | - | - | - |
 
-The verdicts: `chain_a` against `ctrl2` (the back half alone: same stage 1, same cache, one change); `chain_x` against `ctrl0` (the pyramid and the back half together against the same extra stage 0 and chain without them); the difference of the two effects is read beside it (does the new pyramid add to the back half). Two cards: E459 (`ctrl2`, `chain_a`) and E460 (`ctrl0`, `chain_x`), the second behind the first only in the order of the queue, not in dependence.
+The verdicts: `chain_a` against `ctrl2` (the back half alone: same stage 1, same cache, one change); `chainb` against `ctrl2` and `chain_a` against `chainb` are read beside it (what the scale and the NLL add alone, what the fusion adds); `chainx` against `chain_a` (E459's runs, the control of E460: the pixel scale as an input of the token scale head; the confound is a retrained cache and stage 1, E447's noise). Two cards: E459 (`ctrl2`, `chain_a`, `chainb`) and E460 (`chainx` against E459's `chain_a`); E460 starts after E459 has a verdict and its calibration is read.
 
-Time (one GPU slot, a quiet box; stage 0 reserves 8100 MiB and stage 2 6000 MiB, so they never overlap): `ctrl2` and `chain_a` 25 - 30 min stage 2 + predict + evaluate 10 min = 40 min a run, 4 runs 2.7 h; `ctrl0` and `chain_x` the extra stage 0 part (to be measured, planned 35 min) + tokens 5 + stage 1 40 + stage 2 30 + 10 = 2 h a run, 4 runs 8 h. The whole program about 11 h; E459 alone fits into any night, E460 needs a night of its own.
+Time (one GPU slot, a quiet box; stage 0 reserves 8100 MiB and stage 2 6000 MiB, so they never overlap): `ctrl2`, `chain_a`, `chainb` 25 - 30 min stage 2 + predict + evaluate 10 min = 40 min a run, 6 runs 4 h; `chainx` phase 10 about 3 - 5 min + tokens 5 + stage 1 40 + stage 2 30 + 10 = 1.6 h a run, 2 runs 3.2 h. The whole program about 7 h on one slot (the box is loaded: 1.5 - 2 times that); E459 alone fits any night.
 
 ## 4. What is measured, and what decides
 - **Judge (standard rule):** topo F1, 2 seeds, 22 scenes, band 0.010; guards as always. Predicted: `chain_a` minus `ctrl2` topo F1 about 0.00 (the chain is a geometry change); a loss of more than 0.01 is a CUT.
@@ -237,7 +240,32 @@ In this branch (D199, in): `lane_net.py` (`road=` argument, `outputs()`, `road_s
 4. **Association as a distribution** over entry x exit pairs and the mixture likelihood at the output (the toy: a Gaussian output after a token-level mixture is overconfident, z^2 18 inside intersections): after the chain's first numbers.
 
 ## 8. The overnight run
-(to be written when the code is done: the commands, the order, the gates between steps, what to read in the morning)
+Under D205 the lane chat that holds a card starts it itself, in the order of the decision (E454 + E455, then E453, then E458, then E459 and E460), by `research start`, never by a launcher of its own, at most two GPU slots; a card starts once the critic accepted it, `research check` is clean, its code is committed with the tests green and the timing rule of D189 is done. The worker queue (`research worker`) orders the GPU wait, so the cards below are started one after the other without waiting for the earlier ones to end; a card that waits holds no memory. E448 and the other D190 steps stay under D195.
+
+**A. Gates before the first start (the commands run in WSL, conda env `gcar`, from `autoresearch/` of the worktree `.claude/worktrees/sigma-chain`, branch `lane/sigma-chain`; section 6.13 is the list, this is its order)**
+1. The branch is the four packages on top of `lane/e453` (main at D205 plus the stage-0 part of P7); the evaluator files are untouched, so `adapter.evaluator_now()` is the hash of the references on file (e731a6ff80e4 at D205; after the merge of D206, rescore the references first, as E453's card says).
+2. `python3 -m research tests lane_center --all` is green, `python3 -m GtGenerator selftest` is not needed (no GT file is touched). The unit tests that carry this chain: `test_qfuse`, `test_jtoken`, `test_lane_net`, `test_jlive_train`, `test_qgraph`, `test_qgraph_train`, `test_lane_train`, `test_calib`, `test_e2e_reach`, `test_net_layering`.
+3. `python3 -m research anchor lane_center E441.curves_s0` reproduces the champion with every switch off (the base config's keys of the chain are all off).
+4. `python3 -m research check lane_center E459` and `E460` refuse nothing.
+5. The 20-step e293 smoke (E460's stage 0 part: the log has the phase names, the maps equal the stored ones at the start, only the additions have a gradient) and the 300-step stage-2 smoke of `chaina` (reads `curve`, `curve_b`, `curve_z`, `bhit`, `fuse_share`, the peak memory for `gpu_mb`, seconds per step against E441's 0.39 - 0.69 s): a diagnostic, never a verdict, run through `research` with a scratch recipe, in the GPU slot the worker gives it. Their numbers go into the cards (`gpu_mb`, the kill bounds).
+6. D189's timing of the data path and of one step on the chain; the card critic and the code critic have accepted.
+
+**B. The runs (one card after the other; the worker queue holds both)**
+| order | card | runs | time per run | what it needs |
+|---|---|---|---|---|
+| 1 | E459 | `ctrl2`, `chaina`, `chainb`, two seeds each (6 runs) | stage 2 25 - 30 min + predict + evaluate 10 min, about 40 min | the stored B', cache and stage 1 head: no stage 0 |
+| 2 | E460 | `chainx_s0`, `chainx_s1` (the control is E459's `chaina`) | phase 10 of e293 3 - 5 min + tokens 5 + stage 1 40 + stage 2 30 + 10, about 1.6 h | one GPU slot of 8100 MiB for the stage 0 part, then 6000 MiB |
+With two slots E459 takes about 2 h on a quiet box and E460 about 1.7 h; with E454, E455, E453 and E458 ahead of them in the queue the chain starts when a slot is free, and the queue, not this plan, decides when that is.
+
+**C. What each run does (the research system's steps, in order)**: `e293` (E460 only: phase 10) -> tokens -> stage 1 (E460 only; E459 imports the champion's head) -> stage 2 (the chain's switches) -> predict (writes the live dump with `btok`, `btok0`) -> evaluate (the problem's score GT, the stored one: the chain changes no label; TEST is never read). The kill rules of the cards watch the log: a stage 2 `curve` or `total` above the bound after step 500, a `sigma pinned` (more than half of the tokens at a bound after step 500), the node gate of the e293 part; a kill stops that run only and the judge counts it.
+
+**D. After the runs (in this order, nothing else is needed)**
+1. `python3 -m research judge lane_center E459 --write`, then `E460` (the standard rule: topo F1, 2 seeds, 22 scenes, band 0.010, the guards).
+2. `python -P -m lane_center.evaluation.calib_eval <run>` for each chain run (CPU, from the stored dump; writes `<run>/calib_eval.json`: mean |r| / b, coverage 1 and 2 scales, Spearman, inside / outside the intersections, near / far from a GT fork, the share of tokens at a bound, the wiring entropy).
+3. The geometry numbers (F1@0.5, heading error, vertices per 100 m, lanes found, F1@1.0) read from the records and the cost from the predict step with `cost.quiet`; chaina minus chainb (what the fusion adds) and chainb minus ctrl2 (what the scale and the NLL add) from the records, two seeds side by side; for E460 the Spearman of the scale with the miss, chainx against chaina, is the primary reading.
+4. The conclusion sections of both cards, an English report with the numbers and the calibration; a KEEP is a candidate only: it needs the champion review and the owner, no adoption from these cards.
+
+**E. What to read first in the morning**: `research status lane_center`; the kill lines of the logs (a killed chain arm says which rule); `calib_eval.json` of the first chaina run (is the scale an uncertainty, `pass`); topo F1 of `chaina` against `ctrl2` (a CUT is a broken graph, not a tuning question); then the geometry numbers.
 
 ## 9. Risks
 - The NLL changes the scale of the stage 2 loss and its interplay with the node-existence and type losses: the weight `nll_weight` is a hyperparameter; a first short run of 300 steps (a smoke run in the research system) shows the loss scale before the long runs.
