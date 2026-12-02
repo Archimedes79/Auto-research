@@ -266,7 +266,7 @@ class Joint(LN.LaneNet):
 def build(args, runs):
     """-> (Joint: the head of the head run with the arm's live_inputs and its weights (--head-init random: the seeded init of `build_head`, its `step` counter 0), B' of the B' run with the node head trainable in s4 (and its pyramid with train_pyr), its state the
     b_state of `b_state_from` when given (strict); B''s run args)"""
-    rand = args["head_init"] == "random"
+    rand = args.get("head_init") == "random"
     if rand:
         T.seed_all(args["head_seed"])                                                           # the init is the seed's alone, as `jtoken_train.train` draws it
     elif args.get("ctx"):

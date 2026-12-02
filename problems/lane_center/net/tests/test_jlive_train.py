@@ -36,7 +36,7 @@ TRAIN = os.path.join(BP.ROOT, "training", "train", "jlive_train.py")
 ENV = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", CUDA_VISIBLE_DEVICES="")      # a shared box: one thread per child, four children at a time, no GPU
 SOFT = ["mnms", 1.75, 0.1]
 KT = 64                                                                                      # tokens per frame of the toy (the trainer's K = 512 is checked, then patched)
-# W3 (E456): the default path of stage 2 against RECORDED numbers, recorded 2026-12-02 from jlive_train.py as it was at 6ff0efb1 (before the options of E456 existed; 2 threads, CPU; the same twice; one thread gives the same to 3.5e-7): 4 steps on the toy, bs 2, head seed 2:
+# W3 (E456): the default path of stage 2 against RECORDED numbers, recorded 2026-12-02 from jlive_train.py as it was at 6ff0efb1 (before the options of E456 and the road tokens of D200 existed; the tree merged with them on main 871aec8e reproduces the numbers; 2 threads, CPU; the same twice; one thread gives the same to 3.5e-7): 4 steps on the toy, bs 2, head seed 2:
 # `plain` = `cli(w, name, 1, steps=4)` on batch B; `champ` = the champion's options (the snap and the close-token step delivered, no node position loss, the curve loss) on the batch with GT centre lines. h / b = the head's loss and B''s node loss of
 # every step, total / curve = the last log row, head_abs / b_abs = the sum of |every float tensor| of the head's and B''s state after the run
 RECORDED = dict(
@@ -142,6 +142,9 @@ MUTANTS = [
     ("guard_ratio is not passed to fit (E456)", "**({\"guard_ratio\": a.guard_ratio} if a.guard_ratio else {}), ", ""),
     ("a guard ratio at or below 1 is accepted (E456)", "    assert a.guard_ratio is None or a.guard_ratio > 1.0,", "    assert True,"),
     ("a curve ramp longer than the run is accepted (E456)", "    assert 0 <= a.curve_ramp <= a.steps and", "    assert 0 <= a.curve_ramp and"),
+    ("a random head with --ctx is accepted (E456 with D200)", "    assert a.head_init == \"stage1\" or not a.ctx,", "    assert True,"),
+    ("the ctx modules are no group of their own (E456 with D200)", "        groups.append(dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult))\n", "        pass\n"),
+    ("the head's group keeps the ctx tensors (E456 with D200)", "    head = joint.head_params() if a.ctx else list(joint.head.parameters())\n", "    head = list(joint.head.parameters())\n"),
 ]
 
 
@@ -977,6 +980,7 @@ def e456(T, w, tmp):
     assert T.parse_args(rcli("x", steps=2, extra=["--curve-weight", "1", "--curve-ramp", "2"])).curve_ramp == 2, "a ramp as long as the run is accepted"
     refuses(lambda: T.parse_args(rcli("x", extra=["--guard-ratio", "1.0"])), "--guard-ratio 1.0")
     refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--guard-ratio", "0.5"])), "--guard-ratio 0.5")
+    refuses(lambda: T.parse_args(rcli("x", extra=["--ctx", "attn"])), "not combined with --ctx")                  # the pair of the two cards is not tested: refused
     # what a head run gives otherwise: the cache, the none weight, the head seed (default --seed: jtoken_train's rule), no file and no sha256 of a head
     a = T.resolve(T.parse_args(rcli("x")), tmp)
     assert a["head_run"] is None and a["head_sha256"] is None and a["ident"] == "e292_a" and a["none_weight"] == 0.25 and a["head_seed"] == 0 and a["b_run"] == w["b_dir"] and a["head_init"] == "random", a
@@ -1007,6 +1011,23 @@ def e456(T, w, tmp):
     assert "lr_mult" not in params[0] and params[1].get("lr_mult") == 0.1 and all(len(x) == 2 and abs(x[1] - 0.1 * x[0]) < 1e-15 for x in lrs) and abs(lrs[0][0] - 1e-3) < 1e-15 and abs(lrs[0][1] - 1e-4) < 1e-15, lrs
     params, lrs, j, _ = spy_groups(T, tmp, cli(w, "g3", 1, extra=["--lr", "0.001", "--node-lr-mult", "0.1", "--b-state-from", "bst", "--train-pyr", "1", "--pyr-lr-mult", "0.5"]), w["B"])
     assert len(params) == 3 and [id(p) for p in params[2]["params"]] == [id(p) for p in j.pyr_params()] and params[2].get("lr_mult") == 0.5 and all(abs(x[1] - 0.1 * x[0]) < 1e-15 and abs(x[2] - 0.5 * x[0]) < 1e-15 for x in lrs), lrs
+    # the groups with the sketch's modules (D200 merged with E456): a stand-in Joint of real parameters (the head's two tensors and its cross-attention layer, one tensor of the context module, the node head, the pyramid): the head's group leaves the ctx
+    # tensors out, they are a group of their own at --ctx-lr-mult, the pyramid last; without ctx the champion's flat list or the pyramid's group, as before
+    from types import SimpleNamespace as NS
+    mk = lambda: torch.nn.Parameter(torch.zeros(1))  # noqa: E731
+    hd, rf, cx, nd, py = [mk(), mk()], [mk()], [mk()], [mk()], [mk()]
+    ids = lambda ps: [id(p) for p in ps]  # noqa: E731
+    fj = lambda pyr: NS(head=NS(parameters=lambda: iter(hd + rf)), head_params=lambda: hd, ctx_params=lambda: cx + rf, node_params=lambda: nd, pyr_params=lambda: py, trainable=lambda: nd + (py if pyr else []))  # noqa: E731
+    pa = lambda pyr, ctx, nm=1.0: NS(train_pyr=pyr, ctx=ctx, node_lr_mult=nm, ctx_lr_mult=0.5, pyr_lr_mult=0.25)  # noqa: E731
+    assert ids(T.param_groups(fj(0), pa(0, None))) == ids(hd + rf + nd), "no ctx, no pyramid: the champion's flat list"
+    g = T.param_groups(fj(1), pa(1, None))
+    assert [ids(x["params"]) for x in g] == [ids(hd + rf + nd), ids(py)] and [x.get("lr_mult") for x in g] == [None, 0.25], "the pyramid: its own group"
+    g = T.param_groups(fj(0), pa(0, "road"))
+    assert [ids(x["params"]) for x in g] == [ids(hd + nd), ids(cx + rf)] and [x.get("lr_mult") for x in g] == [None, 0.5], "ctx: the head without the cross-attention layer, the new modules a group of their own"
+    g = T.param_groups(fj(1), pa(1, "road"))
+    assert [ids(x["params"]) for x in g] == [ids(hd + nd), ids(cx + rf), ids(py)] and [x.get("lr_mult") for x in g] == [None, 0.5, 0.25], "ctx and the pyramid: head + node head, the new modules, the pyramid"
+    g = T.param_groups(fj(0), pa(0, "road", 0.1))
+    assert [ids(x["params"]) for x in g] == [ids(hd), ids(nd), ids(cx + rf)] and [x.get("lr_mult") for x in g] == [None, 0.1, 0.5], "ctx and a node multiple: the head, the node head, the new modules"
     # the ramp: weight x min(1, step / ramp) by hand; in the loss of every step (a curve loss of exactly 5 with the graph of the positions) and as `curve_w` in the log; ramp 0: the constant weight, nothing new in the log
     assert [T.curve_weight_at(s, 1.0, 5000) for s in (0, 2500, 5000, 10000)] == [0.0, 0.5, 1.0, 1.0] and [T.curve_weight_at(s, 2.0, 0) for s in (0, 1, 7)] == [2.0] * 3
     real_cl = T.LCV.curve_loss
