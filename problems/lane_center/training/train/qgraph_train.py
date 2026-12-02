@@ -265,7 +265,7 @@ def train(a, runs=T.RUNS, step_dir=None, gate_n=None, fit_n=None, workers=None):
             dl = (GD.loader(ds, workers=workers, batches=order) if k == 1 else
                   torch.utils.data.DataLoader(ds, batch_sampler=order, num_workers=workers, collate_fn=LD.collate, persistent_workers=workers > 0,
                                               prefetch_factor=2 if workers > 0 else None))
-            run.log(f"phase {k}: {sk} steps from step {start}, lr {LR[k]}, batch {a.bs}, trainable {sum(p.numel() for p in ps) / 1e6:.3f} M, seed {a.seed}, "
+            run.log(f"phase {k}: {sk} steps from step {start}, lr {LR[k]}, batch {a.bs}, trainable {sum(p.numel() for p in ps):,} parameters, seed {a.seed}, "
                     f"position loss {a.pos}")
             T.fit(model, phase_loss(k, dev, a.pos, a.pix_nll_weight if a.pix_sigma else 0.0, a.nll_beta), run, steps=sk, loader=dl, lr=LR[k],
                   ckpt_every=CKPT_EVERY.get(k, 500), seed=a.seed, args=args, params=ps,
