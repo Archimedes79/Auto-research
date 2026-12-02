@@ -3,7 +3,7 @@
 The card is the json block below: `research check <problem> E456` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**Draft. Needs code (PLAN_one_step.md W1 - W3): `research check` refuses the new stage-2 options until they are in the base config, default off.**
+**Ready to start after E454's answer (D205). The code (PLAN_one_step.md W1 - W3, default off) is in main since 2026-12-02 (bce5937e, 482fa530); `research check lane_center E456` passes there.**
 
 ```json card
 {
@@ -72,8 +72,9 @@ already reaches the head and B''s node head).
 ## Plan
 - Code (PLAN_one_step.md W1 - W3), in a worktree, default off, with tests: `head_init random` in `jlive_train` and `lane_train` stage 2 (no `--head-run`: the
   ident, B' run, head seed and sha come from the config, the stage-1 path injected by `lane_train.stage_args` is skipped), `none_weight`, `ident`, `curve_ramp` and `guard_ratio` as
-  stage-2 options (also in `RECIPE` / `RECIPE_DEFAULTS` so that resume and the mutation tests see them), `node_lr_mult` through the trainer's per-group multiplier. Done on the branch
-  `lane/e456-random-head` (a5c55a83 and the guard-ratio commit after it); a critic reads the diff and `research tests lane_center --all` runs before the merge.
+  stage-2 options (also in `RECIPE` / `RECIPE_DEFAULTS` so that resume and the mutation tests see them), `node_lr_mult` through the trainer's per-group multiplier. Done and merged
+  into main as bce5937e and 482fa530 (2026-12-02; rebased onto the road-token code of D200 and D206, the conflicts resolved as the union of both sides; a critic accepted the code and,
+  again, the merge; `research tests lane_center --all` ok on the final state; `--head-init random` with `--ctx` is refused, the pair is not tested).
   Tests: option plumbing, optimiser groups, ramp values, default-off equality, step-0 weights and the head's `step` buffer.
 - Before the start: `research check`, `research tests lane_center --all`, a seed-0 probe to step 3000 with the kill levels.
 - Budget: 1 arm x 2 seeds x (85 - 110 min + 6) = about 3.5 - 4 GPU hours.

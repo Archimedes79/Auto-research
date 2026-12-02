@@ -7,7 +7,7 @@ experiments for a training run and for a one-step training and to look at how fa
 
 D205 (2026-12-02, main f303e40c): the owner lets the lane chats start their prepared training cards by themselves, in order: E454 and E455 first (this chat),
 then E453, then the road-token and sigma cards; D195 is read as "training on the stored GT is allowed as a comparison with the champion, the same arms are
-repeated later on the clean GT". The first question of section 7 is answered by it; E456's code (W1 - W3) is next, E457 stays on hold.
+repeated later on the clean GT". The first question of section 7 is answered by it; E456's code (W1 - W3) is in main (bce5937e, 482fa530; 2026-12-02), so E456 can start the moment E454 has an answer; E457 stays on hold.
 
 ## 1. The ground truth, and what the cards use
 - The GT tool makes the lane GT, the parted GT (splits where two branches are 0.5 m apart, D188) and the refined table (D198); both are an algorithm with
