@@ -85,13 +85,14 @@ The 4 m information already reaches the node features through the pyramid's deco
 | topo F1, frames with more than 3 GT branch points (261) | +0.010 | +0.002 |
 | topo F1, the other frames (612) | +0.006 | +0.002 |
 | junction F1 | +0.004 | +0.004 |
+| F1 at 0.5 m | +0.002 | -0.001 |
 | lanes found | +0.006 | +0.003 |
 | own lane, recall of what is reachable within 30 m | +0.006 | +0.021 |
 | own lane, precision within 30 m | +0.013 | +0.005 |
 | own lane, false forks per frame | -0.030 | -0.019 |
 
-The frame rule (a branch point = a GT point with two or more links out or in; split at the median) was fixed before any score was split. The own-lane numbers follow the scratch definition of D202 (`ego_diag.py`; 873 frames, 174 GT forks); the share of forks with every branch found went 0.833 -> 0.770 and 0.684 -> 0.736, with the two control seeds 0.15 apart: no reading. Node type and flags on VAL and nodes by range were not measured (no tool).
+The frames with branch points stand in for "frames with an intersection": the rule (a branch point = a GT point with two or more links out or in; split at the median) was fixed before any score was split. The own-lane numbers follow the scratch definition of D202 (`ego_diag.py`; 873 frames, 174 GT forks); the share of forks with every branch found went 0.833 -> 0.770 and 0.684 -> 0.736, with the two control seeds 0.15 apart: no reading. Node type and flags on VAL and nodes by range were not measured (no tool).
 
-**Cost.** +171 k parameters (2.32 -> 2.49 M), +738 MFLOP a frame (counted, +7.9 % of the pyramid's), +5 MB peak memory at inference. ms per frame on a quiet GPU was NOT measured (the records' quiet flag is 0, their ms values are load): the +1.0 ms bar is open; nothing is adopted, so it was not scheduled.
+**Cost.** +171 k parameters (2.32 -> 2.49 M), +738 MFLOP a frame (counted, +7.9 % of the pyramid's), +5 MB peak memory at inference. ms per frame on a quiet GPU was NOT measured (the records' quiet flag is 0, their ms values are load): the +1.0 ms bar is open; nothing is adopted, so it was not scheduled. Seconds per training step (median of the logged rows): `base` 0.71 / 0.53, `ctx1` 0.45 / 0.51: they follow the load of the box and say nothing about the module.
 
 **What follows.** The 4 m context gives a small gain with the same sign on both seeds that stays under the bar: not refuted, not adopted. One setting only (one round, lr 1e-3, nearest up-sampling): this says nothing about depth, learning rate or a context built into the pyramid (E460, E461). `context.py` stays default-off, no DESIGN.md row, no champion change. E464 is not carded (PLAN_road_tokens.md section 13, the corrected gate: only on a KEEP). For the owner: the section's earlier second wording (an arm `P0ctx` when the interval's lower end is above 0 with the module engaged) would have been met; the stricter one was chosen with seed 0 already known.
