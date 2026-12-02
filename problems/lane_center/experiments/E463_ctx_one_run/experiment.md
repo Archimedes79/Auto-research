@@ -70,4 +70,28 @@ A claim for the champion needs more than a KEEP: against E456's own verdict and 
 The 4 m information already reaches the node features through the pyramid's decoder (U1-lite; E454's pyr01 TIE). The module cannot create nodes where the labels have none (inside intersections). A TIE that is slower is not adopted (R3, R4). The control is another card's run, trained under another load; its seed spread decides validity. The new module's learning rate equals the head's (1e-3): too high for a zero-initialised projection or too low for the attention is untested; one setting only, no tuning. The module is added to a recipe that was designed without it.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**TIE** (`research judge --write`, 2026-12-02, records commit 8ccbbbbb). VAL, 873 frames, 22 scenes, pooled over seeds 0 and 1: topo F1 0.7128 (`base`) -> 0.7178 (`ctx1`), **+0.0050**, 95 % scene bootstrap [+0.0023, +0.0079] (22 scenes: the judge warns that the interval is too narrow below about 30); seed 0 +0.0077 [+0.0035, +0.0120], seed 1 +0.0022 [-0.0011, +0.0062]. The band is 0.01. No guard broken (junction F1 .310 -> .313, F1@1.0 .859 -> .861, lanes found .722 -> .726, duplicates .056 -> .053, vert100 17.45 -> 17.26). Predicted +0.003.
+
+**Valid.** Control: its seeds are 0.0009 apart, its evaluator is the arm's (518b1fbe4116); its seed 1 was resumed at step 3500 after a data-loader worker ran out of host memory (named, as the card asks). The composed configs of the two arms differ in `name`, `ctx`, `ctx_rounds` only; per seed equal frame lines 1 - 5, equal start sha256 of the random head, equal first loss; the runs of `ctx1` have no rollback, no resume, no `ctx_reach`.
+
+**Engaged, and it moves the training loss more than the score.** `fuse_delta` over steps 14000 - 15000: 0.80 / 0.97, the module adds about as much as the features it is added to (not engaged = below 0.01, so the zeroed copy was not run). Head loss over the same steps 0.341 / 0.354 against 0.354 / 0.367 (-0.013 on both seeds: past the futility line of -0.01). B''s node loss on the TRAIN batches 0.84 / 0.76 against 0.98 / 1.01 (its flag part 0.51 / 0.43 against 0.57 / 0.58); its edge part and the GT coverage (0.984) are unchanged. These are losses on training batches; they do not say that the same drop holds on VAL.
+
+**Where the hypothesis looked, nothing stands out** (diagnostics, VAL, `ctx1` minus `base` per seed; scratch `temp/b_pyr_2026-12-02/diag3.py` on the evaluator's stored counts):
+
+| number | seed 0 | seed 1 |
+|---|---|---|
+| recall at 1 m, the evaluator's far range | -0.002 | +0.006 |
+| precision at 1 m, far range | -0.003 | -0.003 |
+| topo F1, frames with more than 3 GT branch points (261) | +0.010 | +0.002 |
+| topo F1, the other frames (612) | +0.006 | +0.002 |
+| junction F1 | +0.004 | +0.004 |
+| lanes found | +0.006 | +0.003 |
+| own lane, recall of what is reachable within 30 m | +0.006 | +0.021 |
+| own lane, precision within 30 m | +0.013 | +0.005 |
+| own lane, false forks per frame | -0.030 | -0.019 |
+
+The frame rule (a branch point = a GT point with two or more links out or in; split at the median) was fixed before any score was split. The own-lane numbers follow the scratch definition of D202 (`ego_diag.py`; 873 frames, 174 GT forks); the share of forks with every branch found went 0.833 -> 0.770 and 0.684 -> 0.736, with the two control seeds 0.15 apart: no reading. Node type and flags on VAL and nodes by range were not measured (no tool).
+
+**Cost.** +171 k parameters (2.32 -> 2.49 M), +738 MFLOP a frame (counted, +7.9 % of the pyramid's), +5 MB peak memory at inference. ms per frame on a quiet GPU was NOT measured (the records' quiet flag is 0, their ms values are load): the +1.0 ms bar is open; nothing is adopted, so it was not scheduled.
+
+**What follows.** The 4 m context gives a small gain with the same sign on both seeds that stays under the bar: not refuted, not adopted. One setting only (one round, lr 1e-3, nearest up-sampling): this says nothing about depth, learning rate or a context built into the pyramid (E460, E461). `context.py` stays default-off, no DESIGN.md row, no champion change. E464 is not carded (PLAN_road_tokens.md section 13, the corrected gate: only on a KEEP). For the owner: the section's earlier second wording (an arm `P0ctx` when the interval's lower end is above 0 with the module engaged) would have been met; the stricter one was chosen with seed 0 already known.
