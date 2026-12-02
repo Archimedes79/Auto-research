@@ -20,6 +20,10 @@ def toy():
     """the made-up map of the lane graph's self-test: one piece per map piece, the cut, the open flags and the links"""
     from .lane_graph_selftest import _Map
     index = SG.map_index(LG.build_map_graph(_Map(), step=SG.STEP))
+    flip = _Map(out={"A": ["B2", "B1"], "B1": ["D"], "B2": ["E"], "E": ["F"], "H": ["D"], "D": [], "F": [], "X": ["Y"], "Y": ["Z"], "Z": []})
+    ordered = SG.window_graph(SG.map_index(LG.build_map_graph(flip, step=SG.STEP), flip), _pose(4.0, 40.0))
+    own = [ordered["tokens"][j] for i, j in ordered["edges"] if ordered["tokens"][i] == "A"]
+    assert own == ["B2", "B1"], own                                                        # the links come in the order of the map's own lists
     g = SG.window_graph(index, _pose(4.0, 40.0))
     at = {t: i for i, t in enumerate(g["tokens"])}
     assert set(at) == {"A", "B1", "B2", "D", "E", "F", "H", "X", "Y", "Z"} and len(g["pts"]) == 10, sorted(at)

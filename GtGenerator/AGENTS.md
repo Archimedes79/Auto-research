@@ -210,8 +210,8 @@ changes (the self-test pins a digest of its made-up cases and of the maps of 10 
 `GtGenerator.score_graphs(dataroot, tokens)` gives, per keyframe and in the order of `tokens`, the graph the lane score reads: one piece per map lane or
 lane connector (not joined as the pieces of the lane GT), cut to |x|, |y| <= 50 m in the frame "lane": `tokens` (map token per piece), `kind` (lane /
 connector), `pts` ((m, 2) float32, every 0.5 m, travel order), `start_open` / `end_open`, `edges` [(i, j)] (the map's links between pieces whose ends are
-inside). A piece needs 4 points inside. It rebuilds the lane problem's `graph_gt_val.pkl` (first made by a script of the tag v1) bit for bit on all 873
-VAL keyframes (checked 2026-12-01). Not stored and not part of the lane signature; `score_signature()` names its code (`score_graph.py`, `lane_graph.py`).
+inside, in the order of the map's own link lists). A piece needs 4 points inside. It rebuilds the lane problem's `graph_gt_val.pkl` and `graph_gt_train.pkl` (first
+made by a script of the tag v1) exactly: all 873 VAL and all 8414 TRAIN keyframes, pieces, order, points, flags and links (checked 2026-12-01). Not stored and not part of the lane signature; `score_signature()` names its code (`score_graph.py`, `lane_graph.py`).
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job

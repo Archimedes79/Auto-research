@@ -36,11 +36,14 @@ def signature(half=HALF):
     return h.hexdigest()[:10]
 
 
-def map_index(mg):
-    """what a keyframe needs of a map graph (`lane_graph.build_map_graph`): the polylines of the map pieces in map order, their bounding boxes, kind, links"""
+def map_index(mg, nmap=None):
+    """what a keyframe needs of a map graph (`lane_graph.build_map_graph`): the polylines of the map pieces in map order, their bounding boxes, kind, links.
+    With `nmap` (the NuScenesMap, or anything with `connectivity`) the links are the map's own `outgoing` lists in their order, which is the order of the
+    edges of the old file; without it the map graph's (the same set, the order of its construction)"""
     tokens = list(mg["polys"])
+    succ = mg["succ"] if nmap is None else {t: [v for v in nmap.connectivity.get(t, {}).get("outgoing", []) if v in mg["polys"]] for t in tokens}
     boxes = np.array([np.r_[mg["polys"][t].min(0), mg["polys"][t].max(0)] for t in tokens]).reshape(-1, 4)
-    return dict(tokens=tokens, polys=mg["polys"], boxes=boxes, kind=mg["kind"], succ=mg["succ"])
+    return dict(tokens=tokens, polys=mg["polys"], boxes=boxes, kind=mg["kind"], succ=succ)
 
 
 def window_graph(index, T_e2g, half=HALF):
@@ -100,7 +103,8 @@ def graphs(dataroot, tokens, version="v1.0-trainval", half=HALF, nusc=None):
         sample = nusc.get("sample", token)
         location = nusc.get("log", nusc.get("scene", sample["scene_token"])["log_token"])["location"]
         if location not in maps:
-            maps[location] = map_index(LG.build_map_graph(NuScenesMap(dataroot=dataroot, map_name=location), step=STEP))
+            nmap = NuScenesMap(dataroot=dataroot, map_name=location)
+            maps[location] = map_index(LG.build_map_graph(nmap, step=STEP), nmap)
         record = nusc.get("sample_data", sample["data"]["CAM_FRONT"])
         out.append(window_graph(maps[location], pose_matrix(nusc.get("ego_pose", record["ego_pose_token"])), half))
     return out
