@@ -18,8 +18,8 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "champ": {"from": "E450.champ", "note": "the control: the champion of D182 (E441.curves' networks), predicted and scored in E450"},
-  "live15k": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "steps": 15000, "lr": 0.001, "node_lr_mult": 0.1, "curve_weight": 1.0, "curve_ramp": 5000, "node_pos": "none"}, "gpu_mb": {"stage2": 6000}},
-              "note": "one run of 15000 steps: the token head random (stage 1's loss weights: none 0.25), absolute learning rates head 1e-3 and B''s node head 1e-4 (the trainer's per-group multiplier 0.1), one cosine schedule with warm-up, the curve loss ramped linearly from 0 to its weight over the first 5000 steps; B' (pyramid and node head) from the stored e292_a, the pyramid frozen; delivered with snap and close-token step as the champion"}
+  "live15k": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "steps": 15000, "lr": 0.001, "node_lr_mult": 0.1, "curve_weight": 1.0, "curve_ramp": 5000, "guard_ratio": 1.5, "node_pos": "none"}, "gpu_mb": {"stage2": 6000}},
+              "note": "one run of 15000 steps: the token head random (stage 1's loss weights: none 0.25), absolute learning rates head 1e-3 and B''s node head 1e-4 (the trainer's per-group multiplier 0.1), one cosine schedule with warm-up, the curve loss ramped linearly from 0 to its weight over the first 5000 steps, fit's loss-spike guard at ratio 1.5 instead of 1.2 (the ramp lifts the 100-step mean loss: the coder's scratch estimate of a rollback at 1.2 is 6 - 40 %, 70 % or more after a bump when the head's key weights switch at forward 1000); B' (pyramid and node head) from the stored e292_a, the pyramid frozen; delivered with snap and close-token step as the champion"}
  },
  "rule": {"max_seed_spread": 0.01},
  "kill": [{"metric": "nll_s", "after_step": 1500, "above": 0.5}, {"metric": "nll_s", "after_step": 3000, "above": 0.35}, {"metric": "curve", "after_step": 8000, "above": 0.8}],
@@ -53,15 +53,16 @@ ramp and in live tokens; the probe's loss curves and the trainer's own kills (GT
 
 ## Validity checks (before any verdict is used)
 - The code default off: with `head_init` unset the stage 2 of the base config reproduces its recorded losses at the seeded steps (the test of W3) and E454's `base`.
-- The head's weights at step 0 are random (not the stage-1 head and not equal to e373_cb's init: the head seed is named in the arm's config): the sha256 of the
-  head's state at step 0 differs from e373_cb's; the head's `step` buffer is 0.
-- `curve_ramp` values at steps 0 / 2500 / 5000 / 10000 are 0 / half / full / full in the log; the optimiser's groups hold the head's 1e-3 and the node head's 1e-4.
-- No ROLLBACK in `train.log` and `rollbacks_at` empty in `status.json` (the trainer rolls back, lr x 0.7, when a 100-step mean loss rises above 1.2 x the best
-  from step 400: the ramp can trip it); if it fires, the arm is re-run with the guard off or a longer ramp, said in the verdict.
+- The head's weights at step 0 are random (not the stage-1 head and not e373_cb's init): the head seed is the run's seed (0 / 1, `jtoken_train`'s own rule; the champion chain
+  uses seed + 2, so `--head-seed 2` would reproduce e373_cb's init and the arm does not set it); `train.log`'s header gives the start state's `state_sha256` and head step 0, and the
+  test pins the rebuilt e373 init (the log's hash is over the tensors, not the model.pt file hash).
+- `curve_w` in `log.jsonl` (rows start at step 100) is 0.02 at step 100, 0.5 at 2500, 1.0 at 5000 and 10000; the optimiser's groups hold the head's 1e-3 and the node head's 1e-4.
+- No ROLLBACK in `train.log` and `rollbacks_at` empty in `status.json` (the trainer rolls back, lr x 0.7, when a 100-step mean loss rises above `guard_ratio` x the best
+  from step 600, the first checkpoint being at 500; the arm raises the ratio to 1.5; a longer ramp would not help, the best is a global minimum); if it fires anyway, the arm is re-run with a higher ratio, said in the verdict.
 - The pyramid is unchanged (bit for bit against e292_a).
 
 ## How the verdict is read
-The standard rule against `champ` with the problem's guards, the own-lane reading (D202, both seeds, once its tool exists). Reported: the loss curves against E447's
+The standard rule against `champ` with the problem's guards, the own-lane reading (D202, both seeds, once its tool exists). Reported: the loss curves (`head`, `b_loss`, `curve`, `nll_s`, not `total`, which includes the ramped term) against E447's
 stage 1 and stage 2 at the same steps, wall minutes, peak GPU memory, and the gates of B''s node head after the run.
 
 ## Design delta
@@ -70,8 +71,9 @@ already reaches the head and B''s node head).
 
 ## Plan
 - Code (PLAN_one_step.md W1 - W3), in a worktree, default off, with tests: `head_init random` in `jlive_train` and `lane_train` stage 2 (no `--head-run`: the
-  ident, B' run, head seed and sha come from the config, the stage-1 path injected by `lane_train.stage_args` is skipped), `none_weight` and `curve_ramp` as
-  stage-2 options (also in `RECIPE` / `RECIPE_DEFAULTS` so that resume and the mutation tests see them), `node_lr_mult` through the trainer's per-group multiplier.
+  ident, B' run, head seed and sha come from the config, the stage-1 path injected by `lane_train.stage_args` is skipped), `none_weight`, `ident`, `curve_ramp` and `guard_ratio` as
+  stage-2 options (also in `RECIPE` / `RECIPE_DEFAULTS` so that resume and the mutation tests see them), `node_lr_mult` through the trainer's per-group multiplier. Done on the branch
+  `lane/e456-random-head` (a5c55a83 and the guard-ratio commit after it); a critic reads the diff and `research tests lane_center --all` runs before the merge.
   Tests: option plumbing, optimiser groups, ramp values, default-off equality, step-0 weights and the head's `step` buffer.
 - Before the start: `research check`, `research tests lane_center --all`, a seed-0 probe to step 3000 with the kill levels.
 - Budget: 1 arm x 2 seeds x (85 - 110 min + 6) = about 3.5 - 4 GPU hours.

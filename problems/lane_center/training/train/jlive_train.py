@@ -3,6 +3,7 @@
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
         [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--fork-loss all] [--node-pos lateral|none] [--assign-map 1]
         [--curve-weight 1.0] [--assign-level link] [--assign-detach 1]
+        [--ctx attn|road] [--ctx-rounds 1] [--road-weight 1.0] [--ctx-lr-mult 1.0] [--ctx-init <run>]
         [--tok-sigma 1 [--fuse 1 --fuse-window 3.0 --fuse-thr 0.3 --fuse-rounds 1] [--nll 1] [--nll-beta 0.5] [--anchor-weight 0.3]]
 
 The options of the last lines (all off by default): --curve-weight W (D177): + W x the curve loss (`curves`: every link's curve between two tokens lies on
@@ -47,6 +48,15 @@ model.pt: the head in the format of `jtoken_train` (state, args with live_inputs
 (the head and B' as trained, bit for bit; B' outside the node head, and in z all of B', as at the start); a failure renames fit's .done to .done.FALSE and sets status.json `state` failed. A folder that holds another recipe is refused; the same recipe is resumed. `main` needs a GPU (no smoke run: the
 50-step gate runs the real data); `train(a, runs, ckpt_every)` is the loop without that check (`ckpt_every` TEST-ONLY). Tests: net/tests/test_jlive_train.py
 
+THE SKETCH'S CONTEXT (D200, PLAN_road_tokens.md; all off by default, the network is then the champion's bit for bit): --ctx attn = blocks 5 + 6 of the owner's sketch (a self-attention
+over the 625 cells of the 4 m level, its result added to the 2 m node features through a zero-initialised projection: `context.Context`); --ctx road = + the road tokens
+(blocks 7, 12 - 14) and the head's cross-attention onto them (block 15, `context.RoadFuse`, a zero-initialised projection); --ctx-rounds 1|2 the rounds of block 5;
+--road-weight W: + W x the road-token loss (`loss_context`: the road-level GT as a cell graph on the 4 m grid, `road_cells`; 0 = the road tokens are trained by the lane
+loss only, their loss is logged without a gradient); --ctx-lr-mult: the new modules' lr = this x the schedule's (their own AdamW group and clip group); --ctx-init R: the
+context module starts from the `ctx_state` of the run R (phase R, `ctx_pretrain`). The head's old tensors start at the head run's weights, `rfuse` fresh (output at 0).
+Kill rules added: the zero-initialised output projections hold a gradient at step 1, every other new tensor but the road loss's own heads (the named gap) at step 50;
+the road loss (--road-weight > 0) falls below 0.8 x its first-200-step mean by step 1500 (with --ctx-init, a pre-trained start: it must not rise above 1.5 x). model.pt adds `ctx_state` + `ctx_args`.
+Logged beside (the card's 'engaged or not'): `proj_norm` (the zero-initialised projections' norm = their movement from 0; `proj_norm_fuse` / `proj_norm_rfuse` apart), `gn_ctx`, `clip_ctx`, and with --ctx road `fuse_out` / `fuse_x` / `fuse_ratio` (the cross-attention's output norm against the lane token's) and `fuse_att_max`; the road loss and its cell-graph scores (`road_*`).
 E393 (the pyramid trained by the token loss): `--b-state-from R` starts B' from R's b_state (R made on the same base B' file `--b-run`, whose sha256 still checks the cache; R's file sha256 in the recipe); `--train-pyr 1` trains B''s pyramid too
 (`LaneNet(train_pyr=)`: out of no_grad, no pixel loss) in its own AdamW group at `--pyr-lr-mult` x the schedule's lr (`trainer.fit`'s per-group lr_mult) and its own clip group (CLIP); at the first step its gradient from the head's loss must be
 finite and > 0 (Kill), the tensors it does not reach are logged; logged steps add gn_head / gn_nodes / gn_pyr (before the clip), pshare (the pyramid's share of the three), clip_pyr, upd_nodes / upd_pyr. Two kills of every arm on the per-step
@@ -66,12 +76,14 @@ from torch.optim.optimizer import register_optimizer_step_pre_hook
 from lane_center.training import bflc_paths as BP  # where code, data and runs are
 from lane_center.training.train import jtoken_train as JKT
 from lane_center.net.prep import lane_live_data as LLD
+from lane_center.net.model import context as CX
 from lane_center.net.model import lane_net as LN
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.loss import curves as LCV
 from lane_center.net.loss import loss_jtoken as LJ
 from lane_center.net.loss import loss_qgraph as LQG
+from lane_center.net.loss import loss_context as LRT
 from lane_center.net.prep import map_store as MST
 from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qsnap as QS
@@ -80,11 +92,12 @@ from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
-          "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach", "gt_splits", "gt_table",
+          "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
+          "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
-                       assign_detach=0, gt_splits="joint", gt_table=None,
+                       assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0)       # the sigma chain's keys (off)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
@@ -99,6 +112,8 @@ BHIT_BANDS = (1.1, 0.97)                            # `bhit`: a scale below 1.1 
 OVERFLOW_MAX, OVERFLOW_FROM = 0.01, 100             # kill: more LabelOverflow steps than 1 % of the steps done, from step 100 on
 SHARE_EVERY = 200           # s4: the update share every 200 steps (and at the last step)
 FRAMES_LOGGED = 5           # the frame tokens of the first 5 batches are logged (the pairing of the arms)
+R_BY, R_DROP, R_UP = 1500, 0.8, 1.5     # kill (D200, --road-weight > 0): the road loss over the WIN steps before step R_BY below R_DROP x its first-WIN mean (above R_UP x with --ctx-init: a pre-trained start must not blow up)
+GRAD_OUT, GRAD_INNER = 1, 50            # kill (D200): the step by which the zero-initialised output projections / every other new tensor (but the named gap) must hold a gradient
 
 
 class Kill(RuntimeError):
@@ -137,6 +152,11 @@ def parse_args(argv=None):
                     "((P_i + P_j) / 2, labelled at its midpoint, weighted by its probability) instead of every token")
     ap.add_argument("--assign-detach", type=int, choices=(0, 1), default=0, dest="assign_detach", help="D184, with --assign-map 1: the assignment reads the tokens' features, positions and headings detached: "
                     "its loss trains the two map modules only (the map assigns, it sets no geometry), which are clipped on their own")
+    ap.add_argument("--ctx", default=None, choices=("attn", "road"), help="D200: the sketch's context: attn = blocks 5 + 6, road = + the road tokens and the head's cross-attention (blocks 7, 12 - 15); kept in the model")
+    ap.add_argument("--ctx-rounds", type=int, choices=(1, 2), default=1, dest="ctx_rounds", help="D200: the rounds of the self-attention on the 4 m level (the owner: one, at most two)")
+    ap.add_argument("--road-weight", type=float, default=0.0, dest="road_weight", help="D200, with --ctx road: + this x the road-token loss (the cell graph of the road-level GT); 0 = logged, not trained")
+    ap.add_argument("--ctx-lr-mult", type=float, default=1.0, dest="ctx_lr_mult", help="D200: the new modules' lr = this x the schedule's (their own AdamW group and clip group)")
+    ap.add_argument("--ctx-init", default=None, dest="ctx_init", help="D200: a run under runs/ whose model.pt holds the ctx_state to start the context module from (phase R, `ctx_pretrain`)")
     ap.add_argument("--deliver-nms", default=None, choices=sorted(QTH.PRESETS), dest="deliver_nms", help="the model delivers WITH the named close-token step (qthin.PRESETS); the training runs without it")
     ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits", help="D188: the GT's splits and merges at the map's joint (as stored) or where two branches are 0.5 m apart ('parting', `lane_parting.parted`): the labels and the centre lines")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table", help="D198: the refined training table (`lane_table`) for a run on the stored lane GT (the parted GT has it always)")
@@ -151,6 +171,9 @@ def parse_args(argv=None):
     ap.add_argument("--nll-beta", type=float, default=0.5, dest="nll_beta", help="the beta of the beta-NLL (`laplace.laplace_nll`) of the curve NLL and the token anchor")
     ap.add_argument("--anchor-weight", type=float, default=0.0, dest="anchor_weight", help="the sigma chain: + this x the token anchor (`curves.anchor_loss`: the Laplace NLL of each token's lateral miss against its scale; trains the scale only); needs --tok-sigma 1")
     a = ap.parse_args(argv)
+    assert a.ctx or (a.ctx_rounds == 1 and a.road_weight == 0 and a.ctx_lr_mult == 1.0 and not a.ctx_init), "--ctx-rounds, --road-weight, --ctx-lr-mult and --ctx-init need --ctx"
+    assert a.road_weight >= 0 and (a.ctx == "road" or a.road_weight == 0), f"--road-weight {a.road_weight}: not negative, and only with --ctx road"
+    assert a.ctx_lr_mult > 0, f"--ctx-lr-mult {a.ctx_lr_mult}: > 0"
     assert a.assign_map or not a.assign_detach, "--assign-detach 1 needs --assign-map 1"
     assert not (a.token_nms and a.deliver_nms), "--token-nms trains with the step, --deliver-nms only delivers with it: give one"
     assert a.curve_weight >= 0, f"--curve-weight {a.curve_weight}: not negative"
@@ -169,6 +192,12 @@ def parse_args(argv=None):
 
 def _abs(p):
     return BP.resolve(p)
+
+
+def road_signature():
+    """the signature of the road-level GT store (`GtGenerator.road_signature`): what the road-token loss reads"""
+    import GtGenerator
+    return GtGenerator.road_signature()
 
 
 def resolve(a, runs):
@@ -193,7 +222,9 @@ def resolve(a, runs):
     return dict(dict(vars(a), **steps), ident=h.get("ident") or "e292_a",
                 none_weight=LN.ARCH_DEFAULTS["none_weight"] if h.get("none_weight") is None else h["none_weight"],          # (a key stored as None means the default, as `lane_net.build_head` reads it)
                 head_seed=a.head_seed if a.head_seed is not None else (h["seed"] if h.get("head_seed") is None else h["head_seed"]),
-                b_run=b_run, head_sha256=BP.file_sha256(os.path.join(runs, a.head_run, "model.pt")), b_sha256=b_sha, b_state_sha256=s_sha)
+                b_run=b_run, head_sha256=BP.file_sha256(os.path.join(runs, a.head_run, "model.pt")), b_sha256=b_sha, b_state_sha256=s_sha,
+                ctx_init_sha256=BP.file_sha256(os.path.join(runs, a.ctx_init, "model.pt")) if a.ctx_init else None,
+                road_signature=road_signature() if a.ctx == "road" else None)           # the road GT of the run, pinned: a GT change after the start is another experiment
 
 
 def check_start(args, folder):
@@ -214,27 +245,43 @@ class Joint(LN.LaneNet):
     E393: cov / nact: the GT-node coverage (GT nodes with a token / GT nodes of the batch, NaN without GT) and the active cells per frame (existence above P_ACTIVE, before the top-K cut) of every step done, NaN on a skipped one) rides in the
     checkpoint as extra state, so that a resume and a roll-back keep the rules right"""
 
-    def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None, chain=None):
-        super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap, chain=chain)
+    def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None, ctx=None, chain=None):
+        super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap, ctx=ctx, chain=chain)
         self.rec = dict(b=[], h=[], overflow=[], cov=[], nact=[])                             # a run with a token scale also records `bhit` (the share of kept tokens whose scale sits at a bound), from its first step
+        if ctx is not None and ctx.road is not None:
+            self.rec["r"] = []                                                  # D200: the road-token loss of every step done where it is in the loss, NaN on a skipped one
 
     def get_extra_state(self):
         return {k: list(v) for k, v in self.rec.items()}
 
     def set_extra_state(self, s):
         self.rec = {k: list(v) for k, v in s.items()}
+        if self.ctx is not None and self.ctx.road is not None:
+            self.rec.setdefault("r", [])                                        # a checkpoint of before the road loss has no r
 
 
 def build(args, runs):
     """-> (Joint: the head of the head run with the arm's live_inputs and its weights, B' of the B' run with the node head trainable in s4 (and its pyramid with train_pyr), its state the b_state of `b_state_from` when given (strict); B''s run args)"""
+    if args.get("ctx"):
+        torch.manual_seed(int(args["head_seed"]) + 7919)                                        # D200: the new modules' start weights are a function of the data seed (the default path draws nothing)
     head = LN.build_head(args)
     state = LN.load_checkpoint(os.path.join(runs, args["head_run"], "model.pt"))["state"]
-    new = [k for k in head.state_dict() if k not in state]                                      # --assign-map: the new parts of the head keep their start
-    fresh = lambda k: (args.get("assign_map") and k.startswith(("amap_enc.", "amap_asg."))) or (args.get("tok_sigma") and k.startswith(("sigma_head.", "sigma_common")))  # noqa: E731
+    new = [k for k in head.state_dict() if k not in state]                                      # --assign-map: the new parts of the head keep their start; --ctx road: its cross-attention layer; --tok-sigma: its scale head
+    fresh = lambda k: ((args.get("assign_map") and k.startswith(("amap_enc.", "amap_asg."))) or (args.get("ctx") == "road" and k.startswith("rfuse."))      # noqa: E731
+                       or (args.get("tok_sigma") and k.startswith(("sigma_head.", "sigma_common"))))
     assert all(fresh(k) for k in new), f"the head run {args['head_run']} lacks {new[:4]}"
     head.load_state_dict(dict({k: head.state_dict()[k] for k in new}, **state))
     b_args = LN.load_checkpoint(os.path.join(_abs(args["b_run"]), "model.pt")).get("args") or {}
-    joint = Joint(LN.load_b(_abs(args["b_run"])), head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"),
+    b = LN.load_b(_abs(args["b_run"]))
+    c = 3 * b.pyr.w                                                                             # the 4 m level (feat4) and the 2 m node features (feat2) are 3 x the pyramid's width wide
+    ctx = CX.Context(mode=args["ctx"], rounds=args["ctx_rounds"], c4=c, c2=c, seed=int(args["head_seed"]) + 7919) if args.get("ctx") else None
+    if ctx is not None and args.get("ctx_init"):                                                # phase R: the context module starts from its pre-training (strict)
+        p = os.path.join(runs, args["ctx_init"], "model.pt")
+        assert BP.file_sha256(p) == args["ctx_init_sha256"], f"{p} changed since the run was resolved"
+        ck = LN.load_checkpoint(p)
+        assert ck["ctx_args"] == ctx.args, f"--ctx-init {args['ctx_init']}: its context module {ck['ctx_args']} is not this run's {ctx.args}"
+        ctx.load_state_dict(ck["ctx_state"])
+    joint = Joint(b, head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"), ctx=ctx,
                   chain=LN.chain_of(args))
     if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
         joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())
@@ -245,12 +292,12 @@ def build(args, runs):
     return joint, b_args
 
 
-def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, splits="joint", table=None):
+def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None):
     """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens);
-    maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); splits (D188):
-    where the GT's splits and merges lie (tables and lines)"""
+    maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); rcells (D200): each item with
+    the cell graph of its road-level GT (the road-token loss); splits (D188): where the GT's splits and merges lie (tables and lines)"""
     LLD.check_run_sha(LP.cache_dir("train", seed, ident, K), b_run)
-    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, splits=splits, table=table)[1]
+    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table)[1]
 
 
 def link_assign(P, out, pos, items):
@@ -306,6 +353,38 @@ def verdict(rec, b_rise):
     if len(bh) >= BHIT_FROM and _mean(bh[-WIN:]) > BHIT_MAX:
         return f"sigma pinned: the share of the kept tokens whose scale sits at a bound, its mean over the last {WIN} steps {_mean(bh[-WIN:]):.3f} > {BHIT_MAX} (from step {BHIT_FROM}): the scale collapsed or inflated"
     return None
+
+
+def road_verdict(rec, start_pretrained):
+    """D200: the road loss's kill rule on the record `rec["r"]` (only steps where it is in the loss; NaN on a skipped step): None or the reason. From scratch the mean over the WIN steps before
+    step R_BY must lie below R_DROP x its mean over steps 1 - WIN; a start from phase R must only not rise above R_UP x it"""
+    r = rec["r"]
+    if len(r) < R_BY:
+        return None
+    head, tail = _mean(r[:WIN]), _mean(r[R_BY - WIN:R_BY])
+    if start_pretrained and tail > R_UP * head:
+        return f"the road loss rose after its pre-training: its mean over steps {R_BY - WIN + 1} - {R_BY} {tail:.4f} > {R_UP} x its mean over steps 1 - {WIN} {head:.4f}"
+    if not start_pretrained and not tail < R_DROP * head:
+        return f"the road loss does not learn: its mean over steps {R_BY - WIN + 1} - {R_BY} {tail:.4f} is not below {R_DROP} x its mean over steps 1 - {WIN} {head:.4f}"
+    return None
+
+
+def ctx_reach(joint, road_weight, step):
+    """D200 (the card's gate G2 b, as a kill rule of the run): the zero-initialised output projections hold a non-zero finite gradient at step GRAD_OUT, every other new tensor at step GRAD_INNER, except the
+    named gap (the road loss's own heads when the road loss is not trained) -> None or the reason; read in the optimiser's pre-step hook, where the step's gradients stand"""
+    named = {f"ctx.{n}": p for n, p in joint.ctx.named_parameters()} if joint.ctx is not None else {}
+    rf = getattr(joint.head, "rfuse", None)
+    named.update({f"head.rfuse.{n}": p for n, p in rf.named_parameters()} if rf is not None else {})
+    out = {"ctx.fuse.out.weight", "ctx.fuse.out.bias", "head.rfuse.o.weight", "head.rfuse.o.bias"} & set(named)
+    gap = set() if road_weight > 0 or joint.ctx is None else {"ctx." + n for n in joint.ctx.reads_road_loss_only()}
+    if step == GRAD_OUT:
+        want = out
+    elif step == GRAD_INNER:
+        want = set(named) - out - gap
+    else:
+        return None
+    dead = sorted(n for n in want if named[n].grad is None or not bool(torch.isfinite(named[n].grad).all()) or not bool(named[n].grad.ne(0).any()))
+    return f"step {step}: new tensors without a finite non-zero gradient: {dead[:6]} ({len(dead)} of {len(want)})" if dead else None
 
 
 def sigma_stats(out, fz):
@@ -369,12 +448,14 @@ class StepHook:
     tensor of B' outside the trained node head holds a gradient (z: none of B'); on a share step (s4) the shares (`shares`, on the gradient before the clip); THE CLIP PER GROUP (the head, the node head: CLIP each); on a logged step the clip factors and the head's
     update norm into the step's info (kill when it is not finite and > 0). `cur` = what `loss_fn` hands over for this step (i, info, gb, logged)"""
 
-    def __init__(self, run, joint):
+    def __init__(self, run, joint, road_w=0.0):
         self.run, self.cur, self.first = run, None, True
         self.nodes, self.pyrs = joint.node_params(), joint.pyr_params()
         # D184: with a detached assignment the map modules are a group of their own, so that the map's gradient never scales the head's step
         self.maps = [p for n, p in joint.head.named_parameters() if n.startswith(("amap_enc.", "amap_asg."))] if getattr(joint.head, "amap_detach", False) else []
-        apart = {id(p) for p in self.maps}
+        self.ctxs = joint.ctx_params()                                                          # D200: the sketch's new modules are a clip group of their own (none: no-op)
+        self.joint, self.road_w = joint, road_w
+        apart = {id(p) for p in self.maps + self.ctxs}
         self.heads = [p for p in joint.head.parameters() if id(p) not in apart]
         self.own = {id(p) for p in self.heads}
         trained = {id(p) for p in self.nodes + self.pyrs}
@@ -396,6 +477,15 @@ class StepHook:
             self.run.log(f"step {cur['i']}: update share of the head's loss on B''s node head {sh['ushare']:.3f} (one step, preconditioned by AdamW's v_hat), gradient-norm share {sh['gshare']:.3f}")
         nh, nn_, np_ = (torch.nn.utils.clip_grad_norm_([p for p in ps if p.grad is not None], CLIP) for ps in (self.heads, self.nodes, self.pyrs))
         torch.nn.utils.clip_grad_norm_([p for p in self.maps if p.grad is not None], CLIP)       # D184: the map modules' own clip (none of them: no-op)
+        if self.ctxs:                                                                           # D200: the new modules' gradient check, their own clip and their numbers on a logged step
+            why = ctx_reach(self.joint, self.road_w, cur.get("i"))
+            if why:
+                raise Kill(why)
+            nc = torch.nn.utils.clip_grad_norm_([p for p in self.ctxs if p.grad is not None], CLIP)
+            if cur.get("logged"):
+                proj = lambda *pre: _norm([p.detach() for n, p in self.joint.named_parameters() if n.startswith(pre)])      # noqa: E731
+                info.update(gn_ctx=float(nc), clip_ctx=min(1.0, CLIP / (float(nc) + 1e-6)), proj_norm=proj("ctx.fuse.out.", "head.rfuse.o."),
+                            proj_norm_fuse=proj("ctx.fuse.out."), proj_norm_rfuse=proj("head.rfuse.o."))                  # the two zero-initialised projections apart: their norm = their movement from 0
         if cur.get("logged"):
             groups = {id(p): g for g in opt.param_groups for p in g["params"]}
             upd = lambda ps: _norm([adam_update(p.grad, opt.state.get(p, {}), groups[id(p)]) for p in ps if p.grad is not None])  # noqa: E731
@@ -435,6 +525,9 @@ def make_loss(run, joint, args, hook):
     """the loss of one step (module docstring) with the kill rules and the log; the head's loss and its log lines (first loss, clock, peak memory) are `jtoken_train.make_loss`'s"""
     fork, node_pos, amap = args.get("fork_loss") or "any", args.get("node_pos"), bool(args.get("assign_map"))
     curve_w, alevel = args.get("curve_weight") or 0.0, args.get("assign_level") or "node"
+    ctx_road, road_w, pre = args.get("ctx") == "road", args.get("road_weight") or 0.0, bool(args.get("ctx_init"))      # D200: the road tokens' loss (road_w 0: logged, no gradient)
+    if ctx_road:
+        joint.head.rfuse.track = True                                                           # the head keeps the numbers of its last forward (`context.RoadFuse.last`), read on logged steps
     nll, nll_beta, anchor_w = bool(args.get("nll")), args.get("nll_beta", 0.5), args.get("anchor_weight") or 0.0         # the sigma chain's losses (off)
     base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork)
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
@@ -462,6 +555,8 @@ def make_loss(run, joint, args, hook):
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))
+            if road_w > 0:
+                m.rec["r"].append(float("nan"))
             if fz is not None:
                 m.rec.setdefault("bhit", []).append(float("nan"))
             m.rec["overflow"].append(i)
@@ -485,6 +580,22 @@ def make_loss(run, joint, args, hook):
                 raise Kill(f"step {i}: the curve loss is not finite ({float(loss_c)})")
             loss = loss + curve_w * loss_c
             info.update(info_c)
+        if ctx_road:                                                                            # D200: the road tokens' cell graph against the frame's road-level GT (float32)
+            if i % LOG_EVERY == 0 or i == steps:                                                # 'engaged or not' (the card): the cross-attention's output against the lane token's, the sharpest attention weight
+                lf = m.head.rfuse.last
+                info.update(fuse_out=float(lf["out_norm"]), fuse_x=float(lf["x_norm"]), fuse_ratio=float(lf["out_norm"] / lf["x_norm"].clamp_min(1e-9)), fuse_att_max=float(lf["att_max"]))
+            rt = {k: v.to(tk["pos"].device, non_blocking=True) for k, v in b["rcells"].items()}
+            with torch.autocast(device_type=tk["pos"].device.type, enabled=False), torch.set_grad_enabled(road_w > 0):
+                loss_r, info_r = LRT.road_cell_loss(no["road_cells"], rt)
+            if not math.isfinite(float(loss_r)):
+                raise Kill(f"step {i}: the road-token loss is not finite ({float(loss_r)})")
+            info.update({"road_" + k: float(v) for k, v in info_r.items()})
+            if i % LOG_EVERY == 0 or i == steps:
+                with torch.no_grad():
+                    info.update({"road_" + k: float(v) for k, v in LRT.cell_scores({k: v.detach() for k, v in no["road_cells"].items()}, rt).items()})
+            if road_w > 0:
+                loss = loss + road_w * loss_r
+                m.rec["r"].append(float(loss_r))
         if anchor_w > 0:                                                                        # the sigma chain: each kept token's lateral miss against its scale, the scale trained alone (the position is detached inside)
             wt = out["valid"].float() * (1.0 - out["types"].float().softmax(-1)[..., 0]).detach()
             with torch.autocast(device_type=out["logp"].device.type, enabled=False):
@@ -548,6 +659,9 @@ def make_loss(run, joint, args, hook):
         why = verdict(m.rec, b_rise)
         if why:
             raise Kill(why)
+        why = road_verdict(m.rec, pre) if road_w > 0 else None                                  # D200
+        if why:
+            raise Kill(why)
         return loss, info
     return loss_fn
 
@@ -560,12 +674,14 @@ def export(run, joint, args, b_args, start):
     same = lambda x, y: list(x) == list(y) and all(torch.equal(x[k].cpu(), y[k].cpu()) for k in x)  # noqa: E731
     try:
         kept = dict(args, token_nms=args["deliver_nms"]) if args.get("deliver_nms") else args          # delivered with the step, trained without it
-        torch.save(dict(state=joint.head.state_dict(), args=kept, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state()), p + ".tmp")
+        torch.save(dict(state=joint.head.state_dict(), args=kept, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state(),
+                        **(dict(ctx_state=joint.ctx.state_dict(), ctx_args=joint.ctx.args) if joint.ctx is not None else {})), p + ".tmp")
         os.replace(p + ".tmp", p)
         back = LN.LaneNet.from_checkpoint(p)[0]
         b = back.b.state_dict()
         assert same(back.head.state_dict(), joint.head.state_dict()) and back.head.live_inputs == bool(args["live_inputs"]), "model.pt: the head read back is not the trained head"
         assert same(b, joint.b.state_dict()), "model.pt: B' read back is not the trained B'"
+        assert joint.ctx is None or (back.ctx is not None and same(back.ctx.state_dict(), joint.ctx.state_dict())), "model.pt: the context module read back is not the trained one"
         moved = [k for k in b if not torch.equal(b[k].cpu(), start[k].cpu()) and not (args["train_nodes"] and k.startswith("nodes.")) and not (args.get("train_pyr") and k.startswith("pyr."))]
         assert not moved, f"model.pt: B''s tensors that must stay as at the start moved: {moved[:5]}"
     except Exception as e:
@@ -583,12 +699,15 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     joint, b_args = build(args, runs)
     start = {k: v.clone() for k, v in joint.b.state_dict().items()}
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
-                     **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}))
+                     **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}))
     run = T.Run(a.name, root=runs)
     if a.train_pyr:                                                                             # E393: the pyramid in its own AdamW group at pyr_lr_mult x the schedule's lr (trainer.fit's lr_mult)
         params = [dict(params=list(joint.head.parameters()) + joint.node_params()), dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)]
     else:
         params = list(joint.head.parameters()) + joint.trainable()
+    if a.ctx:                                                                                   # D200: the new modules in a group of their own (lr multiplier; their clip is the hook's)
+        params = [dict(params=joint.head_params() + (joint.node_params() if a.train_pyr else joint.trainable())), dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult)] \
+            + ([params[1]] if a.train_pyr else [])                                              # (the pyramid's group of the line above)
     tn = bool(a.train_nodes)
     n_par = lambda ps: sum(p.numel() for p in ps)  # noqa: E731
     run.log(f"jlive arm {arm(tn)}{' + pyramid' if a.train_pyr else ''}: head {a.head_run} (sha256 {args['head_sha256'][:12]}, head step {joint.head._step_py}), B' {args['b_run']} (sha256 {args['b_sha256'][:12]})"
@@ -611,7 +730,11 @@ def train(a, runs=T.RUNS, ckpt_every=500):
                 + (f", the curve loss as the Laplace NLL (beta {a.nll_beta})" if a.nll else "") + (f", + {a.anchor_weight} x the token anchor (beta {a.nll_beta})" if a.anchor_weight else ""))
     if a.assign_map:
         run.log(f"the head assigns every {'link' if a.assign_level == 'link' else 'token'} to the map's pieces (D172{', D177' if a.assign_level == 'link' else ''}): a random map of the lane GT per item, + the assignment loss (weight 1)")
-    hook = StepHook(run, joint)
+    if a.ctx:
+        run.log(f"the sketch's context (D200): ctx {a.ctx}, {a.ctx_rounds} round(s) of self-attention on the 4 m level, {n_par(joint.ctx_params())} new parameters in a group of their own (lr x {a.ctx_lr_mult}, clip {CLIP}); "
+                + (f"road loss weight {a.road_weight} on the cell graph of the road-level GT (signature {args['road_signature']})" if a.road_weight > 0 else ("the road loss is logged, not trained" if a.ctx == "road" else "no road tokens"))
+                + (f"; the context module starts from {a.ctx_init} (sha256 {args['ctx_init_sha256'][:12]})" if a.ctx_init else ""))
+    hook = StepHook(run, joint, a.road_weight)
     handle = register_optimizer_step_pre_hook(hook)
     try:
         T.fit(joint, make_loss(run, joint, args, hook), run, steps=a.steps, loader=loader, lr=a.lr, sched="cosine", warmup=0.05, clip=0, ckpt_every=ckpt_every, seed=args["head_seed"], args=args, params=params,

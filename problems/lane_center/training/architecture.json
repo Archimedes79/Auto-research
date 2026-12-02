@@ -578,6 +578,45 @@
    ],
    "note": "diagnostics beside the lane evaluation",
    "sub": "road_eval.py"
+  },
+  {
+   "id": "ctx_mod",
+   "label": "4 m context + road tokens\n(E458, D200; zero-init)",
+   "kind": "learned",
+   "col": 2,
+   "row": 8,
+   "code": [
+    "net/model/context.py::Context",
+    "net/model/context.py::RoadFuse"
+   ],
+   "note": "blocks 5 - 7 and 12 - 15 of the owner's sketch; stage 2 trains them; off in the base config",
+   "sub": "context.py"
+  },
+  {
+   "id": "ctx_data",
+   "label": "Road targets as a cell\ngraph on the 4 m grid",
+   "kind": "train",
+   "col": 3,
+   "row": 8,
+   "code": [
+    "net/prep/road_cells.py",
+    "../../GtGenerator/road_level.py"
+   ],
+   "note": "exist, 16 direction bits, flags, offset, 8 successor bits per cell",
+   "sub": "road_cells.py"
+  },
+  {
+   "id": "ctx_st",
+   "label": "Phase R: road tokens\nalone, pyramid frozen",
+   "kind": "train",
+   "col": 4,
+   "row": 8,
+   "code": [
+    "training/train/ctx_pretrain.py",
+    "net/loss/loss_context.py::road_cell_loss"
+   ],
+   "note": "inside the step stage2 of the arm road; also the road loss of stage 2",
+   "sub": "ctx_pretrain.py"
   }
  ],
  "edges": [
@@ -763,6 +802,27 @@
   {
    "from": "road_graph",
    "to": "road_ev"
+  },
+  {
+   "from": "pyr",
+   "to": "ctx_mod",
+   "label": "4 m level"
+  },
+  {
+   "from": "ctx_mod",
+   "to": "embed",
+   "label": "road tokens (cross-attention)",
+   "dashed": true
+  },
+  {
+   "from": "ctx_data",
+   "to": "ctx_st"
+  },
+  {
+   "from": "ctx_st",
+   "to": "ctx_mod",
+   "label": "trains",
+   "dashed": true
   }
  ],
  "groups": [
@@ -827,6 +887,14 @@
     "road_ro",
     "road_graph"
    ]
+  },
+  {
+   "label": "4 m context and road tokens (D200, E458): off in the base config",
+   "nodes": [
+    "ctx_mod",
+    "ctx_data",
+    "ctx_st"
+   ]
   }
  ],
  "main_path": {
@@ -884,6 +952,8 @@
   "net/tests/test_road.py": "test of the road output (D199): its modules, the lanes unchanged by it, training, measures",
   "evaluation/split_eval.py": "a diagnostic beside a run's record: its delivered splits and merges (nodes, parting curves, forks that rejoin) against a score GT (D188)",
   "net/model/qfuse.py": "the sigma chain (PLAN_sigma_chain.md, off in the champion): the bounded scale across the lane line and the fusion of a token with its more certain neighbour; the boxes follow when the chain is wired",
-  "net/loss/laplace.py": "the sigma chain's Laplace NLL, one form for the curve loss, the token anchor and the pixel scale; a box follows when the chain is wired"
+  "net/loss/laplace.py": "the sigma chain's Laplace NLL, one form for the curve loss, the token anchor and the pixel scale; a box follows when the chain is wired",
+  "net/tests/test_road_tokens.py": "test of the 4 m context, the road tokens and their wiring (context.py, jtoken.RoadFuse, jlive_train's ctx options)",
+  "net/tests/test_road_cells.py": "test of the road-token targets and loss (road_cells.py, loss_context.py)"
  }
 }

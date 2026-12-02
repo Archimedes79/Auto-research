@@ -14,6 +14,10 @@ on that one. Either way the run's model.pt holds both.
 
     python -P -m lane_center.training.train.lane_train stage0|tokens|stage1|stage2|road <the run's config.json>
 
+THE SKETCH'S CONTEXT (D200; PLAN_road_tokens.md; keys `ctx`, `ctx_rounds`, `road_weight`, `ctx_lr_mult`, `ctx_init` of the block `stage2` and the block `phase_r`, all off in the base config): stage 2 of a run
+with `stage2.ctx` "road" and `phase_r.steps` > 0 first trains the road tokens alone (phase R, `ctx_pretrain`, folder <run>/phase_r, a step of the same worker slot: the worker's CONTROL stops it
+too) and starts the joint training from them (`ctx_init` = <run>/phase_r). Without `phase_r.steps` the road tokens start at random (or from `stage2.ctx_init`, a run set by hand).
+
 Config: the blocks `stage1` and `stage2` are the options of the two trainers, key by key (`options`: --<key with dashes> <value>; null = the
 trainer's own default; a text may hold {seed}), so an arm of a card sets every one of them through the base config. What the run gives is in
 no block: --name (<run>/<stage>), --seed, stage 1's --head-seed (seed + `head_seed_offset`: the champion's 2 / 3 for seeds 0 / 1) and stage
@@ -188,6 +192,14 @@ def stage0_args(cfg, part):
     return own + options(cfg["stage0"][part], cfg["seed"])
 
 
+def phase_r_args(cfg, control_dir):
+    """the argv of phase R (`ctx_pretrain`): the block `phase_r` as options, what the run gives (--name <run>/phase_r, --seed, --ident of stage 1's cache, --ctx-rounds of stage 2) and the folder whose CONTROL stops it"""
+    block = {k: v for k, v in cfg["phase_r"].items() if k != "enabled"}
+    rounds = cfg["stage2"].get("ctx_rounds")
+    return ["--name", f"{cfg['name']}/phase_r", "--seed", str(cfg["seed"]), "--ident", cfg["stage1"]["ident"], "--control-dir", control_dir] \
+        + (["--ctx-rounds", str(rounds)] if rounds else []) + options(block, cfg["seed"])
+
+
 def road_args(cfg, base, control_dir=None):
     """the argv of the road head's trainer (road_train): the block `road` but `enabled` and `base`, on the network `base`, written into the run's model.pt;
     control_dir: the folder whose CONTROL stops it (None: its own)"""
@@ -263,7 +275,21 @@ def main(argv):
                              "head on a stored network is the step road")
         if not complete(cfg["name"], "stage2"):
             from lane_center.training.train import jlive_train
-            code = jlive_train.main(stage_args(cfg, "stage2")) or 0
+            cfg2, phase_r = cfg, (cfg.get("phase_r") or {}).get("steps")
+            if phase_r and cfg["stage2"].get("ctx") != "road":
+                raise SystemExit(f"phase_r.steps {phase_r} needs stage2.ctx 'road' (the road tokens): it is {cfg['stage2'].get('ctx')!r}")
+            if phase_r:                                                                             # D200: phase R first, the joint training starts from its road tokens
+                if cfg["stage2"].get("ctx_init"):
+                    raise SystemExit(f"stage2.ctx_init {cfg['stage2']['ctx_init']} and phase_r.steps both name the start of the context module: set one")
+                from trainkit import control
+                from lane_center.training.train import ctx_pretrain
+                os.makedirs(os.path.join(run_dir, "stage2"), exist_ok=True)
+                control.clear_stale(os.path.join(run_dir, "stage2"))                                # once, as stage 0 does: a stale request is moved aside, SIGTERM stops (a preemption resumes from the checkpoint)
+                code = ctx_pretrain.main(phase_r_args(cfg, os.path.join(run_dir, "stage2"))) or 0
+                if code:
+                    return code
+                cfg2 = dict(cfg, stage2=dict(cfg["stage2"], ctx_init=f"{cfg['name']}/phase_r"))
+            code = jlive_train.main(stage_args(cfg2, "stage2")) or 0
             if code:
                 return code
         shutil.copyfile(os.path.join(run_dir, "stage2", "model.pt"), os.path.join(run_dir, "model.pt.part"))

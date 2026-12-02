@@ -34,6 +34,7 @@ import torch
 import torch.nn as nn
 
 from lane_center.training import bflc_paths as BP
+from lane_center.net.model import context as CX
 from lane_center.net.model import jtok as JT
 from lane_center.net.model import jtoken as JK
 from lane_center.net.prep import lane_live_data as LLD
@@ -82,7 +83,7 @@ def build_head(args):
     sigma = 0 if not args.get("tok_sigma") else (2 if args.get("sigma_pix") else 1)                  # the sigma chain: a scale per token, with the pixel scale as input when B''s pyramid has one
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
                          live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")),
-                         amap_detach=bool(args.get("assign_detach")), sigma=sigma)
+                         amap_detach=bool(args.get("assign_detach")), road_fuse=args.get("ctx") == "road", sigma=sigma)
 
 
 def chain_of(args):
@@ -154,6 +155,8 @@ def head_batch(tk, maps=None):
     b = LLD.head_inputs(tk)
     if "logb_pix" in tk:
         b["logb_pix"] = tk["logb_pix"]
+    if "rtok" in tk:                                                        # D200: the road tokens of a network with the context module: the head's block 15 reads them
+        b["rtok"] = tk["rtok"]
     if maps is not None:
         b.update({k: maps[k].to(tk["pos"].device, non_blocking=True) for k in JK.AMAP_INPUTS})
     return b
@@ -171,10 +174,10 @@ class LaneNet(nn.Module):
     Everything of B' is frozen except `b.nodes.*` (`train_nodes`) and, with `train_pyr`, `b.pyr.*`; the head's tensors are left as they are (module
     docstring). out_snap = the settings of the map snap of the delivered nodes after the head (`qsnap.OUT_KEYS`), nms = of the directional close-token
     step before the head (`qthin.soft_nms`), None = off; road = the road head (`road.RoadHead`) or None, frozen here (its trainer unfreezes it);
-    chain = the settings of the fusion to the more certain neighbour (`qfuse.FUSE_KEYS`, the sigma chain: `fused`, `delivered`), None = off; it needs a head
+    ctx = the 4 m context module and the road tokens (`context.Context`, D200) or None; chain = the settings of the fusion to the more certain neighbour (`qfuse.FUSE_KEYS`, the sigma chain: `fused`, `delivered`), None = off; it needs a head
     with a scale (`sigma`) and no position layer (`refine_positions` writes the delivered positions itself)"""
 
-    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None, road=None, chain=None):
+    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None, road=None, ctx=None, chain=None):
         super().__init__()
         assert train_nodes or not train_pyr, "train_pyr needs train_nodes (the pyramid's gradient reaches it through the node head)"
         assert out_snap is None or sorted(out_snap) == sorted(QS.OUT_KEYS), out_snap
@@ -198,6 +201,7 @@ class LaneNet(nn.Module):
         self.road = road                                                  # after b: the lane parameters come first, as before
         if road is not None:
             road.requires_grad_(False)
+        self.ctx = ctx                                                    # D200: the 4 m context and the road tokens (`context.Context`), None = the champion's network
         self.train()
 
     @classmethod
@@ -218,7 +222,12 @@ class LaneNet(nn.Module):
         if "road_state" in ck:
             road = RD.RoadHead.of_args(ck["road_args"])
             road.load_state_dict(ck["road_state"])
-        return cls(b, head, K, road=road, out_snap=a.get("output_snap"), nms=a.get("token_nms"), chain=chain_of(a)).to(device).eval(), ck
+        ctx = None
+        if "ctx_state" in ck:                                             # D200: the context module of a run with args ctx; the head's own part (`rfuse`) is in `state`
+            ctx = CX.Context.of_args(ck["ctx_args"])
+            ctx.load_state_dict(ck["ctx_state"])
+        assert (ctx is not None) == bool(a.get("ctx")), f"{path}: args ctx {a.get('ctx')!r} and the checkpoint's ctx_state do not match"
+        return cls(b, head, K, road=road, ctx=ctx, out_snap=a.get("output_snap"), nms=a.get("token_nms"), chain=chain_of(a)).to(device).eval(), ck
 
     def train(self, mode=True):
         super().train(mode)
@@ -234,6 +243,16 @@ class LaneNet(nn.Module):
 
     def pyr_params(self):
         return [p for p in self.b.pyr.parameters() if p.requires_grad]
+
+    def ctx_params(self):
+        """D200: the tensors of the sketch's new blocks, the context module and the head's cross-attention layer (`rfuse`): their own optimiser group and clip group"""
+        rf = getattr(self.head, "rfuse", None)
+        return (list(self.ctx.parameters()) if self.ctx is not None else []) + (list(rf.parameters()) if rf is not None else [])
+
+    def head_params(self):
+        """the head's tensors outside the cross-attention layer (the champion's own)"""
+        own = {id(p) for p in self.ctx_params()}
+        return [p for p in self.head.parameters() if id(p) not in own]
 
     def _pyr(self, x):
         """the pyramid in the caller's precision; no_grad unless `train_pyr`"""
@@ -254,7 +273,12 @@ class LaneNet(nn.Module):
         with torch.autocast(device_type=dev.type, enabled=False) if float32 else contextlib.nullcontext():
             if P is None:
                 P = self._pyr(x)
+            road = None
+            if self.ctx is not None:                                        # D200: feat2 + the 4 m context (blocks 5 - 7) before the node head; the road tokens
+                P, road = self.ctx(P)
             no = self.b.node_stage(P)
+            if road is not None:
+                no = dict(no, road_cells=road["out"])                      # the cell grid of the road tokens: what the road loss reads
             tk = live_tokens(no, self.K if K is None else K, P["feat2"] if f2 else None)
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
@@ -269,6 +293,8 @@ class LaneNet(nn.Module):
                     tk = dict(tk, snap_pos=sp, snap_dirv=sd)
                 else:                                                       # the fusion moves the positions first (`delivered` snaps the fused ones): the map is kept
                     tk = dict(tk, centre1=P["centre1"])
+            if road is not None:
+                tk = dict(tk, rtok=road["tok"])                             # the head's block 15 reads them (`lane_live_data.head_inputs`)
             return no, tk
 
     def fused(self, tk, out):

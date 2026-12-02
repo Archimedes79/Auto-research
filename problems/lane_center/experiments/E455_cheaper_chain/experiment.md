@@ -8,7 +8,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "id": "E455",
  "title": "the same champion with less time: stage 1 at a half and a third of its steps",
  "question": "on VAL: does the token head trained from the stored token cache for 6000 or 4000 steps instead of 12000 (stage 1 of the base config, then stage 2 as the champion's) stay within the noise band of the champion, so that every later card's chain can be shorter?",
- "hypothesis": "stage 1 is 39 - 40 min of a chain of 148 - 165 min (E447) and is GPU-bound at 0.18 - 0.20 s a step. Its loss falls slowly late in the run (total 0.402 at step 6000, 0.366 at 12000, seed 0 of E447) but the cosine schedule contributes much of that fall: a run planned for 6000 steps decays its learning rate by step 6000 and reaches a lower loss than step 6000 of the long run. Whether the head's later quality (stage 2 follows and repairs part of it) loses anything is the question. A TIE is the wanted result: it is the time saving (read as in 'How the verdict is read').",
+ "hypothesis": "stage 1 is 39 - 40 min of a chain of 148 - 165 min (E447) and is GPU-bound at 0.18 - 0.20 s a step. Its loss falls slowly late in the run (total 0.402 at step 6000, 0.366 at 12000, seed 0 of E447) but the cosine schedule contributes much of that fall: a run planned for 6000 steps decays its learning rate by step 6000 and reaches a lower loss than step 6000 of the long run. Whether the head's later quality (stage 2 follows and repairs part of it) loses anything is the question. The arms are not a pure rescale: the head's internal switch at 1000 training forwards (`jtoken.py`) does not scale with the steps, it is 1/12, 1/6 and 1/4 of stage 1 for s1full, s1half and s1third. A TIE is the wanted result: it is the time saving (read as in 'How the verdict is read').",
  "prediction": -0.003,
  "kind": "compare",
  "control": "s1full",
@@ -47,7 +47,7 @@ or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kin
 
 ## Prediction and what would refute it
 Topo F1 against the control `s1full`: `s1half` -0.003 (-0.010 .. +0.005); `s1third` -0.006 (-0.015 .. +0.003); junction F1 and lanes found within 0.01. `s1full`
-against `champ` (reference): +0.003 (+/-0.010, the retraining noise of E447: +0.0055). Refuted: `s1half` more than 0.010 below `s1full` (the long stage 1 is needed).
+against `champ` (reference): +0.003 (+/-0.010, the retraining noise of E447: +0.0055). Refuted: `s1half` more than 0.010 below `s1full` with its paired interval also below 0 (the judge's CUT; with an interval that includes 0 the judge says INCONCLUSIVE and a third seed decides). If `s1half` passes and `s1third` is a TIE whose interval's lower end is below -0.010, `s1third` is reported and not adopted. The `champ` arm is read by the judge as `champ` minus `s1full`, the opposite sign of the line above.
 
 ## Validity checks (before any verdict is used)
 - `s1full` within 0.010 of `champ` on both seeds (reported; it is no gate of the verdict, the verdict is against `s1full`).
@@ -67,7 +67,8 @@ None at an adoption of a shorter schedule except the base config's `stage1.steps
 ## Plan
 - No code. After the plan is committed: `research check lane_center E455`; `research start lane_center E455`. At most two GPU jobs at once (PROBLEM.md); the
   scheduler pairs a stage 1 (2600 MiB) with a stage 2 (6000) or another stage 1.
-- Budget at the alone rates (stage 1 0.15 s, stage 2 0.33 s a step): s1full about 55 min, s1half about 40, s1third about 33 per seed, about 4.5 GPU hours for
+- D205: this chat starts the card right after E454, before E453. D189 timing step (2026-12-02, about 200 steps, load 4 - 16 from other chats, no code changed): stage 1 0.14 - 0.19 s a step, 2.14 GB allocated, 2.28 GB reserved; no waste found that can be removed bit for bit.
+- Budget at the alone rates (stage 1 0.15 s, stage 2 0.33 s a step): s1full about 55 min, s1half about 40, s1third about 36 per seed, about 4.5 GPU hours for
   both seeds; the wall time depends on the pairing (a stage 2 beside a stage 1 ran at twice its alone step time in E447).
 
 ## Conclusion
