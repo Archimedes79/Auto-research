@@ -3,9 +3,7 @@
 The card is the json block below: `research check <problem> E457` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**Draft, on hold. Needs code (PLAN_one_step.md W4 - W6) and a new step `onestep` in `problem.json` (a protected file: the owner's edit or a grant: `"dir": "onestep"`
-(the kill rules read `onestep/log.jsonl`), a `gpu_mb`, the same step shape as `stage2`; the trainer writes the run-level `model.pt` as `lane_train.stage2` does,
-or `predict` fails). `research check` refuses until both exist. W4 - W6 are not coded before E456's probe has shown that a combined loss trains.**
+**Code on branch `lane/e457-onestep` (2026-12-02), to be merged into `main` before the start; no new step and no `problem.json` edit: the one run is five default-off options of the stage-2 trainer (`b_init`, `e271_from`, `pixel_weight`, `token_ramp`, `pyr_shield`; `jlive_train`, `lane_train.stage_args`, `base.json`), so the steps are `stage2`, `predict`, `evaluate` as in E456 and the kill rules read `stage2/log.jsonl`. The W4 - W6 rows of PLAN_one_step.md (a trainer `onestep_train.py` and a step `onestep`) are superseded by this option design. Start authority: the owner's order of 2026-12-02 in chat III ("Plane die Trainings und führe sie nacheinander durch", after D204), one run after another, started by this chat's chain script; the GPU order was settled by the lead at 15:05 (the card runs go before the pyramid lab's scratch jobs).**
 
 ```json card
 {
@@ -17,17 +15,17 @@ or `predict` fails). `research check` refuses until both exist. W4 - W6 are not 
  "kind": "compare",
  "control": "champ",
  "seeds": [0, 1],
- "steps": ["onestep", "predict", "evaluate"],
+ "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "champ": {"from": "E450.champ", "note": "the control: the champion of D182, predicted and scored in E450"},
-  "ramp": {"set": {"onestep": {"enabled": 1, "init": "e271", "e271_from": "runs/e271_a_s{seed}", "steps": 20000, "lr": 0.0005, "node_lr": 0.0005, "token_ramp": 4000, "pyr_shield": 4000, "curve_weight": 1.0, "node_pos": "none"}, "gpu_mb": {"onestep": 9000}},
+  "ramp": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "b_init": "e271", "e271_from": "runs/e271_a_s{seed}/model.pt", "train_nodes": 1, "train_pyr": 1, "steps": 20000, "bs": 8, "lr": 0.001, "node_lr_mult": 1.0, "pyr_lr_mult": 0.2, "pixel_weight": 1.0, "token_ramp": 4000, "pyr_shield": 4000, "curve_weight": 1.0, "guard_ratio": 1.5, "node_pos": "none"}, "gpu_mb": {"stage2": 9000}},
            "note": "all losses of stage 0's last parts (nodes, node type and flags, direction, lateral position; the pixel maps: centre, direction, offset) and the head's losses (link likelihood with none, type, handle scales, curves) in one run of 20000 steps; the head's losses ramp 0 -> 1 over the first 4000 steps; the head's losses do not reach the pyramid for the first 4000 steps while B''s node and pixel losses do (the head's branch reads a second pass of the node stage on the detached pyramid output, `node_stage(P.detach())`; a single detach of the pyramid output would block B''s node loss too)"},
-  "flat": {"set": {"onestep": {"enabled": 1, "init": "e271", "e271_from": "runs/e271_a_s{seed}", "steps": 20000, "lr": 0.0005, "node_lr": 0.0005, "token_ramp": 0, "pyr_shield": 0, "curve_weight": 1.0, "node_pos": "none"}, "gpu_mb": {"onestep": 9000}},
+  "flat": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "b_init": "e271", "e271_from": "runs/e271_a_s{seed}/model.pt", "train_nodes": 1, "train_pyr": 1, "steps": 20000, "bs": 8, "lr": 0.001, "node_lr_mult": 1.0, "pyr_lr_mult": 0.2, "pixel_weight": 1.0, "token_ramp": 0, "pyr_shield": 0, "curve_weight": 1.0, "guard_ratio": 1.5, "node_pos": "none"}, "gpu_mb": {"stage2": 9000}},
            "note": "the ablation: every loss from step 0, no ramp, no shield"}
  },
  "rule": {"max_seed_spread": 0.01},
- "kill": [],
- "note": "D204. Not before E454 and E456 (they say what the pyramid in the loss and a random head on live tokens do) and not before the owner's word for the GPU time (2 arms x 2 seeds x about 2.5 - 3 h = 10 - 12 GPU hours, a guess). Batch size 8, 20000 steps = 160 thousand samples (stage 0: 31750 steps at batch 4 - 8). The kill rules are set from a probe of seed 0 to step 5000: the gate metrics of stage 0 (`gate_node_f1`, `gate_node_prec_2m`, `gate_node_rec_2m`, written by the trainer to `onestep/log.jsonl` from `qgates.gate_nodes` on a VAL slice every 1000 steps) at steps 1000 / 3000 / 5000 against E447's stage-0 values at the same fraction of training; until then `kill` is empty. The GT is the stored one (D195 is asked in PLAN_one_step.md section 7); on the refined parted GT the same card follows E453 (settings gt_splits / gt_table of that branch). Outside the loss, as in the champion (D167): the map snap, the close-token step, the soft layers and every hard step (R1, named)"
+ "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.5}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}],
+ "note": "D204. The owner's order of 2026-12-02 starts it after E456 seed 1 and E465 (one run after another). Time and memory are guesses until the first run's log: 2 arms x 2 seeds x about 2.5 - 3.5 h = 10 - 14 GPU hours (a live step of stage 2 is 0.33 - 0.39 s alone; this step adds the pixel loss, a pyramid with gradients and, for the first 4000 steps, a second node-stage pass), `gpu_mb` 9000 is the card's old guess and, if the first run's `gpu_res_gb` allows, is lowered for the later runs only by a new start (a started card is not changed). Batch size 8, 20000 steps = 160 thousand samples (stage 0: 31750 steps at batch 4 - 8). The learning rates are stage 0's own (`qgraph_train.LR`: the node head 1e-3 in phase 3, the pyramid 2e-4 in the joint phases 7 and 9): head 1e-3, node head x 1.0, pyramid x 0.2. The kill list is conservative and set from scales that are known, not from a seed-0 probe (a probe to step 5000 would cost 45 - 60 GPU minutes on a card whose slots are scarce): `nll_s` and `curve` are E456's healthy scales with the largest single rows 0.22 and 0.53, the levels sit at 0.5 and 0.8 from steps 10000 and 12000 (the head's losses are at full weight from step 4000 and the node head has had 6000 steps); the stage-0 node gate (`gate_node_prec_2m` 0.75 and `gate_node_rec_2m` 0.5 are stage 0's own thresholds at its phase 3) is read every 1000 steps by the trainer and killed below 0.5 and 0.3 from step 8000; the trainer's own rules of this mode (no valid token in 1000 steps, B''s node loss rising, LabelOverflow, a non-finite loss, the frozen tensors) stay on. The first run is also the probe: it is read at its gate rows (steps 1000 - 5000) and stopped by hand, with the decision recorded, if it is broken; the kill levels are not tightened afterwards. The GT is the stored one (D195 is asked in PLAN_one_step.md section 7); on the refined parted GT the same card follows E453. Outside the loss, as in the champion (D167): the map snap, the close-token step, the soft layers and every hard step (R1, named)"
 }
 ```
 Keys: `prediction` = the expected gain of the score over the control; `rule` may set `min_effect` (default: the problem's band),
@@ -47,7 +45,8 @@ or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kin
 - The live stage-2 step (B' float32 + head bf16 + labels) is 0.33 s alone at batch 8 (E447; 0.39 at the end of the run); the nearest measured joint phase of stage 0,
   E273 p7 (all of its losses after phases 2 - 6), ran at 0.257 s a step; a one-run step adds the pixel losses' labels. The estimate of 2.5 - 3 h is a guess from these.
 - No card of this checkout tried all losses at once from the grid head; the phases were found one by one (E271 - E292, E273 p7 is the joint end of them), so how
-  hard "all at once" is has no measured evidence yet, which is why E456's probe comes first.
+  hard "all at once" is has no measured evidence yet. E456 seed 0 (VAL topo F1 0.7133, random token head on live tokens, the stored B' with only its node head moving) shows that a random head learns on moving tokens; it says nothing about the pyramid and a random node head trained with it.
+- A fresh node head makes no valid token at first (its existence starts at sigmoid(-4) = 0.018, the bar `P_ACTIVE` is 0.05): the head's loss is an empty sum until B''s own losses have lifted some cell (the coder's CPU probe of the first step on real frames: 0 valid tokens, node loss 12.15, pixel loss 5.70). How many steps that takes is not measured; the trainer kills a run that has no valid token at step 1000.
 - D191 / E324 s: an end-to-end system with five rule steps existed (tag v1); the champion replaced them with the token head.
 
 ## Prediction and what would refute it
@@ -55,11 +54,15 @@ Topo F1 against `champ`: `ramp` -0.030 (-0.080 .. +0.005), `flat` -0.060 (-0.150
 three-stage training is a history, not a need); `flat` above `ramp` (then the devices are no help and the code is simpler than the plan).
 
 ## Validity checks (before any verdict is used)
-- Default off: with `onestep.enabled 0` nothing of the stage trainers changes (the tests of the existing stages unchanged and green).
+- Default off: with the five options unset nothing of the stage trainers changes (the recorded numbers of the stage-2 selftest, the QData items and `collate` bit-equal on real frames; `research tests lane_center --all` green before the merge).
 - The losses of stage 0's parts and of the head are the same functions as in the stages (imported, not copied); a test pins that at one seeded batch the
   one-run loss equals the sum of the parts' losses with the ramp at 1 and the shield off.
-- At step 0 the pyramid equals the E271 head's weights; the head and the node head are the seeded random init.
-- The shield: the pyramid's gradient from the token loss is exactly 0 before `pyr_shield` steps and above 0 after (logged).
+- At step 0 the pyramid equals the E271 head's weights (the loaded-key count is logged and asserted); the head and the node head are the seeded random init.
+- The shield: the pyramid's gradient from the head's loss is exactly 0 up to `pyr_shield` steps and above 0 after (logged at the first step with a valid token; `shield` in the row is 1 while it holds).
+- The start state: `<run>/start/model.pt` (the run's own start B', sha256 in the recipe) is what the evaluation's `check_b` compares the exported B' with; a stale start file is refused at a resume.
+- In `log.jsonl`: `head_w` 0 -> 1 over the first 4000 steps (`ramp`), the gate rows `gate_node_f1` / `gate_node_prec_2m` / `gate_node_rec_2m` at steps 1000, 2000, ... and at the last step (the row of step i is B' after i - 1 updates), `gn_pyr`, `clip_pyr` and `pshare` over steps 4000 - 4500 (the shield ends and the head's gradient joins the pyramid in one step; the pyramid's clip group then scales B''s own share).
+- `rollbacks_at` empty or reported (fit's loss-spike guard reads the total including the ramped head terms; `guard_ratio` 1.5); no kill; the trainer's own rules of this mode did not fire.
+- A resumed run is reported as such: a resume gives a new batch order (`resumed_at`), so the state is exact only for the same batches.
 
 ## How the verdict is read
 The standard rule per arm against `champ` with the problem's guards, the own-lane reading (D202, both seeds), and the stage-0 gates of the final B'. Wall
@@ -69,14 +72,12 @@ time and peak memory per arm. A KEEP is not an adoption: a run that is TIE with 
 At an adoption only: R6 (three-stage training) is replaced by "grid head, then one run", R1 stays, and the stage-0 phases move to the history of the problem. The one
 run replaces stage 0, which also trains B''s link, section, map-encoder and assignment heads (E273 p4 - p6, p9). The delivered path does not use them, but
 `b_state` carries them and D184 / E443 start the map assignment from the map encoder: in this card they are dropped (not trained, not delivered), so the assignment
-of E443 cannot be started from this B' without them; said in the verdict.
+of E443 cannot be started from this B' without them; said in the verdict. The pixel loss is stage 0's (`pos l1`, the champion's setting); R14 asks for the lateral position loss on the pixel centre map in every stage that trains it, and this mode has no option for it: said in the verdict. R1 (the pixel loss reaches `lines05`) and R6 (a one-run option exists, off by default) are touched by the code, not edited.
 
 ## Plan
-- Code (PLAN_one_step.md W4 - W6) on top of the stage-0 branch's code (the parted GT and the refined table are its settings), in a worktree, default off:
-  the `onestep` trainer, the combined loss, the ramp and the shield, a loader that yields B' labels and live token labels for the same batch; tests as in
-  the checks above; the problem.json step `onestep` (the owner's edit).
-- Before the start: the seed-0 probe to step 5000 sets the kill rules; `research tests lane_center --all`.
-- Budget: 2 arms x 2 seeds x (2.5 - 3 h + 6 min) = 10 - 12 GPU hours.
+- Code: done on `lane/e457-onestep` (commits 50f80162 and the critic's follow-up): the five options of `jlive_train`, a live loader with the pixel targets, the start file, the gate rows; tests in `test_jlive_train`, `test_lane_train`, `test_e2e_reach`. The critic's code review (2026-12-02) found no defect in the default-off path or the loss composition and asked for: the overflow step keeps B''s own terms, two kill rules of the mode, a test and mutant for the overflow branch, the count of the loaded E271 keys, the refusal with `stage0.enabled`.
+- Before the start: `git rebase main`, `research tests lane_center --all`, the fast-forward merge into `main` (no push), `research anchor lane_center E450.champ`; then `research check lane_center E457` and the start of one run at a time: `ramp` seed 0, `flat` seed 0, `ramp` seed 1, `flat` seed 1 (the chain script of this chat; a failed run is resumed twice).
+- Budget: 2 arms x 2 seeds x (2.5 - 3.5 h + 6 - 11 min) = 10 - 14 GPU hours, a guess until the first run's log gives seconds per step; `gpu_mb` 9000 does not fit beside E453's stage 0 (about 3 GB allocated, 8100 MiB reserved): the run waits until the GPU has that memory.
 
 ## Conclusion
 After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
