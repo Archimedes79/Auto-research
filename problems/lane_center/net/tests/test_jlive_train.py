@@ -25,6 +25,7 @@ from torch.optim.optimizer import register_optimizer_step_pre_hook  # noqa: E402
 from lane_center.training import bflc_paths as BP  # noqa: E402
 from lane_center.net.prep import lane_live_data as LLD  # noqa: E402
 from lane_center.net.model import lane_net as LN  # noqa: E402
+from lane_center.net.model import qfuse as QF  # noqa: E402
 from lane_center.net.prep import lane_tokcache as LC  # noqa: E402
 from lane_center.net.loss import loss_qgraph as LQG  # noqa: E402
 from lane_center.net.tests import mutant as MU  # noqa: E402
@@ -100,7 +101,34 @@ MUTANTS = [
     ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
     ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]\n", "        self.heads = list(joint.head.parameters())\n"),
     ("--assign-detach without --assign-map is accepted (D184)", "    assert a.assign_map or not a.assign_detach,", "    assert True,"),
-    ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"], tk[\"dirv\"], b[\"lines\"])", "LCV.curve_loss(out, tk[\"pos\"].detach(), tk[\"dirv\"], b[\"lines\"])"),
+    ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"] if fz is None else fz[\"pos\"], tk[\"dirv\"]", "LCV.curve_loss(out, (tk[\"pos\"] if fz is None else fz[\"pos\"]).detach(), tk[\"dirv\"]"),
+    ("the curve loss reads the unfused positions (sigma chain)", "LCV.curve_loss(out, tk[\"pos\"] if fz is None else fz[\"pos\"],", "LCV.curve_loss(out, tk[\"pos\"],"),
+    ("the curve NLL is not asked for (sigma chain)", "sigma = dict(b=fz[\"b\"], common=out[\"bcommon\"], beta=nll_beta) if nll else None", "sigma = None"),
+    ("the curve NLL reads the head's own scales (sigma chain)", "sigma = dict(b=fz[\"b\"],", "sigma = dict(b=fz[\"raw\"],"),
+    ("the curve NLL has the wrong beta (sigma chain)", "common=out[\"bcommon\"], beta=nll_beta)", "common=out[\"bcommon\"], beta=0.5)"),
+    ("the token anchor does not reach the loss (sigma chain)", "            loss = loss + anchor_w * loss_n\n", "            pass\n"),
+    ("the token anchor ignores its weight (sigma chain)", "loss = loss + anchor_w * loss_n", "loss = loss + loss_n"),
+    ("the token anchor does not train the scale (sigma chain)", "LCV.anchor_loss(out[\"btok\"], tk[\"pos\"],", "LCV.anchor_loss(out[\"btok\"].detach(), tk[\"pos\"],"),
+    ("the token anchor reads the fused positions (sigma chain)", "LCV.anchor_loss(out[\"btok\"], tk[\"pos\"],", "LCV.anchor_loss(out[\"btok\"], fz[\"pos\"],"),
+    ("the token anchor weighs by the none probability with a gradient (sigma chain)", "(1.0 - out[\"types\"].float().softmax(-1)[..., 0]).detach()", "(1.0 - out[\"types\"].float().softmax(-1)[..., 0])"),
+    ("a non-finite token anchor is not a kill (sigma chain)", "            if not math.isfinite(float(loss_n)):\n", "            if False:\n"),
+    ("the loader is not asked for the lines by the anchor (sigma chain)", "{\"lines\": True} if a.curve_weight or a.anchor_weight else {}", "{\"lines\": True} if a.curve_weight else {}"),
+    ("the fusion's chain is not passed to the network (sigma chain)", "                  chain=LN.chain_of(args))", "                  chain=None)"),
+    ("the new head tensors are not accepted as fresh (sigma chain)", " or (args.get(\"tok_sigma\") and k.startswith((\"sigma_head.\", \"sigma_common\")))", ""),
+    ("the pixel scale of B''s pyramid is not read (sigma chain)", "int(bool((LN.load_checkpoint(os.path.join(_abs(b_run), \"model.pt\")).get(\"args\") or {}).get(\"pix_sigma\")))", "0"),
+    ("the scale's share at a bound counts the low side only (sigma chain)", "bhit=lo_share + hi_share", "bhit=lo_share"),
+    ("the scale statistics count the tokens that are not kept (sigma chain)", "keep = out[\"valid\"] & (out[\"types\"].float().softmax(-1)[..., 0] < 0.5)\n        raw", "keep = out[\"valid\"]\n        raw"),
+    ("the sigma-pinned kill is off", "    if len(bh) >= BHIT_FROM and", "    if False and"),
+    ("the sigma-pinned kill acts before step 500", "BHIT_FROM, BHIT_MAX = 500, 0.5", "BHIT_FROM, BHIT_MAX = 0, 0.5"),
+    ("the sigma-pinned kill reads the whole curve", "_mean(bh[-WIN:]) > BHIT_MAX", "_mean(bh) > BHIT_MAX"),
+    ("a skipped step leaves no NaN in bhit (sigma chain)", "                m.rec.setdefault(\"bhit\", []).append(float(\"nan\"))\n", "                pass\n"),
+    ("the share at a bound of a step is not recorded (sigma chain)", "            m.rec.setdefault(\"bhit\", []).append(stats[\"bhit\"])\n", "            pass\n"),
+    ("--fuse, --nll or --anchor-weight without --tok-sigma is accepted", "    assert a.tok_sigma or not (a.fuse or a.nll or a.anchor_weight),", "    assert True,"),
+    ("--nll without a curve loss is accepted", "    assert not a.nll or a.curve_weight > 0,", "    assert True,"),
+    ("a fusion window of 0, a threshold of 1 or no round is accepted", "    assert a.fuse_window > 0 and 0 <= a.fuse_thr < 1 and a.fuse_rounds >= 1,", "    assert True,"),
+    ("a negative beta or anchor weight is accepted", "    assert a.nll_beta >= 0 and a.anchor_weight >= 0,", "    assert True,"),
+    ("the recipe lacks the sigma chain's keys", ",\n          \"tok_sigma\", \"fuse\", \"fuse_window\", \"fuse_thr\", \"fuse_rounds\", \"nll\", \"nll_beta\", \"anchor_weight\")", ")"),
+    ("a config of before the sigma chain does not resume", "nll=0, nll_beta=0.5, anchor_weight=0.0)", "nll=0, nll_beta=0.25, anchor_weight=0.0)"),
     ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no, b[\"targets\"]) if node_pos else"),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
@@ -200,6 +228,17 @@ def world(tmp):
     return dict(b_dir=os.path.join(tmp, "b"), A=LLD.collate(items[:2]), B=LLD.collate(items[2:]), st=st, items=items)
 
 
+def curve_batch(w):
+    """the batch B of the toy world with each item's GT centre line (`lines`: the straight line through its two GT nodes), as the curve loss and the token anchor read them"""
+    import numpy as np
+    citems = []
+    for it in w["items"][2:]:
+        p = np.asarray(it["table"]["pos"], float)
+        d = (p[-1] - p[0]) / max(np.linalg.norm(p[-1] - p[0]), 1e-9)
+        citems.append(dict(it, g05=np.linspace(p[0], p[-1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32)))
+    return LLD.collate(citems)
+
+
 def cli(w, name, train_nodes, live=1, steps=2, extra=()):
     return ["--name", name, "--seed", "0", "--head-run", "h", "--b-run", w["b_dir"], "--train-nodes", str(train_nodes), "--live-inputs", str(live), "--steps", str(steps), "--bs", "2", "--workers", "0"] + list(extra)
 
@@ -208,11 +247,11 @@ class Built:
     """inside the block `T.batches` hands out `batches` and `T.build` records the Joint it builds"""
 
     def __init__(self, T, batches):
-        self.T, self.batches, self.joints = T, batches, []
+        self.T, self.batches, self.joints, self.kw = T, batches, [], []              # kw: the keyword arguments of every `batches` call (what the loader was asked for)
 
     def __enter__(self):
         self.old = self.T.batches, self.T.build
-        self.T.batches = lambda *a, **k: self.batches
+        self.T.batches = lambda *a, **k: (self.kw.append(k), self.batches)[1]
 
         def build(args, runs):
             j, ba = self.old[1](args, runs)
@@ -225,9 +264,9 @@ class Built:
         self.T.batches, self.T.build = self.old
 
 
-def direct(T, w, tmp, train_nodes, live=1, steps=1, head="h"):
+def direct(T, w, tmp, train_nodes, live=1, steps=1, head="h", extra=()):
     """the Joint, the loss of one step and the hook of an arm, built as `train` builds them (no fit); --steps 1: step 1 is the last, a logged and (s4) a share step"""
-    args = T.resolve(T.parse_args(cli(w, "d", train_nodes, live, steps=steps, extra=["--head-run", head])), tmp)
+    args = T.resolve(T.parse_args(cli(w, "d", train_nodes, live, steps=steps, extra=["--head-run", head] + list(extra))), tmp)
     joint = T.build(args, tmp)[0]
     run = NoRun()
     hook = T.StepHook(run, joint)
@@ -262,6 +301,20 @@ def rules(T):
         assert T.verdict(cv([0.9] * 400, [445.0] * 200 + [556.0] * 200), br) is None and says(T.verdict(cv([0.9] * 400, [445.0] * 200 + [556.5] * 200), br), "token set blew up"), "active cells: above 1.25 x the start mean (S4's start ~445, uncapped: above K 512)"
         assert T.verdict(cv([0.9] * 400, [445.0] * 200 + [200.0] * 200), br) is None, "active cells: a fall is no kill"
     assert T.COV_DROP == 0.95 and T.NACT_RISE == 1.25
+    # the sigma chain: the kill `sigma pinned` (a scale at a bound for more than half of the kept tokens: the mean of `bhit` over the last 200 steps, from step 500; NaN left out; a record without `bhit` never)
+    pin = lambda bh: dict(rec([1.0] * len(bh)), bhit=list(bh))  # noqa: E731
+    for br in (True, False):
+        assert says(T.verdict(pin([0.6] * 500), br), "sigma pinned") and T.verdict(pin([0.6] * 499), br) is None and T.verdict(pin([0.4] * 600), br) is None, "pinned: above 0.5 from step 500"
+        assert says(T.verdict(pin([0.0] * 300 + [0.6] * 200), br), "sigma pinned") and T.verdict(pin([0.6] * 300 + [0.0] * 200), br) is None, "pinned: the last 200 steps, not the whole curve"
+        assert says(T.verdict(pin([0.9] * 400 + [nan] + [0.9] * 199), br), "sigma pinned"), "pinned: a skipped step is left out"
+        assert T.verdict(rec([1.0] * 600), br) is None, "pinned: a run without a token scale has no record of it"
+    assert T.BHIT_FROM == 500 and T.BHIT_MAX == 0.5 and T.BHIT_BANDS == (1.1, 0.97)
+    # the scale's numbers of a step on the KEPT tokens (valid, p_none < 0.5): 6 tokens, the last invalid, the fifth called none
+    btok = torch.tensor([[0.1, 0.105, 0.3, 3.95, 4.0, 0.1]])
+    types = torch.zeros(1, 6, 7)
+    types[0, 4, 0] = 9.0
+    st = T.sigma_stats(dict(btok=btok, types=types, valid=torch.tensor([[True] * 5 + [False]])), dict(parent=torch.tensor([[1, -1, -1, -1, 1, 1]])))
+    assert all(abs(st[k] - v) < 1e-6 for k, v in dict(btok_mean=(0.1 + 0.105 + 0.3 + 3.95) / 4, btok_lo=0.5, btok_hi=0.25, bhit=0.75, fuse_share=0.25).items()), st
     # AdamW's step, by hand, against torch's (weight decay 0): the first step (no state) and the second
     p = torch.tensor([0.3, -1.2, 2.0], requires_grad=True)
     opt = torch.optim.AdamW([p], lr=0.01, betas=(0.9, 0.98), eps=1e-6, weight_decay=0.0)
@@ -564,7 +617,9 @@ def runs(T, w, tmp):
               token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0},
               deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
               curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link", assign_detach=lambda v: 1 - v,
-              gt_splits=lambda v: "parting", gt_table=lambda v: "refined")
+              gt_splits=lambda v: "parting", gt_table=lambda v: "refined",
+              tok_sigma=lambda v: 1 - v, fuse=lambda v: 1 - v, fuse_window=lambda v: v + 1.0, fuse_thr=lambda v: v + 0.1, fuse_rounds=lambda v: v + 1, nll=lambda v: 1 - v, nll_beta=lambda v: v + 0.25,
+              anchor_weight=lambda v: v + 0.5)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -705,22 +760,17 @@ def runs(T, w, tmp):
     assert math.isfinite(last["asg"]) and last["asg"] > 0, ("the assignment was trained", last["asg"])
     # D177: --curve-weight W with --node-pos none: the items carry their GT centre lines, the curve loss runs in every step on the live tokens (a stub of
     # exactly 5 that carries the graph of the positions: its share of the step's loss is read from the log), B''s node loss has no position term
-    citems = []
-    for it in w["items"][2:]:
-        p = np.asarray(it["table"]["pos"], float)
-        d = (p[-1] - p[0]) / max(np.linalg.norm(p[-1] - p[0]), 1e-9)
-        citems.append(dict(it, g05=np.linspace(p[0], p[-1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32)))
-    cb = LLD.collate(citems)
+    cb = curve_batch(w)
     assert len(cb["lines"]) == 2 and cb["lines"][0][0].shape == (40, 2)
     seen_c, seen_pos, real_cl = [], [], T.LCV.curve_loss
-    T.LCV.curve_loss = lambda out, pos, dirv, lines: (seen_c.append((tuple(pos.shape), pos.requires_grad, len(lines))) or (pos.sum() * 0.0 + 5.0, dict(curve=5.0)))
+    T.LCV.curve_loss = lambda out, pos, dirv, lines, sigma=None: (seen_c.append((tuple(pos.shape), pos.requires_grad, len(lines), sigma)) or (pos.sum() * 0.0 + 5.0, dict(curve=5.0)))
     T.LQG.node_loss = lambda no, tg, **k: seen_pos.append(k.get("pos", "l1")) or real_nl(no, tg, **k)
     try:
         with Built(T, [cb]):
             T.train(T.parse_args(cli(w, "cv", 1, steps=2, extra=["--curve-weight", "2", "--node-pos", "none"])), runs=tmp, ckpt_every=500)
     finally:
         T.LCV.curve_loss, T.LQG.node_loss = real_cl, real_nl
-    assert seen_pos == ["none", "none"] and len(seen_c) == 2 and seen_c[0] == ((2, KT, 2), True, 2), (seen_pos, seen_c)
+    assert seen_pos == ["none", "none"] and len(seen_c) == 2 and seen_c[0] == ((2, KT, 2), True, 2, None), (seen_pos, seen_c)      # (sigma None: the distance of D182)
     mc = torch.load(os.path.join(tmp, "cv", "model.pt"), weights_only=False)
     last = [json.loads(x) for x in open(os.path.join(tmp, "cv", "log.jsonl"))][-1]
     want = sum(mc["rec"]["h"]) / 2 + mc["args"]["b_weight"] * sum(mc["rec"]["b"]) / 2 + 2 * 5.0
@@ -888,6 +938,181 @@ def pyr_arms(T, w, tmp):
           f"pyramid + node head moved from the start, gn_pyr {last['gn_pyr']:.3g} (share {last['pshare']:.3f}); c moves the node head only, e both; the pyramid-gradient kill, the frozen pyramid in c, the B-rise kill with the anchor only; p resumed = p straight", flush=True)
 
 
+def sigma_chain(T, w, tmp):
+    """the sigma chain through the trainer (PLAN_sigma_chain.md 6.4): the eight options and their refusals; `resolve` derives `sigma_pix` from B''s args; `build` gives the network its chain and the head
+    its new tensors at their start (the head run holds none); the start of a chain run (a zero scale head, fusion on) has the loss of the run without it, bit for bit; with the scale head engaged the curve
+    loss receives the FUSED positions, the fused scales, the head's common scale and the beta (the labels, nn_min and the anchor read the unfused tokens), the loss is the sum of its parts at their weights, the
+    anchor term alone gives no position a gradient and the scale head one, its weights carry none; the numbers of the step are logged, a skipped step records NaN, an old record resumes; the kills `sigma
+    pinned` and a non-finite anchor; a run through `train` ends with a model.pt that rebuilds the chain, asks the loader for the lines (also with the anchor alone) and resumes bit for bit"""
+    import torch
+    cb = curve_batch(w)
+    CH = ["--tok-sigma", "1", "--fuse", "1", "--fuse-window", "3.0", "--fuse-thr", "0.05", "--fuse-rounds", "2", "--curve-weight", "1.0", "--nll", "1", "--nll-beta", "0.25", "--anchor-weight", "0.3"]
+    keys = ("tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight")
+    a, d = T.parse_args(cli(w, "x", 1, extra=CH)), T.parse_args(cli(w, "x", 1))
+    assert tuple(getattr(a, k) for k in keys) == (1, 1, 3.0, 0.05, 2, 1, 0.25, 0.3) and tuple(getattr(d, k) for k in keys) == (0, 0, 3.0, 0.3, 1, 0, 0.5, 0.0), "the options and their defaults (off)"
+    for extra, text in ((["--fuse", "1"], "need --tok-sigma 1"), (["--nll", "1", "--curve-weight", "1"], "need --tok-sigma 1"), (["--anchor-weight", "0.3"], "need --tok-sigma 1"),
+                        (["--tok-sigma", "1", "--nll", "1"], "--curve-weight > 0"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-window", "0"], "--fuse-window"),
+                        (["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "1"], "--fuse-window"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-rounds", "0"], "--fuse-window"),
+                        (["--tok-sigma", "1", "--nll-beta", "-1"], "not negative"), (["--tok-sigma", "1", "--anchor-weight", "-1"], "not negative")):
+        refuses(lambda: T.parse_args(cli(w, "x", 1, extra=extra)), text)
+    # resolve and build
+    assert T.resolve(a, tmp)["sigma_pix"] == 0 and "sigma_pix" not in T.resolve(d, tmp)
+    os.makedirs(os.path.join(tmp, "bpix"))
+    ck_b = torch.load(os.path.join(w["b_dir"], "model.pt"), weights_only=False)
+    torch.save(dict(ck_b, args=dict(ck_b["args"], pix_sigma=1)), os.path.join(tmp, "bpix", "model.pt"))
+    assert T.resolve(T.parse_args(cli(w, "x", 1, extra=CH + ["--b-run", os.path.join(tmp, "bpix")])), tmp)["sigma_pix"] == 1, "B''s pyramid with a pixel scale makes the head read it"
+    joint, lf, _, _, args = direct(T, w, tmp, 1, 1, extra=CH)
+    h0 = torch.load(os.path.join(tmp, "h", "model.pt"), weights_only=False)["state"]
+    hs = joint.head.state_dict()
+    assert joint.chain == dict(window=3.0, thr=0.05, rounds=2) and joint.head.sigma == 1 and args["sigma_pix"] == 0 and sorted(set(hs) - set(h0)) == ["sigma_common", "sigma_head.bias", "sigma_head.weight"]
+    assert all(torch.equal(hs[k], h0[k]) for k in h0) and not hs["sigma_head.weight"].any() and abs(hs["sigma_head.bias"].item() - QF.raw_of(QF.SIG_INIT)) < 1e-6 and abs(hs["sigma_common"].exp().item() - QF.COMMON_INIT) < 1e-7
+    assert direct(T, w, tmp, 1, 1)[0].chain is None and direct(T, w, tmp, 1, 1, extra=["--tok-sigma", "1"])[0].chain is None and direct(T, w, tmp, 1, 1)[0].head.sigma == 0
+    # the start of a chain run is the run without the chain: the loss, bit for bit (a zero scale head; fusion on: equal scales, nobody has a parent)
+    j0, f0, *_ = direct(T, w, tmp, 1, 1, extra=["--curve-weight", "1.0"])
+    l0, i0 = f0(j0, cb)
+    for extra in (["--tok-sigma", "1", "--curve-weight", "1.0"], ["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "0.05", "--fuse-rounds", "2", "--curve-weight", "1.0"]):
+        j1, f1, *_ = direct(T, w, tmp, 1, 1, extra=extra)
+        l1, i1 = f1(j1, cb)
+        same = ("head", "b_loss", "curve", "curve_lat", "curve_links", "nn_min", "gt_cov", "pair_cov", "n_valid")
+        assert torch.equal(l0, l1) and all(i0[k] == i1[k] for k in same) and set(i1) - set(i0) == {"btok_mean", "btok_lo", "btok_hi", "bhit", "fuse_share"}, f"{extra}: the start is not the champion's loss"
+        assert abs(i1["btok_mean"] - 0.3) < 1e-6 and i1["fuse_share"] == 0.0 and i1["bhit"] == 0.0 and j1.rec.get("bhit") == [0.0]
+    # the engaged chain: spies on the fusion, the tokens, the labels, the curve loss and the anchor
+    real = dict(curve=T.LCV.curve_loss, anchor=T.LCV.anchor_loss)
+    saw = dict(fused=[], tokens=[], labelled=[], curve=[], anchor=[])
+
+    def spied(extra, body, engage=True):
+        joint, lf, *_ = direct(T, w, tmp, 1, 1, extra=extra)
+        if engage:                                                               # a scale head that gives the tokens different scales (else nobody has a parent)
+            with torch.no_grad():
+                joint.head.sigma_head.weight.copy_(0.5 * torch.randn(1, 64, generator=torch.Generator().manual_seed(4)))
+        for k in saw:
+            del saw[k][:]
+        f, t, lb = joint.fused, joint.tokens, joint.labelled
+        joint.fused = lambda tk, out: saw["fused"].append((tk, out, f(tk, out))) or saw["fused"][-1][2]
+        joint.tokens = lambda x, *a, **k: saw["tokens"].append(t(x, *a, **k)) or saw["tokens"][-1]
+        joint.labelled = lambda tk, *a, **k: saw["labelled"].append(tk) or lb(tk, *a, **k)
+        T.LCV.curve_loss = lambda out, pos, dirv, lines, **k: saw["curve"].append((pos, dirv, k)) or real["curve"](out, pos, dirv, lines, **k)
+        T.LCV.anchor_loss = lambda *a: saw["anchor"].append((a, real["anchor"](*a))) or saw["anchor"][-1][1]
+        try:
+            return body(joint, lf)
+        finally:
+            T.LCV.curve_loss, T.LCV.anchor_loss = real["curve"], real["anchor"]
+
+    def full(joint, lf):
+        loss, info = lf(joint, cb)
+        tk0, (tk_f, out_f, fz) = saw["tokens"][0][1], saw["fused"][0]
+        assert tk_f is tk0 and int((fz["parent"] >= 0).sum()) > 0 and float((fz["pos"] - tk0["pos"]).abs().max()) > 1e-4, "the toy's fusion moves nothing"
+        pos_c, dirv_c, k = saw["curve"][0]
+        sg = k["sigma"] or {}
+        assert pos_c is fz["pos"] and dirv_c is tk0["dirv"] and sg.get("b") is fz["b"] and sg.get("common") is out_f["bcommon"] and sg.get("beta") == 0.25, "the curve loss reads the fused positions and scales"
+        assert saw["labelled"][0] is tk0 and info["nn_min"] == T.nn_min(tk0["pos"], tk0["valid"]), "the labels and nn_min read the unfused tokens"
+        (ba, pa, da, wa, la, ea), (loss_n, info_n) = saw["anchor"][0]
+        pn = out_f["types"].float().softmax(-1)[..., 0]
+        assert ba is out_f["btok"] and pa is tk0["pos"] and da is tk0["dirv"] and la is cb["lines"] and ea == 0.25 and not wa.requires_grad and torch.equal(wa, out_f["valid"].float() * (1 - pn.detach())), "the anchor's inputs"
+        for k in ("anchor", "anchor_z", "curve_nll", "curve_b", "curve_z", "btok_mean", "bhit", "fuse_share"):
+            assert k in info and math.isfinite(info[k]), (k, info)
+        assert info["fuse_share"] > 0 and abs(float(loss) - (info["head"] + info["b_loss"] + info["curve"] + 0.3 * info["anchor"])) < 1e-5 * float(loss), "the loss is the head's + B''s + the curve + 0.3 x the anchor"
+        g_typ = torch.autograd.grad(loss_n, out_f["types"], retain_graph=True, allow_unused=True)[0]
+        assert g_typ is None or not bool(g_typ.ne(0).any()), "the anchor's weights (1 - p_none) carry a gradient"
+        assert float(torch.autograd.grad(loss_n, joint.head.sigma_head.weight, retain_graph=True)[0].abs().sum()) > 0, "the anchor does not train the scale head"
+        loss.backward()
+        assert float(joint.head.sigma_head.weight.grad.abs().sum()) > 0 and all(bool(torch.isfinite(p.grad).all()) for p in joint.head.parameters() if p.grad is not None), "the step's gradients"
+        return info
+    spied(CH, full)
+
+    def at_start(joint, lf):                                                     # the anchor alone at the start (a zero scale head): no gradient on a position, none on the none weights, a gradient on the scale head
+        lf(joint, cb)
+        tk0, out_f = saw["tokens"][0][1], saw["fused"][0][1]
+        loss_n = saw["anchor"][0][1][0]
+        g_pos = torch.autograd.grad(loss_n, tk0["pos"], retain_graph=True, allow_unused=True)[0]
+        assert g_pos is None or not bool(g_pos.ne(0).any()), "the anchor gives a node position a gradient"
+        assert all(float(torch.autograd.grad(loss_n, p, retain_graph=True)[0].abs().sum()) > 0 for p in (joint.head.sigma_head.weight, joint.head.sigma_head.bias)), "the anchor does not train the scale head"
+        assert abs(float(loss_n) - saw["anchor"][0][1][1]["anchor"]) < 1e-6 * max(1.0, abs(float(loss_n))), "the anchor's own info is its loss"
+    spied(CH, at_start, engage=False)
+
+    def no_nll(joint, lf):                                                       # the fusion without the NLL: the D182 distance on the fused positions
+        lf(joint, cb)
+        pos_c, _, k = saw["curve"][0]
+        assert pos_c is saw["fused"][0][2]["pos"] and k["sigma"] is None and not saw["anchor"] and int((saw["fused"][0][2]["parent"] >= 0).sum()) > 0, "fuse without nll"
+    spied(["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "0.05", "--curve-weight", "1.0"], no_nll)
+    # a skipped step records NaN in bhit, an old record (no bhit) resumes, the share at a bound drives the kill
+    pmax, LC.PMAX = LC.PMAX, 0
+    try:
+        jo, fo, *_ = direct(T, w, tmp, 0, 1, extra=CH)
+        fo(jo, cb)
+        bh = jo.rec.get("bhit", [])
+        assert jo.rec["overflow"] == [1] and len(bh) == 1 and math.isnan(bh[0]), jo.rec
+    finally:
+        LC.PMAX = pmax
+    jr, fr, *_ = direct(T, w, tmp, 0, 1, extra=CH)
+    jr.set_extra_state(dict(b=[], h=[], overflow=[], cov=[], nact=[]))
+    fr(jr, cb)
+    assert len(jr.rec.get("bhit", [])) == 1 and jr.get_extra_state().get("bhit") == jr.rec["bhit"] and "bhit" not in direct(T, w, tmp, 0, 1)[0].get_extra_state(), "bhit: an old record resumes; a run without a scale records none"
+    for bhit, why in ((0.9, "sigma pinned"), (0.2, None)):
+        jp, fp, *_ = direct(T, w, tmp, 0, 1, extra=CH)
+        jp.rec = dict(b=[1.0] * 599, h=[1.0] * 599, overflow=[], cov=[], nact=[], bhit=[bhit] * 599)
+        if why:
+            kills(lambda: fp(jp, cb), why)
+        else:
+            fp(jp, cb)
+    ja, fa, *_ = direct(T, w, tmp, 0, 1, extra=CH)
+    T.LCV.anchor_loss = lambda *a: (torch.tensor(float("nan")), {})
+    try:
+        kills(lambda: fa(ja, cb), "token anchor is not finite")
+    finally:
+        T.LCV.anchor_loss = real["anchor"]
+    # through `train`: the chain run ends with a model.pt that rebuilds the chain; the loader is asked for the lines (the anchor alone does too, a plain run does not)
+    with Built(T, [cb]) as bt:
+        T.train(T.parse_args(cli(w, "sg", 1, extra=CH)), runs=tmp, ckpt_every=500)
+        T.train(T.parse_args(cli(w, "sgp", 1, extra=["--tok-sigma", "1", "--anchor-weight", "0.3"])), runs=tmp, ckpt_every=500)
+        T.train(T.parse_args(cli(w, "sgx", 1)), runs=tmp, ckpt_every=500)
+    assert [k.get("lines") for k in bt.kw] == [True, True, None], bt.kw
+    mp = torch.load(os.path.join(tmp, "sg", "model.pt"), weights_only=False)
+    assert tuple(mp["args"][k] for k in keys) == (1, 1, 3.0, 0.05, 2, 1, 0.25, 0.3) and mp["args"]["sigma_pix"] == 0 and len(mp["rec"].get("bhit", [])) == 2 and all(math.isfinite(x) for x in mp["rec"]["bhit"]), mp["rec"]
+    assert "bhit" not in torch.load(os.path.join(tmp, "sgx", "model.pt"), weights_only=False)["rec"] and not set(keys) - set(json.load(open(os.path.join(tmp, "sgx", "config.json")))["args"]), "a plain run records no bhit"
+    net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "sg", "model.pt"))[0]
+    assert net.chain == dict(window=3.0, thr=0.05, rounds=2) and net.head.sigma == 1 and bool(mp["state"]["sigma_head.weight"].any()), "the scale head trained"
+    last = [json.loads(x) for x in open(os.path.join(tmp, "sg", "log.jsonl"))][-1]
+    for k in ("btok_mean", "btok_lo", "btok_hi", "bhit", "fuse_share", "anchor", "anchor_z", "curve_nll", "curve_b", "curve_z"):
+        assert k in last and math.isfinite(last[k]), (k, last)
+    tx = open(os.path.join(tmp, "sg", "train.log"), encoding="utf-8").read()
+    assert "the sigma chain" in tx and "window 3.0 m" in tx and "Laplace NLL (beta 0.25)" in tx and "0.3 x the token anchor" in tx, tx[-1500:]
+    cfg = json.load(open(os.path.join(tmp, "sg", "config.json")))["args"]
+    T.check_start(cfg, os.path.join(tmp, "sg"))
+    refuses(lambda: T.check_start(dict(cfg, fuse_window=2.5), os.path.join(tmp, "sg")), "of another run")
+    # a crash at step 3 and the resume = the straight run, bit for bit, the record of the scale's share included
+    with Built(T, [cb]):
+        T.train(T.parse_args(cli(w, "sgs", 1, steps=4, extra=CH)), runs=tmp, ckpt_every=2)
+        real_make, n = T.make_loss, [0]
+
+        def flaky(run, joint, args, hook):
+            f = real_make(run, joint, args, hook)
+
+            def g(m, b):
+                n[0] += 1
+                if n[0] == 3:
+                    raise RuntimeError("killed")
+                return f(m, b)
+            return g
+        T.make_loss = flaky
+        try:
+            try:
+                T.train(T.parse_args(cli(w, "sgr", 1, steps=4, extra=CH)), runs=tmp, ckpt_every=2)
+                raise AssertionError("the run was not killed")
+            except RuntimeError as e:
+                assert "killed" in str(e), e
+            T.make_loss = real_make
+            T.train(T.parse_args(cli(w, "sgr", 1, steps=4, extra=CH)), runs=tmp, ckpt_every=2)
+        finally:
+            T.make_loss = real_make
+    s_, r_ = (torch.load(os.path.join(tmp, n_, "model.pt"), weights_only=False) for n_ in ("sgs", "sgr"))
+    for k in ("state", "b_state"):
+        assert all(torch.equal(s_[k][x], r_[k][x]) for x in s_[k]), f"the resumed chain run is not the straight run ({k})"
+    assert s_["rec"] == r_["rec"] and len(s_["rec"].get("bhit", [])) == 4, (s_["rec"], r_["rec"])
+    print(f"sigma chain through jlive_train: the options and refusals, sigma_pix from B''s args, the new head tensors fresh, the start = the champion's loss bit for bit, the curve loss on the fused positions with the fused scales "
+          f"(unfused labels / nn_min / anchor), the anchor trains the scale only, the share at a bound logged and killed, a skipped step NaN, an old record resumes, model.pt rebuilds the chain, resume = straight", flush=True)
+
+
 def selftest(train_path=TRAIN):
     import torch
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "2")))
@@ -898,6 +1123,7 @@ def selftest(train_path=TRAIN):
     with tempfile.TemporaryDirectory(dir=BP.SCRATCH) as tmp:
         w = world(tmp)
         steps_by_hand(T, w, tmp)
+        sigma_chain(T, w, tmp)                                                              # before the long parts: the mutants of the chain die here
         runs(T, w, tmp)
         pyr_arms(T, w, tmp)
     print("jlive_train selftest ok", flush=True)
