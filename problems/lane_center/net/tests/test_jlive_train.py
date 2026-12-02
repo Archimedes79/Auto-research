@@ -8,6 +8,8 @@ made of the toy's own tokens, K 64; no cache, no GPU.
 The rules by hand (the kill rules on records, AdamW's step against torch's, the shares on a known case); one step by hand in each arm (the loss as defined); 2-step runs through `train` in each arm (what moves and what does not, the per-group clip between two spy hooks,
 the logged numbers, the frames, model.pt read back, the export check); every kill; a step skipped by LabelOverflow = the run without it; the resume bit for bit and flagged, the roll-back flagged, every recipe key refused at a resume.
 The options of E456 (`e456`, all off by default): the random head, the optimiser's groups, the curve ramp, the card's arm and its resume, and the default path against RECORDED numbers (W3).
+The options of E457 (`e457`, all off by default; a toy E271 head and B' of the toy's width): the CLI's refusals, B' at the start (the E271 pyramid, the seeded rest), the loss of one seeded batch = the sum of the parts' losses (the stages' own functions), the ramp, the shield
+(exactly 0 on the pyramid from the head's loss), the first-step checks that wait for a valid token, the kill rules, the gate, a run through `train` with its start file, model.pt accepted by the evaluation's `check_b`, the recipe and the resume; `real_check`: the live loader's pixel targets = QData's.
 A mutant = one textual change of jlive_train.py; the mutated copy is loaded in place of the file (`one <path>`); KILLED = the child failed with an AssertionError or a `Kill` (its last line is printed). An unmutated copy runs
 in a child beside the first mutants and must pass: else the launcher, not a mutant, would make the child fail (the mutants not started yet are then cancelled).
 """
@@ -55,19 +57,19 @@ MUTANTS = [
     ("the pyramid is not clipped on its own (E393)", "for ps in (self.heads, self.nodes, self.pyrs))", "for ps in (self.heads, self.nodes + self.pyrs, []))"),
     ("fit's joint clip is on", "clip=0, ckpt_every=ckpt_every", "clip=CLIP, ckpt_every=ckpt_every"),
     ("the frozen check is skipped", "            if held:\n", "            if False:\n"),
-    ("the learning check is skipped", "            if not (math.isfinite(u) and u > 0):\n", "            if False:\n"),
+    ("the learning check is skipped", "            if not (math.isfinite(u) and u > 0) and cur.get(\"tokens\", True):", "            if False:"),
     ("a LabelOverflow step is not counted", "            m.rec[\"overflow\"].append(i)\n", "            pass\n"),
     ("a LabelOverflow step is trained", "            return torch.full((), float(\"nan\")), dict(", "            return 0.0 * sum(p.sum() for p in m.head.parameters()), dict("),
-    ("the overflow kill is off", "    if done >= OVERFLOW_FROM and n > OVERFLOW_MAX * done:\n", "    if False:\n"),
-    ("the overflow kill acts before step 100", "    if done >= OVERFLOW_FROM and n > OVERFLOW_MAX * done:\n", "    if n > OVERFLOW_MAX * done:\n"),
+    ("the overflow kill is off", "    if done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):\n", "    if False:\n"),
+    ("the overflow kill acts before step 100", "    if done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):\n", "    if n > OVERFLOW_MAX * (done - start):\n"),
     ("the B-rise kill reads the whole curve", "_mean(b[-WIN:]) > B_RISE * _mean(b[:WIN])", "_mean(b) > B_RISE * _mean(b[:WIN])"),
     ("the B-rise kill acts in z", "    if b_rise and done > WIN and", "    if done > WIN and"),
     ("the B-rise kill acts where B''s loss is not in the loss (E393 n / e)", "    b_rise = tn and w > 0 ", "    b_rise = tn "),
     ("the head-rise kill reads the last 200 steps", "_mean(h[lo - 1:hi]) > H_RISE * _mean(h[:WIN])", "_mean(h[-WIN:]) > H_RISE * _mean(h[:WIN])"),
     ("the head-rise kill is off", "    if done >= hi and", "    if False and"),
-    ("B's loss is not in the loss of s4", "        loss = loss_h + w * loss_b if b_rise else loss_h ", "        loss = loss_h "),
-    ("B's loss is in the loss of z", "        loss = loss_h + w * loss_b if b_rise else loss_h ", "        loss = loss_h + w * loss_b "),
-    ("B's loss (weight 0) stays in the backward of e (E393)", "        loss = loss_h + w * loss_b if b_rise else loss_h ", "        loss = loss_h + w * loss_b if tn else loss_h "),
+    ("B's loss is not in the loss of s4", "        loss = hw * loss_h + w * loss_b if b_rise else hw * loss_h ", "        loss = hw * loss_h "),
+    ("B's loss is in the loss of z", "        loss = hw * loss_h + w * loss_b if b_rise else hw * loss_h ", "        loss = hw * loss_h + w * loss_b "),
+    ("B's loss (weight 0) stays in the backward of e (E393)", "        loss = hw * loss_h + w * loss_b if b_rise else hw * loss_h ", "        loss = hw * loss_h + w * loss_b if tn else hw * loss_h "),
     ("the pyramid check counts B''s loss as the head's (E393)", "gp = torch.autograd.grad(loss_h, pyrs,", "gp = torch.autograd.grad(loss_h + loss_b, pyrs,"),
     ("the active-cell count is the capped valid count (E393)", "        m.rec[\"nact\"].append(float(n_act))\n", "        m.rec[\"nact\"].append(win[-1][4] / win[-1][5])\n"),
     ("B' trains in z", "head, K, train_nodes=bool(args[\"train_nodes\"]),", "head, K, train_nodes=True,"),
@@ -91,7 +93,7 @@ MUTANTS = [
     ("an export failure leaves the state done", "        run.status(state=\"failed\", error=repr(e))\n", "        pass\n"),
     ("a kill writes no KILLED file", "        with open(run.path(\"KILLED\"), \"w\", encoding=\"utf-8\") as fh:\n            fh.write(str(e) + \"\\n\")\n", "        pass\n"),
     ("a killed folder is resumed", "    assert not os.path.exists(killed), f\"{folder} was stopped", "    assert True, f\"{folder} was stopped"),
-    ("the moving labels of one batch", "collections.deque(maxlen=LOG_EVERY), dict(last=None, checked=False)", "collections.deque(maxlen=1), dict(last=None, checked=False)"),
+    ("the moving labels of one batch", "collections.deque(maxlen=LOG_EVERY), dict(", "collections.deque(maxlen=1), dict("),
     ("nn_min counts a token with itself", " & ~torch.eye(v.shape[1], dtype=torch.bool, device=v.device)", ""),
     ("pos_grad_max is never set", "                tk[\"pos\"].register_hook(", "                (lambda f_: None)("),
     ("a head-run option stored as None is kept", "LN.ARCH_DEFAULTS[\"none_weight\"] if h.get(\"none_weight\") is None else h[\"none_weight\"]", "h.get(\"none_weight\", LN.ARCH_DEFAULTS[\"none_weight\"])"),
@@ -104,14 +106,14 @@ MUTANTS = [
     ("the start run's base B' file is not checked (E393)", "        assert s[\"args\"].get(\"b_sha256\") == b_sha,", "        assert True,"),
     ("the start file is not re-checked at the build (E393)", "        assert BP.file_sha256(p) == args[\"b_state_sha256\"],", "        assert True,"),
     ("the pyramid trains in every arm with a node head (E393)", "train_pyr=bool(args.get(\"train_pyr\")),", "train_pyr=bool(args[\"train_nodes\"]),"),
-    ("the assignment loss does not reach the loss (D172)", "            loss = loss + loss_a\n", "            pass\n"),
+    ("the assignment loss does not reach the loss (D172)", "            loss = loss + hw * loss_a\n", "            pass\n"),
     ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
-    ("the curve loss does not reach the loss (D177)", "            loss = loss + cw * loss_c\n", "            pass\n"),
+    ("the curve loss does not reach the loss (D177)", "            loss = loss + hw * cw * loss_c\n", "            pass\n"),
     ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
     ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]\n", "        self.heads = list(joint.head.parameters())\n"),
     ("--assign-detach without --assign-map is accepted (D184)", "    assert a.assign_map or not a.assign_detach,", "    assert True,"),
     ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"], tk[\"dirv\"], b[\"lines\"])", "LCV.curve_loss(out, tk[\"pos\"].detach(), tk[\"dirv\"], b[\"lines\"])"),
-    ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no, b[\"targets\"]) if node_pos else"),
+    ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no_b, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no_b, b[\"targets\"]) if node_pos else"),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
@@ -138,13 +140,42 @@ MUTANTS = [
     ("the curve ramp is not applied (E456)", "            cw = curve_weight_at(i, curve_w, ramp)\n", "            cw = curve_w\n"),
     ("the curve ramp runs down (E456)", "return weight * min(1.0, step / ramp) if ramp else weight", "return weight * max(0.0, 1.0 - step / ramp) if ramp else weight"),
     ("the ramp's weight is not logged (E456)", "                info.update(curve_w=cw)\n", "                pass\n"),
-    ("the recipe lacks the E456 keys", "          \"head_init\", \"ident\", \"node_lr_mult\", \"curve_ramp\", \"guard_ratio\")\n", "          )\n"),
+    ("the recipe lacks the E456 keys", "          \"head_init\", \"ident\", \"node_lr_mult\", \"curve_ramp\", \"guard_ratio\",\n", ""),
     ("guard_ratio is not passed to fit (E456)", "**({\"guard_ratio\": a.guard_ratio} if a.guard_ratio else {}), ", ""),
     ("a guard ratio at or below 1 is accepted (E456)", "    assert a.guard_ratio is None or a.guard_ratio > 1.0,", "    assert True,"),
     ("a curve ramp longer than the run is accepted (E456)", "    assert 0 <= a.curve_ramp <= a.steps and", "    assert 0 <= a.curve_ramp and"),
     ("a random head with --ctx road is accepted (E456 with D200)", "    assert a.head_init == \"stage1\" or a.ctx in (None, \"attn\"),", "    assert True,"),
     ("the ctx modules are no group of their own (E456 with D200)", "        groups.append(dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult))\n", "        pass\n"),
     ("the head's group keeps the ctx tensors (E456 with D200)", "    head = joint.head_params() if a.ctx else list(joint.head.parameters())\n", "    head = list(joint.head.parameters())\n"),
+    ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\")\n", "          )\n"),
+    ("--pixel-weight / --token-ramp / --pyr-shield without --b-init are accepted (E457)", "    assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield),", "    assert True,"),
+    ("--b-init with a head of stage 1 is accepted (E457)", "    assert not a.b_init or (a.head_init == \"random\" and", "    assert not a.b_init or (True and"),
+    ("the E271 pyramid is not loaded (E457)", "        b.pyr.load_e271(p)\n", "        pass\n"),
+    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(B_ARGS)", "        b_args, b = dict(B_ARGS)"),
+    ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
+    ("the start file holds a part of the start state (E457)", "torch.save(dict(b_state=start, b_args=b_args,", "torch.save(dict(b_state={k: v for k, v in start.items() if not k.startswith(\"pyr.\")}, b_args=b_args,"),
+    ("a start file of another start state is accepted at a resume (E457)", "        assert list(held) == list(start) and all(", "        assert True or list(held) == list(start) and all("),
+    ("the pixel batch is not asked of the loader (E457)", "**({\"pixels\": True} if a.pixel_weight else {}))", ")"),
+    ("the pixel loss does not reach the loss (E457)", "            loss = loss + pixel_w * loss_px\n", "            pass\n"),
+    ("the pixel loss reads the detached pyramid (E457)", "LQG.pixel_loss(Pyr, b[\"pixels\"])", "LQG.pixel_loss({k: v.detach() for k, v in Pyr.items()}, b[\"pixels\"])"),
+    ("the head's loss is not ramped (E457)", "        loss = hw * loss_h + w * loss_b if b_rise else hw * loss_h ", "        loss = loss_h + w * loss_b if b_rise else loss_h "),
+    ("the head's curve loss is not ramped (E457)", "            loss = loss + hw * cw * loss_c\n", "            loss = loss + cw * loss_c\n"),
+    ("the ramp is not read (E457)", "hw, shielded = curve_weight_at(i, 1.0, token_ramp),", "hw, shielded = curve_weight_at(i, 1.0, 0),"),
+    ("the head's branch reads the attached pyramid in the shield (E457)", "P={k: v.detach() for k, v in Pyr.items()} if shielded else Pyr)", "P=Pyr)"),
+    ("the shield ends one step late (E457)", "token_ramp), i <= shield_n", "token_ramp), i <= shield_n + (1 if shield_n else 0)"),
+    ("the shield ends one step early (E457)", "token_ramp), i <= shield_n", "token_ramp), i < shield_n"),
+    ("B''s node loss reads the detached pass in the shield (E457)", "        no_b = m.tokens(b[\"x\"], P=Pyr)[0] if shielded else no ", "        no_b = no "),
+    ("the shield's zero gradient is not checked (E457)", "                    if n_p != 0.0:\n", "                    if False:\n"),
+    ("the node loss's gradient on the pyramid is not checked (E457)", "                    if not (math.isfinite(n_b) and n_b > 0):\n", "                    if False:\n"),
+    ("the relative kill rules stay on in the one-run mode (E457)", "    if not relative:\n        return None\n", "    if False:\n        return None\n"),
+    ("the step does not tell the verdict the one-run mode (E457)", "        why = verdict(m.rec, b_rise, not one, token_ramp)\n        if why:\n            raise Kill(why)\n        why = road_verdict", "        why = verdict(m.rec, b_rise)\n        if why:\n            raise Kill(why)\n        why = road_verdict"),
+    ("the overflow steps count from step 0 in the one-run mode (E457)", "len([s for s in rec[\"overflow\"] if s > start])", "len(rec[\"overflow\"])"),
+    ("the gate is not read (E457)", "        gate = gate_row(m, args, run) if one and (i % GATE_EVERY == 0 or i == steps) else {} ", "        gate = {} "),
+    ("the gate is not read at the last step (E457)", "if one and (i % GATE_EVERY == 0 or i == steps) else {}", "if one and i % GATE_EVERY == 0 else {}"),
+    ("the gate numbers are not logged (E457)", "        info.update(gate, **", "        info.update(**"),
+    ("the gate leaves the node head in eval mode (E457)", "    joint.train()\n    return {\"gate_\"", "    return {\"gate_\""),
+    ("the gate moves the torch RNGs (E457)", "    with rng_kept(), torch.autocast(", "    with contextlib.nullcontext(), torch.autocast("),
+    ("the gate runs in the trainer's autocast (E457)", "enabled=False):\n        res = QGt.gate(", "enabled=True):\n        res = QGt.gate("),
 ]
 
 
@@ -232,29 +263,39 @@ def cli(w, name, train_nodes, live=1, steps=2, extra=()):
     return ["--name", name, "--seed", "0", "--head-run", "h", "--b-run", w["b_dir"], "--train-nodes", str(train_nodes), "--live-inputs", str(live), "--steps", str(steps), "--bs", "2", "--workers", "0"] + list(extra)
 
 
-def curve_batch(w):
-    """the toy's linked frames with their GT centre lines (`lines`, as the live loader gives them with the curve loss on)"""
+def toy_pixels(seed, n_points):
+    """synthetic pixel-stage targets of the real shapes, as `lane_gt_data.pixel_item` makes them: lines (3, 200, 200), the frame's n_points centre points and tangents, events (6, 100, 100), road / intersection (2, 50, 50)"""
+    import torch
+    g = torch.Generator().manual_seed(seed)
+    return dict(lines_mask=(torch.rand(3, 200, 200, generator=g) > 0.97).float(), lines_dist=torch.rand(3, 200, 200, generator=g) * 2.0, g05=torch.rand(n_points, 2, generator=g) * 80 - 40,
+                t05=torch.nn.functional.normalize(torch.randn(n_points, 2, generator=g), dim=1), events1=(torch.rand(6, 100, 100, generator=g) > 0.99).float(), road2=(torch.rand(2, 50, 50, generator=g) > 0.5).float())
+
+
+def curve_batch(w, pixels=False):
+    """the toy's linked frames with their GT centre lines (`lines`, as the live loader gives them with the curve loss on); pixels: + their pixel-stage targets (`pixels`, as the loader gives them with `LiveData(pixels=True)`; 30 and 20 centre points: the padding)"""
     import numpy as np
     items = []
-    for it in w["items"][2:]:
+    for k, it in enumerate(w["items"][2:]):
         p = np.asarray(it["table"]["pos"], float)
         d = (p[-1] - p[0]) / max(np.linalg.norm(p[-1] - p[0]), 1e-9)
-        items.append(dict(it, g05=np.linspace(p[0], p[-1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32)))
+        items.append(dict(it, g05=np.linspace(p[0], p[-1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32), **({"pix": toy_pixels(3 + k, 30 - 10 * k)} if pixels else {})))
     return LLD.collate(items)
 
 
 class Built:
-    """inside the block `T.batches` hands out `batches` and `T.build` records the Joint it builds"""
+    """inside the block `T.batches` hands out `batches` (its calls are kept in `calls`) and `T.build` records the Joint it builds"""
 
-    def __init__(self, T, batches):
-        self.T, self.batches, self.joints = T, batches, []
+    def __init__(self, T, batches, tokens=False):
+        self.T, self.batches, self.joints, self.calls, self.tokens = T, batches, [], [], tokens
 
     def __enter__(self):
         self.old = self.T.batches, self.T.build
-        self.T.batches = lambda *a, **k: self.batches
+        self.T.batches = lambda *a, **k: (self.calls.append((a, k)), self.batches)[1]
 
         def build(args, runs):
             j, ba = self.old[1](args, runs)
+            if self.tokens:
+                plant_tokens(j)
             self.joints.append(j)
             return j, ba
         self.T.build = build
@@ -268,6 +309,31 @@ def direct(T, w, tmp, train_nodes, live=1, steps=1, head="h", extra=()):
     """the Joint, the loss of one step and the hook of an arm, built as `train` builds them (no fit); --steps 1: step 1 is the last, a logged and (s4) a share step"""
     args = T.resolve(T.parse_args(cli(w, "d", train_nodes, live, steps=steps, extra=["--head-run", head, *extra])), tmp)
     joint = T.build(args, tmp)[0]
+    run = NoRun()
+    hook = T.StepHook(run, joint)
+    joint.train()
+    return joint, T.make_loss(run, joint, args, hook), hook, run, args
+
+
+def one_cli(e271, name, steps=2, extra=()):
+    """the argv of a one-run training (E457) on the toy: a random head, the pyramid and the node head trained, B' built here from the toy E271 head `e271` (no head run, no B' run)"""
+    return ["--name", name, "--seed", "0", "--head-init", "random", "--none-weight", "0.25", "--train-nodes", "1", "--train-pyr", "1", "--b-init", "e271", "--e271-from", e271, "--steps", str(steps), "--bs", "2",
+            "--workers", "0"] + list(extra)
+
+
+def plant_tokens(joint):
+    """the toy's node head made to hold valid tokens, as `world` does for its B' file (existence bias 3): a node head built as stage 0 builds it makes none (existence 0.018 under the bar 0.05)"""
+    import torch
+    with torch.no_grad():
+        joint.b.nodes.head1.bias[0] = 3.0
+
+
+def direct_one(T, tmp, argv, tokens=True):
+    """`direct` of a one-run argv: the Joint, the loss of one step, the hook, the run and the args, built as `train` builds them (no fit); tokens: the node head holds valid tokens (`plant_tokens`)"""
+    args = T.resolve(T.parse_args(argv), tmp)
+    joint = T.build(args, tmp)[0]
+    if tokens:
+        plant_tokens(joint)
     run = NoRun()
     hook = T.StepHook(run, joint)
     joint.train()
@@ -321,6 +387,14 @@ def rules(T):
     s = T.shares([q], [torch.tensor([1.0, 0.0])], oq)
     assert abs(s["ushare"] - math.sqrt(8) / (math.sqrt(8) + 1)) < 1e-5 and abs(s["gshare"] - math.sqrt(20) / (math.sqrt(20) + 1)) < 1e-6, s
     assert T.K == 512 and T.CLIP == 3.0 and T.WIN == 200 and T.B_RISE == 1.2 and T.H_LATE == (1500, 2000) and T.H_RISE == 1.10 and T.SHARE_EVERY == 200 and T.LOG_EVERY == 100 and np.isclose(T.OVERFLOW_MAX, 0.01)
+    assert T.GATE_EVERY == 1000 and T.GATE_N == 150 and T.B_ARGS == dict(width=48, soft_nms=["mnms", 1.75, 0.1]), "E457: the gate every 1000 steps on 150 VAL frames, B' as stage 0 builds the champion's"
+    # E457 (the one-run mode): relative=False leaves out the four rules that compare with steps 1 - 200 (a random node head and a ramp move those numbers on purpose); the overflow steps count from `start` (the ramp's end) and are judged 100 steps after it
+    for name, r_, text in (("B rise", rec([1.0] * 200 + [2.0] * 200), "B''s node loss rose"), ("coverage", cv([0.98] * 200 + [0.5] * 200), "coverage fell"), ("active cells", cv([0.9] * 400, [445.0] * 200 + [900.0] * 200), "token set blew up"),
+                           ("head's late loss", rec([1.0] * 2000, late([1.5] * 501)), "the head's loss")):
+        assert says(T.verdict(r_, True), text) and T.verdict(r_, True, relative=False) is None, f"{name}: a kill of the relative rules in the default mode, none in the one-run mode"
+    ov = list(range(1, 11))
+    assert says(T.verdict(rec([1.0] * 400, ov=ov), True, False), "LabelOverflow") and T.verdict(rec([1.0] * 400, ov=ov), True, False, start=150) is None, "the overflow steps before the ramp's end do not count"
+    assert says(T.verdict(rec([1.0] * 400, ov=[200, 201, 202]), True, False, start=150), "3 of the 250 steps") and T.verdict(rec([1.0] * 249, ov=[200, 201, 202]), True, False, start=150) is None, "judged 100 steps after the ramp's end"
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ one step by hand, the kills, the flags
@@ -606,7 +680,8 @@ def runs(T, w, tmp):
               curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link", assign_detach=lambda v: 1 - v,
               ctx=lambda v: "attn", ctx_rounds=lambda v: v + 1, road_weight=lambda v: (v or 0.0) + 1.0, ctx_lr_mult=lambda v: (v or 1.0) * 2, ctx_init=lambda v: "ci",
               ctx_init_sha256=lambda v: "0" * 64, road_signature=lambda v: "other-r9",                       # D200: the sketch's context
-              head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0)
+              head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
+              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5)       # E457
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -937,8 +1012,8 @@ def against_record(ck, row, name):
     assert not {"curve_w"} & set(row), f"{name}: the ramp's weight is logged although the ramp is off"
 
 
-def spy_groups(T, tmp, argv, batch):
-    """`train` of argv on `batch` -> (fit's params, the lr of every optimiser group at each update, the Joint, fit's keyword arguments)"""
+def spy_groups(T, tmp, argv, batch, calls=None, tokens=False):
+    """`train` of argv on `batch` -> (fit's params, the lr of every optimiser group at each update, the Joint, fit's keyword arguments); `calls` (a list): + the calls of `batches` (their arguments)"""
     from lane_center.training import trainer
     seen, real_fit = dict(lr=[]), trainer.fit
 
@@ -951,10 +1026,12 @@ def spy_groups(T, tmp, argv, batch):
             h.remove()
     T.T.fit = fit
     try:
-        with Built(T, [batch]) as bt:
+        with Built(T, [batch], tokens) as bt:
             T.train(T.parse_args(argv), runs=tmp, ckpt_every=2)
     finally:
         T.T.fit = real_fit
+    if calls is not None:
+        calls.extend(bt.calls)
     return seen["params"], seen["lr"], bt.joints[0], seen["kw"]
 
 
@@ -1119,6 +1196,276 @@ def e456(T, w, tmp):
           "the default path = the recorded numbers", flush=True)
 
 
+def e457(T, w, tmp):
+    """E457 (the one run from the E271 grid head, every option off by default) on the toy: a toy E271 head and B' of its width (`T.B_ARGS`, patched as K is). `e457_start`: the CLI's refusals, the collate of the pixel targets (a known answer), B' at the start (the pyramid = the E271
+    head's tensors, everything else and the head the seeded init, the links / map encoder / assigner frozen). `e457_loss`: at one seeded batch the loss = the sum of the parts' losses (the stages' own functions), the ramp step by step, the shield (the head's loss gives the pyramid
+    exactly nothing for N steps and then something, the node head gets it in both, B''s own losses train the pyramid under it), the first-step checks, the kill rules. `e457_run`: the gate, a run through `train`, its model.pt accepted by the evaluation's `check_b`, the recipe, the resume"""
+    import torch
+    from lane_center.net.model import head as GH
+    torch.manual_seed(5)
+    gh = GH.GridHead(width=16)                                                                  # the toy's E271 head: B' of the toy's width starts from it
+    e271 = os.path.join(tmp, "e271", "model.pt")
+    os.makedirs(os.path.dirname(e271))
+    torch.save(dict(state=gh.state_dict(), args=dict(width=16)), e271)
+    real = T.B_ARGS
+    T.B_ARGS = dict(width=16, soft_nms=SOFT)
+    try:
+        e457_start(T, w, tmp, e271, gh)
+        e457_loss(T, w, tmp, e271)
+        e457_run(T, w, tmp, e271)
+    finally:
+        T.B_ARGS = real
+    print("E457 through jlive_train: the CLI's refusals; the pixel targets' collate; B' at the start = the E271 pyramid + the seeded rest, the head seeded; the loss = the sum of the parts' losses, the ramp, the shield (exactly 0 on the pyramid for N steps, the pixel loss and the node loss "
+          "train it), the first-step checks, the kill rules; the gate; the run, its start file, model.pt accepted by check_b, the recipe, the resume", flush=True)
+
+
+def e457_start(T, w, tmp, e271, gh):
+    import torch
+    from lane_center.net.prep import lane_gt_data as LD
+    one = lambda extra=(): one_cli(e271, "x", 2, extra)  # noqa: E731
+    plain = ["--name", "x", "--seed", "0", "--head-init", "random", "--none-weight", "0.25", "--train-nodes", "1", "--train-pyr", "1", "--steps", "2", "--bs", "2", "--workers", "0"]
+    for opt in ("--pixel-weight", "--token-ramp", "--pyr-shield"):
+        refuses(lambda: T.parse_args(plain + [opt, "1"]), "need --b-init e271")
+    refuses(lambda: T.parse_args(plain + ["--e271-from", e271]), "go together")
+    refuses(lambda: T.parse_args(plain + ["--b-init", "e271"]), "go together")
+    refuses(lambda: T.parse_args(one(["--train-pyr", "0"])), "--train-pyr 1")
+    refuses(lambda: T.parse_args(one(["--b-run", w["b_dir"]])), "takes no --head-run, --b-run")
+    refuses(lambda: T.parse_args(one(["--ctx", "attn"])), "takes no --head-run, --b-run")
+    refuses(lambda: T.parse_args(one(["--head-run", "h"])), "takes no --head-run")
+    refuses(lambda: T.parse_args(["--name", "x", "--seed", "0", "--head-run", "h", "--train-nodes", "1", "--train-pyr", "1", "--b-init", "e271", "--e271-from", e271]), "needs --head-init random")
+    refuses(lambda: T.parse_args(one(["--pixel-weight", "-1"])), "not negative")
+    refuses(lambda: T.parse_args(one(["--token-ramp", "3"])), "not above --steps 2")
+    refuses(lambda: T.parse_args(one(["--pyr-shield", "3"])), "not above --steps 2")
+    a1 = T.parse_args(one(["--pixel-weight", "1", "--token-ramp", "2", "--pyr-shield", "2"]))
+    assert (a1.b_init, a1.pixel_weight, a1.token_ramp, a1.pyr_shield) == ("e271", 1.0, 2, 2), "a ramp and a shield as long as the run are accepted"
+    off = T.parse_args(cli(w, "x", 1))
+    assert (off.b_init, off.e271_from, off.pixel_weight, off.token_ramp, off.pyr_shield) == (None, None, 0.0, 0, 0), "off by default"
+    # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
+    p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
+    got = LD.collate_pixels([p1, p2])
+    assert sorted(got) == ["events1", "g05", "lines_dist", "lines_mask", "m05", "road2", "t05"] and got["g05"].shape == (2, 5, 2), sorted(got)
+    assert torch.equal(got["g05"][0, :3], p1["g05"]) and bool((got["g05"][0, 3:] == 1e4).all()) and torch.equal(got["g05"][1], p2["g05"]) and bool((got["t05"][0, 3:] == 0).all()), "the centre points are padded with 1e4, the tangents with 0"
+    assert torch.equal(got["m05"], torch.tensor([[1.0, 1, 1, 0, 0], [1, 1, 1, 1, 1]])) and torch.equal(got["road2"], torch.stack([p1["road2"], p2["road2"]])) and torch.equal(got["lines_mask"][1], p2["lines_mask"]), "m05 marks the real points, the maps are stacked"
+    live = LLD.collate([dict(it, pix=p) for it, p in zip(w["items"][2:], (p1, p2))])
+    assert sorted(live["pixels"]) == sorted(got) and all(torch.equal(live["pixels"][k], got[k]) for k in got) and "pixels" not in w["B"], "the live loader's batch holds the pixel targets as `pixels` (and only when they are asked for)"
+    # the start: no base B' (no b_run, no b_sha256 key: the evaluation's `check_b` reads that key), the E271 file's sha256, the run's own start file as b_state_from
+    a = T.resolve(T.parse_args(one()), tmp)
+    assert "b_sha256" not in a and a["b_run"] is None and a["head_sha256"] is None and a["b_state_from"] == "x/start" and a["b_state_sha256"] is None and a["ident"] == "e292_a", a
+    assert a["e271_sha256"] == BP.file_sha256(e271) and T.start_path(tmp, "x") == os.path.join(tmp, "x", "start", "model.pt")
+    joint, b_args = T.build(a, tmp)
+    assert b_args == dict(width=16, soft_nms=SOFT) and joint.head._step_py == 0 and joint.head.live_inputs, (b_args, joint.head._step_py)
+    gs, ps, sb = gh.state_dict(), joint.b.pyr.state_dict(), joint.b.state_dict()
+    body = [k for k in gs if k in ps and ps[k].shape == gs[k].shape]
+    assert len(body) > 30 and all(torch.equal(ps[k], gs[k]) for k in body) and torch.equal(ps["centre1.weight"][:6], gs["out.weight"]) and torch.equal(ps["centre1.bias"][:6], gs["out.bias"]), "the pyramid starts as the E271 head"
+    T.T.seed_all(0)
+    ref = LN.build_b(dict(width=16, soft_nms=SOFT)).state_dict()                                  # what stage 0 builds for seed 0
+    loaded = lambda k: k.startswith("pyr.") and (k[4:] in body or k.startswith("pyr.centre1."))  # noqa: E731
+    assert all(torch.equal(sb[k], ref[k]) for k in sb if not loaded(k)) and torch.equal(sb["pyr.centre1.weight"][6:], ref["pyr.centre1.weight"][6:]), "the node head, the links, the map encoder, the assigner and the rest of the pyramid are the seeded init"
+    assert all(not torch.equal(sb["pyr." + k], ref["pyr." + k]) for k in body if gs[k].dim() > 1), "the E271 head's weights replaced the init"
+    ck = torch.load(os.path.join(tmp, "h", "model.pt"), weights_only=False)
+    seeded = (T.T.seed_all(0), LN.build_head(ck["args"]))[1].state_dict()
+    assert list(seeded) == list(joint.head.state_dict()) and all(torch.equal(joint.head.state_dict()[k], seeded[k]) for k in seeded), "the head is the seeded init"
+    trained = {n for n, p in joint.named_parameters() if p.requires_grad}
+    assert all(n.startswith(("head.", "b.nodes.", "b.pyr.")) for n in trained) and joint.pyr_params() and joint.node_params() and not any(p.requires_grad for n, p in joint.named_parameters() if n.startswith(("b.links.", "b.menc.", "b.asg."))), \
+        "the head, B''s node head and B''s pyramid train; B''s link, map-encoder and assignment heads are frozen"
+    refuses(lambda: T.build(dict(a, e271_sha256="0" * 64), tmp), "changed since")
+
+
+def e457_loss(T, w, tmp, e271):
+    import copy
+    import torch
+    from lane_center.net.loss import curves as LCV
+    from lane_center.net.loss import loss_jtoken as LJK
+    cb = curve_batch(w, pixels=True)
+    one = lambda name, steps, extra: one_cli(e271, name, steps, ["--curve-weight", "1.0", "--node-pos", "none"] + list(extra))  # noqa: E731
+    # one seeded batch: the loss of a step is the sum of the parts' losses, each by the stage's own function, with the ramp's weight on the head's terms; the ramp 0 -> 1 over 4 steps, then 1; ramp 0: constant 1
+    for ramp in (4, 0):
+        joint, lf, hook, run, args = direct_one(T, tmp, one("l", 50, ["--pixel-weight", "0.5", "--token-ramp", str(ramp)]))
+        ref = copy.deepcopy(joint)
+        Pr = ref.pyramid(cb["x"])
+        no, tk = ref.tokens(cb["x"], P=Pr)
+        lbatch = ref.labelled(tk, cb["table"], cb["token"], cb["row"], gate=False)
+        out = ref.head(LLD.head_inputs(tk))
+        lh, lb = LJK.jtoken_loss(out, lbatch, none_weight=0.25)[0], LQG.node_loss(no, cb["targets"], pos="none")[0]
+        lpx, lc = LQG.pixel_loss(Pr, cb["pixels"])[0], LCV.curve_loss(out, tk["pos"], tk["dirv"], cb["lines"])[0]
+        for step in range(1, 7):
+            hw = min(1.0, step / ramp) if ramp else 1.0
+            loss, info = lf(joint, cb)
+            want = hw * lh + lb + 0.5 * lpx + hw * lc
+            assert loss.requires_grad and abs(float(loss) - float(want)) <= 1e-6 * abs(float(want)), f"ramp {ramp} step {step}: the loss {float(loss)} is not {hw} x the head's loss {float(lh)} + B''s node loss {float(lb)} + 0.5 x the pixel loss {float(lpx)} + {hw} x the curve loss {float(lc)}"
+            assert (info["head_w"] == hw if ramp else "head_w" not in info) and "shield" not in info and "px_centre" in info, (ramp, step, sorted(info))
+            assert abs(info["px"] - float(lpx)) <= 1e-5 * float(lpx) and abs(info["head"] - float(lh)) <= 1e-5 * float(lh) and abs(info["b_loss"] - float(lb)) <= 1e-5 * float(lb), (info["px"], float(lpx), info["head"], float(lh))
+    # the shield, with B''s node loss and the pixel loss at weight 0 (as test_e2e_reach): the head's terms (its loss and the curve loss) give the pyramid exactly nothing for the first N steps and something after, the node head gets them in both
+    sh = 3
+    joint, lf, hook, run, args = direct_one(T, tmp, one("s", 50, ["--b-weight", "0", "--pyr-shield", str(sh)]))
+    for step in range(1, sh + 3):
+        joint.zero_grad(set_to_none=True)
+        loss, info = lf(joint, cb)
+        loss.backward()
+        g_pyr, g_node = T._norm([p.grad for p in joint.pyr_params()]), T._norm([p.grad for p in joint.node_params()])
+        assert info["shield"] == float(step <= sh) and g_node > 0, (step, info["shield"], g_node)
+        assert g_pyr == 0.0 if step <= sh else (g_pyr > 0 and math.isfinite(g_pyr)), f"step {step}: the head's gradient on the pyramid is {g_pyr} (exactly 0 up to step {sh}, then above 0)"
+    assert any("--pyr-shield 3: the head's loss gives B''s pyramid no gradient (norm 0)" in x for x in run.lines) and joint.b.pyr.lines05.weight.grad is None, "no loss reaches the auxiliary lines05 here"
+    # under the shield B''s own node loss trains the pyramid: its gradient is the node loss's alone (the head's loss and the curve loss add nothing); the pixel loss trains lines05, which nothing else reaches
+    joint, lf, hook, run, args = direct_one(T, tmp, one("s1", 50, ["--pyr-shield", str(sh)]))
+    ref = copy.deepcopy(joint)
+    want = torch.autograd.grad(LQG.node_loss(ref.tokens(cb["x"], P=ref.pyramid(cb["x"]))[0], cb["targets"], pos="none")[0], ref.pyr_params(), allow_unused=True)
+    lf(joint, cb)[0].backward()
+    assert T._norm(want) > 0 and all((p.grad is None and g is None) or torch.allclose(p.grad, g, rtol=1e-4, atol=1e-7) for p, g in zip(joint.pyr_params(), want)), "under the shield the pyramid's gradient is B''s node loss's alone"
+    assert any("B''s node loss gives B''s pyramid a gradient of norm" in x for x in run.lines)
+    joint, lf, *_ = direct_one(T, tmp, one("sp", 50, ["--b-weight", "0", "--pixel-weight", "1.0", "--pyr-shield", str(sh)]))
+    lf(joint, cb)[0].backward()
+    assert joint.b.pyr.lines05.weight.grad is not None and float(joint.b.pyr.lines05.weight.grad.abs().sum()) > 0, "the pixel loss reaches lines05 (and the pyramid under the shield)"
+    # the first step's checks: a head's branch that reads the attached pyramid although the shield holds is refused; so is a node loss that does not reach the pyramid
+    joint, lf, *_ = direct_one(T, tmp, one("k1", 50, ["--pyr-shield", str(sh)]))
+    attached, tokens = joint.pyramid(cb["x"]), joint.tokens
+    joint.tokens = lambda x, K=None, f2=False, float32=True, P=None: tokens(x, P=attached)
+    kills(lambda: lf(joint, cb), "although --pyr-shield 3 cuts it")
+    del joint.tokens
+    joint, lf, *_ = direct_one(T, tmp, one("k2", 50, []))
+    real_nl = LQG.node_loss
+    LQG.node_loss = lambda no, tg, pos=None: (no["e"].detach().float().mean() + 0.0 * sum(p.sum() for p in joint.node_params()), {})
+    try:
+        kills(lambda: lf(joint, cb), "B''s node loss gives B''s pyramid no gradient")
+    finally:
+        LQG.node_loss = real_nl
+    # a node head at its init makes no valid token: the head's loss is an empty sum (0), its first-step checks wait (no kill), the first step with a token does them; the head's update-norm rule waits for tokens too
+    joint, lf, hook, run, args = direct_one(T, tmp, one("n", 50, ["--pyr-shield", "2"]), tokens=False)
+    loss, info = lf(joint, cb)
+    assert math.isfinite(float(loss)) and info["head"] == 0.0 and info["n_valid"] == 0.0 and hook.cur["tokens"] is False and not any("gives B''s" in x for x in run.lines), (info["head"], info["n_valid"], run.lines)
+    plant_tokens(joint)
+    loss, info = lf(joint, cb)
+    assert info["n_valid"] > 0 and info["head"] > 0 and hook.cur["tokens"] and any("step 2: the head's loss gives B''s node head a gradient" in x for x in run.lines) and any("step 2: --pyr-shield 2: the head's loss gives B''s pyramid no gradient" in x for x in run.lines), run.lines
+    joint, lf, hook, run, args = direct_one(T, tmp, one("n2", 50, []), tokens=False)
+    opt = torch.optim.AdamW(list(joint.head.parameters()), lr=1e-4)
+    for p in joint.head.parameters():
+        p.grad = torch.zeros_like(p)
+    hook.cur = dict(i=100, info={}, gb=None, logged=True, tokens=False)
+    hook(opt, (), {})
+    hook.cur = dict(i=100, info={}, gb=None, logged=True, tokens=True)
+    kills(lambda: hook(opt, (), {}), "not learning")
+    # the kill rules relative to steps 1 - 200 are off in this mode: the default mode kills this record (B's loss on the toy is far above 1.2 x its start mean of 1: `steps_by_hand`)
+    joint, lf, *_ = direct_one(T, tmp, one("k", 600, []))
+    joint.rec = dict(b=[1.0] * 399, h=[1.0] * 399, overflow=[], cov=[], nact=[])
+    lf(joint, cb)
+
+
+def e457_run(T, w, tmp, e271):
+    import torch
+    from lane_center.evaluation import lane_dump as DU
+    from lane_center.net.prep.errors import LaneError
+    from lane_center.training.train import qgates as QGt
+    cb = curve_batch(w, pixels=True)
+    rd = lambda n: [json.loads(x) for x in open(os.path.join(tmp, n, "log.jsonl"))]  # noqa: E731
+    seen, real_gate = [], QGt.gate
+
+    def fake_gate(model, phase, ref, n=150, prec_min=None, rec_min=None, log=print, workers=2, fit_n=300, pos="l1"):
+        """stage 0's gate as `gate_row` calls it: records the call, leaves the model in eval mode (as the real one does until it restores its mode) and draws from the torch RNG (its loader's seed)"""
+        seen.append(dict(model=model, phase=phase, ref=ref, n=n, autocast=torch.is_autocast_enabled("cpu")))
+        was = model.training
+        model.eval()
+        torch.rand(3)
+        model.train(was)
+        return dict(node_f1=0.5, node_prec_2m=0.6, node_rec_2m=0.7, e271_f1=0.9, **{"pass": True})
+    QGt.gate = fake_gate
+    try:
+        # the gate: the call, float32 in the trainer's autocast, the modes and the RNG put back, NaN where it cannot be read
+        joint, lf, hook, run, args = direct_one(T, tmp, one_cli(e271, "g", 3, ["--curve-weight", "1.0", "--node-pos", "none"]))
+        s0, h0 = torch.get_rng_state(), joint.head._step_py
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            row = T.gate_row(joint, args, run)
+        assert row == dict(gate_node_f1=0.5, gate_node_prec_2m=0.6, gate_node_rec_2m=0.7), row
+        assert len(seen) == 1 and seen[0]["model"] is joint.b and seen[0]["phase"] == 3 and seen[0]["ref"] == e271 and seen[0]["n"] == 150 and not seen[0]["autocast"], (len(seen), seen[0]["phase"], seen[0]["autocast"])
+        assert torch.equal(torch.get_rng_state(), s0) and joint.training and joint.b.nodes.training and not joint.b.training and joint.head._step_py == h0, "the gate puts the modes, the RNG and the head's step counter back"
+        QGt.gate = lambda *a, **k: {"pass": False, "why": "gate could not be read: x"}
+        assert all(math.isnan(v) for v in T.gate_row(joint, args, run).values()), "an unreadable gate gives NaN"
+        QGt.gate = fake_gate
+        seen.clear()
+        T.GATE_EVERY = 2                                                                         # steps 2 and 3 (the last): the gate rows in the step's info, not in step 1
+        try:
+            for i in (1, 2, 3):
+                info = lf(joint, cb)[1]
+                assert ("gate_node_f1" in info) == (i in (2, 3)) and (i == 1 or (info["gate_node_prec_2m"] == 0.6 and info["gate_node_rec_2m"] == 0.7)), (i, sorted(info))
+        finally:
+            T.GATE_EVERY = 1000
+        assert len(seen) == 2 and any("step 3: node gate on 150 VAL frames (B' after 2 updates)" in x for x in run.lines), (len(seen), run.lines[-3:])
+        # a run through `train`: the card's arm in miniature (the pixel loss, the ramp, the shield, the delivered steps); the groups, the loader's arguments, the log, the gate at the last step
+        seen.clear()
+        arm = ["--lr", "0.0005", "--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--token-ramp", "3", "--pyr-shield", "2", "--output-snap", "map", "--deliver-nms", "dir14"]
+        calls = []
+        params, lrs, j, kw = spy_groups(T, tmp, one_cli(e271, "e457_one", 4, arm), cb, calls, tokens=True)
+        assert len(seen) == 1 and calls[0][0][3] is None and calls[0][1].get("pixels") is True and calls[0][1].get("lines") is True, (len(seen), calls)
+        assert len(params) == 2 and [id(p) for p in params[0]["params"]] == [id(p) for p in list(j.head.parameters()) + j.node_params()] and [id(p) for p in params[1]["params"]] == [id(p) for p in j.pyr_params()], "head + node head, then the pyramid"
+        assert "lr_mult" not in params[0] and params[1].get("lr_mult") == 1.0 and all(len(x) == 2 and abs(x[1] - x[0]) < 1e-15 for x in lrs) and abs(lrs[0][0] - 5e-4) < 1e-15, lrs
+        rows = rd("e457_one")
+        assert [r["step"] for r in rows] == [4] and all(math.isfinite(rows[-1][k]) for k in ("total", "px", "px_centre", "px_lines", "px_events", "px_road", "head_w", "shield", "curve")), rows
+        assert (rows[-1]["head_w"], rows[-1]["shield"], rows[-1]["gate_node_f1"], rows[-1]["gate_node_prec_2m"], rows[-1]["gate_node_rec_2m"]) == (1.0, 0.0, 0.5, 0.6, 0.7), rows[-1]
+        tx = open(os.path.join(tmp, "e457_one", "train.log"), encoding="utf-8").read()
+        for text in ("jlive arm s4 + pyramid: head from a random init", "B' built as stage 0 builds it", "its pyramid from the E271 head", "E457 one run from the E271 grid head", "ramped over the first 3 steps", "shielded from the head's loss for the first 2 steps",
+                     "--pyr-shield 2: the head's loss gives B''s pyramid no gradient (norm 0)", "B''s node loss gives B''s pyramid a gradient of norm", "step 4: node gate on 150 VAL frames (B' after 3 updates)"):
+            assert text in tx, (text, tx[:2500])
+        # a run from the node head's init (no valid token in the first steps): the head's loss is 0, nothing is killed, model.pt is written
+        with Built(T, [cb]):
+            T.train(T.parse_args(one_cli(e271, "e457_nt", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--pyr-shield", "1"])), runs=tmp, ckpt_every=2)
+        last = rd("e457_nt")[-1]
+        assert last["step"] == 2 and last["head"] == 0.0 and last["n_valid"] == 0.0 and math.isfinite(last["total"]) and last["px"] > 0 and not os.path.exists(os.path.join(tmp, "e457_nt", "KILLED")) and os.path.exists(os.path.join(tmp, "e457_nt", "model.pt")), last
+        # model.pt: the one run's args (no base B', the start file named), the start file = B' as it started, only the pyramid and the node head moved, the evaluation's `check_b` accepts it (and refuses a frozen tensor that moved)
+        mk = torch.load(os.path.join(tmp, "e457_one", "model.pt"), weights_only=False)
+        sp = T.start_path(tmp, "e457_one")
+        start = torch.load(sp, weights_only=False)["b_state"]
+        a = mk["args"]
+        assert a["b_init"] == "e271" and "b_sha256" not in a and a["b_run"] is None and a["b_state_from"] == "e457_one/start" and a["b_state_sha256"] == BP.file_sha256(sp) and a["e271_sha256"] == BP.file_sha256(e271), a
+        assert mk["b_args"] == dict(width=16, soft_nms=SOFT) and {k.split(".")[0] for k in start if not torch.equal(start[k], mk["b_state"][k])} == {"pyr", "nodes"}, "only the pyramid and the node head moved from the start"
+        assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "e457_one", "model.pt"))[0].b.pyr is not None, "model.pt builds the network (B' of the toy's width, its state complete)"
+
+        def evaluator_accepts(ck):
+            try:
+                DU.check_b(dict(b_source=DU.b_shas(ck["b_state"])), ck, DU.cache_kw(ck["args"]), tmp)
+            except LaneError as e:
+                raise AssertionError(f"the evaluation's check_b refuses the run: {e}") from None
+        evaluator_accepts(mk)
+        moved = dict(mk["b_state"], **{next(k for k in start if k.startswith("links.")): mk["b_state"][next(k for k in start if k.startswith("links."))] + 1.0})
+        refuses(lambda: evaluator_accepts(dict(mk, b_state=moved)), "outside its node head and pyramid")
+        # the recipe: the same resumes, each option of E457 changed is another run; a start file that holds another start state is refused
+        cfg = json.load(open(os.path.join(tmp, "e457_one", "config.json")))["args"]
+        T.check_start(cfg, os.path.join(tmp, "e457_one"))
+        T.check_start(T.resolve(T.parse_args(one_cli(e271, "e457_one", 4, arm)), tmp), os.path.join(tmp, "e457_one"))
+        for k, v in dict(pyr_shield=0, token_ramp=0, pixel_weight=0.5, e271_sha256="0" * 64, b_init=None).items():
+            refuses(lambda: T.check_start(dict(cfg, **{k: v}), os.path.join(tmp, "e457_one")), "of another run")
+        refuses(lambda: T.start_file(tmp, dict(cfg, name="e457_one"), dict(start, **{k: start[k] + 1.0 for k in start if k.startswith("links.")}), mk["b_args"]), "is not the start state of this run")
+        # the resume: the run killed at its third step and started again is the run straight, bit for bit (its start file is read, not written again)
+        with Built(T, [cb], tokens=True):
+            real_make, n = T.make_loss, [0]
+
+            def flaky(run, joint, args, hook):
+                f = real_make(run, joint, args, hook)
+
+                def g(m, b):
+                    n[0] += 1
+                    if n[0] == 3:
+                        raise RuntimeError("killed")
+                    return f(m, b)
+                return g
+            T.make_loss = flaky
+            try:
+                try:
+                    T.train(T.parse_args(one_cli(e271, "e457_rs", 4, arm)), runs=tmp, ckpt_every=2)
+                    raise AssertionError("the run was not killed")
+                except RuntimeError as e:
+                    assert "killed" in str(e), e
+                held = os.path.getmtime(T.start_path(tmp, "e457_rs"))
+                T.make_loss = real_make
+                T.train(T.parse_args(one_cli(e271, "e457_rs", 4, arm)), runs=tmp, ckpt_every=2)
+            finally:
+                T.make_loss = real_make
+        mr = torch.load(os.path.join(tmp, "e457_rs", "model.pt"), weights_only=False)
+        for k in ("state", "b_state"):
+            assert all(torch.equal(mk[k][x], mr[k][x]) for x in mk[k]), f"the resumed one-run training is not the straight run ({k})"
+        assert mk["rec"] == mr["rec"] and os.path.getmtime(T.start_path(tmp, "e457_rs")) == held and json.load(open(os.path.join(tmp, "e457_rs", "status.json")))["resumed_at"] == [2]
+    finally:
+        QGt.gate = real_gate
+
+
 def selftest(train_path=TRAIN):
     import torch
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "2")))
@@ -1132,11 +1479,13 @@ def selftest(train_path=TRAIN):
         runs(T, w, tmp)
         pyr_arms(T, w, tmp)
         e456(T, w, tmp)
+        e457(T, w, tmp)
     print("jlive_train selftest ok", flush=True)
 
 
 def real_check(train_path=TRAIN):
     """the real data (needs the E365 cache and the lane GT store): `batches` checks that the B' run is the checkpoint of the cache (seed 0's B' accepted, seed 1's refused) and hands out the live loader's batches (x, table, token, row, targets)"""
+    import torch
     from lane_center.net.prep import lane_ptok_data as LP
     T = MU.module("jlive_train_real", train_path)
     try:
@@ -1149,7 +1498,15 @@ def real_check(train_path=TRAIN):
     refuses(lambda: T.batches(0, 2, 0, "runs/e292_a_s1", "e292_a"), "is not the checkpoint that the cache")
     b = next(iter(T.batches(0, 2, 0, "runs/e292_a_s0", "e292_a")))
     assert sorted(b) == ["row", "table", "targets", "token", "x"] and b["x"].shape == (2, 39, 200, 200) and len(b["table"]) == 2, sorted(b)
-    print("real check ok: the B' run is the cache's checkpoint, the live loader's batches")
+    # E457: no base B' (b_run None): no sha check, the loader still checks the cache's frames; `pixels` = the targets of stage 0's pixel loss, those of `QData` bit for bit (three frames), padded in a batch
+    from lane_center.net.prep import lane_gt_data as LD
+    bp = next(iter(T.batches(0, 2, 0, None, "e292_a", pixels=True)))
+    assert sorted(bp) == ["pixels", "row", "table", "targets", "token", "x"] and sorted(bp["pixels"]) == ["events1", "g05", "lines_dist", "lines_mask", "m05", "road2", "t05"] and bp["pixels"]["lines_mask"].shape == (2, 3, 200, 200), sorted(bp)
+    ds, qd = LLD.LiveData("train", 0, "e292_a", pixels=True), LD.QData("train", map_mode="error", pixels=True)
+    for i in (0, len(ds) // 2, len(ds) - 1):
+        want, got = qd[i], ds[i]
+        assert got["token"] == want["token"] and all(torch.equal(got["pix"][k], want[k]) for k in LD.PIXEL_KEYS), f"frame {i}: the live loader's pixel targets are not QData's"
+    print("real check ok: the B' run is the cache's checkpoint, the live loader's batches, its pixel targets = QData's")
 
 
 def one(args):

@@ -14,7 +14,7 @@ polygons are grown by `dilate` = 2 m (the owner: slightly enlarged; the GT itsel
 `map_sim.make_map` with its piece targets (`piece_map`: GT piece -> map pieces,
 `piece_road`).
 `collate` stacks the fixed arrays and pads the variable ones (links with -1, g05 with 1e4, the map to the largest K / T of the batch, with masks `kmask`,
-`tmask`). Run the self-test: python -P -m lane_center.net.prep.lane_gt_data
+`tmask`); the pixel targets are `pixel_item` (one frame) and `collate_pixels` (a batch), which the live loader's `pixels` (E457) uses too. Run the self-test: python -P -m lane_center.net.prep.lane_gt_data
 """
 import json
 import os
@@ -30,6 +30,15 @@ from lane_center.net.prep import frames as FR
 from lane_center.net.prep import qtargets as QT
 
 BOX = 48.0
+DILATE = 2.0                                                     # the intersection polygons of the pixel targets grow by this (m)
+PIXEL_KEYS = ("lines_mask", "lines_dist", "g05", "t05", "events1", "road2")
+
+
+def pixel_item(g, dilate=DILATE):
+    """the pixel-stage targets of a lane GT graph (`qraster.pixel_targets`) as the tensors of an item (QData and the live loader's `pixels`)"""
+    from lane_center.net.prep import qraster as QR
+    pix = QR.pixel_targets(g, dilate=dilate)
+    return {n: torch.from_numpy(np.asarray(pix[n])) for n in PIXEL_KEYS}
 
 
 # ------------------------------------------------------------------------------------------------ the fitted handle scales, once per GT
@@ -75,7 +84,7 @@ def build_scales(workers=6, log=print):
 
 
 class QData(torch.utils.data.Dataset):
-    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=2.0, map_seed=None, held=True):
+    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=DILATE, map_seed=None, held=True):
         """map_seed (map_mode train): None = the simulated map of an item from OS entropy; a number = the item is asked as (key, i) and its map is drawn from
         RandomState([map_seed, key, i]) (the stage-0 trainer: map_seed from the seed and the phase, key = the step), so a run and its resume see the same
         maps"""
@@ -120,17 +129,14 @@ class QData(torch.utils.data.Dataset):
                    piece_map=MS.piece_targets(g, mp), piece_road=MS.road_targets(g, mp), mp=mp, n_pieces=len(g["pieces"]))
         out.update({n: torch.from_numpy(v) for n, v in t.items()})
         if self.pixels:
-            from lane_center.net.prep import qraster as QR
-            pix = QR.pixel_targets(g, dilate=self.dilate)
-            out.update({n: torch.from_numpy(np.asarray(pix[n])) for n in ("lines_mask", "lines_dist", "g05", "t05", "events1", "road2")})
+            out.update(pixel_item(g, self.dilate))
         return out
 
 
-def collate(b):
+def collate_pixels(b):
+    """the pixel targets of the items `b` (`pixel_item`) as the batch holds them: lines_mask, lines_dist, events1, road2 stacked; g05 / t05 padded to the longest frame with 1e4 / 0, m05 = 1 on the real points"""
     B = len(b)
-    out = dict(row=torch.tensor([o["row"] for o in b]), k=torch.tensor([o["k"] for o in b]), token=[o["token"] for o in b])
-    for n in ("x", "exists", "flags", "offset", "dirv", "sstart", "piece", "uout", "uin"):
-        out[n] = torch.stack([o[n] for o in b])
+    out = {}
     for n in ("lines_mask", "lines_dist", "events1", "road2"):
         if n in b[0]:
             out[n] = torch.stack([o[n] for o in b])
@@ -141,6 +147,15 @@ def collate(b):
             n = len(o["g05"])
             g05[i, :n], t05[i, :n], m05[i, :n] = o["g05"], o["t05"], 1.0
         out.update(g05=g05, t05=t05, m05=m05)
+    return out
+
+
+def collate(b):
+    B = len(b)
+    out = dict(row=torch.tensor([o["row"] for o in b]), k=torch.tensor([o["k"] for o in b]), token=[o["token"] for o in b])
+    for n in ("x", "exists", "flags", "offset", "dirv", "sstart", "piece", "uout", "uin"):
+        out[n] = torch.stack([o[n] for o in b])
+    out.update(collate_pixels(b))
     L =max(1, max(len(o["lk"]) for o in b))
     lk, lkl, lks = -torch.ones(B, L, 4, dtype=torch.long), torch.zeros(B, L, dtype=torch.bool), torch.full((B, L, 2), float("nan"))
     for i, o in enumerate(b):

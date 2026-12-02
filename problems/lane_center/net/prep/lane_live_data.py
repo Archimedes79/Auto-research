@@ -14,6 +14,8 @@ the caller (the preprocessing does not import the model). A frame with more targ
 `LiveData(rcells=True)` (D200, the road-token loss): each item also carries the cell graph of its frame's road-level GT (`road_cells.cells_of_token`), `collate` adds `rcells`.
 `LiveData(maps='train')` (D172, the stage-2 option --assign-map): each item also carries a random map of its lane GT and what the assignment labels need
 (`map_store.map_item`); `collate` adds maps (the head's map tensors), map_ids and amap (the labels' data).
+`LiveData(pixels=True)` (E457, the one-run trainer's --pixel-weight): each item also carries the pixel-stage targets of its lane GT (`lane_gt_data.pixel_item`: the targets `QData` makes for stage 0, dilate 2 m); `collate` adds `pixels`, the dict of
+`lane_gt_data.collate_pixels` (lines_mask, lines_dist, g05, t05, m05, events1, road2: what `loss_qgraph.pixel_loss` reads).
 Tests: net/tests/test_lane_net.py"""
 import json
 import os
@@ -69,14 +71,15 @@ class LiveData(torch.utils.data.Dataset):
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
-    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False):
+    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, pixels=False):
         injected = td is not None
         if not injected:
             from lane_center.net.prep import lane_tok_data as LT
             td = LT.TokData(split, res=2.0, feats=True, tables=tables)
         assert maps in (None, "train") and (maps is None or tables), f"maps {maps!r}: None, or 'train' (a random map of the lane GT per item, with the GT tables)"
         assert not lines or tables, "lines (the GT centre lines of the curve loss) come with the GT tables"
-        self.td, self.split, self.seed, self.tables, self.maps, self.lines, self.rcells = td, split, int(seed), tables, maps, lines, bool(rcells)
+        assert not pixels or tables, "pixels (the pixel-stage targets of the lane GT) come with the GT tables"
+        self.td, self.split, self.seed, self.tables, self.maps, self.lines, self.rcells, self.pixels = td, split, int(seed), tables, maps, lines, bool(rcells), bool(pixels)
         self.rows, self.tokens = td.rows, td.tokens
         check_rows(split, self.rows)                                        # the TEST guard: VAL = data/splits.json['val'] exactly
         if cache_dir or not injected:
@@ -90,9 +93,12 @@ class LiveData(torch.utils.data.Dataset):
         out = dict(x=o["x"], token=o["token"], row=o["row"])
         if self.tables:
             out["table"] = {k: v for k, v in o.items() if k not in out}
-        if self.maps == "train" or self.lines:
+        if self.maps == "train" or self.lines or self.pixels:
             import GtGenerator
             g = GtGenerator.load_lane(o["token"])
+            if self.pixels:                                                 # E457: the pixel-stage targets, as `QData` makes them (stage 0's pixel loss)
+                from lane_center.net.prep import lane_gt_data as LD
+                out["pix"] = LD.pixel_item(g)
             if self.maps == "train":                                        # D172: a random map of the frame's lane GT (`map_sim` 'train' mode) and its labels' data
                 from lane_center.net.prep import map_sim as MS
                 out.update(MST.map_item(g, MS.make_map(g, "train", rng=np.random.RandomState(int(torch.randint(0, 2 ** 31 - 1, ()))))))
@@ -115,12 +121,15 @@ def collate(b):
         out["lines"] = [(o["g05"], o["t05"]) for o in b]
     if "rcell" in b[0]:                                                     # D200: the batched cell graphs (`road_cells.stack`)
         out["rcells"] = RC.stack([o["rcell"] for o in b])
+    if "pix" in b[0]:                                                       # E457: the pixel targets, padded as `lane_gt_data.collate`
+        from lane_center.net.prep import lane_gt_data as LD
+        out["pixels"] = LD.collate_pixels([o["pix"] for o in b])
     return out
 
 
-def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False):
+def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, pixels=False):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells)
+    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, pixels=pixels)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 

@@ -5,7 +5,7 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
 
 1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of before this rule parsed to
    (OLD: the champion's recipe did not move); every key of a block, set to another value, reaches the trainer's option of its name; `from_run`; the random
-   head of E456 (no head run, stage 1's cache).
+   head of E456 (no head run, stage 1's cache); the one run from the E271 grid head of E457 (no head run, no B' run, the E271 head's file, the refusals).
 2. keys: the keys of the blocks stage1 / stage2 and of every part of stage0 are exactly the options of their parsers, without what the run gives;
    the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; tokens.enabled points stage 1 at the run's cache.
 3. recipe: the trainers take the argv of the base config for the recipe of the trained run REF (`check_start`: the same recipe is resumed) and
@@ -36,8 +36,10 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                        lr=0.5, workers=1),
                   dict(train_nodes=0, live_inputs=0, token_nms="dir14", output_snap=None, deliver_nms=None, fork_loss="all", node_pos="lateral", assign_map=1,
                        curve_weight=0.5, assign_level="link", assign_detach=1, ctx="road", ctx_rounds=2, road_weight=0.5, ctx_lr_mult=0.5, ctx_init="p_s{seed}"),      # D200: the sketch's context
-                  dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0)]}      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
+                  dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0),      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
+                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5)]}      # E457: one run from the E271 grid head
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
+E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
 RUN_GIVES = ("name", "seed", "smoke")                                      # no setting of a card: the run's name and seed; the 20-step plumbing run
 STAGE0_GIVES = ("head", "resume_from")                                     # the chain of stage 0: the run's own E271 head and the part before
 
@@ -127,6 +129,35 @@ def test_random_head():
     assert (off["head_init"], off["ident"], off["none_weight"], off["node_lr_mult"], off["curve_ramp"], off["guard_ratio"]) == ("stage1", None, None, 1.0, 0, None), off
 
 
+def test_one_run():
+    """E457: stage2.b_init e271: stage 2 gets no `--head-run` and no `--b-run` (the one run builds B' itself), the stored cache's ident for the frames' order, the E271 head's file with the run's seed; the card's arm parses to its settings; every incompatible combination is refused
+    (from_run, a head run, a B' run, a start state, a head from stage 1, no E271 file, the E271 file or the pixel / ramp / shield options without b_init, a frozen pyramid or node head, a ramp or shield longer than the run, the run's own token cache); off: the trainer's defaults"""
+    cfg = with_block(cfg_of(), "stage2", **E457)
+    argv = LT.stage_args(cfg, "stage2")
+    assert "--head-run" not in argv and "--b-run" not in argv and argv[argv.index("--ident") + 1] == "e292_a" and argv[argv.index("--e271-from") + 1] == "runs/e271_a_s1/model.pt", argv
+    got = parsed(cfg, "stage2")
+    assert {k: got[k] for k in E457 if k != "e271_from"} == {k: v for k, v in E457.items() if k != "e271_from"} and got["e271_from"] == "runs/e271_a_s1/model.pt" and got["head_run"] is None and got["b_run"] is None, got
+    refused(lambda: LT.stage_args(dict(cfg, from_run="runs/E9.b_s1"), "stage2"), "starts from no stage 1")
+    refused(lambda: parsed(with_block(cfg, "stage2", head_run="h"), "stage2"), "takes no --head-run")
+    refused(lambda: parsed(with_block(cfg, "stage2", b_run="runs/b_s{seed}"), "stage2"), "takes no --head-run, --b-run")
+    refused(lambda: parsed(with_block(cfg, "stage2", b_state_from="c_s{seed}"), "stage2"), "takes no --head-run, --b-run, --b-state-from")
+    refused(lambda: parsed(with_block(cfg, "stage2", head_init=None, head_run="h", none_weight=None), "stage2"), "--b-init e271 needs --head-init random")
+    refused(lambda: parsed(with_block(cfg, "stage2", e271_from=None), "stage2"), "go together")
+    refused(lambda: parsed(with_block(cfg, "stage2", b_init=None), "stage2"), "go together")
+    for key, value in (("pixel_weight", 0.5), ("token_ramp", 7), ("pyr_shield", 7)):                  # each of the three needs the mode
+        refused(lambda: parsed(with_block(cfg, "stage2", b_init=None, e271_from=None, **{key: value}), "stage2"), "need --b-init e271")
+    refused(lambda: parsed(with_block(cfg, "stage2", train_pyr=0), "stage2"), "--train-pyr 1")
+    refused(lambda: parsed(with_block(cfg, "stage2", train_nodes=0, live_inputs=0), "stage2"), "--train-nodes 1")
+    refused(lambda: parsed(with_block(cfg, "stage2", token_ramp=20001), "stage2"), "not above --steps 20000")
+    refused(lambda: parsed(with_block(cfg, "stage2", pyr_shield=-1), "stage2"), "not negative")
+    refused(lambda: parsed(with_block(cfg, "stage2", pixel_weight=-1.0), "stage2"), "not negative")
+    refused(lambda: LT.stage_args(dict(cfg, tokens=dict(BASE["tokens"], enabled=1)), "stage2"), "tokens.enabled must be 0")
+    older = {k: v for k, v in BASE["stage2"].items() if k not in ("b_init", "e271_from", "pixel_weight", "token_ramp", "pyr_shield")}
+    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E457 (without its keys) reads as off"
+    off = parsed(cfg_of(), "stage2")
+    assert (off["b_init"], off["e271_from"], off["pixel_weight"], off["token_ramp"], off["pyr_shield"]) == (None, None, 0.0, 0, 0), off
+
+
 def test_keys():
     need = {"stage1": ["--name", "x"], "stage2": ["--name", "x", "--head-run", "h", "--train-nodes", "1"]}
     for stage, parse in PARSE.items():
@@ -151,6 +182,7 @@ def test_stage0_tokens():
     assert {k: got["e292"][k] for k in ("phases", "steps", "bs", "gate_phases", "gate_node_prec", "gate_node_rec", "soft_nms", "name", "seed")} == dict(
         phases=[3, 4, 5, 6, 9], steps=[3000, 2500, 1000, 750, 1000], bs=4, gate_phases=[3], gate_node_prec=0.75, gate_node_rec=0.5, soft_nms=["mnms", 1.75, 0.1],
         name="E1.a_s1/stage0/e292", seed=1)
+    assert JLT.B_ARGS == dict(width=got["e292"]["width"], soft_nms=got["e292"]["soft_nms"]), "the B' that the one-run trainer builds is the champion's B' of stage 0 (E292 a)"
     assert parsed(cfg, "stage1")["ident"] == "runs/E1.a_s1/tokens" and LT.tokens_b(cfg) == "runs/E1.a_s1/stage0"
     assert LT.tokens_b(dict(cfg, stage0=BASE["stage0"])) == "runs/e292_a_s1", "tokens without stage 0: the stored B' of stage 1's ident"
     for stage in ("stage0", "tokens"):                                                         # the base config: both off, the steps refuse
@@ -180,7 +212,8 @@ if __name__ == "__main__":
     test_argv()
     test_from_run()
     test_random_head()
+    test_one_run()
     test_keys()
     test_stage0_tokens()
-    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456; keys = options; stage 0 = the recipes of B', tokens; "
+    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457; keys = options; stage 0 = the recipes of B', tokens; "
           + ("the recipe of " + REF if test_recipe() else "NO recipe check"))
