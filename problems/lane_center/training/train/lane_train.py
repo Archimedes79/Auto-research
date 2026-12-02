@@ -24,7 +24,7 @@ run below the run root whose finished stage 1 this run starts from instead of tr
 starts from no stage 1: its head is a seeded random init (stage2.head_seed, else the run's seed) that learns on the live tokens, its --none-weight is the
 block's, its cache (--ident) the one stage 1 reads (`cache_ident`) unless the block names one; from_run is refused. With stage2.b_init "e271" (E457: one run from the E271 grid head
 `stage2.e271_from`, the pyramid and the node head trained with the head: b_init, e271_from, pixel_weight, token_ramp, pyr_shield, `jlive_train`) stage 2 is the whole training: no stage 0, no token
-cache of its own (tokens.enabled 0), no stage 1; it needs head_init "random", train_pyr 1 and no head_run / b_run / from_run. A stop request of the worker ends a stage only
+cache of its own (stage0.enabled and tokens.enabled 0), no stage 1; it needs head_init "random", train_pyr 1 and no head_run / b_run / from_run. A stop request of the worker ends a stage only
 through its exit (the trainers watch their own folder); a stage that is complete is not run again. Test: net/tests/test_lane_train.py"""
 import argparse
 import json
@@ -72,8 +72,9 @@ def stage_args(cfg, stage):
         if cfg["from_run"]:
             raise SystemExit(f"stage2.head_init random starts from no stage 1, from_run {cfg['from_run']} names one: set one of them")
         block["ident"] = block.get("ident") or cache_ident(cfg)
-        if block.get("b_init") and enabled(cfg, "tokens"):          # E457: the one run builds no stage 0 and no token cache of its own: the frames' order is the stored cache's
-            raise SystemExit("stage2.b_init e271 trains no stage 0 and makes no token cache: tokens.enabled must be 0 (the live loader reads the stored cache's frames.json for the frames' order)")
+        for part in ("stage0", "tokens"):                           # E457: the one run builds B' itself and makes no token cache of its own: the frames' order is the stored cache's
+            if block.get("b_init") and enabled(cfg, part):
+                raise SystemExit(f"stage2.b_init e271 trains no stage 0 and makes no token cache: {part}.enabled must be 0 (B' is built by the run itself; the live loader reads the stored cache's frames.json for the frames' order)")
     elif block["head_run"] is None:
         block["head_run"] = f"{source(cfg)}/stage1"
     elif cfg["from_run"]:

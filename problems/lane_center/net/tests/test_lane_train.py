@@ -131,7 +131,7 @@ def test_random_head():
 
 def test_one_run():
     """E457: stage2.b_init e271: stage 2 gets no `--head-run` and no `--b-run` (the one run builds B' itself), the stored cache's ident for the frames' order, the E271 head's file with the run's seed; the card's arm parses to its settings; every incompatible combination is refused
-    (from_run, a head run, a B' run, a start state, a head from stage 1, no E271 file, the E271 file or the pixel / ramp / shield options without b_init, a frozen pyramid or node head, a ramp or shield longer than the run, the run's own token cache); off: the trainer's defaults"""
+    (from_run, a head run, a B' run, a start state, a head from stage 1, no E271 file, the E271 file or the pixel / ramp / shield options without b_init, a frozen pyramid or node head, a ramp or shield longer than the run, --curve-ramp with --token-ramp, the run's own stage 0 or token cache); off: the trainer's defaults"""
     cfg = with_block(cfg_of(), "stage2", **E457)
     argv = LT.stage_args(cfg, "stage2")
     assert "--head-run" not in argv and "--b-run" not in argv and argv[argv.index("--ident") + 1] == "e292_a" and argv[argv.index("--e271-from") + 1] == "runs/e271_a_s1/model.pt", argv
@@ -152,6 +152,8 @@ def test_one_run():
     refused(lambda: parsed(with_block(cfg, "stage2", pyr_shield=-1), "stage2"), "not negative")
     refused(lambda: parsed(with_block(cfg, "stage2", pixel_weight=-1.0), "stage2"), "not negative")
     refused(lambda: LT.stage_args(dict(cfg, tokens=dict(BASE["tokens"], enabled=1)), "stage2"), "tokens.enabled must be 0")
+    refused(lambda: LT.stage_args(dict(cfg, stage0=dict(BASE["stage0"], enabled=1)), "stage2"), "stage0.enabled must be 0")
+    refused(lambda: parsed(with_block(cfg, "stage2", curve_ramp=7), "stage2"), "two ramps")
     older = {k: v for k, v in BASE["stage2"].items() if k not in ("b_init", "e271_from", "pixel_weight", "token_ramp", "pyr_shield")}
     assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E457 (without its keys) reads as off"
     off = parsed(cfg_of(), "stage2")

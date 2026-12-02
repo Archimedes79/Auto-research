@@ -60,8 +60,8 @@ MUTANTS = [
     ("the learning check is skipped", "            if not (math.isfinite(u) and u > 0) and cur.get(\"tokens\", True):", "            if False:"),
     ("a LabelOverflow step is not counted", "            m.rec[\"overflow\"].append(i)\n", "            pass\n"),
     ("a LabelOverflow step is trained", "            return torch.full((), float(\"nan\")), dict(", "            return 0.0 * sum(p.sum() for p in m.head.parameters()), dict("),
-    ("the overflow kill is off", "    if done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):\n", "    if False:\n"),
-    ("the overflow kill acts before step 100", "    if done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):\n", "    if n > OVERFLOW_MAX * (done - start):\n"),
+    ("the overflow kill is off", "    elif done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):\n", "    elif False:\n"),
+    ("the overflow kill acts before step 100", "    elif done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):\n", "    elif n > OVERFLOW_MAX * (done - start):\n"),
     ("the B-rise kill reads the whole curve", "_mean(b[-WIN:]) > B_RISE * _mean(b[:WIN])", "_mean(b) > B_RISE * _mean(b[:WIN])"),
     ("the B-rise kill acts in z", "    if b_rise and done > WIN and", "    if done > WIN and"),
     ("the B-rise kill acts where B''s loss is not in the loss (E393 n / e)", "    b_rise = tn and w > 0 ", "    b_rise = tn "),
@@ -150,7 +150,7 @@ MUTANTS = [
     ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\")\n", "          )\n"),
     ("--pixel-weight / --token-ramp / --pyr-shield without --b-init are accepted (E457)", "    assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield),", "    assert True,"),
     ("--b-init with a head of stage 1 is accepted (E457)", "    assert not a.b_init or (a.head_init == \"random\" and", "    assert not a.b_init or (True and"),
-    ("the E271 pyramid is not loaded (E457)", "        b.pyr.load_e271(p)\n", "        pass\n"),
+    ("the E271 pyramid is not loaded (E457)", "n_e271, want = b.pyr.load_e271(p), len(", "n_e271, want = len(LN.load_checkpoint(p)[\"state\"]) - 2, len("),
     ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(B_ARGS)", "        b_args, b = dict(B_ARGS)"),
     ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
     ("the start file holds a part of the start state (E457)", "torch.save(dict(b_state=start, b_args=b_args,", "torch.save(dict(b_state={k: v for k, v in start.items() if not k.startswith(\"pyr.\")}, b_args=b_args,"),
@@ -167,7 +167,7 @@ MUTANTS = [
     ("B''s node loss reads the detached pass in the shield (E457)", "        no_b = m.tokens(b[\"x\"], P=Pyr)[0] if shielded else no ", "        no_b = no "),
     ("the shield's zero gradient is not checked (E457)", "                    if n_p != 0.0:\n", "                    if False:\n"),
     ("the node loss's gradient on the pyramid is not checked (E457)", "                    if not (math.isfinite(n_b) and n_b > 0):\n", "                    if False:\n"),
-    ("the relative kill rules stay on in the one-run mode (E457)", "    if not relative:\n        return None\n", "    if False:\n        return None\n"),
+    ("the relative kill rules stay on in the one-run mode (E457)", "    if not relative:", "    if False:"),
     ("the step does not tell the verdict the one-run mode (E457)", "        why = verdict(m.rec, b_rise, not one, token_ramp)\n        if why:\n            raise Kill(why)\n        why = road_verdict", "        why = verdict(m.rec, b_rise)\n        if why:\n            raise Kill(why)\n        why = road_verdict"),
     ("the overflow steps count from step 0 in the one-run mode (E457)", "len([s for s in rec[\"overflow\"] if s > start])", "len(rec[\"overflow\"])"),
     ("the gate is not read (E457)", "        gate = gate_row(m, args, run) if one and (i % GATE_EVERY == 0 or i == steps) else {} ", "        gate = {} "),
@@ -176,6 +176,18 @@ MUTANTS = [
     ("the gate leaves the node head in eval mode (E457)", "    joint.train()\n    return {\"gate_\"", "    return {\"gate_\""),
     ("the gate moves the torch RNGs (E457)", "    with rng_kept(), torch.autocast(", "    with contextlib.nullcontext(), torch.autocast("),
     ("the gate runs in the trainer's autocast (E457)", "enabled=False):\n        res = QGt.gate(", "enabled=True):\n        res = QGt.gate("),
+    ("a LabelOverflow step is skipped in the one-run mode (E457)", "            if own:\n                return sum(own), loss_own\n", "            if False:\n                return sum(own), loss_own\n"),
+    ("a LabelOverflow step's B' loss is not recorded (E457)", "                m.rec[\"b\"][-1], m.rec[\"nact\"][-1] = float(loss_b), float(n_act)\n", "                pass\n"),
+    ("the overflow branch does not tell the verdict the one-run mode (E457)", "            why = verdict(m.rec, b_rise, not one, token_ramp)\n            if why:\n                raise Kill(why)\n            if own:", "            why = verdict(m.rec, b_rise)\n            if why:\n                raise Kill(why)\n            if own:"),
+    ("the overflow bound inside the ramp is the strict one (E457)", "    if done <= start:", "    if False:"),
+    ("the overflow bound inside the ramp is 200 % (E457)", "OVERFLOW_RAMP_MAX = 0.20 ", "OVERFLOW_RAMP_MAX = 2.0 "),
+    ("the no-token kill is off (E457)", "        if len(na) >= TOKENS_BY and not any(x > 0 for x in na[:TOKENS_BY]):\n", "        if False:\n"),
+    ("the no-token kill reads the whole record (E457)", "not any(x > 0 for x in na[:TOKENS_BY])", "not any(x > 0 for x in na)"),
+    ("the blow-up kill of B''s loss is off (E457)", "        if blow is not None and blow[0] > B_BLOW * blow[1]:\n", "        if False:\n"),
+    ("the blow-up kill takes the windows from step 200 (E457)", "    first = max(B_BLOW_FROM, WIN)\n", "    first = WIN\n"),
+    ("the blow-up kill is at 1.0 x (E457)", "B_BLOW, B_BLOW_FROM = 1.5, 400", "B_BLOW, B_BLOW_FROM = 1.0, 400"),
+    ("the E271 tensors are not counted (E457)", "        assert n_e271 == want,", "        assert True,"),
+    ("--curve-ramp with --token-ramp is accepted (E457)", "    assert not (a.b_init and a.curve_ramp and a.token_ramp),", "    assert True,"),
 ]
 
 
@@ -395,6 +407,21 @@ def rules(T):
     ov = list(range(1, 11))
     assert says(T.verdict(rec([1.0] * 400, ov=ov), True, False), "LabelOverflow") and T.verdict(rec([1.0] * 400, ov=ov), True, False, start=150) is None, "the overflow steps before the ramp's end do not count"
     assert says(T.verdict(rec([1.0] * 400, ov=[200, 201, 202]), True, False, start=150), "3 of the 250 steps") and T.verdict(rec([1.0] * 249, ov=[200, 201, 202]), True, False, start=150) is None, "judged 100 steps after the ramp's end"
+    # inside the ramp (done <= start) the bound is loose: 20 % of the steps since step 100, judged once 100 of them are done; after it 1 % of the steps since the ramp's end
+    ramp = lambda n_, ov_, s_=1000: T.verdict(rec([1.0] * n_, ov=ov_), True, False, start=s_)  # noqa: E731
+    assert ramp(400, range(101, 161)) is None and says(ramp(400, range(101, 162)), "inside the ramp") and ramp(400, range(101, 400, 10)) is None and says(T.verdict(rec([1.0] * 400, ov=range(101, 400, 10)), True, False), "LabelOverflow"), "inside the ramp: up to 20 % of 300 steps"
+    assert ramp(199, range(101, 150)) is None and says(ramp(200, range(101, 162)), "inside the ramp"), "inside the ramp: judged once 100 steps after step 100 are done"
+    assert says(ramp(1200, [1001, 1002, 1003]), "3 of the 200 steps hit LabelOverflow") and ramp(1200, list(range(101, 300)) + [1001, 1002]) is None, "after the ramp: 1 % of the steps since its end, the overflow steps inside it do not count"
+    # the two rules of the one-run mode that are not relative to steps 1 - 200: no active cell in the first TOKENS_BY steps; B's loss above 1.5 x its lowest 200-step mean since step 400
+    nan_ = float("nan")
+    assert says(T.verdict(cv([0.9] * 1000, [0.0] * 1000), True, False), "no valid token in 1000 steps") and says(T.verdict(cv([0.9] * 1001, [0.0] * 1000 + [3.0]), True, False), "no valid token in 1000 steps"), "no active cell in steps 1 - 1000"
+    assert T.verdict(cv([0.9] * 1000, [0.0] * 999 + [3.0]), True, False) is None and T.verdict(cv([0.9] * 999, [0.0] * 999), True, False) is None and says(T.verdict(cv([0.9] * 1000, [nan_] * 500 + [0.0] * 500), True, False), "no valid token"), "a token in step 1000 is enough; 999 steps are not judged; NaN steps have none"
+    assert T.verdict(cv([0.9] * 1000, [0.0] * 1000), True) is None, "not a rule of the default mode"
+    blow = lambda b_, rb=True: T.verdict(rec(b_), rb, False)  # noqa: E731
+    assert says(blow([10.0] * 400 + [5.0] * 200 + [8.0] * 200), "B''s node loss blew up") and blow([5.0] * 600 + [7.4] * 200) is None and blow([10.0] * 400 + [5.0] * 200 + [8.0] * 200, False) is None, "8 > 1.5 x 5 but 7.4 is not; not where B's loss is out of the loss"
+    assert blow([1.0] * 200 + [10.0] * 600) is None and blow([10.0] * 399) is None and says(blow([10.0] * 400 + [5.0] * 199 + [nan_] + [8.0] * 200), "blew up"), "windows end at step 400 or later (the low start does not count); NaN steps are left out"
+    assert T.b_blow([1.0] * 399) is None and T.b_blow([2.0] * 400) == (2.0, 2.0) and T.b_blow([4.0] * 200 + [1.0] * 200 + [3.0] * 200) == (3.0, 1.0), "b_blow on known windows"
+    assert T.verdict(rec([10.0] * 400 + [5.0] * 200 + [8.0] * 200), True) is None, "not a rule of the default mode"
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ one step by hand, the kills, the flags
@@ -1236,6 +1263,8 @@ def e457_start(T, w, tmp, e271, gh):
     refuses(lambda: T.parse_args(one(["--pixel-weight", "-1"])), "not negative")
     refuses(lambda: T.parse_args(one(["--token-ramp", "3"])), "not above --steps 2")
     refuses(lambda: T.parse_args(one(["--pyr-shield", "3"])), "not above --steps 2")
+    refuses(lambda: T.parse_args(one(["--curve-weight", "1", "--curve-ramp", "2", "--token-ramp", "2"])), "two ramps")
+    assert T.parse_args(one(["--curve-weight", "1", "--curve-ramp", "2"])).curve_ramp == 2 and T.parse_args(one(["--token-ramp", "2"])).token_ramp == 2, "one ramp of either kind is accepted"
     a1 = T.parse_args(one(["--pixel-weight", "1", "--token-ramp", "2", "--pyr-shield", "2"]))
     assert (a1.b_init, a1.pixel_weight, a1.token_ramp, a1.pyr_shield) == ("e271", 1.0, 2, 2), "a ramp and a shield as long as the run are accepted"
     off = T.parse_args(cli(w, "x", 1))
@@ -1254,6 +1283,13 @@ def e457_start(T, w, tmp, e271, gh):
     assert a["e271_sha256"] == BP.file_sha256(e271) and T.start_path(tmp, "x") == os.path.join(tmp, "x", "start", "model.pt")
     joint, b_args = T.build(a, tmp)
     assert b_args == dict(width=16, soft_nms=SOFT) and joint.head._step_py == 0 and joint.head.live_inputs, (b_args, joint.head._step_py)
+    assert joint.e271_tensors == len(gh.state_dict()) - 2, "every tensor of the E271 head but out.weight / out.bias gave the pyramid its start"
+    sd = gh.state_dict()
+    for what, bad in (("a tensor of another shape", dict(sd, **{"e1.0.weight": sd["e1.0.weight"][:-1]})), ("a tensor of another name", {("x" + k if k == "stem.0.weight" else k): v for k, v in sd.items()})):
+        path = os.path.join(tmp, "e271_bad", "model.pt")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        torch.save(dict(state=bad, args=dict(width=16)), path)
+        refuses(lambda: T.build(T.resolve(T.parse_args(one_cli(path, "x", 2)), tmp), tmp), "body tensors of the E271 head fit B''s pyramid")
     gs, ps, sb = gh.state_dict(), joint.b.pyr.state_dict(), joint.b.state_dict()
     body = [k for k in gs if k in ps and ps[k].shape == gs[k].shape]
     assert len(body) > 30 and all(torch.equal(ps[k], gs[k]) for k in body) and torch.equal(ps["centre1.weight"][:6], gs["out.weight"]) and torch.equal(ps["centre1.bias"][:6], gs["out.bias"]), "the pyramid starts as the E271 head"
@@ -1344,6 +1380,43 @@ def e457_loss(T, w, tmp, e271):
     hook(opt, (), {})
     hook.cur = dict(i=100, info={}, gb=None, logged=True, tokens=True)
     kills(lambda: hook(opt, (), {}), "not learning")
+    # a LabelOverflow step of the one-run mode trains B' on its own terms (the node loss and the pixel loss do not read the labels), leaves the head's terms out and is no kill where the relative rules would fire on the record
+    # (`verdict` is told the mode; PMAX -1: every frame is over the cap, also one without a target pair); with both of B''s weights 0 nothing is left to train and the step is skipped as before
+    pmax, LC.PMAX = LC.PMAX, -1
+    try:
+        joint, lf, hook, run, args = direct_one(T, tmp, one("o", 50, ["--pixel-weight", "1.0", "--token-ramp", "4"]))
+        ref = copy.deepcopy(joint)
+        no, tk = ref.tokens(cb["x"], P=ref.pyramid(cb["x"]))
+        want = float(LQG.node_loss(no, cb["targets"], pos="none")[0]) + float(LQG.pixel_loss(ref.pyramid(cb["x"]), cb["pixels"])[0])
+        joint.rec = dict(b=[1.0] * 399, h=[1.0] * 399, overflow=[], cov=[], nact=[])                       # the default rules would stop this record: B's loss far above 1.2 x its start mean
+        loss, info = lf(joint, cb)
+        assert math.isfinite(float(loss)) and loss.requires_grad and abs(float(loss) - want) <= 1e-5 * want and joint.rec["overflow"] == [400] and info["overflow"] == 1.0 and abs(info["b_loss"] + info["px"] - want) <= 1e-5 * want, (float(loss), want, info)
+        assert math.isfinite(joint.rec["b"][-1]) and joint.rec["b"][-1] == info["b_loss"] and joint.rec["nact"][-1] > 0 and math.isnan(joint.rec["h"][-1]) and any("the head's terms skipped, B''s own terms trained" in x for x in run.lines), (joint.rec["b"][-1], run.lines[-2:])
+        joint.zero_grad(set_to_none=True)
+        loss.backward()
+        assert T._norm([p.grad for p in joint.pyr_params()]) > 0 and T._norm([p.grad for p in joint.node_params()]) > 0 and all(p.grad is None for p in joint.head.parameters()), "B' is trained on an overflow step, the head is not"
+        joint, lf, *_ = direct_one(T, tmp, one("o2", 50, ["--b-weight", "0"]))
+        loss, info = lf(joint, cb)
+        assert math.isnan(float(loss)) and joint.rec["overflow"] == [1] and sorted(info) == ["overflow"], "nothing of B' is in the loss: the step is skipped"
+        joint, lf, *_ = direct_one(T, tmp, one("o3", 5000, ["--pixel-weight", "1.0", "--token-ramp", "4000"]))
+        joint.rec = dict(b=[1.0] * 299, h=[1.0] * 299, overflow=list(range(101, 131)), cov=[], nact=[])                  # 31 of the 200 steps since step 100 (15 %): the 1 % rule would stop it, the loose bound inside the ramp does not
+        lf(joint, cb)
+        joint, lf, *_ = direct_one(T, tmp, one("o4", 5000, ["--token-ramp", "4000"]))
+        joint.rec = dict(b=[1.0] * 399, h=[1.0] * 399, overflow=list(range(101, 300)), cov=[], nact=[])                  # inside the ramp 199 of 299 steps since step 100 (66 %): killed
+        kills(lambda: lf(joint, cb), "inside the ramp")
+    finally:
+        LC.PMAX = pmax
+    # the kills that do not compare with steps 1 - 200, through the step: no valid token in 1000 steps (a node head at its init, a record of 999 steps without an active cell); B's loss above 1.5 x its lowest 200-step mean
+    joint, lf, *_ = direct_one(T, tmp, one("t0", 2000, []), tokens=False)
+    joint.rec = dict(b=[1.0] * 999, h=[1.0] * 999, overflow=[], cov=[], nact=[0.0] * 999)
+    T.GATE_EVERY = 10 ** 9                                                                      # (step 1000 is a gate step: the gate is tested in e457_run, not read here)
+    try:
+        kills(lambda: lf(joint, cb), "the node head made no valid token in 1000 steps")
+    finally:
+        T.GATE_EVERY = 1000
+    joint, lf, *_ = direct_one(T, tmp, one("t1", 2000, []))
+    joint.rec = dict(b=[1.0] * 700, h=[1.0] * 700, overflow=[], cov=[], nact=[100.0] * 700)
+    kills(lambda: lf(joint, cb), "B''s node loss blew up")
     # the kill rules relative to steps 1 - 200 are off in this mode: the default mode kills this record (B's loss on the toy is far above 1.2 x its start mean of 1: `steps_by_hand`)
     joint, lf, *_ = direct_one(T, tmp, one("k", 600, []))
     joint.rec = dict(b=[1.0] * 399, h=[1.0] * 399, overflow=[], cov=[], nact=[])
@@ -1401,7 +1474,7 @@ def e457_run(T, w, tmp, e271):
         assert [r["step"] for r in rows] == [4] and all(math.isfinite(rows[-1][k]) for k in ("total", "px", "px_centre", "px_lines", "px_events", "px_road", "head_w", "shield", "curve")), rows
         assert (rows[-1]["head_w"], rows[-1]["shield"], rows[-1]["gate_node_f1"], rows[-1]["gate_node_prec_2m"], rows[-1]["gate_node_rec_2m"]) == (1.0, 0.0, 0.5, 0.6, 0.7), rows[-1]
         tx = open(os.path.join(tmp, "e457_one", "train.log"), encoding="utf-8").read()
-        for text in ("jlive arm s4 + pyramid: head from a random init", "B' built as stage 0 builds it", "its pyramid from the E271 head", "E457 one run from the E271 grid head", "ramped over the first 3 steps", "shielded from the head's loss for the first 2 steps",
+        for text in ("jlive arm s4 + pyramid: head from a random init", "B' built as stage 0 builds it", "its pyramid from the E271 head", " tensors, sha256 ", "E457 one run from the E271 grid head", "ramped over the first 3 steps", "shielded from the head's loss for the first 2 steps",
                      "--pyr-shield 2: the head's loss gives B''s pyramid no gradient (norm 0)", "B''s node loss gives B''s pyramid a gradient of norm", "step 4: node gate on 150 VAL frames (B' after 3 updates)"):
             assert text in tx, (text, tx[:2500])
         # a run from the node head's init (no valid token in the first steps): the head's loss is 0, nothing is killed, model.pt is written
@@ -1409,6 +1482,18 @@ def e457_run(T, w, tmp, e271):
             T.train(T.parse_args(one_cli(e271, "e457_nt", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--pyr-shield", "1"])), runs=tmp, ckpt_every=2)
         last = rd("e457_nt")[-1]
         assert last["step"] == 2 and last["head"] == 0.0 and last["n_valid"] == 0.0 and math.isfinite(last["total"]) and last["px"] > 0 and not os.path.exists(os.path.join(tmp, "e457_nt", "KILLED")) and os.path.exists(os.path.join(tmp, "e457_nt", "model.pt")), last
+        # every step a LabelOverflow (the pair cap -1: every frame is over it): B' trains on its own terms (the pyramid and the node head move), the head's tensors stay as they were, nothing is skipped or killed
+        pmax, LC.PMAX = LC.PMAX, -1
+        try:
+            with Built(T, [cb], tokens=True) as bt:
+                T.train(T.parse_args(one_cli(e271, "e457_ov", 4, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0"])), runs=tmp, ckpt_every=2)
+        finally:
+            LC.PMAX = pmax
+        mo = torch.load(os.path.join(tmp, "e457_ov", "model.pt"), weights_only=False)
+        so = torch.load(T.start_path(tmp, "e457_ov"), weights_only=False)["b_state"]
+        init = T.build(T.resolve(T.parse_args(one_cli(e271, "e457_ov", 4)), tmp), tmp)[0].head.state_dict()
+        assert mo["rec"]["overflow"] == [1, 2, 3, 4] and all(math.isfinite(x) for x in mo["rec"]["b"]) and not os.path.exists(os.path.join(tmp, "e457_ov", "KILLED")), mo["rec"]
+        assert {k.split(".")[0] for k in so if not torch.equal(so[k], mo["b_state"][k])} == {"pyr", "nodes"} and all(torch.equal(mo["state"][k], init[k]) for k in init if k != "step"), "B' moved on its own terms, the head did not"
         # model.pt: the one run's args (no base B', the start file named), the start file = B' as it started, only the pyramid and the node head moved, the evaluation's `check_b` accepts it (and refuses a frozen tensor that moved)
         mk = torch.load(os.path.join(tmp, "e457_one", "model.pt"), weights_only=False)
         sp = T.start_path(tmp, "e457_one")

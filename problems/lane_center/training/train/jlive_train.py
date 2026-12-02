@@ -79,9 +79,12 @@ B''s own losses train it, the node head gets both; from step N + 1 on one pass (
 Gate: every GATE_EVERY steps and at the last step B''s node gate of stage 0 (`qgates.gate`, phase 3: `gate_nodes` on GATE_N evenly spaced VAL frames, float32) is read and `gate_node_f1`, `gate_node_prec_2m`, `gate_node_rec_2m` ride in fit's row of that step (B' as it stands at the START of the step); the model's modes
 and the torch RNGs are put back (`gate_row`), so the training batches do not depend on it. A gate that cannot be read gives NaN (a kill rule on the metric fires on it).
 Kill rules of this mode (`verdict` with relative=False): the four rules RELATIVE to the mean over steps 1 - 200 (B''s node loss rise, the GT-node coverage, the active cells, the head's late loss) are OFF: a random node head and a ramp move those numbers on purpose. Kept: a non-finite loss (the pixel loss too);
-the LabelOverflow count, from step --token-ramp on only (judged 100 steps after it: while the ramp is low, the tokens of a not yet trained node head may overlap, and an overflow step is a skipped step, not a wrong one); `live` (the head's live_inputs; at the first step the head's loss reaches the node head);
-the pyramid at the first step: B''s node loss gives it a gradient > 0, and the head's loss gives it exactly 0 while --pyr-shield holds (else finite and > 0); the frozen-tensor check of the first update. A node head at its init makes no valid token (its existence starts at sigmoid(-4) = 0.018 against the bar `lane_tokcache.P_ACTIVE` 0.05), so the head's loss is an empty sum, a zero with a graph, until B''s own loss has lifted some cell: the head's first-step checks (above, and "the head's loss reaches the node head") and its update-norm rule ("not learning") wait for the first step whose batch holds a valid token (`tokens` in the hook's record). The card's own `kill` list (levels set from a seed-0 probe on the gate rows) is the kill rule of this mode.
+the LabelOverflow count, loosely inside the ramp (more than OVERFLOW_RAMP_MAX = 20 % of the steps since step 100, judged once 100 of them are done: the tokens of a not yet trained node head may overlap) and as before after it (1 % of the steps since the ramp's end, judged 100 steps after it); a LabelOverflow step does NOT skip the update here: B''s own terms (the node loss and the pixel loss do not read the labels) are computed and trained on it, only the head's terms are left out (else a high overflow rate would be a fixed point: the same state, a new batch, the same skip; only fit's `max_bad` would stop it, as a crash), and `rec["b"]` / `rec["nact"]` hold its B' numbers; `live` (the head's live_inputs; at the first step the head's loss reaches the node head);
+the pyramid at the first step: B''s node loss gives it a gradient > 0, and the head's loss gives it exactly 0 while --pyr-shield holds (else finite and > 0); the frozen-tensor check of the first update. A node head at its init makes no valid token (its existence starts at sigmoid(-4) = 0.018 against the bar `lane_tokcache.P_ACTIVE` 0.05), so the head's loss is an empty sum, a zero with a graph, until B''s own loss has lifted some cell: the head's first-step checks (above, and "the head's loss reaches the node head") and its update-norm rule ("not learning") wait for the first step whose batch holds a valid token (`tokens` in the hook's record). Two kills of the mode that are not relative to steps 1 - 200 (`verdict`, relative=False): no active cell at all in the first TOKENS_BY = 1000 steps ("the node head made no valid token"), and B''s node loss over the last 200 steps above B_BLOW = 1.5 x the lowest 200-step mean of the windows that end at step 400 or later (`b_blow`).
+The card's own `kill` list (levels set from a seed-0 probe on the gate rows) is the kill rule of this mode.
 The evaluation's `check_b` compares every tensor of B' that stays as built with a START state, named by args b_state_from / b_state_sha256: in this mode it is the run's own file <name>/start/model.pt (b_state = B' as it starts: the E271 pyramid, the seeded node head, the rest as built; `start_file`), written once, checked at a resume.
+Limits of this mode, to be read with its log: fit's loss-spike guard reads the TOTAL loss, the ramped head terms included, so a ramp can trip it (--guard-ratio is to be set and `rollbacks_at` of status.json read, as E456); a resume draws a new batch order (`resumed_at` flags it), the resume test (test_jlive_train) is state-exact only for the same batches; a gate row rides in the row that fit logs, so the gate row of a step that fit skips (a
+non-finite loss or gradient) is lost, the next one comes 1000 steps later; --curve-ramp and --token-ramp together are refused (two ramps on the curve loss multiply).
 """
 import argparse
 import collections
@@ -133,6 +136,9 @@ COV_DROP = 0.95             # kill (E393, every arm): the GT-node coverage of th
 NACT_RISE = 1.25            # kill (E393, every arm): the ACTIVE cells per frame (existence above lane_tokcache.P_ACTIVE on the whole 2 m map, before the top-K cut: uncapped; the valid tokens are this count capped at K, so they cannot show a blow-up past the budget) of the most recent WIN steps above NACT_RISE x its mean over steps 1 - WIN
 H_LATE, H_RISE = (1500, 2000), 1.10                 # kill: the head's loss over steps 1500 - 2000 above H_RISE x its start mean (every arm)
 OVERFLOW_MAX, OVERFLOW_FROM = 0.01, 100             # kill: more LabelOverflow steps than 1 % of the steps done, from step 100 on
+OVERFLOW_RAMP_MAX = 0.20                            # kill (E457): inside the ramp (`start` > 0) the bound is this share of the steps since step OVERFLOW_FROM, judged once OVERFLOW_FROM of them are done
+TOKENS_BY = 1000                                    # kill (E457): not one active cell (`rec["nact"]`) in the first TOKENS_BY steps: the node head made no valid token
+B_BLOW, B_BLOW_FROM = 1.5, 400                      # kill (E457): B''s node loss over the most recent WIN steps above B_BLOW x the lowest WIN-step mean of the windows that end at step B_BLOW_FROM or later
 SHARE_EVERY = 200           # s4: the update share every 200 steps (and at the last step)
 FRAMES_LOGGED = 5           # the frame tokens of the first 5 batches are logged (the pairing of the arms)
 R_BY, R_DROP, R_UP = 1500, 0.8, 1.5     # kill (D200, --road-weight > 0): the road loss over the WIN steps before step R_BY below R_DROP x its first-WIN mean (above R_UP x with --ctx-init: a pre-trained start must not blow up)
@@ -217,6 +223,7 @@ def parse_args(argv=None):
     assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield), "--pixel-weight, --token-ramp and --pyr-shield need --b-init e271"
     assert not a.b_init or (a.head_init == "random" and a.train_nodes and a.train_pyr and not (a.b_run or a.b_state_from or a.assign_map or a.ctx)), \
         "--b-init e271 needs --head-init random --train-nodes 1 --train-pyr 1 and takes no --head-run, --b-run, --b-state-from, --assign-map or --ctx (B' is built here, its link / map heads are not trained)"
+    assert not (a.b_init and a.curve_ramp and a.token_ramp), "--b-init e271: --curve-ramp and --token-ramp are two ramps on the curve loss (they multiply): give one"
     assert a.pixel_weight >= 0 and 0 <= a.token_ramp <= a.steps and 0 <= a.pyr_shield <= a.steps, f"--pixel-weight {a.pixel_weight} --token-ramp {a.token_ramp} --pyr-shield {a.pyr_shield}: not negative, the steps not above --steps {a.steps}"
     return a
 
@@ -327,7 +334,8 @@ def build(args, runs):
         assert BP.file_sha256(p) == args["e271_sha256"], f"{p} changed since the run was resolved"
         T.seed_all(args["seed"])
         b_args, b = dict(B_ARGS), LN.build_b(B_ARGS)
-        b.pyr.load_e271(p)
+        n_e271, want = b.pyr.load_e271(p), len(LN.load_checkpoint(p)["state"]) - 2             # (`load_e271` skips a tensor whose name or shape differs: all but the grid head's out.weight / out.bias must fit)
+        assert n_e271 == want, f"{p}: {n_e271} of the {want} body tensors of the E271 head fit B''s pyramid (width {B_ARGS['width']}): another width or another head"
     else:
         b_args = LN.load_checkpoint(os.path.join(_abs(args["b_run"]), "model.pt")).get("args") or {}
         b = LN.load_b(_abs(args["b_run"]))
@@ -340,6 +348,7 @@ def build(args, runs):
         assert ck["ctx_args"] == ctx.args, f"--ctx-init {args['ctx_init']}: its context module {ck['ctx_args']} is not this run's {ctx.args}"
         ctx.load_state_dict(ck["ctx_state"])
     joint = Joint(b, head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"), ctx=ctx)
+    joint.e271_tensors = n_e271 if args.get("b_init") else None                                  # E457: the tensors that the E271 head gave the pyramid (logged)
     if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
         joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())
     if args.get("b_state_from") and not args.get("b_init"):                                    # (E457: b_state_from names the run's own start file, made from this build, `start_file`)
@@ -456,15 +465,39 @@ def _norm(ts):
     return math.sqrt(sum(float(t.double().square().sum()) for t in ts if t is not None))
 
 
+def b_blow(b):
+    """E457: B''s node loss `b` (a NaN step left out of its window) -> (the mean over the last WIN steps, the lowest WIN-step mean of the windows that end at step B_BLOW_FROM or later), None before the first such window"""
+    x = np.asarray(b, float)
+    first = max(B_BLOW_FROM, WIN)
+    if len(x) < first:
+        return None
+    ok = ~np.isnan(x)
+    sums, counts = np.concatenate([[0.0], np.cumsum(np.where(ok, x, 0.0))]), np.concatenate([[0], np.cumsum(ok)])
+    end = np.arange(first, len(x) + 1)
+    n = counts[end] - counts[end - WIN]
+    mean = np.where(n > 0, (sums[end] - sums[end - WIN]) / np.maximum(n, 1), np.nan)
+    return None if np.isnan(mean).all() or np.isnan(mean[-1]) else (float(mean[-1]), float(np.nanmin(mean)))
+
+
 def verdict(rec, b_rise, relative=True, start=0):
     """the card's kill rules on the record of the steps done (`Joint.rec`) -> None or the reason (module docstring); `b_rise`: B''s node loss is in the loss (train_nodes and b_weight > 0), so its rise is a kill (otherwise only logged). E457 (the one-run mode): relative=False
-    leaves out the four rules that compare with the mean over steps 1 - 200 (a random node head and a ramp move those numbers on purpose); start = the step from which the overflow steps count (the ramp's end: the steps after it are judged by the rule as before)"""
+    leaves out the four rules that compare with the mean over steps 1 - 200 (a random node head and a ramp move those numbers on purpose) and adds the two rules that do not (no valid token in TOKENS_BY steps; B''s node loss above B_BLOW x its lowest WIN-step mean since step B_BLOW_FROM);
+    start = the ramp's end: the overflow steps inside it are judged loosely (OVERFLOW_RAMP_MAX of the steps since OVERFLOW_FROM), the steps after it by the rule as before, counted from there"""
     b, h, n = rec["b"], rec["h"], len([s for s in rec["overflow"] if s > start])
     cov, na = rec["cov"], rec["nact"]
     done = len(b)
-    if done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):
+    if done <= start:                                                                           # E457, inside the ramp: a loose bound from step OVERFLOW_FROM on (an overflow step still trains B')
+        m, since = len([s for s in rec["overflow"] if s > OVERFLOW_FROM]), done - OVERFLOW_FROM
+        if since >= OVERFLOW_FROM and m > OVERFLOW_RAMP_MAX * since:
+            return f"{m} of the {since} steps since step {OVERFLOW_FROM} hit LabelOverflow (more than {OVERFLOW_RAMP_MAX:.0%} of them, inside the ramp)"
+    elif done - start >= OVERFLOW_FROM and n > OVERFLOW_MAX * (done - start):
         return f"{n} of the {done - start} steps hit LabelOverflow (more than {OVERFLOW_MAX:.0%} of the steps)"
-    if not relative:
+    if not relative:                                                                            # E457: the rules of the one-run mode, none of them relative to steps 1 - WIN
+        if len(na) >= TOKENS_BY and not any(x > 0 for x in na[:TOKENS_BY]):
+            return f"the node head made no valid token in {TOKENS_BY} steps: no active cell (existence above {LC.P_ACTIVE}) in any of them"
+        blow = b_blow(b) if b_rise else None
+        if blow is not None and blow[0] > B_BLOW * blow[1]:
+            return f"B''s node loss blew up: its mean over the last {WIN} steps {blow[0]:.4f} > {B_BLOW} x the lowest {WIN}-step mean since step {B_BLOW_FROM} {blow[1]:.4f}"
         return None
     if b_rise and done > WIN and _mean(b[-WIN:]) > B_RISE * _mean(b[:WIN]):
         return f"B''s node loss rose: its mean over the last {WIN} steps {_mean(b[-WIN:]):.4f} > {B_RISE} x its mean over steps 1 - {WIN} {_mean(b[:WIN]):.4f} (B is being destroyed)"
@@ -652,6 +685,16 @@ def make_loss(run, joint, args, hook):
     one, pixel_w, token_ramp, shield_n = bool(args.get("b_init")), args.get("pixel_weight") or 0.0, args.get("token_ramp") or 0, args.get("pyr_shield") or 0       # E457 (module docstring): all off = the stage-2 step as before
     win, st = collections.deque(maxlen=LOG_EVERY), dict(last=None, checked=False, tokens=not one)    # win: the label numbers of the last 100 steps of the process; tokens: the head's loss has had a valid token (E457: not before)
 
+    def b_terms(no_b, Pyr, b):
+        """B''s own terms of the step, none of them reads the labels: the node loss (float32 outside the autocast, a graph only where B' trains) and, E457, stage 0's pixel loss on the pyramid output -> (loss_b, info_b, (loss_px, info_px) or None)"""
+        with torch.autocast(device_type=no_b["e"].device.type, enabled=False), torch.set_grad_enabled(tn):
+            loss_b, info_b = LQG.node_loss(no_b, b["targets"], pos=node_pos) if node_pos else LQG.node_loss(no_b, b["targets"])
+        assert loss_b.dtype == torch.float32, f"B''s node loss in {loss_b.dtype}, not float32"
+        if pixel_w > 0:
+            with torch.autocast(device_type=Pyr["centre1"].device.type, enabled=False):
+                return loss_b, info_b, LQG.pixel_loss(Pyr, b["pixels"])
+        return loss_b, info_b, None
+
     def loss_fn(m, b):
         i = len(m.rec["b"]) + 1                                                                 # this step, the skipped ones counted (= fit's step after it)
         if st["last"] is None and i > 1:
@@ -680,21 +723,28 @@ def make_loss(run, joint, args, hook):
             if road_w > 0:
                 m.rec["r"].append(float("nan"))
             m.rec["overflow"].append(i)
-            run.log(f"step {i}: LabelOverflow ({e}): skipped, {len(m.rec['overflow'])} so far")
+            own = loss_own = None
+            if one:                                                                             # E457: B''s own terms do not read the labels: the step still trains B' (a skipped step would be the same state and a new batch: a fixed point of a high overflow rate)
+                loss_b, info_b, px = b_terms(no_b, Pyr, b)
+                if not (math.isfinite(float(loss_b)) and (px is None or math.isfinite(float(px[0])))):
+                    raise Kill(f"step {i}: a loss is not finite (B''s node loss {float(loss_b)}" + ("" if px is None else f", the pixel loss {float(px[0])}") + ")")
+                m.rec["b"][-1], m.rec["nact"][-1] = float(loss_b), float(n_act)
+                own = ([w * loss_b] if b_rise else []) + ([pixel_w * px[0]] if px is not None else [])
+                loss_own = dict(overflow=float(len(m.rec["overflow"])), b_loss=float(loss_b), **({} if px is None else dict(px=float(px[0]))), **gate)
+            run.log(f"step {i}: LabelOverflow ({e}): " + ("the head's terms skipped, B''s own terms trained" if own else "skipped") + f", {len(m.rec['overflow'])} so far")
             why = verdict(m.rec, b_rise, not one, token_ramp)
             if why:
                 raise Kill(why)
+            if own:
+                return sum(own), loss_own
             return torch.full((), float("nan")), dict(overflow=float(len(m.rec["overflow"])))
         loss_h, info = base(Ran(m.head, out), lb)
-        with torch.autocast(device_type=no["e"].device.type, enabled=False), torch.set_grad_enabled(tn):
-            loss_b, info_b = LQG.node_loss(no_b, b["targets"], pos=node_pos) if node_pos else LQG.node_loss(no_b, b["targets"])
-        assert loss_b.dtype == torch.float32, f"B''s node loss in {loss_b.dtype}, not float32"
+        loss_b, info_b, px = b_terms(no_b, Pyr, b)
         if not (math.isfinite(float(loss_h)) and math.isfinite(float(loss_b))):
             raise Kill(f"step {i}: a loss is not finite (the head's {float(loss_h)}, B''s node loss {float(loss_b)})")
         loss = hw * loss_h + w * loss_b if b_rise else hw * loss_h                              # (b_weight 0: B''s loss stays out of the backward, a non-finite gradient there cannot reach the step)
         if pixel_w > 0:                                                                         # E457: stage 0's pixel loss on the pyramid output of the step, at full weight from step 1
-            with torch.autocast(device_type=Pyr["centre1"].device.type, enabled=False):
-                loss_px, info_px = LQG.pixel_loss(Pyr, b["pixels"])
+            loss_px, info_px = px
             if not math.isfinite(float(loss_px)):
                 raise Kill(f"step {i}: the pixel loss is not finite ({float(loss_px)})")
             loss = loss + pixel_w * loss_px
@@ -840,7 +890,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     n_par = lambda ps: sum(p.numel() for p in ps)  # noqa: E731
     start_head = (f"head from a random init (seed {args['head_seed']}, sha256 of its start state {state_sha256(joint.head.state_dict())[:12]}, head step {joint.head._step_py})" if a.head_init == "random"
                   else f"head {a.head_run} (sha256 {args['head_sha256'][:12]}, head step {joint.head._step_py})")
-    start_b = (f"B' built as stage 0 builds it ({B_ARGS}, seed {a.seed}), its pyramid from the E271 head {a.e271_from} (sha256 {args['e271_sha256'][:12]}), its node head at the seeded init, the rest as built and not trained, "
+    start_b = (f"B' built as stage 0 builds it ({B_ARGS}, seed {a.seed}), its pyramid from the E271 head {a.e271_from} ({joint.e271_tensors} tensors, sha256 {args['e271_sha256'][:12]}), its node head at the seeded init, the rest as built and not trained, "
                f"start state {args['b_state_from']} (sha256 {args['b_state_sha256'][:12]})" if a.b_init else f"B' {args['b_run']} (sha256 {args['b_sha256'][:12]})")
     run.log(f"jlive arm {arm(tn)}{' + pyramid' if a.train_pyr else ''}: {start_head}, {start_b}"
             + (f", its state from {a.b_state_from} (b_state, sha256 {args['b_state_sha256'][:12]})" if a.b_state_from else "") + f", live_inputs {joint.head.live_inputs}, train_nodes {a.train_nodes}, train_pyr {a.train_pyr}; "
