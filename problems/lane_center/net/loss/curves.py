@@ -16,13 +16,14 @@ With `sigma` (the sigma chain, PLAN_sigma_chain.md 6.1 - 6.3) the distance of a 
 sample is laplace_nll(r, b(s), beta) + alo + DIR_W (1 - cos), r = |lat| the distance across the line ONLY (R14: no pull along it), alo the plain distance beyond a
 line's end (not a lateral miss), and b(s) = sqrt((1 - s) b_i^2 + s b_j^2 + b_common^2) the scale interpolated between the fused scales of the link's two tokens plus
 a common-mode term (s the place along the curve, 0 at the source). With beta = 0.5 the gradient on a position is the one of the distance (the sign of the miss),
-whatever b is; b is trained towards |r|. `sigma` = dict(b=(B, K) the fused scales, common=() tensor, beta=float); it adds to info curve_nll (the mean of
+whatever b is; b is trained towards |r|. The b log b part of the NLL does not move mass between successors (review S2): the geometric part of a link's cost
+is weighted by its probability, the scale part by the same probability held fixed. `sigma` = dict(b=(B, K) the fused scales, common=() tensor, beta=float); it adds to info curve_nll (the mean of
 r / b + log b), curve_b (the mean b), curve_z (the mean r / b), link-mass weighted like curve_lat; `curve_lat` stays the mean distance d of D182.
 `anchor_loss` is the same NLL on a token's own position: it trains the scale only, never a position."""
 import torch
 import torch.nn.functional as F
 
-from lane_center.net.loss.laplace import laplace_nll
+from lane_center.net.loss.laplace import laplace_fit, laplace_nll, laplace_norm
 
 S, TOP, P_MIN = 8, 3, 1e-3                           # the samples of a curve, the successors measured per source and class (class 0 short, 1 long), their floor
 CAP, DIR_W, SLACK = 2.0, 0.5, 0.25
@@ -76,15 +77,16 @@ def lane_cost(pts, tan, G, TG):
 
 def nll_cost(pts, tan, G, TG, bs, beta):
     """the NLL form of `lane_cost` for L curves of s samples each: pts, tan (L s, 2), bs (L, s) the scale at the samples -> per curve, the mean over its samples of
-    (cost, d, nll, z): cost = laplace_nll(r, bs, beta) + alo (capped) + DIR_W (1 - cos) with r the distance across the line only, capped at CAP; d the distance of
-    `lane_cost` (info); nll = r / bs + log bs and z = r / bs without the weight (info, no gradient)"""
+    (cost, norm, d, nll, z): cost = laplace_fit(r, bs, beta) + alo (capped) + DIR_W (1 - cos) with r the distance across the line only, capped at CAP: what the curve
+    costs where it runs; norm = laplace_norm(bs, beta): the part of the NLL that holds the scale alone (cost + norm = laplace_nll + alo + the direction term); d the
+    distance of `lane_cost` (info); nll = r / bs + log bs and z = r / bs without the weight (info, no gradient)"""
     lat, alo, cos = lane_terms(pts, tan, G, TG)
     L, s = bs.shape
     d = torch.sqrt(lat * lat + alo * alo + 1e-8).clamp(max=CAP).view(L, s)
     r = torch.sqrt(lat * lat + 1e-8).clamp(max=CAP).view(L, s)
-    cost = laplace_nll(r, bs, beta) + alo.clamp(max=CAP).view(L, s) + DIR_W * (1 - cos.view(L, s))
+    cost = laplace_fit(r, bs, beta) + alo.clamp(max=CAP).view(L, s) + DIR_W * (1 - cos.view(L, s))
     z = r.detach() / bs.detach()
-    return cost.mean(1), d.mean(1), (z + bs.detach().log()).mean(1), z.mean(1)
+    return cost.mean(1), laplace_norm(bs, beta).mean(1), d.mean(1), (z + bs.detach().log()).mean(1), z.mean(1)
 
 
 def wmean(w, x):
@@ -116,21 +118,28 @@ def curve_loss(out, pos, dirv, lines, s=S, top=TOP, sigma=None):
         ab = torch.where((c_ == 1)[:, None], scale[f][i_, j_].float(), torch.full((len(c_), 2), THIRD, device=dev))
         pts, tan = hermite(pos[f][i_].float(), dirv[f][i_].float(), pos[f][j_].float(), dirv[f][j_].float(), ab[:, 0], ab[:, 1], ss)
         pts, tan = pts.reshape(-1, 2), tan.reshape(-1, 2)
-        stats = {}
+        stats, norm = {}, None
         if sigma is None:
             cost, d = lane_cost(pts, tan, G, TG)
             cost, d = cost.view(-1, s).mean(1), d.view(-1, s).mean(1)
         else:
             bi, bj = sigma["b"][f][i_].float(), sigma["b"][f][j_].float()               # the fused scales of the link's two ends
             bs = ((1 - ss)[None] * bi[:, None] ** 2 + ss[None] * bj[:, None] ** 2 + common ** 2).sqrt()     # (L, s)
-            cost, d, nll, z = nll_cost(pts, tan, G, TG, bs, sigma["beta"])
+            cost, norm, d, nll, z = nll_cost(pts, tan, G, TG, bs, sigma["beta"])
             stats = dict(curve_nll=nll, curve_b=bs.detach().mean(1), curve_z=z)
         src = c_ * K + i_                                                               # one row per source and class
         ws = torch.zeros(2 * K, device=dev).index_add(0, src, w)
         wc = torch.zeros(2 * K, device=dev).index_add(0, src, w * cost)
         has = ws > 0
         mass = ws.detach()[has]
-        num.append(((wc[has] / ws[has]) * mass).sum())                                  # the source's expected cost given that it links, weighted by its link mass
+        src_cost = wc[has] / ws[has]                                                    # the source's expected cost given that it links, weighted by its link mass below
+        if norm is not None:
+            # WIRING-NEUTRAL scale part (review S2): the b log b of the NLL is a property of the scale, not of where a link runs; with the link weight w on it a
+            # successor whose b lies near 0.37 (the minimum of b log b) would be favoured whatever the geometry. It enters with w DETACHED (and the detached
+            # link mass), so the scale keeps its gradient and the link probabilities get none from it
+            wn = torch.zeros(2 * K, device=dev).index_add(0, src, w.detach() * norm)
+            src_cost = src_cost + wn[has] / mass
+        num.append((src_cost * mass).sum())
         den.append(mass.sum())
         lat_num.append(wmean(w, d))
         for k, x in stats.items():

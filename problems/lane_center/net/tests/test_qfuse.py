@@ -9,8 +9,8 @@ the link of either direction, the slope term), every gate of the neighbour (link
 fuse among equal scales, the most certain neighbour is the parent, a sure token fuses nothing and is the parent of both neighbours, rounds propagate, against a loop
 reference on random frames, float64 gradcheck of the position and the scale on position, heading, scale and link, tokens permuted. curves: the D182 loss bit for
 bit without sigma (recorded numbers), the NLL form against a numpy reference (the scale interpolated from the two ends plus the common term, r across the line only,
-the distance beyond a line's end plain), the gradient on a position as D182's whatever b is, d / db = 1 - r / b. anchor: the value, the weights, the position
-detached.
+the distance beyond a line's end plain), the gradient on a position as D182's whatever b is, d / db = 1 - r / b, the b log b part gives the link probabilities
+no gradient (two successors of equal geometry and unequal scales: none; unequal geometry: it wires). anchor: the value, the weights, the position detached.
 """
 import math
 import os
@@ -68,11 +68,20 @@ def check_laplace(lp):
     y0 = lp.laplace_nll(r, b, 0.0)                                                        # beta 0: the plain NLL r / b + log b
     gr0, gb0 = torch.autograd.grad(y0, (r, b))
     assert abs(y0.item() - (2.0 + math.log(0.3))) < 1e-12 and abs(gr0.item() - 1 / 0.3) < 1e-9 and abs(gb0.item() - (0.3 - 0.6) / 0.09) < 1e-9, (y0.item(), gr0.item(), gb0.item())
+    # the two parts (the miss, the scale alone) add up to the NLL in value and in both gradients (the curve loss weights them differently)
+    for beta in (0.5, 0.25, 0.0):
+        whole = lp.laplace_nll(r, b, beta)
+        parts = lp.laplace_fit(r, b, beta) + lp.laplace_norm(b, beta)
+        assert abs(whole.item() - parts.item()) < 1e-12, (beta, whole.item(), parts.item())
+        assert all(abs(x.item() - y.item()) < 1e-12 for x, y in zip(torch.autograd.grad(whole, (r, b)), torch.autograd.grad(parts, (r, b)))), beta
+    assert abs(lp.laplace_norm(b, 0.5).item() - 0.3 * math.log(0.3)) < 1e-12 and abs(lp.laplace_fit(r, b, 0.5).item() - 0.6) < 1e-12      # b log b and r (beta 0.5)
 
 
-LAPLACE_MUTANTS = [("weight not detached", [("return b.detach() ** (2.0 * beta)", "return b ** (2.0 * beta)")]),
-                   ("exponent beta, not 2 beta", [("b.detach() ** (2.0 * beta)", "b.detach() ** beta")]),
-                   ("log b dropped", [("(r / b + b.log())", "(r / b)")])]
+LAPLACE_MUTANTS = [("weight not detached", [("return b.detach() ** (2.0 * beta) * (r / b + b.log())", "return b ** (2.0 * beta) * (r / b + b.log())")]),
+                   ("exponent beta, not 2 beta", [("return b.detach() ** (2.0 * beta) * (r / b + b.log())", "return b.detach() ** beta * (r / b + b.log())")]),
+                   ("log b dropped", [("(r / b + b.log())", "(r / b)")]),
+                   ("the norm part without its weight", [("return b.detach() ** (2.0 * beta) * b.log()", "return b.log()")]),
+                   ("the fit part not detached", [("return b.detach() ** (2.0 * beta) * (r / b)", "return b ** (2.0 * beta) * (r / b)")])]
 
 
 def test_laplace():
@@ -379,6 +388,34 @@ def test_curve_sigma():
     return kill(check_curve, LCV, CURVE_MUTANTS)
 
 
+def check_wiring(lcv):
+    """review S2: the b log b part of the NLL moves no mass between successors. Source 0 with two successors at the same place (the same curve, 0.2 across the line)
+    whose scales are 0.1 and 0.8: the geometry is equal, so the link probabilities get NO gradient (with the link weight on b log b the old loss gave
+    dL/dlogp = -/+ 0.0071 at p = 0.4 each: the successor whose scale lies nearer 0.37 was favoured); the scales still train; and the geometry still wires:
+    a successor 0.4 m further off the line gets the positive gradient, the nearer one the negative"""
+    pos, dirv = (POS6 + torch.tensor([0.2, 0.0]))[None], UP.expand(1, K6, 2).clone()
+    pos[0, 2] = pos[0, 1]                                                                # token 2 sits where token 1 sits
+    bt = torch.tensor([[0.3, 0.1, 0.8, 0.3, 0.3, 0.3]], requires_grad=True)
+    out = head_out({(0, 0): {1: 0.4, 2: 0.4}})
+    lcv.curve_loss(out, pos, dirv, LINES, sigma=dict(b=bt, common=torch.tensor(0.0), beta=0.5))[0].backward()
+    assert float(out["logp"].grad.abs().max()) < 1e-7, out["logp"].grad[0, 0, 0]
+    assert float(bt.grad[0, 1]) != 0.0 and float(bt.grad[0, 2]) != 0.0, bt.grad                # the scale gradient of the b log b part stays
+    pos[0, 2] = pos[0, 1] + torch.tensor([0.4, 0.0])
+    out = head_out({(0, 0): {1: 0.4, 2: 0.4}})
+    lcv.curve_loss(out, pos, dirv, LINES, sigma=dict(b=torch.full((1, K6), 0.3), common=torch.tensor(0.0), beta=0.5))[0].backward()
+    g = out["logp"].grad[0, 0, 0]
+    assert float(g[1]) < -1e-3 < 1e-3 < float(g[2]), g
+
+
+WIRING_MUTANTS = [("b log b carries the link weight", [("w.detach() * norm", "w * norm")]),
+                  ("the scale part divided by the link mass with a gradient", [("src_cost + wn[has] / mass", "src_cost + wn[has] / ws[has]")]),
+                  ("the scale part left in the link's cost", [("cost = laplace_fit(r, bs, beta) + alo.clamp", "cost = laplace_nll(r, bs, beta) + alo.clamp")])]
+
+
+def test_curve_wiring():
+    return kill(check_wiring, LCV, WIRING_MUTANTS)
+
+
 def d182_toy():
     """a seeded frame pair for the recorded numbers of the D182 loss: 2 frames of 10 tokens (the second with 2 padded), a bent lane, and a bent lane with a crossing one"""
     g = torch.Generator().manual_seed(3)
@@ -463,7 +500,7 @@ def test_anchor():
     return kill(check_anchor, LCV, ANCHOR_MUTANTS)
 
 
-TESTS = [test_laplace, test_fuse_pair, test_fuse_gates, test_fuse_parents, test_fuse_random, test_fuse_grad, test_curve_sigma, test_curve_d182, test_anchor]
+TESTS = [test_laplace, test_fuse_pair, test_fuse_gates, test_fuse_parents, test_fuse_random, test_fuse_grad, test_curve_sigma, test_curve_wiring, test_curve_d182, test_anchor]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]
     assert all(n in {t.__name__ for t in TESTS} for n in want), want
