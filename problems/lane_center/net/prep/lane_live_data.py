@@ -200,10 +200,7 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
 
 def head_inputs(tk):
     """the keys the token head reads (`jtoken.INPUTS`: GRAPH_KEYS + valid) of the live tokens `tk`, graph kept: the head's forward reads nothing else, so a trainer can queue `head(head_inputs(tk))` before the label step"""
-    b = {k: tk[k] for k in GRAPH_KEYS + ("valid",)}
-    if "rtok" in tk:                                                        # D200: the road tokens of a network with the context module (the head's block 15)
-        b["rtok"] = tk["rtok"]
-    return b
+    return {k: tk[k] for k in GRAPH_KEYS + ("valid",)}
 
 
 def live_batch(tk, tables, token, row, K, allowed=None, groups=False):

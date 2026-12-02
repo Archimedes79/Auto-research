@@ -75,7 +75,7 @@ def toy(seed=0, ctx=None, fuse=False, head_from=None, train_nodes=True):
 
 def lane_loss(net, x):
     no, tk = net.tokens(x)
-    out = net.head(LLD.head_inputs(tk))
+    out = net.head(LN.head_batch(tk))
     return no, tk, out, out["logp"].float().exp().mean() + out["types"].float().square().mean() + out["scale"].float().mean()
 
 
@@ -92,7 +92,7 @@ def _t_zero(mode, fuse):
         assert all(torch.equal(n0[k], n1[k]) for k in n0), f"{mode}: the node-stage outputs differ with the modules at 0"
         assert all(torch.equal(t0[k], t1[k]) for k in t0), f"{mode}: the tokens differ with the modules at 0"
         assert ("rtok" in t1) == (mode == "road") and ("road_cells" in n1) == (mode == "road")
-        o0, o1 = base.head(LLD.head_inputs(t0)), net.head(LLD.head_inputs(t1))
+        o0, o1 = base.head(LN.head_batch(t0)), net.head(LN.head_batch(t1))
         assert all(torch.equal(o0[k], o1[k]) for k in o0), f"{mode}: the head's output differs with the modules at 0"
     return net
 
@@ -134,7 +134,7 @@ def _t_inputs():
     net = toy(ctx=CX.Context(mode="road", c4=C4, c2=C2), fuse=True, head_from=toy().head).eval()
     with torch.no_grad():
         no, tk = net.tokens(x)
-        b = LLD.head_inputs(tk)
+        b = LN.head_batch(tk)
         assert sorted(b) == sorted(JK.INPUTS + ("rtok",)), sorted(b)
         full = dict(b, y=torch.ones(2, 64, 64), ytype=torch.ones(2, 64).long(), rcells=crossing_targets())      # GT keys beside the inputs: the forward must not read them
         o1, o2 = net.head(b), net.head(full)
@@ -332,7 +332,7 @@ def _t_hook():
     def step(j, opt, hook, i, logged, kind="lane", info=None):
         opt.zero_grad(set_to_none=True)
         no, tk = j.tokens(x)
-        out = j.head(LLD.head_inputs(tk))
+        out = j.head(LN.head_batch(tk))
         loss = out["logp"].float().exp().mean() + out["types"].float().square().mean() + out["scale"].float().mean() if kind == "lane" else tk["tok"].float().square().mean()
         loss.backward()
         hook.cur = dict(i=i, info={} if info is None else info, gb=None, logged=logged)

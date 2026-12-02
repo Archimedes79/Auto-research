@@ -640,7 +640,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         params = list(joint.head.parameters()) + joint.trainable()
     if a.ctx:                                                                                   # D200: the new modules in a group of their own (lr multiplier; their clip is the hook's)
         params = [dict(params=joint.head_params() + (joint.node_params() if a.train_pyr else joint.trainable())), dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult)] \
-            + ([dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)] if a.train_pyr else [])
+            + ([params[1]] if a.train_pyr else [])                                              # (the pyramid's group of the line above)
     tn = bool(a.train_nodes)
     n_par = lambda ps: sum(p.numel() for p in ps)  # noqa: E731
     run.log(f"jlive arm {arm(tn)}{' + pyramid' if a.train_pyr else ''}: head {a.head_run} (sha256 {args['head_sha256'][:12]}, head step {joint.head._step_py}), B' {args['b_run']} (sha256 {args['b_sha256'][:12]})"

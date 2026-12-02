@@ -141,6 +141,8 @@ def head_batch(tk, maps=None):
     """what the head reads of the live tokens `tk` (`lane_live_data.head_inputs`) and, for a head with `amap` (D172), the map tensors of the frames on the tokens'
     device (`map_store.batch_maps`; None: no map)"""
     b = LLD.head_inputs(tk)
+    if "rtok" in tk:                                                        # D200: the road tokens of a network with the context module: the head's block 15 reads them
+        b["rtok"] = tk["rtok"]
     if maps is not None:
         b.update({k: maps[k].to(tk["pos"].device, non_blocking=True) for k in JK.AMAP_INPUTS})
     return b
