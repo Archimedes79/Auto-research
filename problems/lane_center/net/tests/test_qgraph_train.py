@@ -27,7 +27,8 @@ CPU (forced: CUDA_VISIBLE_DEVICES is emptied before torch is imported), a small 
 8. the part e293 (PLAN_sigma_chain.md 6.5): phase 10 through the trainer's wiring (`phase_params`, `phase_loss`); the options and their refusals, the old recipes
    that still resume (`test_args`); lane_train's rules for the part, each with a mutant (`test_e293_rules`: off in the base config, `e292_from` replaces the parts
    before it, its `--resume-from`); and a run of the part from a finished B' with `e271_from` and `e292_from` (`test_e293`: only e293 trains, the old tensors of
-   the pyramid are the B''s, the pixel scale moved, the checkpoint loads strictly into `build_b(pix_sigma=True)`)."""
+   the pyramid are the B''s, the pixel scale moved, the checkpoint loads strictly into `build_b(pix_sigma=True)`); `--resume-from` loads every tensor of the model but
+   the two of the pixel scale that the file lacks, and `build` refuses a checkpoint with a dropped or reshaped tensor (`test_resume_keys`, and in `test_e293`)."""
 import argparse
 import hashlib
 import itertools
@@ -188,6 +189,41 @@ def test_args():
                                                                  ("gt_table=None, pix_sigma=0,", "gt_table=None,")))
     print("e293 options: the defaults are the old recipes (an old recipe.json resumes), phase 10 without the pixel scale or its NLL weight and the pixel scale with the "
           "grid head are refused, each of the three keys in the recipe; 4 mutants fail")
+
+
+def resume_keys(qt):
+    """review S3, `resume_tensors` (the tensors that --resume-from loads): a B' file of before into a model with the pixel scale leaves out exactly the two tensors of
+    the addition; a file with the addition loads it; a model without it loads every tensor; a model tensor that is missing from the file or has another shape
+    (also one of the addition) is refused, with and without the pixel scale (the old code loaded the rest and trained on a partly random B')"""
+    mk = lambda ps: LN.build_b(dict(width=16, soft_nms=["mnms", 1.75, 0.1], pix_sigma=ps)).state_dict()  # noqa: E731
+    old, new = mk(False), mk(True)
+    assert set(new) - set(old) == set(qt.PIX_KEYS) == {"pyr.logb1.weight", "pyr.logb1.bias"}
+    fit = qt.resume_tensors(new, old, "old")
+    assert set(fit) == set(old) and set(new) - set(fit) == set(qt.PIX_KEYS)
+    assert set(qt.resume_tensors(old, old, "old")) == set(old) and set(qt.resume_tensors(new, new, "new")) == set(new)
+    assert set(qt.resume_tensors(old, new, "new")) == set(old), "a model without the pixel scale loads a file that has it (the extra tensors stay out)"
+    pyr, links = (next(k for k in sorted(old) if k.startswith(p)) for p in ("pyr.", "links."))
+
+    def refused(own, sd, key):
+        try:
+            qt.resume_tensors(own, sd, "drift.pt")
+        except LaneError as e:
+            assert key in str(e), (key, e)
+            return
+        raise RuntimeError(f"a checkpoint without / with another shape of {key} was accepted")
+    for own, file in ((old, old), (new, old), (new, new)):
+        for key in (pyr, links):
+            refused(own, {k: v for k, v in file.items() if k != key}, key)                               # a tensor dropped
+            refused(own, dict(file, **{key: file[key].reshape(-1)[:-1]}), key)                           # a tensor of another shape
+    refused(new, dict(old, **{qt.PIX_KEYS[0]: new[qt.PIX_KEYS[0]].reshape(-1)}), qt.PIX_KEYS[0])    # the addition of another shape
+
+
+def test_resume_keys():
+    resume_keys(QT)
+    killed("no check", resume_keys, mutated(QT.__file__, ("    if left:\n", "    if False:\n")))
+    killed("the addition may be missing whatever it is", resume_keys, mutated(QT.__file__, ("- {k for k in PIX_KEYS if k not in sd}", "- set(PIX_KEYS)")))
+    killed("the addition is never missing", resume_keys, mutated(QT.__file__, ("- {k for k in PIX_KEYS if k not in sd}", "- set()")))
+    print("resume keys: a B' of before leaves out the two tensors of the pixel scale and nothing else; a dropped or reshaped tensor is refused; 3 mutants fail")
 
 
 def test_pos(grid, b, gb, qb):
@@ -564,8 +600,26 @@ def test_e293(tmp, base_run):
         assert "another recipe" in str(e), e
     else:
         raise RuntimeError("a finished part with another pix_sigma was accepted")
+    # review S3, through the trainer's own `build`: the finished B' (the old file) resumes into the model with the pixel scale and leaves out exactly its two tensors;
+    # the same file with a tensor dropped or reshaped is refused
+    argv = ["--name", "x", "--phases", "3", "--width", "16", "--soft-nms-mnms", "1.75", "0.1", "--head", "runs/E1.s0_s0/stage0/e271/model.pt", "--pix-sigma", "1"]
+    good = os.path.join(base_run, "model.pt")
+    model, what = QT.build(QT.parse_args(argv + ["--resume-from", good]))
+    assert what.endswith("(not loaded: ['pyr.logb1.bias', 'pyr.logb1.weight'])"), what
+    base = LN.load_checkpoint(good)
+    key = next(k for k in sorted(base["state"]) if k.startswith("menc."))
+    for how, drift in (("dropped", {k: v for k, v in base["state"].items() if k != key}), ("reshaped", dict(base["state"], **{key: base["state"][key].reshape(-1)[:-1]}))):
+        bad = os.path.join(tmp, f"drift_{how}.pt")
+        torch.save(dict(base, state=drift), bad)
+        try:
+            QT.build(QT.parse_args(argv + ["--resume-from", bad]))
+        except LaneError as e:
+            assert key in str(e) and "--resume-from" in str(e), e
+        else:
+            raise RuntimeError(f"a resume checkpoint with a {how} tensor was accepted")
     print("e293: refused without e271_from / without phases / without a finished B'; only the part ran, from the B' of e292_from; the stored pyramid is unchanged, "
-          "the pixel scale moved, the checkpoint loads strictly with it; another pix_sigma is another recipe")
+          "the pixel scale moved, the checkpoint loads strictly with it; another pix_sigma is another recipe; build refuses a resume checkpoint with a dropped or "
+          "reshaped tensor")
 
 
 def test_resume(tmp, head):
@@ -695,6 +749,7 @@ def test_preempted(tmp):
 if __name__ == "__main__":
     test_phases()
     test_args()
+    test_resume_keys()
     test_e293_rules()
     test_labels()
     test_order()

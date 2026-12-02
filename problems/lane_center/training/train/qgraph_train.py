@@ -14,7 +14,7 @@ E271 a (`--phases 1 --steps 4000 --bs 8`) -> E273 p (phases 2 - 7,
 `configs/base.json` stage0; the part e293 (the sigma chain's pyramid: `--resume-from runs/e292_a_s<S>/model.pt --pix-sigma 1 --phases 10 3 4 5 6 9`,
 off while its `phases` are empty) comes after them. `--soft-nms-mnms R SIGMA` puts the Matrix-NMS layer (`qmnms.py`) after the node head; it travels with the
 checkpoint as args['soft_nms'] = ['mnms', R, sigma] (`qgraph.from_args`), as does args['pix_sigma']. `--resume-from` loads the tensors of an
-earlier model.pt whose shapes fit (the addition of a stored model starts as it is made: a scale of 0.3 m).
+earlier model.pt: every tensor of the model must be in it with its shape (`resume_tensors`), but the pixel scale of a stored model, which starts as it is made (a scale of 0.3 m).
 Folders: <name>/p<k> per phase (the run-directory contract of `trainer.fit`: config.json, log.jsonl, ckpt.pt every 500 steps (phase 1: 400), model.pt, .done);
 <name>/model.pt (state + args + steps: the format of runs/e292_a_s<S>, which `lane_net.load_b` reads) and <name>/.done after the last phase.
 The step's folder (`step_dir`: the step of the research worker, by hand <name>): its CONTROL file stops the stage (`trainkit.control`: the checkpoint of the
@@ -73,7 +73,7 @@ def parse_args(argv=None):
     ap.add_argument("--head", default=None,
                     help="the E271 grid head (model.pt) the pyramid starts from and the gates of phases 2 and 3 compare with (default "
                          "runs/e271_a_s<seed>/model.pt)")
-    ap.add_argument("--resume-from", default=None, dest="resume_from", help="a model.pt of an earlier part to start from (its tensors whose shapes fit)")
+    ap.add_argument("--resume-from", default=None, dest="resume_from", help="a model.pt of an earlier part to start from (every tensor of the model must be in it, but the pixel scale's two: `resume_tensors`)")
     ap.add_argument("--soft-nms-mnms", type=float, nargs=2, default=None, dest="soft_nms_mnms", metavar=("RADIUS", "SIGMA"),
                     help="the Matrix-NMS layer after the node head (E292)")
     ap.add_argument("--gate-phases", type=int, nargs="*", default=None, dest="gate_phases",
@@ -166,8 +166,23 @@ def check_start(args, folder):
             raise LaneError(f"{folder} holds another recipe ({old}): use another --name")
 
 
+PIX_KEYS = ("pyr.logb1.weight", "pyr.logb1.bias")      # the pyramid's addition of --pix-sigma 1 (net/model/pyramid.py): the one thing a B' file of before may lack
+
+
+def resume_tensors(own, sd, source):
+    """the tensors of the checkpoint `sd` that --resume-from loads into a model whose state is `own`: those of the same name and shape. A model tensor that stays
+    out is refused (review S3: a key or shape drift would train thousands of steps on a partly random B'), except the pixel scale's PIX_KEYS that the file does
+    not have: they keep the start they were made with (a model without --pix-sigma has no PIX_KEYS, so every one of its tensors must load)"""
+    fit = {k: v for k, v in sd.items() if k in own and own[k].shape == v.shape}
+    left = set(own) - set(fit) - {k for k in PIX_KEYS if k not in sd}
+    if left:
+        raise LaneError(f"--resume-from {source}: {len(left)} tensors of the model are not in the checkpoint or have another shape ({sorted(left)[:6]}); only "
+                        f"{list(PIX_KEYS)} (with --pix-sigma 1) may be missing")
+    return fit
+
+
 def build(a):
-    """the network of the part: the E271 grid head (phase 1) or B' (its pyramid from the E271 head, then the tensors of --resume-from whose shapes fit; the
+    """the network of the part: the E271 grid head (phase 1) or B' (its pyramid from the E271 head, then the tensors of --resume-from, `resume_tensors`; the
     --pix-sigma conv that the file does not have keeps the start it was made with)"""
     T.seed_all(a.seed)
     if a.phases == [1]:
@@ -176,10 +191,10 @@ def build(a):
     n = model.pyr.load_e271(BP.resolve(a.head))
     what = f"B' (width {a.width}, Matrix-NMS {a.soft_nms}, pix_sigma {a.pix_sigma}), pyramid from the E271 head {a.head} ({n} tensors)"
     if a.resume_from:
-        sd, own = LN.load_checkpoint(BP.resolve(a.resume_from))["state"], model.state_dict()
-        fit = {k: v for k, v in sd.items() if k in own and own[k].shape == v.shape}
+        own = model.state_dict()
+        fit = resume_tensors(own, LN.load_checkpoint(BP.resolve(a.resume_from))["state"], a.resume_from)
         model.load_state_dict(fit, strict=False)
-        what += f", {len(fit)} of {len(own)} tensors from {a.resume_from} (not loaded: {sorted(set(own) - set(fit))[:6]})"
+        what += f", {len(fit)} of {len(own)} tensors from {a.resume_from} (not loaded: {sorted(set(own) - set(fit))})"
     return model, what
 
 
