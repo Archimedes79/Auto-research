@@ -72,4 +72,28 @@ None at an adoption of a shorter schedule except the base config's `stage1.steps
   both seeds; the wall time depends on the pairing (a stage 2 beside a stage 1 ran at twice its alone step time in E447).
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-02 08:36 (`research judge lane_center E455 --write`, records commit 81c0188c). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes: the judge warns that a scene
+bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `s1full`. All six runs finished; no ROLLBACK in any `train.log`; every run's `stage1/config.json`
+holds the arm's step count and the cache `e292_a`, and its stage 2 starts from the run's own stage 1 (`head_run` = `<run>/stage1`).
+
+**Verdicts: `s1half` TIE, `s1third` CUT, `champ` TIE (reference only).** This is the card's screening of a shortcut (stage 1 on the stored cache); it is an impression of what a shorter chain costs, not a design claim.
+
+| arm (stage 1 steps) | pooled topo F1 | gain over `s1full` | interval | seed 0 / seed 1 gain | guards |
+|---|---|---|---|---|---|
+| `s1full` (12000) | 0.7049 | | | 0.7023 / 0.7074 (spread 0.0051) | |
+| `s1half` (6000) | 0.6988 | -0.0061 | [-0.0118, +0.0002] | -0.0045 / -0.0076 | none broken |
+| `s1third` (4000) | 0.6881 | -0.0168 | [-0.0257, -0.0067] | -0.0145 / -0.0191 | `lanes_found` 0.7163 -> 0.7035 (-0.0128 > 0.01) broken |
+| `champ` (E450.champ, head e373_cb) | 0.7048 | -0.0001 | [-0.0008, +0.0006] | -0.0001 / -0.0002 | none |
+
+- Prediction (the card's `s1half` -0.003 (-0.010 .. +0.005), `s1third` -0.006 (-0.015 .. +0.003)): `s1half` hit (-0.0061), `s1third` refuted (-0.0168, below the range).
+- The owner's reading rule ("a TIE whose paired interval's lower end lies above -0.010 and no broken guard"): **`s1half` does not pass**: its lower end is -0.0118, and on seed 1 alone the interval lies below 0 ([-0.0125, -0.0021]). A half stage 1 costs about 0.006 topo F1, six tenths of the band, with no guard broken; whether that is acceptable for a quick screen is the owner's call, for the final network it is not shown to be free. `s1third` is a CUT and not adopted.
+- Guards, `s1half` against `s1full` (pooled): junction F1 0.3127 -> 0.3098, F1@1.0 0.8554 -> 0.8531, lanes found 0.7163 -> 0.7117, duplicates 0.0640 -> 0.0584, vertices per 100 m 17.45 -> 17.75. `s1third`: junction F1 0.3127 -> 0.3030 (-0.0096), F1@1.0 0.8554 -> 0.8487, duplicates 0.0640 -> 0.0576, vertices 17.45 -> 17.70.
+- Validity: `s1full` repeats the champion within 0.0002 on both seeds (0.70230 / 0.70744 against 0.70224 / 0.70724), the control's seeds are within 0.0051. This is a repeat from the stored B' and the stored cache (stage 1 and stage 2 trained again), not from scratch. The stage-1 head is **not** bit-equal to the stored `e373_cb` (sha256 96638d6b5805 against afac6285ac0e on seed 0, 91233251e1ab against 2fac7c61aa74 on seed 1), so stage 1 is not bit-deterministic on this machine, yet the score repeats within 0.0002.
+- Loss at the end of stage 1 (total): `s1full` 0.363 / 0.376, `s1half` 0.409 / 0.438, `s1third` 0.447 / 0.441 (seeds 0 / 1): the shorter schedule ends at a clearly higher loss; the gap is what stage 2 does not repair.
+- Own-lane reading (D202, `ego_diag.py` copied to scratch, 873 frames with a start): precision at 30 m falls with the shorter stage 1 on both seeds (`s1full` 0.786 / 0.783, `s1half` 0.780 / 0.771, `s1third` 0.768 / 0.761) and false forks per frame rise (0.285 / 0.359 -> 0.324 / 0.424 -> 0.337 / 0.412); recall at 30 m does not fall (0.786 / 0.824 -> 0.791 / 0.844 -> 0.794 / 0.812). Forks complete is noisy (seed 0: 0.805, 0.695, 0.810; seed 1: 0.747, 0.787, 0.707). The reading agrees with the topo F1: the shorter head draws a few more wrong links, it does not lose lanes until `s1third`.
+- Time (stage 1 wall minutes, first to last log row, the machine shared with other jobs: 0.21 - 0.25 s a step instead of the card's 0.15 alone): 12000 steps 47.1 / 42.6 min, 6000 steps 22.1 / 20.3 min, 4000 steps 12.4 / 15.4 min (seeds 0 / 1). Stage 2 cannot be read from these runs: 0.35 to 0.86 s a step with the load of other chats' jobs (the champion's alone rate is 0.33 s).
+
+What was learned: halving stage 1 saves about 22 - 25 min a run under this load and costs 0.006 topo F1 and a little precision; a third costs 0.017 and a lanes-found guard. So the
+time that stage 1 takes is not free to give back, and the answer for the one-network goal (D204, "from scratch in one run") is not a shorter stage 1 but removing it: E456 trains the head from a random start together with the node head and its loss.
+
+What follows: nothing is adopted and the champion does not change. Later cards keep the full 12000 steps of stage 1 where they use the stored chain. A third seed is not run (the `s1half` verdict is TIE by the band; the card's INCONCLUSIVE rule does not apply). E456 is started and waits for GPU memory (E453 holds the GPU).
