@@ -3,6 +3,7 @@
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
         [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--fork-loss all] [--node-pos lateral|none] [--assign-map 1]
         [--curve-weight 1.0] [--assign-level link] [--assign-detach 1]
+        [--tok-sigma 1 [--fuse 1 --fuse-window 3.0 --fuse-thr 0.3 --fuse-rounds 1] [--nll 1] [--nll-beta 0.5] [--anchor-weight 0.3]]
 
 The options of the last lines (all off by default): --curve-weight W (D177): + W x the curve loss (`curves`: every link's curve between two tokens lies on
 the GT lane centre and runs in its direction; each item carries its GT centre lines); with --node-pos none B''s node loss has no position term, so the
@@ -15,7 +16,13 @@ live labels split by successor: `lane_live_data.successor_groups`); without it a
 close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto the pixel map
 (`qsnap.PRESETS`; no loss reads it); --deliver-nms: the model delivers WITH the named close-token step (its args `token_nms`), the training runs without
 it (the champion's recipe, D167); not together with --token-nms; --assign-detach 1 (D184, with --assign-map 1): the assignment reads the tokens
-detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own.
+detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own. The sigma chain (PLAN_sigma_chain.md, the last line of the usage: each option
+off by default, the run is then the champion's): --tok-sigma 1: the head gives every token a scale across its lane line (`jtoken` `sigma`, `out["btok"]`, 0.3 m at the start; with `pix_sigma` in B''s args the pixel scale at the
+token is an input too: `sigma_pix`, derived in `resolve`); --fuse 1: after the head the tokens' positions are fused to the more certain neighbour along the short links (`LaneNet.fused`, `qfuse.fuse`: window, link threshold,
+rounds), the curve loss reads the fused positions, the labels / nn_min / the assignment the unfused tokens; --nll 1: the curve loss measures a sample by the Laplace NLL across the GT line with the scale of the curve
+(`curves.curve_loss` sigma=) in place of the distance; --anchor-weight W: + W x `curves.anchor_loss` (each kept token's lateral miss against its own scale: the scale trains, the position does not). Logged: btok_mean,
+btok_lo / btok_hi (the kept tokens at a bound), bhit (their sum), fuse_share (the kept tokens with a parent), anchor, anchor_z, curve_nll, curve_b, curve_z. The kill `sigma pinned`: from step 500 the mean of `bhit` over
+the last 200 steps above 0.5.
 
 Arms (card section 0): z = `--train-nodes 0` (B' frozen, the head's loss only), s4 = `--train-nodes 1` (B''s node head trains on the head's loss + b_weight x its own node loss `loss_qgraph.node_loss`; the head keeps the graph of its inputs: `--live-inputs 0`
 with `--train-nodes 1`, E372's control arm b, is refused: the tag v1 has it). `--seed` = B''s seed (the default `--b-run` runs/e292_a_s<S>, the frame order of the E365 cache; the head run must be of the same seed), `--head-seed` = the data order (default: the head run's).
@@ -66,16 +73,19 @@ from lane_center.net.loss import curves as LCV
 from lane_center.net.loss import loss_jtoken as LJ
 from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.prep import map_store as MST
+from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
 from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
-          "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach", "gt_splits", "gt_table")
+          "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach", "gt_splits", "gt_table",
+          "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
-                       assign_detach=0, gt_splits="joint", gt_table=None)
+                       assign_detach=0, gt_splits="joint", gt_table=None,
+                       tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0)       # the sigma chain's keys (off)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -84,6 +94,8 @@ B_RISE = 1.2                # kill: B''s node loss of the most recent WIN steps 
 COV_DROP = 0.95             # kill (E393, every arm): the GT-node coverage of the most recent WIN steps below COV_DROP x its mean over steps 1 - WIN
 NACT_RISE = 1.25            # kill (E393, every arm): the ACTIVE cells per frame (existence above lane_tokcache.P_ACTIVE on the whole 2 m map, before the top-K cut: uncapped; the valid tokens are this count capped at K, so they cannot show a blow-up past the budget) of the most recent WIN steps above NACT_RISE x its mean over steps 1 - WIN
 H_LATE, H_RISE = (1500, 2000), 1.10                 # kill: the head's loss over steps 1500 - 2000 above H_RISE x its start mean (every arm)
+BHIT_FROM, BHIT_MAX = 500, 0.5                      # kill (the sigma chain): from step 500 the mean of `bhit` over the last WIN steps above BHIT_MAX (a scale at a bound for more than half of the kept tokens)
+BHIT_BANDS = (1.1, 0.97)                            # `bhit`: a scale below 1.1 x the lower bound or above 0.97 x the upper bound counts as at a bound
 OVERFLOW_MAX, OVERFLOW_FROM = 0.01, 100             # kill: more LabelOverflow steps than 1 % of the steps done, from step 100 on
 SHARE_EVERY = 200           # s4: the update share every 200 steps (and at the last step)
 FRAMES_LOGGED = 5           # the frame tokens of the first 5 batches are logged (the pairing of the arms)
@@ -128,6 +140,16 @@ def parse_args(argv=None):
     ap.add_argument("--deliver-nms", default=None, choices=sorted(QTH.PRESETS), dest="deliver_nms", help="the model delivers WITH the named close-token step (qthin.PRESETS); the training runs without it")
     ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits", help="D188: the GT's splits and merges at the map's joint (as stored) or where two branches are 0.5 m apart ('parting', `lane_parting.parted`): the labels and the centre lines")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table", help="D198: the refined training table (`lane_table`) for a run on the stored lane GT (the parted GT has it always)")
+    ap.add_argument("--tok-sigma", type=int, choices=(0, 1), default=0, dest="tok_sigma", help="the sigma chain (PLAN_sigma_chain.md): 1 = the head gives every token a scale across its lane line (`jtoken` sigma head, 0.3 m at the start); "
+                    "reads the pixel scale at the token too when B''s pyramid has one")
+    ap.add_argument("--fuse", type=int, choices=(0, 1), default=0, help="the sigma chain: 1 = the delivered positions are fused to the more certain neighbour along the short links (`qfuse.fuse`); needs --tok-sigma 1")
+    ap.add_argument("--fuse-window", type=float, default=3.0, dest="fuse_window", help="--fuse: the neighbours within this distance in m")
+    ap.add_argument("--fuse-thr", type=float, default=0.3, dest="fuse_thr", help="--fuse: the neighbours whose short-link probability is at least this")
+    ap.add_argument("--fuse-rounds", type=int, default=1, dest="fuse_rounds", help="--fuse: the rounds of the fusion (a round fuses the previous round's values)")
+    ap.add_argument("--nll", type=int, choices=(0, 1), default=0, help="the sigma chain: 1 = the curve loss measures each sample by the Laplace NLL across the GT line with the scale of the curve (`curves.curve_loss` sigma=) in place of the distance; "
+                    "needs --tok-sigma 1 and --curve-weight > 0")
+    ap.add_argument("--nll-beta", type=float, default=0.5, dest="nll_beta", help="the beta of the beta-NLL (`laplace.laplace_nll`) of the curve NLL and the token anchor")
+    ap.add_argument("--anchor-weight", type=float, default=0.0, dest="anchor_weight", help="the sigma chain: + this x the token anchor (`curves.anchor_loss`: the Laplace NLL of each token's lateral miss against its scale; trains the scale only); needs --tok-sigma 1")
     a = ap.parse_args(argv)
     assert a.assign_map or not a.assign_detach, "--assign-detach 1 needs --assign-map 1"
     assert not (a.token_nms and a.deliver_nms), "--token-nms trains with the step, --deliver-nms only delivers with it: give one"
@@ -137,6 +159,10 @@ def parse_args(argv=None):
     assert a.live_inputs or not a.train_nodes, "--live-inputs 0 with --train-nodes 1 (E372's control arm b: B''s node head on its own loss only) no longer exists (the tag v1 keeps it)"
     assert not a.train_pyr or a.train_nodes, "--train-pyr 1 needs --train-nodes 1 (the pyramid learns from the head's loss through the node head)"
     assert a.pyr_lr_mult > 0 and (a.train_pyr or a.pyr_lr_mult == 1.0), f"--pyr-lr-mult {a.pyr_lr_mult}: > 0, and only with --train-pyr 1"
+    assert a.tok_sigma or not (a.fuse or a.nll or a.anchor_weight), "--fuse, --nll and --anchor-weight need --tok-sigma 1 (the scale they use)"
+    assert not a.nll or a.curve_weight > 0, "--nll replaces the distance of the curve loss: it needs --curve-weight > 0"
+    assert a.fuse_window > 0 and 0 <= a.fuse_thr < 1 and a.fuse_rounds >= 1, f"--fuse-window {a.fuse_window} > 0, --fuse-thr {a.fuse_thr} in [0, 1), --fuse-rounds {a.fuse_rounds} >= 1"
+    assert a.nll_beta >= 0 and a.anchor_weight >= 0, f"--nll-beta {a.nll_beta} --anchor-weight {a.anchor_weight}: not negative"
     return a
 
 
@@ -161,6 +187,8 @@ def resolve(a, runs):
         s_sha = BP.file_sha256(p)
     steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None,      # the settings the model keeps
                  deliver_nms=QTH.PRESETS[a.deliver_nms] if a.deliver_nms else None)
+    if a.tok_sigma:                                                                             # the sigma chain: the head reads the pixel scale at the token when B''s pyramid has one (stored, not an option)
+        steps["sigma_pix"] = int(bool((LN.load_checkpoint(os.path.join(_abs(b_run), "model.pt")).get("args") or {}).get("pix_sigma")))
     return dict(dict(vars(a), **steps), ident=h.get("ident") or "e292_a",
                 none_weight=LN.ARCH_DEFAULTS["none_weight"] if h.get("none_weight") is None else h["none_weight"],          # (a key stored as None means the default, as `lane_net.build_head` reads it)
                 head_seed=a.head_seed if a.head_seed is not None else (h["seed"] if h.get("head_seed") is None else h["head_seed"]),
@@ -185,9 +213,9 @@ class Joint(LN.LaneNet):
     E393: cov / nact: the GT-node coverage (GT nodes with a token / GT nodes of the batch, NaN without GT) and the active cells per frame (existence above P_ACTIVE, before the top-K cut) of every step done, NaN on a skipped one) rides in the
     checkpoint as extra state, so that a resume and a roll-back keep the rules right"""
 
-    def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None):
-        super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap)
-        self.rec = dict(b=[], h=[], overflow=[], cov=[], nact=[])
+    def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None, chain=None):
+        super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap, chain=chain)
+        self.rec = dict(b=[], h=[], overflow=[], cov=[], nact=[])                             # a run with a token scale also records `bhit` (the share of kept tokens whose scale sits at a bound), from its first step
 
     def get_extra_state(self):
         return {k: list(v) for k, v in self.rec.items()}
@@ -201,11 +229,12 @@ def build(args, runs):
     head = LN.build_head(args)
     state = LN.load_checkpoint(os.path.join(runs, args["head_run"], "model.pt"))["state"]
     new = [k for k in head.state_dict() if k not in state]                                      # --assign-map: the new parts of the head keep their start
-    fresh = lambda k: args.get("assign_map") and k.startswith(("amap_enc.", "amap_asg."))      # noqa: E731
+    fresh = lambda k: (args.get("assign_map") and k.startswith(("amap_enc.", "amap_asg."))) or (args.get("tok_sigma") and k.startswith(("sigma_head.", "sigma_common")))  # noqa: E731
     assert all(fresh(k) for k in new), f"the head run {args['head_run']} lacks {new[:4]}"
     head.load_state_dict(dict({k: head.state_dict()[k] for k in new}, **state))
     b_args = LN.load_checkpoint(os.path.join(_abs(args["b_run"]), "model.pt")).get("args") or {}
-    joint = Joint(LN.load_b(_abs(args["b_run"])), head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"))
+    joint = Joint(LN.load_b(_abs(args["b_run"])), head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"),
+                  chain=LN.chain_of(args))
     if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
         joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())
     if args.get("b_state_from"):
@@ -272,7 +301,23 @@ def verdict(rec, b_rise):
     lo, hi = H_LATE
     if done >= hi and _mean(h[lo - 1:hi]) > H_RISE * _mean(h[:WIN]):
         return f"the head's loss over steps {lo} - {hi} {_mean(h[lo - 1:hi]):.4f} > {H_RISE} x its mean over steps 1 - {WIN} {_mean(h[:WIN]):.4f}"
+    bh = rec.get("bhit") or []                                                                  # the sigma chain's record (a run without a token scale holds none)
+    if len(bh) >= BHIT_FROM and _mean(bh[-WIN:]) > BHIT_MAX:
+        return f"sigma pinned: the share of the kept tokens whose scale sits at a bound, its mean over the last {WIN} steps {_mean(bh[-WIN:]):.3f} > {BHIT_MAX} (from step {BHIT_FROM}): the scale collapsed or inflated"
     return None
+
+
+def sigma_stats(out, fz):
+    """the sigma chain's numbers of one step on the KEPT tokens (valid, p_none < 0.5) -> btok_mean (the head's scale in m), btok_lo / btok_hi (the share whose scale
+    lies below BHIT_BANDS[0] x the lower bound / above BHIT_BANDS[1] x the upper one), bhit = lo + hi (the share at a bound: the kill `sigma pinned`), fuse_share (the share
+    that has a parent in the fusion); 0 without a kept token"""
+    with torch.no_grad():
+        keep = out["valid"] & (out["types"].float().softmax(-1)[..., 0] < 0.5)
+        raw = out["btok"].float()
+        lo, hi = BHIT_BANDS[0] * QF.SIG_LO, BHIT_BANDS[1] * QF.SIG_HI
+        parts = torch.stack([(raw * keep).sum(), ((raw < lo) & keep).sum().float(), ((raw > hi) & keep).sum().float(), ((fz["parent"] >= 0) & keep).sum().float()]) / keep.sum().clamp_min(1)
+    mean, lo_share, hi_share, fused = parts.tolist()
+    return dict(btok_mean=mean, btok_lo=lo_share, btok_hi=hi_share, bhit=lo_share + hi_share, fuse_share=fused)
 
 
 def nn_min(pos, valid):
@@ -389,6 +434,7 @@ def make_loss(run, joint, args, hook):
     """the loss of one step (module docstring) with the kill rules and the log; the head's loss and its log lines (first loss, clock, peak memory) are `jtoken_train.make_loss`'s"""
     fork, node_pos, amap = args.get("fork_loss") or "any", args.get("node_pos"), bool(args.get("assign_map"))
     curve_w, alevel = args.get("curve_weight") or 0.0, args.get("assign_level") or "node"
+    nll, nll_beta, anchor_w = bool(args.get("nll")), args.get("nll_beta", 0.5), args.get("anchor_weight") or 0.0         # the sigma chain's losses (off)
     base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork)
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
     b_rise = tn and w > 0                                                                       # B''s node loss is in the loss: its rise is a kill (E393 n / e: logged only)
@@ -406,6 +452,7 @@ def make_loss(run, joint, args, hook):
             raise Kill(f"the head's live_inputs is {m.head.live_inputs}, arm {arm(tn)} needs {live}")
         no, tk = m.tokens(b["x"])
         out = m.head(LN.head_batch(tk, b["maps"] if amap else None))                            # queued before the labels
+        fz = m.fused(tk, out)                                                                   # the sigma chain: the fused positions and scales (None: no scale head); the labels and the assignment read the unfused tokens
         n_act = (no["e"].detach().float().flatten(1).sigmoid() > LC.P_ACTIVE).sum(1).float().mean()     # the active cells per frame before the top-K cut (read back after the label step's sync)
         if i <= FRAMES_LOGGED:
             run.log(f"step {i} frames {list(b['token'])}")
@@ -414,6 +461,8 @@ def make_loss(run, joint, args, hook):
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))
+            if fz is not None:
+                m.rec.setdefault("bhit", []).append(float("nan"))
             m.rec["overflow"].append(i)
             run.log(f"step {i}: LabelOverflow ({e}): skipped, {len(m.rec['overflow'])} so far")
             why = verdict(m.rec, b_rise)
@@ -427,13 +476,22 @@ def make_loss(run, joint, args, hook):
         if not (math.isfinite(float(loss_h)) and math.isfinite(float(loss_b))):
             raise Kill(f"step {i}: a loss is not finite (the head's {float(loss_h)}, B''s node loss {float(loss_b)})")
         loss = loss_h + w * loss_b if b_rise else loss_h                                        # (b_weight 0: B''s loss stays out of the backward, a non-finite gradient there cannot reach the step)
-        if curve_w > 0:                                                                         # D177: the links' curves on the GT lane centre, in float32
+        if curve_w > 0:                                                                         # D177: the links' curves on the GT lane centre, in float32; the sigma chain: on the fused positions, with the NLL
+            sigma = dict(b=fz["b"], common=out["bcommon"], beta=nll_beta) if nll else None
             with torch.autocast(device_type=out["logp"].device.type, enabled=False):
-                loss_c, info_c = LCV.curve_loss(out, tk["pos"], tk["dirv"], b["lines"])
+                loss_c, info_c = LCV.curve_loss(out, tk["pos"] if fz is None else fz["pos"], tk["dirv"], b["lines"], sigma=sigma)
             if not math.isfinite(float(loss_c)):
                 raise Kill(f"step {i}: the curve loss is not finite ({float(loss_c)})")
             loss = loss + curve_w * loss_c
             info.update(info_c)
+        if anchor_w > 0:                                                                        # the sigma chain: each kept token's lateral miss against its scale, the scale trained alone (the position is detached inside)
+            wt = out["valid"].float() * (1.0 - out["types"].float().softmax(-1)[..., 0]).detach()
+            with torch.autocast(device_type=out["logp"].device.type, enabled=False):
+                loss_n, info_n = LCV.anchor_loss(out["btok"], tk["pos"], tk["dirv"], wt, b["lines"], nll_beta)
+            if not math.isfinite(float(loss_n)):
+                raise Kill(f"step {i}: the token anchor is not finite ({float(loss_n)})")
+            loss = loss + anchor_w * loss_n
+            info.update(info_n)
         if amap:                                                                                # D172: the tokens' assignment to the map's pieces, labelled on the host
             P = out["assign"]
             tn_ = lb["tokens_np"]
@@ -477,6 +535,10 @@ def make_loss(run, joint, args, hook):
         win.append((info["pos_pairs"], info["gt_links"], sum(float(x["n_gt_assigned"]) for x in lab), sum(float(x["n_gt"]) for x in lab), sum(float(x["n_valid"]) for x in lab), len(lab), lb["label_s"]))
         m.rec["cov"].append(win[-1][2] / win[-1][3] if win[-1][3] > 0 else float("nan"))
         m.rec["nact"].append(float(n_act))
+        if fz is not None:                                                                      # the sigma chain: the scale's numbers of the step, and the share at a bound for the kill
+            stats = sigma_stats(out, fz)
+            m.rec.setdefault("bhit", []).append(stats["bhit"])
+            info.update(stats)
         s = [sum(c) for c in zip(*win)]
         info.update(head=float(loss_h), b_loss=float(loss_b), **{"b_" + k: float(v) for k, v in info_b.items()}, b_start=_mean(m.rec["b"][:WIN]) if i >= WIN else float("nan"), b_mean=_mean(m.rec["b"][-WIN:]),
                     h_start=_mean(m.rec["h"][:WIN]) if i >= WIN else float("nan"), overflow=float(len(m.rec["overflow"])),
@@ -519,7 +581,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     check_start(args, os.path.join(runs, a.name))
     joint, b_args = build(args, runs)
     start = {k: v.clone() for k, v in joint.b.state_dict().items()}
-    loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight else {}),
+    loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
                      **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}))
     run = T.Run(a.name, root=runs)
     if a.train_pyr:                                                                             # E393: the pyramid in its own AdamW group at pyr_lr_mult x the schedule's lr (trainer.fit's lr_mult)
@@ -542,6 +604,10 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"B''s node position loss: '{a.node_pos}' " + ("(no position term: the positions move through the curve loss, D177)" if a.node_pos == "none" else "(across the GT line; event nodes keep the full offset)"))
     if a.curve_weight:
         run.log(f"+ {a.curve_weight} x the curve loss (D177): every link's curve on the GT lane centre, in its direction (curves: {LCV.S} samples, top {LCV.TOP} successors per source and class)")
+    if a.tok_sigma:
+        run.log(f"the sigma chain (PLAN_sigma_chain.md): every token's scale across its lane line (head {'with' if args['sigma_pix'] else 'without'} the pixel scale as input; 0.3 m at the start)"
+                + (f", fused to the more certain neighbour (window {a.fuse_window} m, short-link probability >= {a.fuse_thr}, {a.fuse_rounds} round(s))" if a.fuse else "")
+                + (f", the curve loss as the Laplace NLL (beta {a.nll_beta})" if a.nll else "") + (f", + {a.anchor_weight} x the token anchor (beta {a.nll_beta})" if a.anchor_weight else ""))
     if a.assign_map:
         run.log(f"the head assigns every {'link' if a.assign_level == 'link' else 'token'} to the map's pieces (D172{', D177' if a.assign_level == 'link' else ''}): a random map of the lane GT per item, + the assignment loss (weight 1)")
     hook = StepHook(run, joint)
