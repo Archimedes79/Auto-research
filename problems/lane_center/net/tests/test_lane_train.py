@@ -132,13 +132,13 @@ def test_stage0_tokens():
         phases=[3, 4, 5, 6, 9], steps=[3000, 2500, 1000, 750, 1000], bs=4, gate_phases=[3], gate_node_prec=0.75, gate_node_rec=0.5, soft_nms=["mnms", 1.75, 0.1],
         name="E1.a_s1/stage0/e292", seed=1)
     # the sigma chain's part e293 (PLAN_sigma_chain.md): off with empty phases; with its phases it resumes from the part before, or from a finished B' (e292_from),
-    # which then replaces the parts e271 - e292; its recipe is E292's (gates, soft NMS, batch) and the additions of the pyramid are its own keys
-    on = dict(cfg["stage0"]["e293"], phases=[10, 3], steps=[1500, 3000], ctx4=1, pix_sigma=1)
+    # which then replaces the parts e271 - e292; its recipe is E292's (gates, soft NMS, batch) and the pixel scale of the pyramid is its own key
+    on = dict(cfg["stage0"]["e293"], phases=[10, 3], steps=[1500, 3000], pix_sigma=1)
     full = dict(cfg, stage0=dict(cfg["stage0"], e293=on))
     assert [p for p in LT.STAGE0 if LT.runs_part(full, p)] == ["e271", "e273", "e292", "e293"]
     a = vars(QGT.parse_args(LT.stage0_args(full, "e293")))
     assert (a["resume_from"], a["head"], a["name"]) == ("runs/E1.a_s1/stage0/e292/model.pt", "runs/E1.a_s1/stage0/e271/model.pt", "E1.a_s1/stage0/e293"), a
-    assert (a["phases"], a["steps"], a["ctx4"], a["pix_sigma"]) == ([10, 3], [1500, 3000], 1, 1), a
+    assert (a["phases"], a["steps"], a["pix_sigma"]) == ([10, 3], [1500, 3000], 1), a
     assert {k: a[k] for k in ("bs", "gate_phases", "gate_node_prec", "gate_node_rec", "soft_nms")} == dict(bs=4, gate_phases=[3], gate_node_prec=0.75, gate_node_rec=0.5,
                                                                                                          soft_nms=["mnms", 1.75, 0.1]), "e293 trains with E292's recipe"
     chain = dict(cfg, stage0=dict(cfg["stage0"], e271_from="runs/e271_a_s{seed}", e292_from="runs/e292_a_s{seed}", e293=on))
