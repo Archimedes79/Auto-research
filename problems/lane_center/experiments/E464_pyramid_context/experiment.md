@@ -1,16 +1,16 @@
-# E464 the 4 m context built into the pyramid against added in stage 2, under the lab recipe
+# E464 no-8-m pyramids with 4 m attention against the stored structure, and the stage-2 context, lab recipe
 
 The card is the json block below: `research check <problem> E464` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**Prepared 2026-12-03 by the chat "Spurmitte Experiments II" on the owner's order of that day ("Bereite die Experimente vor, dass nur ausgeführt werden muss"). Not started: D208 asks for the owner's word before the start, D205 does not name this card. Two things differ from the gate of `PLAN_road_tokens.md` section 13 and a start accepts them: (1) E461 has not concluded, the arm `p4` takes the pyramid chat's candidate `no8n144x2` (PLAN_pyramid 5d); (2) the code of `lane/pyramid` is not in main (D209: it follows `lane/sigma-chain`): the card runs from the branch `lane/e464` = main + `lane/pyramid`, which is not merged into main by this card.**
+**Prepared 2026-12-03 by the chat "Spurmitte Experiments II" on the owner's order of that day ("Bereite die Experimente vor, dass nur ausgeführt werden muss"). Not started. A start needs the owner's explicit decision, as a row in `DECISIONS.md`, on four points (D208 asks for the owner's word, D209 says "E464 waits", D205 does not name this card):** (1) the card does not wait for the merge of `lane/pyramid`: it runs from the branch `lane/e464` (main plus that branch), which this card does not merge into main; (2) E461 has not concluded: `p4` takes the pyramid chat's candidate `no8n144x2`; (3) the six B' files are scratch of the pyramid lab (`PLAN_road_tokens.md` sections 12, 13: not pinnable), pinned here by sha256 only; (4) every number rests on partial trainings (a lab pixel run, node phases with the node head started from the stored B', then stage 2).
 
 ```json card
 {
  "id": "E464",
- "title": "the 4 m context in the pyramid or in stage 2, lab recipe",
- "question": "on VAL, through the system's runs and judge, under the pyramid chat's lab recipe: does the 4 m attention of the owner's drawing give the lane graph more than the stored structure does, either built into the pyramid (stage 0, trained by the pixel and node losses: no 8 m level, a 4 m neck of 144 channels, two rounds `p4` or one round `p1`) or added in stage 2 on the stored structure (`--ctx attn`, one round, trained by the lane loss, `p0ctx`)?",
- "hypothesis": "a TIE in all three arms. No structure moved the pixel maps by more than 0.003 F1 or the phase-3 node F1 (PLAN_pyramid 5d, 5e), and E463 added the same attention in stage 2 on the stored pyramid and got +0.0050 topo F1 [+0.0023, +0.0079], inside the band. What the pixel numbers cannot show is context for the node decisions: the lane head reads the 2 m features, which the attention changes in all three arms. Expected: p4 0.000, p1 0.000, p0ctx +0.003, each against p0.",
+ "title": "pyramid structure and stage-2 context, lab recipe",
+ "question": "on VAL, through the system's runs and judge, under the pyramid chat's lab recipe: does the structure without an 8 m level and with a 4 m neck that carries self-attention (p4: no8n144x2, two rounds; p1: no8n144x1, one round) give the lane graph more or less than the stored structure (p0)? And on the stored structure: does the stage-2 context of E463 (p0ctx: --ctx attn, one round) add to it?",
+ "hypothesis": "a TIE in all three arms. Where measured, the structure did not move the pixel maps by more than 0.003 F1 nor the node decode (e293 phase-3 gate: node F1 .783 for ref, .784 / .784 for no8n144x2 at two seeds; no8n144x1 is not measured). E463 added a related but not identical block in stage 2 on the stored full-length pyramid and got +0.0050 topo F1 [+0.0023, +0.0079], inside the band. Expected against p0: p4 0.000 (range -0.015 to +0.010), p1 0.000 (-0.015 to +0.010), p0ctx +0.003 (-0.010 to +0.010).",
  "prediction": 0.0,
  "kind": "compare",
  "control": "p0",
@@ -20,58 +20,68 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
   "p0": {"set": {"stage0": {"enabled": 0}, "tokens": {"enabled": 1}, "stage1": {"ident": "e464_ref"},
                  "stage2": {"head_init": "random", "none_weight": 0.25, "steps": 15000, "lr": 0.001, "node_lr_mult": 0.1, "curve_weight": 1.0, "curve_ramp": 5000, "guard_ratio": 1.5, "node_pos": "none"},
                  "gpu_mb": {"tokens": 1200, "stage2": 6000}},
-         "note": "the control: the lab reference pyramid (the stored structure, retrained from scratch in the lab, then the node parts 3 4 5 6 9), E456's one-run recipe on top"},
+         "note": "the control: the stored structure retrained in the lab (ref), E456's one-run recipe on top"},
   "p4": {"set": {"stage0": {"enabled": 0}, "tokens": {"enabled": 1}, "stage1": {"ident": "e464_x2"},
                  "stage2": {"head_init": "random", "none_weight": 0.25, "steps": 15000, "lr": 0.001, "node_lr_mult": 0.1, "curve_weight": 1.0, "curve_ramp": 5000, "guard_ratio": 1.5, "node_pos": "none"},
                  "gpu_mb": {"tokens": 1200, "stage2": 6000}},
-         "note": "the lab pyramid no8n144x2 (two rounds at 4 m built in): 1.47 M parameters against 2.10 M, 9,273 MFLOP against 9,354; the same recipe line by line"},
+         "note": "no8n144x2: no 8 m level (e3, d2 gone), a 4 m neck of 144 channels, a 3 x 3 token embedding, two rounds of self-attention with a Mix-FFN, a 1 x 1 convolution back to 144; 1.47 M parameters against 2.10 M and 9,273 against 9,354 MFLOP, the savings from the dropped 8 m level"},
   "p1": {"set": {"stage0": {"enabled": 0}, "tokens": {"enabled": 1}, "stage1": {"ident": "e464_x1"},
                  "stage2": {"head_init": "random", "none_weight": 0.25, "steps": 15000, "lr": 0.001, "node_lr_mult": 0.1, "curve_weight": 1.0, "curve_ramp": 5000, "guard_ratio": 1.5, "node_pos": "none"},
                  "gpu_mb": {"tokens": 1200, "stage2": 6000}},
-         "note": "the lab pyramid no8n144x1 (one round built in): the arm with the same number of rounds as p0ctx"},
+         "note": "no8n144x1: the same with one round"},
   "p0ctx": {"set": {"stage0": {"enabled": 0}, "tokens": {"enabled": 1}, "stage1": {"ident": "e464_ref"},
                     "stage2": {"head_init": "random", "none_weight": 0.25, "steps": 15000, "lr": 0.001, "node_lr_mult": 0.1, "curve_weight": 1.0, "curve_ramp": 5000, "guard_ratio": 1.5, "node_pos": "none", "ctx": "attn", "ctx_rounds": 1},
                     "gpu_mb": {"tokens": 1200, "stage2": 6500}},
-            "note": "p0 plus E463's context module (one round of self-attention over the 4 m level, zero-initialised projection added to feat2), trained by the lane loss"}
+            "note": "p0 plus E463's context module (one round over the 4 m level, linear embedding, plain feed-forward, a zero-initialised projection added to feat2), trained by the head, B' node and curve losses"}
  },
  "rule": {"max_seed_spread": 0.01},
  "kill": [{"metric": "nll_s", "after_step": 1500, "above": 0.5}, {"metric": "nll_s", "after_step": 3000, "above": 0.35}, {"metric": "curve", "after_step": 8000, "above": 0.8}],
- "note": "the kill levels are E456's. Every number is read under the lab recipe (lab pyramids: 3000 TRAIN frames, 11000 steps at batch 4 with the dense loss from scratch, then the node parts 3 4 5 6 9 with the node head initialised from the stored B'), never against the stored B', E456 or the champion. Never `ctx` on a pyramid with rounds built in (round budget of two). The B' files are scratch of the pyramid chat, copied to runs/e464_{ref,x2,x1}_s{seed}/model.pt before the start; each run records the sha256 of its B' (args b_sha256). Known at card time: e464_ref_s0 83c75c00c564e147cc88a8ac6950b7f1726c6dfbd1d3aef6ab5ec14f65ea6b7a, e464_x2_s0 0b983f060b5d8cce1edf9cd2703cd384b4c16823b8c745f5c8a4258281ba1bd6, e464_x2_s1 e427ba7fb45b01763a9bef66b1097a8122797e618252eec022ec002bcb8a3cac; e464_ref_s1 and e464_x1_s0 / s1 are trained by the lab chain before the start. The GT is the stored one."
+ "note": "kill levels as E456 (untested on lab bodies). Every number is read under the lab recipe, never against the stored B', E456, E463 or the champion. Lab recipe: the pyramid trained from random weights for 11000 steps at batch 4 on 3000 TRAIN frames with the dense pixel loss, then the node parts 3 4 5 6 9 with the node head started from the stored B'; all of these parts and stage 2 keep the pyramid frozen, so no graph loss reaches the blocks built into p4 / p1. Never ctx on a pyramid with rounds built in. The B' files are copied to runs/e464_{ref,x2,x1}_s{seed}/model.pt; their sha256 and node gates stand in the section 'The six B' files', written by the start script before the card is frozen. The GT is the stored one."
 }
 ```
 
 ## Why
-- The owner pursues this card although E463 is a TIE (D208). `PLAN_road_tokens.md` section 13: the add-on of stage 2 and the attention inside the pyramid are one block in two homes; E463 tested the add-on on the stored pyramid, this card puts both homes on the same lab base.
-- At equal score the built-in form is the cheaper one (no 738 MFLOP, 30 % fewer parameters).
+- The owner pursues this card although E463 is a TIE (D208). `PLAN_road_tokens.md` section 13: attention at 4 m has two homes, in the pyramid and as an add-on of stage 2. The pyramid chat chose `no8n144x2` by simplicity, not by a pixel gain; whether the lane graph holds under it is not measured.
 
 ## What was seen before
-- E463: the add-on, TIE +0.0050 topo F1 (seeds +0.0077 / +0.0022), engaged, no gain where the hypothesis looked, quiet-GPU ms not measured.
-- Pyramid chat (PLAN_pyramid 5d, 5e): from scratch no structure moves the maps by more than 0.003 F1; phase-3 node F1 .780 (ref) against .781 (no8n144x2); the lab pyramids are about one F1 point behind the stored B' (.788).
-- The route executed on 4 TRAIN and 4 VAL frames (PLAN_road_tokens 13): the `tokens` step builds from a lab body, stage 2 and the predict step find that body through the cache; peak 0.47 GB.
+- E463: the add-on on the stored pyramid, TIE +0.0050 topo F1 (seeds +0.0077 / +0.0022), engaged, no gain where the hypothesis looked.
+- Pyramid chat (PLAN_pyramid 5d, 5e): pixel maps from scratch within 0.003 F1 across the measured structures; the lab pyramids are about one F1 point of the node decode behind the stored B' (.788).
+- `p4` / `p1` and the add-on are not the same block (section 13): token embedding, feed-forward, place of insertion, losses. `p1` against `p0ctx` compares two designs, not one block in two places.
 
 ## Prediction and what would count
-p4 and p1 0.000, p0ctx +0.003 topo F1 against p0. A KEEP is the judge's rule (pooled gain of at least 0.010, interval above 0, both seeds positive, no guard broken). A KEEP of `p4` or `p1` says the built-in attention helps under the lab recipe; it is not a champion claim: that needs the same pyramid from a full stage 0 (the owner's one-run standard) and the owner's decision.
+Per arm against `p0` (ranges in the hypothesis). The judge's rule: KEEP = pooled gain of at least 0.010 with an interval above 0, both seeds positive, no guard broken.
+- **TIE** (expected): the arm is not shown better or worse by 0.010 under the lab recipe; the interval is reported.
+- **`p4` or `p1` loses at least 0.010 on both seeds:** the no-8-m structure costs lane score under the lab recipe; the choice by simplicity is open again before any full chain.
+- **KEEP of `p4` or `p1`:** the structure as a whole gains under the lab recipe; it says nothing about attention alone and is no champion claim.
+- **KEEP of `p0ctx`:** contradicts E463's TIE on the weaker base.
 
 ## Validity checks (before any verdict is used)
 - All eight runs scored; `p0`'s seeds within 0.01; no rollback or resume (or named); the evaluator hash equal over the arms.
-- Same recipe, same data: the composed configs differ in `name`, `stage1.ident`, `ctx`, `ctx_rounds`, `gpu_mb` only; equal frame lines for steps 1 - 5 per seed; equal start sha256 of the random head per seed.
-- The B' of every run is the file named above (args `b_sha256`); each lab B' passed the lab's node gate (within 2 m precision 0.75, recall 0.5).
-- `p0ctx` engaged as E463 defines it (`fuse_delta`).
+- Same recipe, same data: the composed configs differ in `name`, `stage1.ident`, `ctx`, `ctx_rounds`, `gpu_mb` only; per seed equal frame lines for steps 1 - 5 and equal start sha256 of the random head.
+- Per seed, `p0` and `p0ctx` read the same B' file: their token caches are bit-equal and their first losses are equal.
+- Every run's args `b_sha256` is its line in "The six B' files".
+- Node gate of every body (e293 phase-3 gate, 150 VAL frames): node F1 at least 0.77 (the three existing bodies: .783, .784, .784), precision / recall within 2 m at least 0.75 / 0.5; the lab recipe fields equal. The start script refuses otherwise.
+- `p0ctx` engaged as E463 defines it (`fuse_delta`). `p4` / `p1` have no engagement gate: their blocks are frozen before the card starts; the card critic's check of the two `no8n144x2` bodies on 8 VAL frames: switching the block off changes `feat2` by 33 % / 30 %. `no8n144x1` is not checked.
 
 ## Read beside the verdict (diagnostics, no verdict)
-- As E463: far nodes (35 - 50 m), junction F1, lanes found, F1@0.5, own-lane numbers, node coverage; p1 against p0ctx at equal rounds.
-- Cost: parameters and MFLOP per arm; ms per frame in a quiet-GPU session.
+- As E463: far nodes (35 - 50 m), junction F1, lanes found, F1@0.5, own-lane numbers, node coverage.
+- Cost: parameters, MFLOP and ms per frame (quiet GPU) per arm.
+- Noise is unequal: `p0ctx` against `p0` is paired on the same B' file per seed; `p4` / `p1` against `p0` also carry the noise of different lab pyramid trainings, which the scene bootstrap does not see.
 
 ## Design delta
-- **R6** (stage 0, then one live run): attacked as in E456 and E463; here stage 0 is itself two partial lab trainings. **R3 / R4:** `p4` / `p1` are cheaper than the stored structure, `p0ctx` adds about 8 % of the pyramid's FLOPs. **R16:** as in E463. `DESIGN.md` changes only after a KEEP and the owner's decision.
+- **R1:** in `p4` / `p1` no graph loss reaches the new block (frozen from the lab pixel run on). **R6:** as E456 and E463, with a stage 0 that is itself two partial lab trainings. **R3 / R4:** `p4` / `p1` are cheaper than the stored structure, `p0ctx` adds about 8 % of the pyramid's FLOPs. **R16:** as E463. `DESIGN.md` changes only after a KEEP and the owner's decision.
 
 ## Plan
-- Code: branch `lane/e464`, worktree `.claude/worktrees/e464` = main plus the merge of `lane/pyramid` (06760982: `pyr_top.py`, the pyramid's structure options, `--pyr`, the pixel review); no other change. Not merged into main (D209).
-- Before the start: the card critic's acceptance, `research tests lane_center --all` on the branch, `research check lane_center E464` clean in the worktree, an end-to-end smoke of the attention arm (tokens, 20 steps of stage 2, predict; throw-away, not a record), the three missing lab bodies and the copies of all six (script `temp/b_pyr_2026-12-02/run_e464.sh`, scratch).
-- Start: `research start lane_center E464` from the worktree, on the owner's word.
-- Budget: 8 runs x (about 5 min of tokens + 15000 steps at 0.34 - 0.56 s + 6 min predict / evaluate) = 1.7 - 2.6 h each on a quiet box, about 14 - 21 GPU hours, plus about 3 h for the missing lab bodies. At most two GPU slots, the scheduler keeps the memory slots.
+- Code: branch `lane/e464`, worktree `.claude/worktrees/e464` = main plus the merge of `lane/pyramid` (06760982: `pyr_top.py`, the pyramid's structure options, `--pyr`, the pixel review); no other code change.
+- Checked 2026-12-03: `research tests lane_center --all` on the branch (see the acceptance file); the self-tests of `net.model.pyramid`, `net.model.pyr_top` and `evaluation.tests.test_pyramid_review` by hand (not in `problem.json`): ok; `research check` clean; end-to-end smoke of `p4`'s body (no ctx): `tokens` on TRAIN and VAL, 20 steps of stage 2 with the export read-back, `predict` on VAL, the dump read with `read_dump` / `check_b`: ok; the evaluation step was not run (it reads that dump).
+- Start: after the owner's decision, `temp/b_pyr_2026-12-02/run_e464.sh` (scratch): waits for waiting card runs, trains the missing lab bodies with the pyramid chat's `run_rest_later.sh` (`ref` seed 1, `no8n144x1` seeds 0 and 1), copies the six files, checks the gates and recipe fields, writes the section below, commits, `research check`, `research start`.
+- Until the bodies are built nobody changes the `pyramid` worktree, the lab scripts or main's pyramid and loss modules (the lab chain imports them).
+- Budget: `tokens` about 10 min a run on a busy box and 3 GB of cache each (24 GB); stage 2 1.5 - 4 h a run; 8 runs about 14 - 30 GPU hours wall; the missing lab bodies about 3 h before that. At most two GPU slots, the scheduler keeps the memory slots.
 
 ## What speaks against it
-Neither the pixel maps nor the node decode moved with any structure. The lab recipe is about one F1 point under the stored B', so a gain here is not a gain over the champion. E461 has not declared a winner. Two partial trainings and their order sit under every number, so a result is an impression until the chain is repeated from scratch. About 20 GPU hours for a predicted TIE.
+Neither the pixel maps nor the node decode moved with the structure. The lab recipe is about one F1 point under the stored B', so a gain here is not a gain over the champion. `p0`'s two seeds are two different lab pyramids: a spread above 0.01 makes the whole card INVALID after all the GPU hours (starting `--arms p0` first would show it at a quarter of the cost; the script does not do that). About 20 GPU hours for a predicted TIE.
+
+## The six B' files
+(written by the start script before the start)
 
 ## Conclusion
