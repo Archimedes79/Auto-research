@@ -260,7 +260,9 @@ class LaneNet(nn.Module):
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
             if "logb1" in P and getattr(self.head, "sigma", 0) == 2:        # the sigma chain: the logit of the pixel scale at every token, an input of the head
-                tk = dict(tk, logb_pix=QN.sample(P["logb1"], tk["pos"].transpose(1, 2)[..., None])[:, 0, :, 0])
+                # the position is only an address: the grid gradient of the lookup would carry the scale losses into the node positions (review N3; R14: no term
+                # besides the curve loss moves a node); the map logb1 keeps its gradient
+                tk = dict(tk, logb_pix=QN.sample(P["logb1"], tk["pos"].detach().transpose(1, 2)[..., None])[:, 0, :, 0])
             if self.out_snap is not None:                                   # read now (the map is at hand), used after the head (`delivered`)
                 if self.chain is None:
                     sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})

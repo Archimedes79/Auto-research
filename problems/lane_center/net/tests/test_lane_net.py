@@ -856,6 +856,22 @@ def _t_chain():
     assert int(inside.sum()) > 8 and torch.allclose(tkp["logb_pix"][inside], (a * tkp["pos"][..., 0] + c * tkp["pos"][..., 1])[inside], atol=1e-5), "logb_pix is not the map at the token"
     assert "logb_pix" not in k_ and "logb_pix" not in none and torch.equal(LN.head_batch(tkp)["logb_pix"], tkp["logb_pix"]) and "logb_pix" not in LN.head_batch(k_), "logb_pix only for a head with sigma 2 and a map with logb1"
     assert not torch.equal(ob["btok"], oc["btok"]), "the head does not read the pixel scale"
+    # the lookup moves no node (review N3, R14): a loss on the token scale reaches the map logb1 and, through the lookup, no parameter of the node head; the same lookup
+    # with the position as it was (the grid gradient d map / d position) does reach them on this toy, so the check can see it
+    from lane_center.net.model import qnodes as QN
+    pix_live = LN.build_head(dict(tok_sigma=1, sigma_pix=1))                                  # the head of stage 2: its inputs keep their graph
+    pix_live.load_state_dict(pix.state_dict())
+    pix_live.live_inputs = True
+    net_t = LN.LaneNet(_toy_model(), pix_live, K=64, train_nodes=True).eval()
+    ramp_g = ramp.clone().requires_grad_(True)
+    out_g, tk_g = net_t(x, P=dict(net_t.pyramid(x), logb1=ramp_g))
+    keep = tk_g["valid"]
+    g_map = torch.autograd.grad(out_g["btok"][keep].sum(), ramp_g, retain_graph=True)[0]
+    assert float(g_map.abs().sum()) > 0, "a loss on the token scale does not reach the pixel scale's map"
+    g_nodes = torch.autograd.grad(tk_g["logb_pix"][keep].sum(), net_t.node_params(), retain_graph=True, allow_unused=True)
+    assert all(g is None or float(g.abs().max()) == 0.0 for g in g_nodes), "the pixel scale's lookup moves the node head"
+    g_old = torch.autograd.grad(QN.sample(ramp_g.detach(), tk_g["pos"].transpose(1, 2)[..., None])[:, 0, :, 0][keep].sum(), net_t.node_params(), allow_unused=True)
+    assert any(g is not None and float(g.abs().max()) > 0 for g in g_old), "the toy cannot tell a lookup that moves the node head"
     # a checkpoint of a chain run
     b_args = dict(width=16, soft_nms=["mnms", 1.75, 0.1])
     b = QG.from_args(b_args)
@@ -1090,7 +1106,8 @@ MUTANTS = [
     ("N", "the sigma chain: a chain without a scale head is accepted", "assert chain is None or getattr(head, \"sigma\", 0),", "assert True,"),
     ("N", "the sigma chain: a chain with refine_positions is accepted", "assert chain is None or getattr(head, \"refine\", None) is None,", "assert True,"),
     ("N", "the sigma chain: the snap is taken before the head although the chain fuses first", "                if self.chain is None:\n                    sp, sd = QS.snap(tk[\"pos\"]", "                if True:\n                    sp, sd = QS.snap(tk[\"pos\"]"),
-    ("N", "the sigma chain: the pixel scale is read at the swapped coordinates", "QN.sample(P[\"logb1\"], tk[\"pos\"].transpose(1, 2)[..., None])", "QN.sample(P[\"logb1\"], tk[\"pos\"].flip(-1).transpose(1, 2)[..., None])"),
+    ("N", "the sigma chain: the pixel scale is read at the swapped coordinates", "QN.sample(P[\"logb1\"], tk[\"pos\"].detach().transpose(1, 2)[..., None])", "QN.sample(P[\"logb1\"], tk[\"pos\"].detach().flip(-1).transpose(1, 2)[..., None])"),
+    ("N", "the sigma chain: the pixel scale lookup moves the node positions", "QN.sample(P[\"logb1\"], tk[\"pos\"].detach().transpose(1, 2)[..., None])", "QN.sample(P[\"logb1\"], tk[\"pos\"].transpose(1, 2)[..., None])"),
     ("N", "the sigma chain: the head's inputs lack the pixel scale", "    if \"logb_pix\" in tk:\n        b[\"logb_pix\"] = tk[\"logb_pix\"]\n", "", "KeyError: 'logb_pix'"),
     ("N", "the sigma chain: sigma_pix does not make a head with the pixel input", "(2 if args.get(\"sigma_pix\") else 1)", "1"),
     ("N", "graph() delivers the unmoved tokens", "tn = LLD.host_tokens(self.delivered(tk, out))", "tn = LLD.host_tokens(tk)"),
