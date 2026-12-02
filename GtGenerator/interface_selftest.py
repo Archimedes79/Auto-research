@@ -42,9 +42,12 @@ SCANNED = ("problems", "autoresearch", "datasets")            # the folders of t
 # GtGenerator.load_lane(token) directly, and `self.lg` goes.
 PENDING = {}                                                    # nothing waits: every problem reaches the folder through the interface
 
-# The lines of the research core that name the folder as a whole and read nothing of it: file -> its source lines. Not violations (check_imports leaves them
+# The lines that name the folder as a whole and read nothing of its code: file -> its source lines. Not violations (check_imports leaves them
 # out); a line that changes has to be looked at again, so the test fails for one that is no longer there.
 NAMED_ONLY = {
+    # the lane problem's evaluator hash (D206): the list names the one tool file whose bytes are part of it, and the test of the hash reads which public names the scored path uses
+    "problems/lane_center/evaluation/adapter.py": ('"net/prep/qtargets.py", "../../GtGenerator/sparse_gt.py")]',),
+    "problems/lane_center/evaluation/tests/test_evaluator_hash.py": ('TOOL = "GtGenerator"', "return GtGenerator"),
     # a list of package names
     "autoresearch/research/evaluate.py": ('''SHARED = ("Evaluation", "trainkit", "research", "GtGenerator")     # the packages a run imports besides its problem's own''',),
     # the folder is copied into a run's snapshot

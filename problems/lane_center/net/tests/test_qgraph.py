@@ -88,7 +88,56 @@ def main():
     grid_pos_lateral()
     qgraph_loss_pos(m, b)
     qraster_is_the_tool()
+    qtargets_is_the_tool()
     print("test_qgraph ok")
+
+
+def _same(a, b):
+    """equal tables: the same keys, arrays bit for bit (NaN = NaN), lists of arrays one by one, counts by value"""
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    a, b = np.asarray(a), np.asarray(b)
+    return a.shape == b.shape and a.dtype == b.dtype and np.array_equal(a, b, equal_nan=a.dtype.kind == "f")
+
+
+def qtargets_is_the_tool():
+    """D206: the node and link table of the lane problem is the GT tool's sparse map (`GtGenerator.sparse_map`): every name of `net/prep/qtargets` gives what the tool gives for
+    the same graph and options, on the 2 m lattice and inside `lattice(1.0)` (restored after the block, also after an error), the flags and the curve function are the tool's,
+    and the tables of the token cache were made with the version of the tool's table that is there now (else: bump `lane_tok_data.TABLE_VERSION`, then `TABLE_SPARSE`)"""
+    import GtGenerator
+    from lane_center.net.prep import lane_tok_data as LT
+    ys = lambda a, b: np.stack([np.zeros(int((b - a) / 0.5) + 1), np.arange(a, b + 1e-9, 0.5)], 1)
+    s = np.linspace(0, 1, 61)[:, None]
+    cpts = np.concatenate([20 * s ** 2, 30 * s], 1)
+    A_, B_ = QT._piece("A", ys(-40, 0), succ=["B", "C"], start_open=True), QT._piece("B", ys(0, 40), end_open=True, pred=["A"])
+    C_ = QT._piece("C", cpts, kind="connector", pred=["A"], end_open=True, inter=True)
+    ev = lambda t, x, y, ins, outs, **kw: dict(type=t, pos=[x, y], **{"in": ins, "out": outs}, **kw)  # noqa: E731
+    g = dict(frame="lane", half=50.0, pieces=[A_, B_, C_], lines=dict(lane_divider=[], road_divider=[], boundary=[]),
+             events=[ev("window", 0.0, -40.0, [], ["A"], io="in"), ev("split", 0.0, 0.0, ["A"], ["B", "C"]), ev("stop", 0.0, 0.0, ["A"], ["B", "C"], on="A", s=40.0, n_succ=2),
+                     ev("window", 0.0, 40.0, ["B"], [], io="out"), ev("window", float(cpts[-1, 0]), float(cpts[-1, 1]), ["C"], [], io="out")])
+    nt = QT.node_table(g)
+    assert _same(nt, GtGenerator.sparse_map(g, res=2.0, marker_dist=0.0, short=8.0)) and len(nt["src"]) and nt["long"].any()
+    assert _same(QT.node_table(g, marker_dist=1.0, short=4.0), GtGenerator.sparse_map(g, res=2.0, marker_dist=1.0, short=4.0)), "the options reach the tool"
+    assert _same(QT.grid_targets(nt), GtGenerator.sparse_grid_maps(nt, n=50, res=2.0))
+    fit = QT.fit_long_scales(nt)
+    assert _same(fit, GtGenerator.sparse_link_scales(nt)) and np.isnan(fit[~nt["long"]]).all() and not np.isnan(fit[nt["long"]]).any()
+    assert _same(QT.decode(nt, fit=fit), GtGenerator.sparse_link_curves(nt, fit=fit)) and _same(QT.decode(nt, fit_long=False), GtGenerator.sparse_link_curves(nt, fit_long=False))
+    assert QT.FLAGS == GtGenerator.SPARSE_FLAGS and QT.hermite is GtGenerator.hermite_curve and (QT.N, QT.RES) == (50, 2.0)
+    with QT.lattice(1.0):
+        assert (QT.N, QT.RES) == (100, 1.0)
+        n1 = QT.node_table(g)
+        assert _same(n1, GtGenerator.sparse_map(g, res=1.0)) and len(n1["pos"]) > len(nt["pos"]) and _same(QT.grid_targets(n1, n=100), GtGenerator.sparse_grid_maps(n1, n=100, res=1.0))
+    try:
+        with QT.lattice(1.0):
+            raise KeyError("an error inside the block")
+    except KeyError:
+        pass
+    assert (QT.N, QT.RES) == (50, 2.0), "the lattice is back after an error"
+    assert GtGenerator.sparse_signature().rsplit("-s", 1)[1] == LT.TABLE_SPARSE, (
+        f"the GT tool's sparse map is now {GtGenerator.sparse_signature()}, the token cache tables are of s{LT.TABLE_SPARSE}: if the tables differ (they do when the version moved), "
+        "bump lane_tok_data.TABLE_VERSION, then set TABLE_SPARSE")
 
 
 def qraster_is_the_tool():
@@ -115,7 +164,8 @@ def qraster_is_the_tool():
     assert np.abs(p48[:, 1]).max() < 48.0 < np.abs(p50[:, 1]).max() and len(p50) > len(p48), "box reaches the points between 48 and 50 m"
     keep = np.abs(p50).max(1) < 48.0
     assert np.array_equal(p48, p50[keep]) and np.array_equal(t48, t50[keep]), "box 48 is box 50 without the outer points"
-    assert np.allclose(t50, QT._tangents(arc.astype(float)), atol=1e-6), "the tangents of the centre points are those of qtargets"
+    table = QT.node_table(dict(frame="lane", half=50.0, pieces=[QT._piece("A", arc.astype(float))], events=[], lines={}))
+    assert np.allclose(t50, table["tan"], atol=1e-6), "the tangents of the centre points are those of the node table (qtargets)"
 
 
 def grid_pos_lateral():

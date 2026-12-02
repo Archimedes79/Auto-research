@@ -195,7 +195,8 @@ def task(net, metrics=METRICS):
 
 # The scored path, stored dump -> prediction -> numbers: every module of this problem that this file imports, directly or through another one
 # (evaluation/tests/test_evaluator_hash.py walks the imports and names the few modules where no scored number passes: its NOT_SCORED), and the
-# __init__.py of every package those imports run (empty today: a line added to one changes the hash).
+# __init__.py of every package those imports run (empty today: a line added to one changes the hash). The last entry is the GT tool's file that makes the node and link
+# table the scorer builds (`qtargets.node_table` calls `GtGenerator.sparse_map`: D206); the test names the tool files a scored-path module uses.
 EVALUATOR_FILES = [os.path.join(ROOT, *f.split("/")) for f in (
     "__init__.py", "evaluation/__init__.py", "evaluation/lane_task/__init__.py", "evaluation/sparse_lanes/__init__.py", "net/__init__.py", "net/model/__init__.py",
     "net/prep/__init__.py",
@@ -203,7 +204,7 @@ EVALUATOR_FILES = [os.path.join(ROOT, *f.split("/")) for f in (
     "evaluation/sparse_lanes/bootstrap.py", "evaluation/sparse_lanes/graph_eval.py", "evaluation/sparse_lanes/sparse_metrics.py", "evaluation/sparse_lanes/topo_metrics.py",
     "evaluation/lane_task/geometry.py", "evaluation/lane_task/raster.py", "evaluation/lane_task/measures.py",
     "net/model/lane_readout.py", "net/model/qformat.py", "net/prep/errors.py", "net/prep/lane_ptok_data.py", "net/prep/lane_tokcache.py", "net/prep/polylines.py",
-    "net/prep/qtargets.py")]
+    "net/prep/qtargets.py", "../../GtGenerator/sparse_gt.py")]
 
 
 def evaluator_now():

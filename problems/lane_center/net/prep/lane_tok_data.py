@@ -29,6 +29,9 @@ from lane_center.net.prep.errors import LaneError
 CACHE = os.path.join(BP.RUNS, "e357_cache")
 # part of the cache key: bump it BY HAND whenever `frame_table` (or what it reads of qtargets) changes what a table holds
 TABLE_VERSION = "t1"
+# the version of the GT tool's sparse map the tables were made with (`GtGenerator.sparse_signature()` ends "-s<N>"): net/tests/test_qgraph.py fails when the tool's version moves, as a
+# reminder to bump TABLE_VERSION (the key stays by hand: a new key would leave the stored caches and make the next run rebuild them)
+TABLE_SPARSE = "1"
 TABLE = ("pos", "dirv", "cell", "flags", "piece", "sstart", "src", "dst", "long", "scale", "conn")
 
 

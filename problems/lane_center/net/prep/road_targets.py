@@ -1,5 +1,6 @@
 """What the road head learns from (D199): the road-level ground truth of the GT tool (`GtGenerator.load_road`: roads, one line per direction of travel, and
-one curve per pair of roads through a crossing) turned into the 1 m pixel targets and into paths through the road graph for the tracker.
+one curve per pair of roads through a crossing) turned into the 1 m pixel targets and into paths through the road graph for the tracker. The pixel targets are a product of
+the GT tool (`GtGenerator.road_pixel_maps`, section 3f of its AGENTS.md); the paths are the loader's own sampling.
 
     maps = targets(roads, curves)                            # (CHANNELS, 100, 100) float32: ON, off x, off y, ONE_WAY, BINS directions, ENTRY, FORK
     paths = sample_paths(roads, succ, curves, count, rng)    # count training paths with the decisions at their forks
@@ -10,16 +11,15 @@ Frame and axes: the lane frame of the lane graph (x right, y forward), 1 m cells
 """
 import numpy as np
 import torch
-from scipy.spatial import cKDTree
+
+import GtGenerator
 
 HALF = 50.0
-BINS = 16
-CHANNELS = 4 + BINS + 2                                       # on, offset (2), one way, the direction bins, entry heat, fork heat
+BINS = GtGenerator.ROAD_PIXEL_BINS
+CHANNELS = len(GtGenerator.ROAD_PIXEL_CHANNELS)               # on, offset (2), one way, the direction bins, entry heat, fork heat
 ON_T, OFF_T, ONE_T, DIR_T, ENTRY_T, FORK_T = 0, slice(1, 3), 3, slice(4, 4 + BINS), 4 + BINS, 5 + BINS
 POINTS, DECISIONS = 112, 8                                    # points of a training path (1 m), forks per path
 PATHS = 24                                                    # paths per frame in training
-NEAR = 1.5                                                    # m: a cell this close to a road line is on it
-GRID = np.stack(np.meshgrid(np.arange(100) + 0.5 - HALF, np.arange(100) + 0.5 - HALF, indexing="ij"), -1).reshape(-1, 2)
 
 
 def heading(x):
@@ -52,49 +52,10 @@ def road_graph(gt):
     return roads, succ, curves
 
 
-def events(roads, curves):
-    """-> (entries: the starts of the roads nothing leads into, forks: the ends of the roads two or more lead on from), each (n, 2)"""
-    into = {b for _, b in curves}
-    outs = {}
-    for a, _ in curves:
-        outs[a] = outs.get(a, 0) + 1
-    entry = [r[0] for i, r in enumerate(roads) if i not in into]
-    fork = [roads[a][-1] for a, n in outs.items() if n >= 2]
-    return np.array(entry).reshape(-1, 2), np.array(fork).reshape(-1, 2)
-
-
 def targets(roads, curves):
-    """the 1 m pixel targets (CHANNELS, 100, 100): on a road line (within NEAR), the offset to it, one way only (no line through the cell within 40 deg of
-    another's direction), the directions present (16 soft bins), entry and fork heat (a Gaussian, 1 at the event's cell)"""
-    t = np.zeros((CHANNELS, 100, 100), np.float32)
-    flat = t.reshape(CHANNELS, -1)
-    lines = [resample(x, 0.5) for x in list(roads) + list(curves.values()) if len(x) >= 2]
-    if lines:
-        X = np.concatenate(lines)
-        H = np.concatenate([heading(x) for x in lines])
-        d, j = cKDTree(X).query(GRID, k=32, distance_upper_bound=NEAR + 0.3)
-        on = np.nonzero(d[:, 0] < NEAR)[0]
-        flat[ON_T, on] = 1
-        flat[OFF_T, on] = (X[j[on, 0]] - GRID[on]).T
-        dd, jj = d[on], j[on]
-        ok = np.isfinite(dd)
-        h = H[np.where(ok, jj, 0)]
-        flat[ONE_T, on] = ~(ok & ((h * h[:, :1]).sum(-1) < np.cos(np.radians(40)))).any(1)
-        ang = np.arctan2(h[..., 1], h[..., 0]) / (2 * np.pi) * BINS          # a fractional bin
-        lo = np.floor(ang).astype(int) % BINS
-        frac = ang - np.floor(ang)
-        hist = np.zeros((len(on), BINS), np.float32)
-        rows = np.repeat(np.arange(len(on))[:, None], ang.shape[1], 1)
-        for b, w in ((lo, 1 - frac), ((lo + 1) % BINS, frac)):
-            np.maximum.at(hist, (rows[ok], b[ok]), np.clip(1.6 * w[ok], 0, 1).astype(np.float32))
-        flat[DIR_T, on] = hist.T
-    for ch, pts in zip((ENTRY_T, FORK_T), events(roads, curves)):
-        for q in pts:
-            if np.abs(q).max() > HALF + 1:
-                continue
-            flat[ch] = np.maximum(flat[ch], np.exp(-((GRID - q) ** 2).sum(1) / (2 * 1.2**2)))
-            flat[ch, int(np.argmin(((GRID - np.clip(q, -HALF + 0.5, HALF - 0.5)) ** 2).sum(1)))] = 1.0
-    return t
+    """the 1 m pixel targets (CHANNELS, 100, 100) of a road graph as `road_graph` makes it, made by the GT tool (`GtGenerator.road_pixel_maps`; section 3f of its AGENTS.md has
+    the rules of every channel): on a road line (within 1.5 m), the offset to it, one way only, the directions present (16 soft bins), entry and fork heat"""
+    return GtGenerator.road_pixel_maps(dict(roads=list(roads), conn=np.array(list(curves), dtype=int).reshape(-1, 2), curves=list(curves.values())))
 
 
 def turn_classes(a, options, roads, curves):

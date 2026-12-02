@@ -34,12 +34,13 @@ BOX = 48.0
 
 # ------------------------------------------------------------------------------------------------ the fitted handle scales, once per GT
 # `qtargets.fit_long_scales` is a grid search (36 curves per long link, KD trees): 70 ms of the 130 ms of an item, a function of the frame's lane GT
-# alone. `build_scales` stores it for every frame of TRAIN and VAL with a stored GT in one file named by the GT store and the code of qtargets.py,
-# so another GT or another fit never reads the old numbers; QData reads it, a frame not in it is fitted per item as before (the same float32 values).
+# alone. `build_scales` stores it for every frame of TRAIN and VAL with a stored GT in one file named by the GT store, the version of the GT tool's sparse map (the table and
+# the fit are its code) and the code of qtargets.py, so another GT or another fit never reads the old numbers; QData reads it, a frame not in it is fitted per item as before
+# (the same float32 values).
 def scales_path():
     import hashlib
     code = hashlib.sha256(open(QT.__file__, "rb").read()).hexdigest()[:12]
-    return f"{BP.DATA}/cache/long_scales_{GtGenerator.lane_signature()}_{code}.pkl"
+    return f"{BP.DATA}/cache/long_scales_{GtGenerator.sparse_signature()}_{code}.pkl"
 
 
 def load_scales():

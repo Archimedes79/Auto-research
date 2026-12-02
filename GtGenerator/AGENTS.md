@@ -26,6 +26,9 @@ problem), and `python -m GtGenerator selftest --only interface` runs it over the
 | the road level of every stored lane graph | `GtGenerator.generate_road_gt(rig="lane_center", workers=1)`; shell `python -m GtGenerator generate-road` | writes `road/<road signature>/`; resumable, from the stored lane GT only (no nuScenes), 0.15 s a keyframe |
 | the pixel maps of the lane GT (dense rasters, section 3d) | `GtGenerator.load_pixel_maps(token, rig="lane_center")`, `GtGenerator.pixel_signature(rig="lane_center")` | dict of float32 arrays made now from the stored lane graph (not stored: 20 ms a keyframe); the key a record that carries them names |
 | the pixel maps of a lane graph made now | `GtGenerator.pixel_maps(graph, only=None)`; the names of the channels: `GtGenerator.PIXEL_LINES`, `GtGenerator.PIXEL_EVENTS` | the same dict, from any lane graph of the rig `lane_center` (`load_lane`, `LaneGT.graph`); `only` names groups of section 3d |
+| the sparse map GT of the lane GT (nodes and links, section 3e) | `GtGenerator.load_sparse_map(token, rig="lane_center")`, `GtGenerator.sparse_signature(rig="lane_center")`, `GtGenerator.SPARSE_FLAGS` | the node and link table made now from the stored lane graph (not stored: 20 ms a keyframe); the key a record that carries it names; the flag names in column order |
+| the sparse map of a lane graph made now, and what is made from a table | `GtGenerator.sparse_map(graph, res=2.0)`, `GtGenerator.sparse_grid_maps(table)`, `GtGenerator.sparse_link_scales(table)`, `GtGenerator.sparse_link_curves(table)`, `GtGenerator.hermite_curve(p0, h0, p1, h1)` | the table from any lane graph of the rig `lane_center`; the node head's maps; the fitted handle scales of the long links; the Hermite curves of the links; one curve |
+| the pixel maps of the road level (section 3f) | `GtGenerator.load_road_pixel_maps(token, rig="lane_center")`, `GtGenerator.road_pixel_maps(road)`, `GtGenerator.road_pixel_signature(rig="lane_center")`, `GtGenerator.ROAD_PIXEL_CHANNELS`, `GtGenerator.ROAD_PIXEL_BINS` | the (22, 100, 100) float32 array made now from the stored road level or a road level dict (not stored); the key a record that carries it names; the channel names in order and the number of direction bins |
 | the keyframes of a sequence | `GtGenerator.scene_tokens("scene-0561", "v1.0-trainval")` | list of sample tokens in time order (json tables only, no devkit) |
 | GT made in a loader, single keyframes | `GtGenerator.GtGenerator(root, "v1.0-mini")` = `gen` (everything after the version by keyword: `nusc=` an open devkit, `light=True, scenes=[...]` the memory-light one; options `use_flow`, `use_radar`, `flow_config`, `boxes_at`) | `gen.keyframe(token)`: the dict of section 3; `gen.training_sample(token)`: prev / cur / next (section 4); `gen.keyframes(scene)`, `gen.scenes()`; the raw side the GT itself uses: `gen.cam(token)`, `gen.camera_track(token)`, `gen.ego_steps(t0, t1, track)`, `gen.nusc` |
 | the whole GT of a system, or of a nuScenes folder | `GtGenerator.generate_bev_gt(root, set_name="full")` (front GT + lane GT of the rig `bev_fusion` + intersection masks at borders 0 and 0.5 m), `GtGenerator.generate_lane_gt(root, rig="lane_center")` (`rig="all"`: both, a dict), `GtGenerator.generate(root, set_name=..., scenes=..., workers=...)` (everything); shell `generate-bev`, `generate-lane`, `generate` | a GT key (`generate`: a dict); resumable, memory-light, no GPU, trainval takes hours |
@@ -174,6 +177,33 @@ Plus `ms` and `ms_parts` (the time of the groups). The sparse counterpart is the
 level (`load_road`). A graph of the rig `bev_fusion` (frame ego, window x 0 .. 60 m) is refused (and `pixel_signature` of another rig): its road and intersection masks are `GtKey.mask`, the rest has no raster there. Version: `pixel_map.PIXEL_VERSION`;
 bump it when `pixel_maps` gives other output (the self-test pins a digest of its made-up cases to the version). The rasters follow the exact rules of
 `pixel_map.py` (cell membership, supersampled coverage); nothing in them is dilated unless asked, and no distance is computed beyond its truncation.
+
+## 3e. The sparse map GT (`sparse_gt.py`; derived from a stored lane graph, own version, part of the lane problem's evaluator)
+The sparse counterpart of the pixel maps: the lane graph reduced to one node per cell of a 2 m lattice and the links between the nodes, with the flags of the events
+(`SPARSE_FLAGS`: stop, exit, split, merge, start, end, win_in, win_out), the piece (section) of every node and its direction. Read with `GtGenerator.load_sparse_map(token)`
+or made from any lane graph of the rig with `GtGenerator.sparse_map(graph)`; made now (about 20 ms a keyframe), **not stored**. `GtGenerator.sparse_signature()` is
+`"<lane signature>-s<version>"`. The rules (by location, no matching) and every key of the table are in the docstring of `sparse_gt.py`; the table has the node arrays (`cell`,
+`pos`, `dirv`, `flags`, `piece`, `j`, `ev`, `sstart`, `tier`, `vis`), the link arrays (`src`, `dst`, `long`, `dist`, `path`) and the points they come from.
+
+| from a table | name | what |
+|---|---|---|
+| the maps of a node head | `GtGenerator.sparse_grid_maps(table, n=50, res=2.0)` | exists, flags (8), offset to the cell centre, direction, section start, piece id, and which cells start / end a long link |
+| the curves of the links | `GtGenerator.sparse_link_curves(table)`, `GtGenerator.sparse_link_scales(table)`, `GtGenerator.hermite_curve(...)` | a Hermite curve per link (handles chord / 3; long links: two scales fitted to the GT path), the fitted scales, one curve |
+
+**Evaluator.** The lane problem's scorer builds this table from the lane GT when it scores, so `sparse_gt.py` is in the evaluator hash of that problem (`adapter.EVALUATOR_FILES`);
+an edit that changes the table bumps `SPARSE_VERSION` and its pinned digests (the self-test pins the made-up cases and 10 real keyframes of nuScenes mini, both to the version),
+and the lane problem's stored runs that were scored before it can no longer be compared with runs scored after it (the judge's rule on the evaluator). The lane problem's caches
+that hold tables name the version (`long_scales_<sparse signature>_...`; the token cache's `TABLE_VERSION` is bumped by hand, a test reminds). The cell size `res` is a parameter:
+the lane problem's lattice switch (`qtargets.lattice`) passes its own.
+
+## 3f. The pixel maps of the road level (`road_pixel.py`; derived from a stored road level, own version)
+The dense counterpart of the road-level GT (section 3c), what a pixel head of the road level is trained on: one (22, 100, 100) float32 array in the lane frame, 1 m cells, row =
+x, column = y. Read with `GtGenerator.load_road_pixel_maps(token)` or made from a road level dict with `GtGenerator.road_pixel_maps(road)`; made now, **not stored**;
+`GtGenerator.road_pixel_signature()` is `"<road signature>-p<version>"`. Channels (`ROAD_PIXEL_CHANNELS`): `on` (a road line or a way within 1.5 m), `off_x`, `off_y`
+(metres to the nearest line, where on), `one_way` (the direction is not ambiguous: no line through the cell more than 40 degrees from the nearest), `dir_0` .. `dir_15`
+(the directions present, 16 soft bins), `entry` (heat at the start of a road nothing leads into), `fork` (heat at the end of a road two or more ways lead on from). The
+exact rules are in the docstring of `road_pixel.py`. A road level of the rig `bev_fusion` is refused. Version: `road_pixel.ROAD_PIXEL_VERSION`; bump it when the output
+changes (the self-test pins a digest of its made-up cases and of the maps of 10 real keyframes of nuScenes mini to the version).
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job
