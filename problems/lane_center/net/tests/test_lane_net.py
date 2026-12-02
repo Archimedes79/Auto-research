@@ -10,7 +10,8 @@
 
 selftest (a toy `QGraph` on the CPU): the node targets by hand, the live selection against `select_tokens`, the graph and its gradient at the chosen cells, the labels and the values of tokens_np by hand, the pair gate, the PMAX
 overflow, the loader and its guards, `compare_frame` / `_vs_cache`, the freezing, tokens + labelled = live, the head reads only its inputs, the gradient check (the head's loss reaches every node-head tensor and no frozen
-stage), the pyramid group, and features -> graph: `LaneNet.graph` is the read-out of the predict path's records, a checkpoint loads back strictly (`from_checkpoint`).
+stage), the pyramid group, and features -> graph: `LaneNet.graph` is the read-out of the predict path's records, a checkpoint loads back strictly (`from_checkpoint`); the sigma chain (`_t_chain`: `fused` and `delivered`
+on a hand toy, the snap of the FUSED positions, the pixel scale at the token, a chain run's checkpoint).
 A mutant = one textual change of lane_net.py (N), lane_live_data.py (D) or of the comparison code of this file (T); the mutated copy stands in for its module (`mutant.py`) while a child runs `selftest`, four at a time. A mutant
 counts as KILLED only when the child's own output shows an AssertionError (or `refuses`' "accepted although it must be refused"), or, for a mutant that is killed by a crash on purpose, the error text named in its last field; any
 other non-zero exit is reported as CRASHED and fails the test, like a mutant that survives. An unmutated copy of each of the three must pass first.
@@ -44,6 +45,7 @@ from lane_center.net.model import lane_readout as RO
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.loss import loss_jtoken as LJK
 from lane_center.net.loss import loss_qgraph as LQG
+from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qgraph as QG
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
@@ -747,6 +749,131 @@ def _t_thin():
     assert int(t1["valid"].sum()) < int(t0["valid"].sum()), "the toy's tokens thin"
 
 
+def _chain_hand():
+    """the hand toy of the sigma chain: 4 tokens along y heading +y at (0, 0), (1.2, 2), (0, 4), (0, 6) with the scales 0.3, 0.2, 0.3, 0.3 m and the short links 0 -> 1 -> 2 -> 3 of
+    probability 1; a map with one lane along y at x = -0.2 (the pixel row 49, centre -0.5, offset +0.3), heading +y. The fusion (window 3 m, link 0.3, one round): the token 1 is the most
+    certain (c = 25) and the parent of 0 and 2 (c = 11.1), nobody pulls 1 or 3 (the neighbour of 3 is as certain as it); the lateral offset of the parent's line is -1.2 m,
+    u = 25 x (-1.2) / (11.11 + 25) = -0.830769 m along the left normal (-1, 0): the tokens 0 and 2 go to x = 0.830769, their scale to 36.11^-1/2 = 0.166410 m"""
+    K = 4
+    pos = torch.tensor([[[0.0, 0.0], [1.2, 2.0], [0.0, 4.0], [0.0, 6.0]]])
+    dirv = torch.tensor([0.0, 1.0]).expand(1, K, 2).clone()
+    logp, cand = torch.full((1, 2, K, K + 1), -30.0), torch.zeros(1, 2, K, K, dtype=torch.bool)
+    for i, j in ((0, 1), (1, 2), (2, 3)):
+        logp[0, 0, i, j] = 0.0
+        cand[0, 0, i, j] = True
+    out = dict(logp=logp, cand=cand, types=torch.zeros(1, K, 7), btok=torch.tensor([[0.3, 0.2, 0.3, 0.3]]))
+    m = torch.zeros(1, 12, 100, 100)
+    m[:, 0], m[:, 2] = -12.0, 1.0                                                                               # no lane, heading (0, 1) everywhere
+    m[:, 0, 49, :], m[:, 3, 49, :] = 8.0, math.atanh(0.6)                                                       # the lane: row 49, x = -0.5 + 0.5 tanh(atanh 0.6) = -0.2
+    tk = dict(pos=pos, dirv=dirv, valid=torch.ones(1, K, dtype=torch.bool), centre1=m)
+    return tk, out, dict(window=3.0, thr=0.3, rounds=1)
+
+
+def _t_chain():
+    """the sigma chain in the network (PLAN_sigma_chain.md 6.4): `build_head` / `chain_of` read a run's args; the refusals; `fused` and `delivered` on a hand toy (the fused positions and scales
+    by hand, the parents; delivered = the snap of the FUSED positions, not the fusion of the snapped ones; the scale of the head and the fused one in the dict; no chain = the scale only;
+    no snap = the fused positions); a head with a zero scale head and a chain delivers what a head without them delivers, bit for bit (the start of a chain run); an engaged chain moves the
+    nodes that `graph` delivers, to the positions of `fused`; the pixel scale at the token (sigma 2: the ramp of a map sampled at the tokens, read by the head); a checkpoint of a chain run
+    rebuilds the head's scale and the chain"""
+    K = 4
+    # a run's args
+    assert LN.build_head({}).sigma == 0 and LN.build_head(dict(tok_sigma=1)).sigma == 1 and LN.build_head(dict(tok_sigma=1, sigma_pix=1)).sigma == 2 and LN.build_head(dict(tok_sigma=0, sigma_pix=1)).sigma == 0
+    ca = dict(fuse=1, fuse_window=2.5, fuse_thr=0.4, fuse_rounds=2)
+    assert LN.chain_of({}) is None and LN.chain_of(dict(ca, fuse=0)) is None and LN.chain_of(ca) == dict(window=2.5, thr=0.4, rounds=2), "chain_of"
+    # the refusals
+    sig, chain = LN.build_head(dict(tok_sigma=1)), dict(window=3.0, thr=0.3, rounds=1)
+    refuses(lambda: LN.LaneNet(_toy_model(), sig, K=K, chain=dict(chain, extra=1)), "extra")
+    refuses(lambda: LN.LaneNet(_toy_model(), LN.build_head({}), K=K, chain=chain), "needs a head with a scale")
+    refuses(lambda: LN.LaneNet(_toy_model(), None, K=K, chain=chain), "needs a head with a scale")
+    refuses(lambda: LN.LaneNet(_toy_model(), JK.JTokenHead(sigma=1, refine=JK.OUTPUT_LAYERS["soft_output"]["refine_positions"]), K=K, chain=chain), "refine_positions")
+    # the hand toy
+    tk, out, chain = _chain_hand()
+    pos, dirv, valid = tk["pos"], tk["dirv"], tk["valid"]
+    cfg = QS.OUT_DEFAULT
+    net = LN.LaneNet(_toy_model(), sig, K=K, out_snap=cfg, chain=chain)
+    fz = net.fused(tk, out)
+    u = 25.0 * -1.2 / (1 / 0.09 + 25.0)
+    assert fz["parent"].tolist() == [[1, -1, 1, -1]] and torch.equal(fz["raw"], out["btok"]), fz["parent"]
+    assert torch.allclose(fz["pos"][0], torch.tensor([[-u, 0.0], [1.2, 2.0], [-u, 4.0], [0.0, 6.0]]), atol=1e-5) and abs(u + 0.830769) < 1e-6, fz["pos"]
+    assert torch.allclose(fz["b"][0], torch.tensor([(1 / 0.09 + 25.0) ** -0.5, 0.2, (1 / 0.09 + 25.0) ** -0.5, 0.3]), atol=1e-6) and abs(float(fz["b"][0, 0]) - 0.166410) < 1e-6
+    assert LN.LaneNet(_toy_model(), sig, K=K).fused(tk, dict(out, btok=out["btok"] * 0 + 0.3))["parent"].tolist() == [[-1] * K] and LN.LaneNet(_toy_model(), LN.build_head({}), K=K).fused(tk, {k: v for k, v in out.items() if k != "btok"}) is None
+    got = net.delivered(tk, out)
+    sp, sd = QS.snap(fz["pos"], dirv, tk["centre1"], {k: cfg[k] for k in QS.KEYS})                                # the snap of the fused positions
+    s0, d0 = QS.snap(pos, dirv, tk["centre1"], {k: cfg[k] for k in QS.KEYS})
+    wrong = QF.fuse(s0, d0, out["btok"], out["logp"][:, 0, :, :K].exp() * out["cand"][:, 0], tk["valid"], **chain)["pos"]            # the fusion of the snapped positions
+    assert torch.equal(got["pos"], sp) and torch.equal(got["dirv"], QS.chord_blend(sd, sp, out, cfg["chord"], cfg["chord_mass0"])), "delivered is not the snap of the fused positions"
+    assert float((got["pos"] - wrong).abs().max()) > 0.5, ("the snap and the fusion do not commute on the toy", got["pos"], wrong)
+    assert torch.equal(got["btok"], fz["b"]) and torch.equal(got["btok0"], out["btok"]) and not torch.equal(got["btok"], got["btok0"]) and got["valid"] is valid, "delivered carries the fused and the head's scale"
+    no_snap = LN.LaneNet(_toy_model(), sig, K=K, chain=chain).delivered(tk, out)                                  # a chain without the snap: the fused positions, the tokens' directions
+    assert torch.equal(no_snap["pos"], fz["pos"]) and no_snap["dirv"] is dirv and torch.equal(no_snap["btok"], fz["b"]), "no snap: the fused positions"
+    plain = LN.LaneNet(_toy_model(), sig, K=K, out_snap=cfg).delivered(dict(tk, snap_pos=s0, snap_dirv=d0), out)  # no chain: the stored snap, the scale as the head gives it
+    assert torch.equal(plain["pos"], s0) and torch.equal(plain["dirv"], QS.chord_blend(d0, s0, out, cfg["chord"], cfg["chord_mass0"])) and torch.equal(plain["btok"], out["btok"]) and torch.equal(plain["btok0"], out["btok"])
+    # the network: a zero scale head with a chain is the network without them; an engaged chain moves what `graph` delivers
+    x = torch.randn(1, 39, 200, 200).half()
+    base = LN.build_head({})
+    base.set_step(JK.SWITCH)
+    zero = LN.build_head(dict(tok_sigma=1))
+    assert sorted(zero.load_state_dict(base.state_dict(), strict=False).missing_keys) == ["sigma_common", "sigma_head.bias", "sigma_head.weight"]
+    off, on = LN.LaneNet(_toy_model(), base, K=64, out_snap=cfg).eval(), LN.LaneNet(_toy_model(), zero, K=64, out_snap=cfg, chain=dict(window=3.0, thr=0.05, rounds=2)).eval()
+    with torch.no_grad():
+        (o0, t0), (o1, t1) = off(x), on(x)
+    assert "snap_pos" in t0 and "snap_pos" not in t1 and "centre1" in t1 and "centre1" not in t0, "with a chain the snap waits for the fused positions"
+    with torch.no_grad():
+        d0, d1 = off.delivered(t0, o0), on.delivered(t1, o1)
+    assert all(torch.equal(o0[k], o1[k]) for k in o0 if torch.is_tensor(o0[k])) and sorted(set(o1) - set(o0)) == ["bcommon", "btok"], "the scale head adds two outputs and changes none"
+    assert torch.equal(d0["pos"], d1["pos"]) and torch.equal(d0["dirv"], d1["dirv"]) and "btok" not in d0 and torch.equal(d1["btok"], d1["btok0"]), "the start of a chain run delivers the champion's nodes"
+    assert bool(on.fused(t1, o1)["parent"].eq(-1).all()), "equal scales: nobody has a parent"
+    sig2 = LN.build_head(dict(tok_sigma=1))
+    sig2.load_state_dict(base.state_dict(), strict=False)
+    with torch.no_grad():
+        sig2.sigma_head.weight.copy_(0.3 * torch.randn(1, 64, generator=torch.Generator().manual_seed(2)))
+    eng, ref = LN.LaneNet(_toy_model(), sig2, K=64, chain=dict(window=3.0, thr=0.05, rounds=1)).eval(), LN.LaneNet(_toy_model(), sig2, K=64).eval()
+    dec = RO.Decode(link_thr=0.05, link_thr_long=0.05, keep_thr=0.9, none_gate=False)
+    with torch.no_grad():
+        oe, te = eng(x)
+        fe = eng.fused(te, oe)
+        g, g0 = eng.graph(x, dec)[0], ref.graph(x, dec)[0]
+    rec = RO.batch_dump(oe, dict(token=[None], row=[-1], tokens_np=[LLD.tokens_np(LLD.host_tokens(te), 0)]))[0]
+    tn = LLD.tokens_np(LLD.host_tokens(dict(te, pos=fe["pos"])), 0)
+    want = RO.graph(tn, rec, tn["valid"], dec)
+    assert int((fe["parent"] >= 0).sum()) > 0 and float((fe["pos"] - te["pos"]).abs().max()) > 1e-3, "the toy's chain moves nothing"
+    assert len(g["nodes"]["pos"]) > 0 and np.array_equal(g["nodes"]["pos"], want["nodes"]["pos"]) and not np.array_equal(g["nodes"]["pos"], g0["nodes"]["pos"]), "graph() delivers the fused positions"
+    # the pixel scale at the token: the ramp of a map read at the tokens, an input of a head with sigma 2
+    a, c = 0.02, -0.03
+    ii = torch.arange(100.0) - 50 + 0.5
+    ramp = (a * ii[:, None] + c * ii[None, :])[None, None]
+    pix = LN.build_head(dict(tok_sigma=1, sigma_pix=1))
+    with torch.no_grad():
+        pix.sigma_head.weight[0, -1] = 0.5
+    npx = LN.LaneNet(_toy_model(), pix, K=64).eval()
+    P = npx.pyramid(x)
+    with torch.no_grad():
+        tkp = npx.tokens(x, P=dict(P, logb1=ramp))[1]
+        ob, oc = npx(x, P=dict(P, logb1=ramp))[0], npx(x, P=dict(P, logb1=ramp + 1.0))[0]
+        k_ = LN.LaneNet(_toy_model(), sig, K=64).tokens(x, P=dict(P, logb1=ramp))[1]
+        none = npx.tokens(x, P=P)[1]
+    inside = tkp["valid"] & (tkp["pos"].abs().amax(-1) < 49)
+    assert int(inside.sum()) > 8 and torch.allclose(tkp["logb_pix"][inside], (a * tkp["pos"][..., 0] + c * tkp["pos"][..., 1])[inside], atol=1e-5), "logb_pix is not the map at the token"
+    assert "logb_pix" not in k_ and "logb_pix" not in none and torch.equal(LN.head_batch(tkp)["logb_pix"], tkp["logb_pix"]) and "logb_pix" not in LN.head_batch(k_), "logb_pix only for a head with sigma 2 and a map with logb1"
+    assert not torch.equal(ob["btok"], oc["btok"]), "the head does not read the pixel scale"
+    # a checkpoint of a chain run
+    b_args = dict(width=16, soft_nms=["mnms", 1.75, 0.1])
+    b = QG.from_args(b_args)
+    with torch.no_grad():
+        b.nodes.head1.bias[0] = 3.0
+    net_c = LN.LaneNet(b, sig2, K=64, out_snap=cfg, chain=dict(window=2.5, thr=0.05, rounds=2)).eval()
+    with tempfile.TemporaryDirectory() as tmp:
+        args = dict(tok_sigma=1, fuse=1, fuse_window=2.5, fuse_thr=0.05, fuse_rounds=2, output_snap=cfg)
+        torch.save(dict(state=sig2.state_dict(), args=args, b_state=b.state_dict(), b_args=b_args), os.path.join(tmp, "chain.pt"))
+        torch.save(dict(state=sig2.state_dict(), args=dict(args, fuse=0), b_state=b.state_dict(), b_args=b_args), os.path.join(tmp, "nofuse.pt"))
+        back = LN.LaneNet.from_checkpoint(os.path.join(tmp, "chain.pt"), K=64)[0]
+        nf = LN.LaneNet.from_checkpoint(os.path.join(tmp, "nofuse.pt"), K=64)[0]
+        assert back.chain == dict(window=2.5, thr=0.05, rounds=2) and back.head.sigma == 1 and back.out_snap == cfg and nf.chain is None and nf.head.sigma == 1, "a chain run's file rebuilds the chain and the scale head"
+        with torch.no_grad():
+            g1, g2, g3 = (n.graph(x, dec)[0]["nodes"]["pos"] for n in (net_c, back, nf))
+        assert np.array_equal(g1, g2) and not np.array_equal(g1, g3), "the chain run's file loaded back delivers the chain's nodes"
+
+
 def _t_amap():
     """D172, the assignment of the tokens to the map's pieces: the map's batch tensors; the labels by hand (on a lane, its map pieces; a piece the map lacks,
     the dustbin; between 1 and 2 m no label; far, the dustbin at its weight); the loss by hand; a network with an `amap` head gives every token a distribution
@@ -835,6 +962,7 @@ def selftest():
     _t_snap()
     _t_out_snap()
     _t_thin()
+    _t_chain()
     _t_amap()                                   # last: the older parts kill the mutants of the head's inputs by an assertion, before this one could crash on them
     print("test_lane_net selftest ok")
 
@@ -945,12 +1073,26 @@ MUTANTS = [
     ("N", "graph() writes the nodes of the first frame", "frames = [LLD.tokens_np(tn, b) for b in range(len(x))]", "frames = [LLD.tokens_np(tn, 0) for b in range(len(x))]"),
     ("N", "a checkpoint's trained B' is not loaded", "        if \"b_state\" in ck:\n            b.load_state_dict(ck[\"b_state\"])\n", ""),
     ("N", "a checkpoint of a removed option loads", "        check_removed(ck[\"args\"], path)\n        head = build_head(ck[\"args\"])", "        head = JK.JTokenHead(d=ARCH[\"d\"], heads=ARCH[\"heads\"], layers=ARCH[\"layers\"], ffn=ARCH[\"ffn\"])"),
-    ("N", "a loaded network stays in train mode", "nms=a.get(\"token_nms\")).to(device).eval(), ck", "nms=a.get(\"token_nms\")).to(device), ck"),
+    ("N", "a loaded network stays in train mode", "chain=chain_of(a)).to(device).eval(), ck", "chain=chain_of(a)).to(device), ck"),
     ("N", "the output snap of a run is not read", "out_snap=a.get(\"output_snap\")", "out_snap=None"),
     ("N", "the close-token step of a run is not read", "nms=a.get(\"token_nms\")", "nms=None"),
     ("N", "the close-token step is skipped", "if self.nms is not None:", "if False:"),
-    ("N", "delivered drops the chord blend", "dirv = QS.chord_blend(tk[\"snap_dirv\"], tk[\"snap_pos\"], out, self.out_snap[\"chord\"], self.out_snap[\"chord_mass0\"])", "dirv = tk[\"snap_dirv\"]"),
-    ("N", "delivered keeps the unmoved positions", "return dict(tk, pos=tk[\"snap_pos\"], dirv=dirv)", "return dict(tk, dirv=dirv)"),
+    ("N", "delivered drops the chord blend", "dirv = QS.chord_blend(sd, sp, out, self.out_snap[\"chord\"], self.out_snap[\"chord_mass0\"])", "dirv = sd"),
+    ("N", "delivered keeps the unmoved positions", "sp, sd = tk[\"snap_pos\"], tk[\"snap_dirv\"]", "sp, sd = tk[\"pos\"], tk[\"dirv\"]"),
+    ("N", "the sigma chain: the snap comes before the fusion", "sp, sd = QS.snap(fz[\"pos\"], tk[\"dirv\"], tk[\"centre1\"], {k: self.out_snap[k] for k in QS.KEYS})",
+     "sp, sd = QS.snap(tk[\"pos\"], tk[\"dirv\"], tk[\"centre1\"], {k: self.out_snap[k] for k in QS.KEYS})\n            sp = sp + (fz[\"pos\"] - tk[\"pos\"])"),
+    ("N", "the sigma chain: the fused positions are not delivered without the snap", "return tk if fz is None else dict(tk, pos=fz[\"pos\"], btok=fz[\"b\"], btok0=fz[\"raw\"])", "return tk if fz is None else dict(tk, btok=fz[\"b\"], btok0=fz[\"raw\"])"),
+    ("N", "the sigma chain: delivered carries the head's scale as the fused one", "dict(tk, pos=sp, dirv=dirv, btok=fz[\"b\"], btok0=fz[\"raw\"])", "dict(tk, pos=sp, dirv=dirv, btok=fz[\"raw\"], btok0=fz[\"raw\"])"),
+    ("N", "the sigma chain: chain_of ignores the link threshold", "thr=float(args[\"fuse_thr\"])", "thr=0.3"),
+    ("N", "the sigma chain: chain_of ignores the rounds", "rounds=int(args[\"fuse_rounds\"])", "rounds=1"),
+    ("N", "the sigma chain: a checkpoint's chain is not read", "nms=a.get(\"token_nms\"), chain=chain_of(a))", "nms=a.get(\"token_nms\"))"),
+    ("N", "the sigma chain: the fusion reads the long links", "out[\"logp\"][:, 0, :, :K].exp() * out[\"cand\"][:, 0]", "out[\"logp\"][:, 1, :, :K].exp() * out[\"cand\"][:, 1]"),
+    ("N", "the sigma chain: a chain without a scale head is accepted", "assert chain is None or getattr(head, \"sigma\", 0),", "assert True,"),
+    ("N", "the sigma chain: a chain with refine_positions is accepted", "assert chain is None or getattr(head, \"refine\", None) is None,", "assert True,"),
+    ("N", "the sigma chain: the snap is taken before the head although the chain fuses first", "                if self.chain is None:\n                    sp, sd = QS.snap(tk[\"pos\"]", "                if True:\n                    sp, sd = QS.snap(tk[\"pos\"]"),
+    ("N", "the sigma chain: the pixel scale is read at the swapped coordinates", "QN.sample(P[\"logb1\"], tk[\"pos\"].transpose(1, 2)[..., None])", "QN.sample(P[\"logb1\"], tk[\"pos\"].flip(-1).transpose(1, 2)[..., None])"),
+    ("N", "the sigma chain: the head's inputs lack the pixel scale", "    if \"logb_pix\" in tk:\n        b[\"logb_pix\"] = tk[\"logb_pix\"]\n", "", "KeyError: 'logb_pix'"),
+    ("N", "the sigma chain: sigma_pix does not make a head with the pixel input", "(2 if args.get(\"sigma_pix\") else 1)", "1"),
     ("N", "graph() delivers the unmoved tokens", "tn = LLD.host_tokens(self.delivered(tk, out))", "tn = LLD.host_tokens(tk)"),
     ("S", "the chord blend reads the long links", "out[\"logp\"][:, 0, :, :K].float().exp() * out[\"cand\"][:, 0]", "out[\"logp\"][:, 1, :, :K].float().exp() * out[\"cand\"][:, 1]"),
     ("S", "the chord blend ignores the links that reach a token", "acc = (w[..., None] * u).sum(2) + (w[..., None] * u).sum(1)", "acc = (w[..., None] * u).sum(2)"),

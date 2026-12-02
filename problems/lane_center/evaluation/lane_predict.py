@@ -107,7 +107,8 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
     HEAD_BS (the head's, as the cache dump), B' (`live_source` of the run's checkpoint ck) on chunks of --bs of them (default LIVE_BS: the cache build's), under
     no_grad `tokens` -> the head on the tokens (no label is made: no ground truth is read) -> (frames, the meta entries LIVE_META: live, b_source, bs_b,
     bs_head, device, env (torch, CUDA, cuDNN, the GPU), tokens_exact = the token fields of every frame bit-equal to the cache's (`same_tokens_as_cache`; the
-    parity read of a cache-trained run), tokens_exact_frames)"""
+    parity read of a cache-trained run), tokens_exact_frames); a network with a token scale (the sigma chain) adds to every frame `btok` (the delivered, fused
+    scale of each token) and `btok0` (the head's own), float16"""
     src, b_source = live_source(os.path.join(runs, a.run, "model.pt"), ck, kw, ds.K)
     src = src.to(dev)
     data = live_data(a.split, kw["seed"], kw["ident"])
@@ -121,8 +122,12 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
             exact += same_tokens_as_cache(tk, ds, idx[n * HEAD_BS:(n + 1) * HEAD_BS])
             maps, ids = MST.batch_maps([store[t] for t in b["token"]]) if store is not None else (None, None)
             out = run_head(src.head, LN.head_batch(tk, maps), dev)
-            tn = LLD.host_tokens(src.delivered(tk, out))                  # the nodes as delivered (the output snap of the run, when it has one)
+            dtk = src.delivered(tk, out)                                  # the nodes as delivered (the fusion and the output snap of the run, when it has them)
+            tn = LLD.host_tokens(dtk)
             recs = live_records(out, dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
+            if "btok" in dtk:                                             # the sigma chain: every token's scale across its line, fused and the head's own (metres, float16)
+                for j, f in enumerate(recs):
+                    f["btok"], f["btok0"] = (dtk[k][j].detach().cpu().numpy().astype(np.float16) for k in ("btok", "btok0"))
             if store is not None:                                         # every token's distribution over the frame's map pieces and the dustbin (last)
                 P = out["assign"].float().cpu().numpy()
                 for j, f in enumerate(recs):

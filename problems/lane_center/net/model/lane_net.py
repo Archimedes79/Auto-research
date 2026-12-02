@@ -6,7 +6,9 @@ read from the coarse levels of the same pyramid; it changes nothing of the lanes
 
     net, ck = LaneNet.from_checkpoint("<run>/model.pt")        # stage 2 (state, b_state, b_args, args); stage 1 (state, args) with b_run=<its B' run>
     # a run whose args hold output_snap (`qsnap.OUT_KEYS`) moves what it delivers, after the wiring (`LaneNet.delivered`: the head reads the tokens unmoved);
-    # one with token_nms (`qthin.NMS_KEYS`) lowers the existence of tokens that a stronger one covers along the lane, before the head (`qthin.soft_nms`)
+    # one with token_nms (`qthin.NMS_KEYS`) lowers the existence of tokens that a stronger one covers along the lane, before the head (`qthin.soft_nms`);
+    # one with tok_sigma gives every token a scale across its line (`out["btok"]`), with fuse (`chain_of`) the delivered positions are fused to the more certain
+    # neighbour along the short links (`LaneNet.fused`, after the head, before the snap), `delivered` then carries the fused and the head's scale (btok, btok0)
     net = LaneNet(load_b("<runs>/e292_a_s0"), build_head(args), K=512, train_nodes=True)     # from the parts
     b = build_b(args)                                          # a new B' of a stage-0 run's args (training/train/qgraph_train.py)
     no, tk = net.tokens(x)                                     # x (B, 39, 200, 200) -> the node-stage outputs and the K tokens, graph kept
@@ -37,7 +39,9 @@ from lane_center.net.model import jtoken as JK
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import lane_readout as RO
 from lane_center.net.prep import lane_tokcache as LC
+from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qgraph as QG
+from lane_center.net.model import qnodes as QN
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
 from lane_center.net.model import road as RD
@@ -75,9 +79,17 @@ def build_head(args):
     """the head of a run's args (live_inputs and the soft output layers skip_suppress (E399), close_gaps (E420), fork_gate (E423), refine_positions (E424):
     absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer"""
     d, heads, layers, ffn = arch(args)
+    sigma = 0 if not args.get("tok_sigma") else (2 if args.get("sigma_pix") else 1)                  # the sigma chain: a scale per token, with the pixel scale as input when B''s pyramid has one
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
                          live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")),
-                         amap_detach=bool(args.get("assign_detach")))
+                         amap_detach=bool(args.get("assign_detach")), sigma=sigma)
+
+
+def chain_of(args):
+    """the settings of the fusion of a run's args (`fuse_window`, `fuse_thr`, `fuse_rounds`: `qfuse.FUSE_KEYS`), or None when the run does not fuse (`fuse` absent or 0)"""
+    if not args.get("fuse"):
+        return None
+    return dict(window=float(args["fuse_window"]), thr=float(args["fuse_thr"]), rounds=int(args["fuse_rounds"]))
 
 
 def arch(args):
@@ -138,8 +150,10 @@ def live_tokens(no, K, f2_map=None):
 
 def head_batch(tk, maps=None):
     """what the head reads of the live tokens `tk` (`lane_live_data.head_inputs`) and, for a head with `amap` (D172), the map tensors of the frames on the tokens'
-    device (`map_store.batch_maps`; None: no map)"""
+    device (`map_store.batch_maps`; None: no map); a head with the pixel scale as input (`sigma` 2) also gets it (`logb_pix`, which `tokens` adds to the tokens)"""
     b = LLD.head_inputs(tk)
+    if "logb_pix" in tk:
+        b["logb_pix"] = tk["logb_pix"]
     if maps is not None:
         b.update({k: maps[k].to(tk["pos"].device, non_blocking=True) for k in JK.AMAP_INPUTS})
     return b
@@ -156,15 +170,21 @@ class LaneNet(nn.Module):
     """the lane network: `b` = the lane head B' (a `QGraph`), `head` = the token head (None: B' alone, e.g. for a cache build), K = the tokens per frame.
     Everything of B' is frozen except `b.nodes.*` (`train_nodes`) and, with `train_pyr`, `b.pyr.*`; the head's tensors are left as they are (module
     docstring). out_snap = the settings of the map snap of the delivered nodes after the head (`qsnap.OUT_KEYS`), nms = of the directional close-token
-    step before the head (`qthin.soft_nms`), None = off; road = the road head (`road.RoadHead`) or None, frozen here (its trainer unfreezes it)"""
+    step before the head (`qthin.soft_nms`), None = off; road = the road head (`road.RoadHead`) or None, frozen here (its trainer unfreezes it);
+    chain = the settings of the fusion to the more certain neighbour (`qfuse.FUSE_KEYS`, the sigma chain: `fused`, `delivered`), None = off; it needs a head
+    with a scale (`sigma`) and no position layer (`refine_positions` writes the delivered positions itself)"""
 
-    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None, road=None):
+    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None, road=None, chain=None):
         super().__init__()
         assert train_nodes or not train_pyr, "train_pyr needs train_nodes (the pyramid's gradient reaches it through the node head)"
         assert out_snap is None or sorted(out_snap) == sorted(QS.OUT_KEYS), out_snap
         self.out_snap = None if out_snap is None else dict(out_snap)
         assert nms is None or sorted(nms) == sorted(QTH.NMS_KEYS), nms
         self.nms = None if nms is None else dict(nms)
+        assert chain is None or sorted(chain) == sorted(QF.FUSE_KEYS), chain
+        assert chain is None or getattr(head, "sigma", 0), "the fusion needs a head with a scale (tok_sigma)"
+        assert chain is None or getattr(head, "refine", None) is None, "the fusion is refused with refine_positions: the head's own delivered positions would override the fused ones"
+        self.chain = None if chain is None else dict(chain)
         self.head, self.b = head, b                                       # the head first: the order of parameters() (a trainer's gradient norm sums in it)
         self.K, self.train_pyr = K, bool(train_pyr)
         for p in self.b.parameters():
@@ -198,7 +218,7 @@ class LaneNet(nn.Module):
         if "road_state" in ck:
             road = RD.RoadHead.of_args(ck["road_args"])
             road.load_state_dict(ck["road_state"])
-        return cls(b, head, K, road=road, out_snap=a.get("output_snap"), nms=a.get("token_nms")).to(device).eval(), ck
+        return cls(b, head, K, road=road, out_snap=a.get("output_snap"), nms=a.get("token_nms"), chain=chain_of(a)).to(device).eval(), ck
 
     def train(self, mode=True):
         super().train(mode)
@@ -239,18 +259,45 @@ class LaneNet(nn.Module):
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
+            if "logb1" in P and getattr(self.head, "sigma", 0) == 2:        # the sigma chain: the logit of the pixel scale at every token, an input of the head
+                tk = dict(tk, logb_pix=QN.sample(P["logb1"], tk["pos"].transpose(1, 2)[..., None])[:, 0, :, 0])
             if self.out_snap is not None:                                   # read now (the map is at hand), used after the head (`delivered`)
-                sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
-                tk = dict(tk, snap_pos=sp, snap_dirv=sd)
+                if self.chain is None:
+                    sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
+                    tk = dict(tk, snap_pos=sp, snap_dirv=sd)
+                else:                                                       # the fusion moves the positions first (`delivered` snaps the fused ones): the map is kept
+                    tk = dict(tk, centre1=P["centre1"])
             return no, tk
 
+    def fused(self, tk, out):
+        """the fusion to the more certain neighbour (the sigma chain, `qfuse.fuse`) of the tokens `tk` on the head's output `out`: its short links (probability
+        `exp(logp)` of the short class inside the pair gate) say who is a neighbour -> None when the head has no scale (no `btok`), else dict(pos (B, K, 2) the
+        fused positions, b (B, K) the fused scales, raw (B, K) the head's scales, parent (B, K) long, -1 = none). Without `chain` the tokens' own positions and the
+        head's scales. Float32 outside the autocast; the choice of the parent is an index, the values keep the graph"""
+        if "btok" not in out:
+            return None
+        btok = out["btok"]
+        if self.chain is None:
+            return dict(pos=tk["pos"], b=btok, raw=btok, parent=torch.full(btok.shape, -1, dtype=torch.long, device=btok.device))
+        K = tk["pos"].shape[1]
+        with torch.autocast(device_type=btok.device.type, enabled=False):
+            link = out["logp"][:, 0, :, :K].exp() * out["cand"][:, 0]
+            fz = QF.fuse(tk["pos"], tk["dirv"], btok, link, tk["valid"], **self.chain)
+        return dict(fz, raw=btok)
+
     def delivered(self, tk, out):
-        """the tokens as the graph delivers them: with the output snap their position and direction moved onto the pixel map, the direction blended with
-        the chords of the head's short links (`qsnap.chord_blend`); else `tk` itself. The head's wiring is not touched"""
+        """the tokens as the graph delivers them: with a chain their positions fused (`fused`), then with the output snap their position and direction moved
+        onto the pixel map (the fused positions are what the snap reads), the direction blended with the chords of the head's short links (`qsnap.chord_blend`);
+        else `tk` itself. A head with a scale adds `btok` (fused) and `btok0` (the head's) to the dict. The head's wiring is not touched"""
+        fz = self.fused(tk, out)
         if self.out_snap is None:
-            return tk
-        dirv = QS.chord_blend(tk["snap_dirv"], tk["snap_pos"], out, self.out_snap["chord"], self.out_snap["chord_mass0"])
-        return dict(tk, pos=tk["snap_pos"], dirv=dirv)
+            return tk if fz is None else dict(tk, pos=fz["pos"], btok=fz["b"], btok0=fz["raw"])
+        if self.chain is None:
+            sp, sd = tk["snap_pos"], tk["snap_dirv"]
+        else:
+            sp, sd = QS.snap(fz["pos"], tk["dirv"], tk["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
+        dirv = QS.chord_blend(sd, sp, out, self.out_snap["chord"], self.out_snap["chord_mass0"])
+        return dict(tk, pos=sp, dirv=dirv) if fz is None else dict(tk, pos=sp, dirv=dirv, btok=fz["b"], btok0=fz["raw"])
 
     def labelled(self, tk, tables, token, row, gate=True, groups=False):
         """the batch of `lane_ptok_data` from the tokens of `tokens` and the GT tables: the label step, which reads the tokens back to the host (a sync) and
