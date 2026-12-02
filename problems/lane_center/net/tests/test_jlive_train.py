@@ -1077,7 +1077,7 @@ def e456(T, w, tmp):
     # `fuse_delta` in the log (the card's engagement number: finite, small at the start), the export with `ctx_state` and `ctx_args` read back, a model.pt that builds the network with its module, and a resume of the finished run is refused only for another recipe
     params, lrs, j, kw = spy_groups(T, tmp, rcli("armctx", 4, arm + ["--ctx", "attn"]), cb)
     row = rd("armctx")[-1]
-    assert row["step"] == 4 and math.isfinite(row["total"]) and 0.0 <= row["fuse_delta"] < 1.0 and row["proj_norm_fuse"] > 0 and "fuse_ratio" not in row, row
+    assert row["step"] == 4 and math.isfinite(row["total"]) and 0.0 < row["fuse_delta"] < 1.0 and row["proj_norm_fuse"] > 0 and "fuse_ratio" not in row, row
     assert len(params) == 3 and [id(p) for p in params[2]["params"]] == [id(p) for p in j.ctx_params()] and all(abs(x[2] - x[0]) < 1e-15 and abs(x[1] - 0.1 * x[0]) < 1e-15 for x in lrs), lrs
     mc = torch.load(os.path.join(tmp, "armctx", "model.pt"), weights_only=False)
     assert mc["args"]["ctx"] == "attn" and mc["args"]["head_init"] == "random" and mc["ctx_args"]["mode"] == "attn" and any(k.startswith("fuse.out.") for k in mc["ctx_state"]), "model.pt names the module and holds its state"
