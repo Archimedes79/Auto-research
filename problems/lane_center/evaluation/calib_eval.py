@@ -11,10 +11,13 @@ of the head's `sigma_common` in the run's model.pt: the scale of the loss, `curv
 head before the fusion, stand beside as `raw`.
 Per group of samples (all; inside / outside the GT intersection polygons (`areas`, undilated); within 10 m of a GT split event / far from them): `z_abs` the mean
 |r| / b (a calibrated Laplace: 1), `z_sq` the mean (r / b)^2 (2), `cov1` P(|r| <= b) (0.632), `cov2` P(|r| <= 2 b) (0.865), `spearman` the rank correlation of b with
-|r| (the log of both is monotone: not taken; None when one is constant). `tokens`: the kept tokens' share at a bound of the scale (raw below 1.1 x SIG_LO or above
+|r| (the log of both is monotone: not taken; None when one is constant). Those numbers read the MATCHED samples only, so they are biased down on exactly the large
+misses (the loss caps those at r = CAP): beside them `z_abs_capped`, `cov1_capped`, `cov2_capped` count every unmatched sample of a delivered curve with r = CAP and
+its scale b(s), and `matched_share` is the group's share of matched samples. `tokens`: the kept tokens' share at a bound of the scale (raw below 1.1 x SIG_LO or above
 0.97 x SIG_HI, as the trainer's `bhit`) and `fuse_share` (the fused scale below the raw one: the fusion took a parent), the mean entropy of the head's wiring per
 kept source and class in bits from the dump's `cand` and `none_cls` (approximate: the dump holds the candidates from p 0.05 on). `pass`: mean |r| / b in [0.8, 1.25]
-and Spearman >= 0.3, both outside the intersections: a fail says the scale is not an uncertainty, whatever the topo F1. The residual is across the line only (R14): a
+and Spearman >= 0.3, both outside the intersections, and only with `matched_share` >= PASS_MATCHED there (with fewer matched samples a pass is reported as `pass`
+null and the `reason`): a fail says the scale is not an uncertainty, whatever the topo F1. The residual is across the line only (R14): a
 sample beyond a line's end is not a miss. A run whose B' has `pix_sigma` also gets `pixel`: z1, the mean r / b1 of the pixel scale on the first PIX_FRAMES VAL frames,
 weighted as the pixel loss weights its offset term (`losses.grid_loss`). The GT is the lane graph of the GT tool (`GtGenerator.load_lane`). Test: net/tests/test_calib.py"""
 import argparse
@@ -39,7 +42,8 @@ from lane_center.net.prep.errors import LaneError
 from lane_center.training import bflc_paths as BP
 
 FORK_M = 10.0                                         # a sample within FORK_M m of a GT split event is in the fork zone
-PASS_Z, PASS_RHO = (0.8, 1.25), 0.3                   # the pass of the diagnostic: mean |r| / b in PASS_Z and Spearman at least PASS_RHO, outside the intersections
+PASS_Z, PASS_RHO, PASS_MATCHED = (0.8, 1.25), 0.3, 0.8      # the pass of the diagnostic: mean |r| / b in PASS_Z and Spearman at least PASS_RHO, outside the intersections, of samples
+                                                      # of which PASS_MATCHED are matched
 BOUND_LO, BOUND_HI = 1.1 * QF.SIG_LO, 0.97 * QF.SIG_HI                       # a raw scale this close to a bound is at it (the trainer's `bhit`)
 PIX_FRAMES = 150                                      # the VAL frames of the pixel scale
 
@@ -63,12 +67,13 @@ def scale_along(bi, bj, common, s):
 
 
 def frame_rows(f, truth, common):
-    """the samples of the links of record of a dump frame f against the frame's `lane_truth` -> dict(r, b, b0 (n,) the residual, the fused and the raw scale,
-    inside, fork (n,) bool: the sample lies in an intersection polygon / within FORK_M of a split event; n_samples the samples of all links before the match)"""
+    """the samples of the links of record of a dump frame f against the frame's `lane_truth`, ALL of them -> dict(r, b, b0 (n,) the distance across the line at the
+    nearest GT point, the fused and the raw scale, ok (n,) bool: the sample is matched (`lateral_eval.across`: within NEAR of a line and its heading; r is a miss
+    only for these), inside, fork (n,) bool: the sample lies in an intersection polygon / within FORK_M of a split event; n_samples the samples of all links)"""
     tk, rec = f["tokens_np"], f["rec"]
     src, dst = np.asarray(rec["src"], int), np.asarray(rec["dst"], int)
     if len(src) == 0:
-        return dict(r=np.zeros(0), b=np.zeros(0), b0=np.zeros(0), inside=np.zeros(0, bool), fork=np.zeros(0, bool), n_samples=0)
+        return dict(r=np.zeros(0), b=np.zeros(0), b0=np.zeros(0), ok=np.zeros(0, bool), inside=np.zeros(0, bool), fork=np.zeros(0, bool), n_samples=0)
     pos, dirv = (torch.as_tensor(np.asarray(tk[k], float), dtype=torch.float64) for k in ("pos", "dirv"))
     ab = [torch.as_tensor(np.asarray(rec[k], float), dtype=torch.float64) for k in ("a", "b")]
     s = torch.linspace(0.0, 1.0, LCV.S, dtype=torch.float64)
@@ -82,7 +87,7 @@ def frame_rows(f, truth, common):
     for poly in truth["polys"]:
         inside |= shapely.contains_xy(poly, pts[:, 0], pts[:, 1])
     fork = (np.linalg.norm(pts[:, None] - truth["forks"][None], axis=-1).min(1) <= FORK_M) if len(truth["forks"]) else np.zeros(len(pts), bool)
-    return dict(r=lat[ok], b=b[ok], b0=b0[ok], inside=inside[ok], fork=fork[ok], n_samples=len(pts))
+    return dict(r=lat, b=b, b0=b0, ok=ok, inside=inside, fork=fork, n_samples=len(pts))
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the numbers
@@ -96,12 +101,28 @@ def calibration(r, b):
     return dict(n=int(len(r)), z_abs=float(z.mean()), z_sq=float((z ** 2).mean()), cov1=float((r <= b).mean()), cov2=float((r <= 2 * b).mean()), spearman=rho)
 
 
+def capped(lat, ok, b):
+    """the samples of a group, ALL of them (lat (n,) the distance across the line at the nearest GT point, ok (n,) matched, b (n,) the scale) -> dict(z_abs_capped,
+    cov1_capped, cov2_capped, matched_share): as the loss measures them (`curves.nll_cost`): an unmatched sample, one farther than NEAR from a line or against its
+    heading, is a miss of CAP metres at its scale (`calibration` leaves it out, so that its numbers are biased down on exactly the large misses); None for an empty
+    group"""
+    if len(lat) == 0:
+        return dict(z_abs_capped=None, cov1_capped=None, cov2_capped=None, matched_share=None)
+    r = np.where(ok, np.minimum(lat, LCV.CAP), LCV.CAP)
+    return dict(z_abs_capped=float((r / b).mean()), cov1_capped=float((r <= b).mean()), cov2_capped=float((r <= 2 * b).mean()), matched_share=float(ok.mean()))
+
+
 def passes(outside):
-    """the pass of the diagnostic from the numbers of the group `outside` -> dict(z_abs, spearman, z_ok, rho_ok, pass)"""
-    z, rho = outside.get("z_abs"), outside.get("spearman")
+    """the pass of the diagnostic from the numbers of the group `outside` -> dict(z_abs, spearman, matched_share, z_ok, rho_ok, pass, reason): the two numbers read the
+    matched samples only, so a pass needs PASS_MATCHED of the group's samples matched: with fewer, a pass is reported as `pass` None and the `reason` (a fail stays a
+    fail)"""
+    z, rho, share = outside.get("z_abs"), outside.get("spearman"), outside.get("matched_share")
     z_ok = z is not None and PASS_Z[0] <= z <= PASS_Z[1]
     rho_ok = rho is not None and rho >= PASS_RHO
-    return {"z_abs": z, "spearman": rho, "z_ok": bool(z_ok), "rho_ok": bool(rho_ok), "pass": bool(z_ok and rho_ok)}
+    res = {"z_abs": z, "spearman": rho, "matched_share": share, "z_ok": bool(z_ok), "rho_ok": bool(rho_ok), "pass": bool(z_ok and rho_ok)}
+    if res["pass"] and (share is None or share < PASS_MATCHED):
+        res.update({"pass": None, "reason": "matched_share too low"})
+    return res
 
 
 def wiring_entropy(f):
@@ -143,12 +164,12 @@ def measure(frames, graph_of, common):
         rows.append(frame_rows(f, truth, common))
         n_frames += 1
         n_samples += rows[-1]["n_samples"]
-    cat = {k: np.concatenate([r[k] for r in rows]) if rows else np.zeros(0) for k in ("r", "b", "b0", "inside", "fork")}
-    inside, fork = cat["inside"].astype(bool), cat["fork"].astype(bool)
+    cat = {k: np.concatenate([r[k] for r in rows]) if rows else np.zeros(0) for k in ("r", "b", "b0", "ok", "inside", "fork")}
+    ok, inside, fork = (cat[k].astype(bool) for k in ("ok", "inside", "fork"))
     groups = {"all": np.ones(len(inside), bool), "inside": inside, "outside": ~inside, "fork": fork, "far": ~fork}
-    res = dict(frames=n_frames, samples=int(len(cat["r"])), matched_share=len(cat["r"]) / max(n_samples, 1), b_common=float(common))
+    res = dict(frames=n_frames, samples=int(ok.sum()), matched_share=int(ok.sum()) / max(n_samples, 1), b_common=float(common))
     for name, key in (("fused", "b"), ("raw", "b0")):
-        res[name] = {g: calibration(cat["r"][m], cat[key][m]) for g, m in groups.items()}
+        res[name] = {g: dict(calibration(cat["r"][m & ok], cat[key][m & ok]), **capped(cat["r"][m], ok[m], cat[key][m])) for g, m in groups.items()}
     res["tokens"] = token_stats(frames)
     res["pass"] = passes(res["fused"]["outside"])
     return res

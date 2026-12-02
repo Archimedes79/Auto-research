@@ -12,7 +12,9 @@ six straight links of 4 m beside the lane, each at a fixed offset r with a fixed
     e      1      1.5    0.6875  inside                                2.18    (r > 2 b)
     f      1      3.0    0.5     beyond 2 m of the lane: not matched, no sample
 Known answers: cover b 3 / 5 of the links, 2 b 4 / 5; the rank correlation of b with r over the five links 0.9 (ranks r 1 2 3 4 5, b 1 2 3 5 4: 1 - 6 x 2 / 120),
-outside 1 (a b c), inside -1 (d e), far 0.8, in the fork zone none (one link: constant); a mean |r| / b outside of 0.77 fails the pass. Then: the scale along a link
+outside 1 (a b c), inside -1 (d e), far 0.8, in the fork zone none (one link: constant); a mean |r| / b outside of 0.77 fails the pass. The capped numbers count
+the unmatched link f with r = CAP (2 m) at its scale: cover b 3 / 6, 2 b 4 / 6, and the matched share of a group (all 5 / 6, inside 1, outside 0.75, fork 1, far 0.8);
+the pass needs 0.8 of the outside samples matched (`check_pass`: with fewer a pass is `pass` None and a reason, a fail stays a fail). Then: the scale along a link
 (`scale_along`: the ends' scales to the sample, the common mode in quadrature, b_i at the source), the raw scale beside the fused one, the tokens (14 kept, 12 with a
 fused scale, 1 at a bound), the wiring entropy (1.5 bits short, 1 bit long), the file written by `evaluate`, the refusals; mutants (a textual change of calib_eval.py
 each, must fail): the raw scale where the fused one is meant (the dump holds no unfused POSITION: the delivered curve is the only one), the coverage of b for 2 b,
@@ -29,6 +31,7 @@ import numpy as np
 import torch
 
 from lane_center.evaluation import calib_eval as CE
+from lane_center.net.loss import curves as LCV
 from lane_center.net.model import qfuse as QF
 from lane_center.net.prep.errors import LaneError
 from lane_center.net.tests.merged_source import must_fail
@@ -79,19 +82,22 @@ def frames():
 
 
 def reference(key):
-    """the numbers of the toy by hand: per group the z means and the coverage of the links a - e (8 samples each; the scale of a link is b, the raw one
-    sqrt((2 btok)^2 + common^2))"""
+    """the numbers of the toy by hand: per group the z means and the coverage of the matched links a - e (8 samples each; the scale of a link is b, the raw one
+    sqrt((2 btok)^2 + common^2)), and the same with the capped miss: link f is unmatched, its 8 samples count with r = CAP at their scale, and the share of matched samples"""
     rows = {}
     for name, (_, x, _, b) in LINKS.items():
-        if name not in UNMATCHED:
-            bt = float(btok_of(b)) * (2.0 if key == "raw" else 1.0)
-            rows[name] = (x, math.sqrt(bt ** 2 + C ** 2))
+        bt = float(btok_of(b)) * (2.0 if key == "raw" else 1.0)
+        rows[name] = (x, math.sqrt(bt ** 2 + C ** 2))
     zones = {"all": set(rows), "inside": INSIDE, "outside": set(rows) - INSIDE, "fork": FORK, "far": set(rows) - FORK}
     res = {}
     for g, names in zones.items():
-        z = np.repeat([rows[n][0] / rows[n][1] for n in sorted(names)], S)
-        r, b = (np.repeat([rows[n][i] for n in sorted(names)], S) for i in (0, 1))
-        res[g] = dict(n=len(z), z_abs=z.mean(), z_sq=(z ** 2).mean(), cov1=(r <= b).mean(), cov2=(r <= 2 * b).mean())
+        matched = sorted(names - UNMATCHED)
+        z = np.repeat([rows[n][0] / rows[n][1] for n in matched], S)
+        r, b = (np.repeat([rows[n][i] for n in matched], S) for i in (0, 1))
+        rc = np.repeat([LCV.CAP if n in UNMATCHED else rows[n][0] for n in sorted(names)], S)
+        bc = np.repeat([rows[n][1] for n in sorted(names)], S)
+        res[g] = dict(n=len(z), z_abs=z.mean(), z_sq=(z ** 2).mean(), cov1=(r <= b).mean(), cov2=(r <= 2 * b).mean(), z_abs_capped=(rc / bc).mean(),
+                      cov1_capped=(rc <= bc).mean(), cov2_capped=(rc <= 2 * bc).mean(), matched_share=len(matched) / len(names))
     return res
 
 
@@ -108,12 +114,19 @@ def check_toy(mod):
         want = reference(key)
         for grp, w in want.items():
             got = res[key][grp]
-            assert got["n"] == w["n"] and all(close(got[k], w[k]) for k in ("z_abs", "z_sq", "cov1", "cov2")), (key, grp, got, w)
+            assert got["n"] == w["n"] and all(close(got[k], w[k]) for k in ("z_abs", "z_sq", "cov1", "cov2", "z_abs_capped", "cov1_capped", "cov2_capped", "matched_share")), (key, grp, got, w)
     assert close(res["fused"]["all"]["cov1"], 3 / 5) and close(res["fused"]["all"]["cov2"], 4 / 5)             # the links that b and 2 b cover
+    # the capped numbers: link f (3 m off the lane, b 0.5) is a miss of CAP = 2 m at z = 4: of the six links b covers 3 and 2 b 4 (f covered by neither), and the mean |r| / b
+    # over all six is higher than over the five matched ones (a miss that the matched numbers do not see)
+    f_ = res["fused"]["all"]
+    assert close(f_["cov1_capped"], 3 / 6) and close(f_["cov2_capped"], 4 / 6) and f_["z_abs_capped"] > f_["z_abs"], f_
+    assert close(f_["z_abs_capped"], (5 * f_["z_abs"] + LCV.CAP / math.sqrt(float(btok_of(0.5)) ** 2 + C ** 2)) / 6), f_
+    assert [res["fused"][g]["matched_share"] for g in ("inside", "outside", "fork", "far")] == [1.0, 0.75, 1.0, 0.8], res["fused"]
     rho = {k: v["spearman"] for k, v in res["fused"].items()}
     assert close(rho["all"], 0.9) and close(rho["outside"], 1.0) and close(rho["inside"], -1.0) and close(rho["far"], 0.8) and rho["fork"] is None, rho
     assert all(res["raw"][k]["spearman"] == rho[k] or close(res["raw"][k]["spearman"], rho[k]) for k in rho), "the raw scale orders the links as the fused one"
     assert res["pass"]["z_ok"] is False and res["pass"]["rho_ok"] is True and res["pass"]["pass"] is False and close(res["pass"]["z_abs"], res["fused"]["outside"]["z_abs"])
+    assert close(res["pass"]["matched_share"], 0.75) and "reason" not in res["pass"], "a fail stays a fail whatever the matched share is"
     tk = res["tokens"]
     assert tk["kept"] == 14 and close(tk["at_bound"], 1 / 14) and close(tk["fuse_share"], 12 / 14), tk
     assert tk["entropy_bits"] == dict(short=1.5, long=1.0, n_short=1, n_long=1), tk["entropy_bits"]
@@ -135,9 +148,24 @@ def check_samples(mod):
     assert close(float(mod.scale_along(0.1, 0.5, 0.0, 0.5)), math.sqrt(0.13)) and abs(float(mod.scale_along(0.1, 0.5, 0.0, 0.5)) - 0.3606) < 1e-4    # the known answer of the loss
 
 
+def check_pass(mod):
+    """the pass: mean |r| / b in [0.8, 1.25] and Spearman at least 0.3, both outside, with at least 0.8 of the outside samples matched (the numbers read the matched ones
+    only): fewer is `pass` None with the reason, when the numbers would pass; a fail stays a fail"""
+    ok = dict(z_abs=1.0, spearman=0.5, matched_share=1.0)
+    assert mod.passes(ok)["pass"] is True and "reason" not in mod.passes(ok)
+    for z, rho in ((0.79, 0.5), (1.26, 0.5), (1.0, 0.29), (1.0, None), (None, 0.5)):
+        assert mod.passes(dict(ok, z_abs=z, spearman=rho))["pass"] is False, (z, rho)
+    assert mod.passes(dict(ok, z_abs=0.8, spearman=0.3))["pass"] is True and mod.passes(dict(ok, z_abs=1.25, spearman=0.3))["pass"] is True
+    assert mod.passes(dict(ok, matched_share=0.8))["pass"] is True, "0.8 of the samples matched is enough"
+    low = mod.passes(dict(ok, matched_share=0.79))
+    assert low["pass"] is None and low["reason"] == "matched_share too low" and low["z_ok"] and low["rho_ok"], low
+    assert mod.passes(dict(ok, matched_share=None))["pass"] is None and mod.passes(dict(ok, z_abs=1.5, matched_share=0.1))["pass"] is False
+
+
 def check(mod):
     check_samples(mod)
     check_toy(mod)
+    check_pass(mod)
     check_pixel(mod)
 
 
@@ -157,7 +185,11 @@ MUTANTS = {
     "coverage of b for 2 b": ("cov2=float((r <= 2 * b).mean())", "cov2=float((r <= b).mean())"),
     "inside and outside swapped": ('"inside": inside, "outside": ~inside', '"inside": ~inside, "outside": inside'),
     "the common mode dropped": ("* bj ** 2 + common ** 2)", "* bj ** 2)"),
-    "the unmatched samples kept": ("r=lat[ok], b=b[ok], b0=b0[ok], inside=inside[ok], fork=fork[ok]", "r=lat, b=b, b0=b0, inside=inside, fork=fork"),
+    "the unmatched samples kept": ('dict(calibration(cat["r"][m & ok], cat[key][m & ok])', 'dict(calibration(cat["r"][m], cat[key][m])'),
+    "an unmatched sample is no miss": ("r = np.where(ok, np.minimum(lat, LCV.CAP), LCV.CAP)", "r = np.where(ok, np.minimum(lat, LCV.CAP), 0.0)"),
+    "the capped coverage of b for 2 b": ("cov2_capped=float((r <= 2 * b).mean())", "cov2_capped=float((r <= b).mean())"),
+    "the pass ignores the matched share": ('if res["pass"] and (share is None or share < PASS_MATCHED):', "if False:"),
+    "the matched share is read as 0.5": ("PASS_Z, PASS_RHO, PASS_MATCHED = (0.8, 1.25), 0.3, 0.8", "PASS_Z, PASS_RHO, PASS_MATCHED = (0.8, 1.25), 0.3, 0.5"),
     "the scales of the two ends swapped": ("scale_along(t[src][:, None], t[dst][:, None]", "scale_along(t[dst][:, None], t[src][:, None]"),
     "the pixel logit used as the scale": ('b1=QF.scale(P["logb1"][:, 0].float())', 'b1=P["logb1"][:, 0].float().exp()'),
 }
@@ -170,15 +202,6 @@ def test_toy():
     for what, (old, new) in MUTANTS.items():
         must_fail(check, mutant(old, new))
         print(f"  mutant fails: {what}")
-
-
-def test_passes():
-    """the pass: mean |r| / b in [0.8, 1.25] and Spearman at least 0.3, both outside"""
-    ok = dict(z_abs=1.0, spearman=0.5)
-    assert CE.passes(ok)["pass"]
-    for z, rho in ((0.79, 0.5), (1.26, 0.5), (1.0, 0.29), (1.0, None), (None, 0.5)):
-        assert not CE.passes(dict(z_abs=z, spearman=rho))["pass"], (z, rho)
-    assert CE.passes(dict(z_abs=0.8, spearman=0.3))["pass"] and CE.passes(dict(z_abs=1.25, spearman=0.3))["pass"]
 
 
 def check_pixel(mod):
@@ -230,7 +253,6 @@ def test_run():
 
 if __name__ == "__main__":
     test_toy()
-    test_passes()
     test_run()
     print("test_calib ok: the toy dump (six links) gives the hand numbers - z, cover b / 2 b, rank correlation by zone, the raw scale, the tokens, the wiring entropy; "
           f"{len(MUTANTS)} mutants fail; the pass line; the pixel scale; the file of a run, the refusals")
