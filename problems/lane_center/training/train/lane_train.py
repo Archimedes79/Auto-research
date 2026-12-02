@@ -20,7 +20,9 @@ Config: the blocks `stage1` and `stage2` are the options of the two trainers, ke
 trainer's own default; a text may hold {seed}), so an arm of a card sets every one of them through the base config. What the run gives is in
 no block: --name (<run>/<stage>), --seed, stage 1's --head-seed (seed + `head_seed_offset`: the champion's 2 / 3 for seeds 0 / 1) and stage
 2's --head-run where its block leaves it null (`source`: the stage 1 of `from_run`, else the run's own). `from_run` (a card's `needs`) = a
-run below the run root whose finished stage 1 this run starts from instead of training one. A stop request of the worker ends a stage only
+run below the run root whose finished stage 1 this run starts from instead of training one. With stage2.head_init "random" (E456) stage 2
+starts from no stage 1: its head is a seeded random init (stage2.head_seed, else the run's seed) that learns on the live tokens, its --none-weight is the
+block's, its cache (--ident) the one stage 1 reads (`cache_ident`) unless the block names one; from_run is refused. A stop request of the worker ends a stage only
 through its exit (the trainers watch their own folder); a stage that is complete is not run again. Test: net/tests/test_lane_train.py"""
 import argparse
 import json
@@ -63,9 +65,11 @@ def stage_args(cfg, stage):
     own = ["--name", f"{cfg['name']}/{stage}", "--seed", str(cfg["seed"])]
     if stage == "stage1":
         own += ["--head-seed", str(cfg["seed"] + int(block.pop("head_seed_offset")))]
-        # the run's own token cache (the step `tokens`) in place of the stored one of `ident`
-        if enabled(cfg, "tokens"):
-            block["ident"] = own_tokens(cfg)
+        block["ident"] = cache_ident(cfg)
+    elif block.get("head_init") == "random":                      # E456 (a base config of before it: off): no stage 1 to start from; the cache is the one stage 1 reads
+        if cfg["from_run"]:
+            raise SystemExit(f"stage2.head_init random starts from no stage 1, from_run {cfg['from_run']} names one: set one of them")
+        block["ident"] = block.get("ident") or cache_ident(cfg)
     elif block["head_run"] is None:
         block["head_run"] = f"{source(cfg)}/stage1"
     elif cfg["from_run"]:
@@ -81,6 +85,11 @@ def enabled(cfg, block):
 def own_tokens(cfg):
     """the folder of the run's own token cache (the step `tokens`), in the form stage 1 takes as its `ident`"""
     return f"runs/{cfg['name']}/tokens"
+
+
+def cache_ident(cfg):
+    """the token cache stage 1 reads: the run's own (the step `tokens`) in place of the stored one of the block stage1's `ident`"""
+    return own_tokens(cfg) if enabled(cfg, "tokens") else cfg["stage1"].get("ident")
 
 
 def tokens_b(cfg):

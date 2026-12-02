@@ -4,7 +4,8 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
     python -P -m lane_center.net.tests.test_lane_train          # CPU, seconds after the imports; part 3 reads the run root, nothing is written there
 
 1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of before this rule parsed to
-   (OLD: the champion's recipe did not move); every key of a block, set to another value, reaches the trainer's option of its name; `from_run`.
+   (OLD: the champion's recipe did not move); every key of a block, set to another value, reaches the trainer's option of its name; `from_run`; the random
+   head of E456 (no head run, stage 1's cache).
 2. keys: the keys of the blocks stage1 / stage2 and of every part of stage0 are exactly the options of their parsers, without what the run gives;
    the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; tokens.enabled points stage 1 at the run's cache.
 3. recipe: the trainers take the argv of the base config for the recipe of the trained run REF (`check_start`: the same recipe is resumed) and
@@ -34,7 +35,9 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
        "stage2": [dict(head_run="h_s{seed}", b_run="runs/b_s{seed}", b_state_from="c_s{seed}", head_seed=9, b_weight=0.5, train_pyr=1, pyr_lr_mult=0.1, steps=7, bs=3,
                        lr=0.5, workers=1),
                   dict(train_nodes=0, live_inputs=0, token_nms="dir14", output_snap=None, deliver_nms=None, fork_loss="all", node_pos="lateral", assign_map=1,
-                       curve_weight=0.5, assign_level="link", assign_detach=1, ctx="road", ctx_rounds=2, road_weight=0.5, ctx_lr_mult=0.5, ctx_init="p_s{seed}")]}      # D200: the sketch's context
+                       curve_weight=0.5, assign_level="link", assign_detach=1, ctx="road", ctx_rounds=2, road_weight=0.5, ctx_lr_mult=0.5, ctx_init="p_s{seed}"),      # D200: the sketch's context
+                  dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0)]}      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
+E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 RUN_GIVES = ("name", "seed", "smoke")                                      # no setting of a card: the run's name and seed; the 20-step plumbing run
 STAGE0_GIVES = ("head", "resume_from")                                     # the chain of stage 0: the run's own E271 head and the part before
 
@@ -102,6 +105,28 @@ def test_from_run():
             BP.RUNS, JKT.main = keep
 
 
+def test_random_head():
+    """E456: stage2.head_init random: stage 2 gets no `--head-run` (the run has no stage 1), its cache is the one stage 1 reads (the stored one, the run's own with
+    tokens.enabled, or the block's own), the arm of the card parses to its settings; a head run, from_run and a missing none weight are refused; the options the base
+    config leaves null are the trainer's defaults (the stage-1 head as before)"""
+    cfg = with_block(cfg_of(), "stage2", **E456)
+    argv = LT.stage_args(cfg, "stage2")
+    assert "--head-run" not in argv and argv[argv.index("--head-init") + 1] == "random" and argv[argv.index("--ident") + 1] == "e292_a", argv
+    got = parsed(cfg, "stage2")
+    assert {k: got[k] for k in E456} == E456 and got["head_run"] is None and got["ident"] == "e292_a" and got["train_nodes"] == 1 and got["head_seed"] is None, got
+    own = dict(cfg, tokens=dict(BASE["tokens"], enabled=1))
+    assert parsed(own, "stage2")["ident"] == "runs/E1.a_s1/tokens" and parsed(with_block(cfg, "stage2", ident="e273_p"), "stage2")["ident"] == "e273_p"
+    refused(lambda: LT.stage_args(dict(cfg, from_run="runs/E9.b_s1"), "stage2"), "starts from no stage 1")
+    refused(lambda: parsed(with_block(cfg, "stage2", head_run="h"), "stage2"), "takes no --head-run")
+    refused(lambda: parsed(with_block(cfg, "stage2", none_weight=None), "stage2"), "needs --none-weight")
+    assert parsed(with_block(cfg, "stage2", guard_ratio=2.0), "stage2")["guard_ratio"] == 2.0, "the config's guard_ratio reaches the trainer's option"
+    refused(lambda: parsed(with_block(cfg, "stage2", guard_ratio=1.0), "stage2"), "--guard-ratio 1.0")
+    older = {k: v for k, v in BASE["stage2"].items() if k not in ("head_init", "ident", "none_weight", "node_lr_mult", "curve_ramp", "guard_ratio")}
+    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E456 (without its keys) reads as off"
+    off = parsed(cfg_of(), "stage2")
+    assert (off["head_init"], off["ident"], off["none_weight"], off["node_lr_mult"], off["curve_ramp"], off["guard_ratio"]) == ("stage1", None, None, 1.0, 0, None), off
+
+
 def test_keys():
     need = {"stage1": ["--name", "x"], "stage2": ["--name", "x", "--head-run", "h", "--train-nodes", "1"]}
     for stage, parse in PARSE.items():
@@ -154,7 +179,8 @@ def test_recipe():
 if __name__ == "__main__":
     test_argv()
     test_from_run()
+    test_random_head()
     test_keys()
     test_stage0_tokens()
-    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run; keys = options; stage 0 = the recipes of B', tokens; "
+    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456; keys = options; stage 0 = the recipes of B', tokens; "
           + ("the recipe of " + REF if test_recipe() else "NO recipe check"))

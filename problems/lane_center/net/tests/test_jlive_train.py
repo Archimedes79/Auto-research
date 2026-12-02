@@ -7,6 +7,7 @@ made of the toy's own tokens, K 64; no cache, no GPU.
 
 The rules by hand (the kill rules on records, AdamW's step against torch's, the shares on a known case); one step by hand in each arm (the loss as defined); 2-step runs through `train` in each arm (what moves and what does not, the per-group clip between two spy hooks,
 the logged numbers, the frames, model.pt read back, the export check); every kill; a step skipped by LabelOverflow = the run without it; the resume bit for bit and flagged, the roll-back flagged, every recipe key refused at a resume.
+The options of E456 (`e456`, all off by default): the random head, the optimiser's groups, the curve ramp, the card's arm and its resume, and the default path against RECORDED numbers (W3).
 A mutant = one textual change of jlive_train.py; the mutated copy is loaded in place of the file (`one <path>`); KILLED = the child failed with an AssertionError or a `Kill` (its last line is printed). An unmutated copy runs
 in a child beside the first mutants and must pass: else the launcher, not a mutant, would make the child fail (the mutants not started yet are then cancelled).
 """
@@ -35,6 +36,15 @@ TRAIN = os.path.join(BP.ROOT, "training", "train", "jlive_train.py")
 ENV = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", CUDA_VISIBLE_DEVICES="")      # a shared box: one thread per child, four children at a time, no GPU
 SOFT = ["mnms", 1.75, 0.1]
 KT = 64                                                                                      # tokens per frame of the toy (the trainer's K = 512 is checked, then patched)
+# W3 (E456): the default path of stage 2 against RECORDED numbers, recorded 2026-12-02 from jlive_train.py as it was at 6ff0efb1 (before the options of E456 existed; 2 threads, CPU; the same twice; one thread gives the same to 3.5e-7): 4 steps on the toy, bs 2, head seed 2:
+# `plain` = `cli(w, name, 1, steps=4)` on batch B; `champ` = the champion's options (the snap and the close-token step delivered, no node position loss, the curve loss) on the batch with GT centre lines. h / b = the head's loss and B''s node loss of
+# every step, total / curve = the last log row, head_abs / b_abs = the sum of |every float tensor| of the head's and B''s state after the run
+RECORDED = dict(
+    plain=dict(h=[4.223598003387451, 4.104799747467041, 3.963416337966919, 3.873290777206421], b=[1762.729248046875, 1748.7490234375, 1734.769287109375, 1724.2738037109375],
+               total=1746.671630859375, head_abs=8239.752239238736, b_abs=25941.430917481306),
+    champ=dict(extra=["--output-snap", "map", "--deliver-nms", "dir14", "--node-pos", "none", "--curve-weight", "1.0"],
+               h=[4.223598003387451, 4.105099201202393, 3.9648277759552, 3.8723344802856445], b=[1762.729248046875, 1748.7320556640625, 1734.7542724609375, 1724.26171875],
+               total=1748.7997741699219, curve=2.1501927375793457, head_abs=8239.772539585021, b_abs=25941.434565514362))
 
 MUTANTS = [
     ("the head's live_inputs is not checked", "        if m.head.live_inputs != live:\n", "        if False:\n"),
@@ -96,7 +106,7 @@ MUTANTS = [
     ("the pyramid trains in every arm with a node head (E393)", "train_pyr=bool(args.get(\"train_pyr\")),", "train_pyr=bool(args[\"train_nodes\"]),"),
     ("the assignment loss does not reach the loss (D172)", "            loss = loss + loss_a\n", "            pass\n"),
     ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
-    ("the curve loss does not reach the loss (D177)", "            loss = loss + curve_w * loss_c\n", "            pass\n"),
+    ("the curve loss does not reach the loss (D177)", "            loss = loss + cw * loss_c\n", "            pass\n"),
     ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
     ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]\n", "        self.heads = list(joint.head.parameters())\n"),
     ("--assign-detach without --assign-map is accepted (D184)", "    assert a.assign_map or not a.assign_detach,", "    assert True,"),
@@ -117,6 +127,21 @@ MUTANTS = [
     ("the coverage of a step is not recorded (E393)", "        m.rec[\"cov\"].append(win[-1][2] / win[-1][3] if win[-1][3] > 0 else float(\"nan\"))\n", "        pass\n"),
     ("a skipped step leaves no NaN in cov / nact (E393)", "            for k in (\"b\", \"h\", \"cov\", \"nact\"):\n", "            for k in (\"b\", \"h\"):\n"),
     ("--train-pyr is accepted without a trained node head (E393)", "    assert not a.train_pyr or a.train_nodes,", "    assert True,"),
+    ("a random head is not seeded (E456)", "        T.seed_all(args[\"head_seed\"])", "        pass"),
+    ("a random head's default seed is the champion chain's (E456)", "(h[\"seed\"] if h.get(\"head_seed\") is None else h[\"head_seed\"])", "(2 if h.get(\"head_seed\") is None else h[\"head_seed\"])"),
+    ("a random head has no none weight (E456)", "return dict(seed=a.seed, ident=a.ident, none_weight=a.none_weight)", "return dict(seed=a.seed, ident=a.ident)"),
+    ("a random head with a head run is accepted (E456)", "    assert (a.head_init == \"random\") == (a.head_run is None),", "    assert True,"),
+    ("--none-weight / --ident with a head run are accepted (E456)", "    assert a.head_init == \"random\" or (a.ident is None and a.none_weight is None),", "    assert True,"),
+    ("a random head without a none weight is accepted (E456)", "    assert a.head_init == \"stage1\" or a.none_weight is not None,", "    assert True,"),
+    ("the node head's lr multiplier is not passed (E456)", "dict(params=nodes, lr_mult=a.node_lr_mult)", "dict(params=nodes)"),
+    ("--node-lr-mult is accepted without a trained node head (E456)", "    assert a.node_lr_mult > 0 and (a.train_nodes or a.node_lr_mult == 1.0),", "    assert True,"),
+    ("the curve ramp is not applied (E456)", "            cw = curve_weight_at(i, curve_w, ramp)\n", "            cw = curve_w\n"),
+    ("the curve ramp runs down (E456)", "return weight * min(1.0, step / ramp) if ramp else weight", "return weight * max(0.0, 1.0 - step / ramp) if ramp else weight"),
+    ("the ramp's weight is not logged (E456)", "                info.update(curve_w=cw)\n", "                pass\n"),
+    ("the recipe lacks the E456 keys", "          \"head_init\", \"ident\", \"node_lr_mult\", \"curve_ramp\", \"guard_ratio\")\n", "          )\n"),
+    ("guard_ratio is not passed to fit (E456)", "**({\"guard_ratio\": a.guard_ratio} if a.guard_ratio else {}), ", ""),
+    ("a guard ratio at or below 1 is accepted (E456)", "    assert a.guard_ratio is None or a.guard_ratio > 1.0,", "    assert True,"),
+    ("a curve ramp longer than the run is accepted (E456)", "    assert 0 <= a.curve_ramp <= a.steps and", "    assert 0 <= a.curve_ramp and"),
 ]
 
 
@@ -204,6 +229,17 @@ def cli(w, name, train_nodes, live=1, steps=2, extra=()):
     return ["--name", name, "--seed", "0", "--head-run", "h", "--b-run", w["b_dir"], "--train-nodes", str(train_nodes), "--live-inputs", str(live), "--steps", str(steps), "--bs", "2", "--workers", "0"] + list(extra)
 
 
+def curve_batch(w):
+    """the toy's linked frames with their GT centre lines (`lines`, as the live loader gives them with the curve loss on)"""
+    import numpy as np
+    items = []
+    for it in w["items"][2:]:
+        p = np.asarray(it["table"]["pos"], float)
+        d = (p[-1] - p[0]) / max(np.linalg.norm(p[-1] - p[0]), 1e-9)
+        items.append(dict(it, g05=np.linspace(p[0], p[-1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32)))
+    return LLD.collate(items)
+
+
 class Built:
     """inside the block `T.batches` hands out `batches` and `T.build` records the Joint it builds"""
 
@@ -225,9 +261,9 @@ class Built:
         self.T.batches, self.T.build = self.old
 
 
-def direct(T, w, tmp, train_nodes, live=1, steps=1, head="h"):
+def direct(T, w, tmp, train_nodes, live=1, steps=1, head="h", extra=()):
     """the Joint, the loss of one step and the hook of an arm, built as `train` builds them (no fit); --steps 1: step 1 is the last, a logged and (s4) a share step"""
-    args = T.resolve(T.parse_args(cli(w, "d", train_nodes, live, steps=steps, extra=["--head-run", head])), tmp)
+    args = T.resolve(T.parse_args(cli(w, "d", train_nodes, live, steps=steps, extra=["--head-run", head, *extra])), tmp)
     joint = T.build(args, tmp)[0]
     run = NoRun()
     hook = T.StepHook(run, joint)
@@ -554,6 +590,7 @@ def runs(T, w, tmp):
     for k in ("state", "b_state"):
         assert all(torch.equal(a_[k][x], b_[k][x]) for x in a_[k]), f"the resumed run is not the straight run ({k})"
     assert a_["rec"] == b_["rec"] and len(a_["rec"]["b"]) == 4, (a_["rec"], b_["rec"])
+    against_record(a_, rd("st")[-1], "plain")                                               # W3 (E456): the champion's default path is what it was before the options existed
     assert json.load(open(os.path.join(tmp, "rs", "status.json")))["resumed_at"] == [2] and "RESUMED at step 2" in text("rs") and "resumed_at" not in json.load(open(os.path.join(tmp, "st", "status.json")))
     # a resume with another recipe is refused (every recipe key)
     cfg, folder = json.load(open(os.path.join(tmp, "st", "config.json")))["args"], os.path.join(tmp, "st")
@@ -565,7 +602,8 @@ def runs(T, w, tmp):
               deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
               curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link", assign_detach=lambda v: 1 - v,
               ctx=lambda v: "attn", ctx_rounds=lambda v: v + 1, road_weight=lambda v: (v or 0.0) + 1.0, ctx_lr_mult=lambda v: (v or 1.0) * 2, ctx_init=lambda v: "ci",
-              ctx_init_sha256=lambda v: "0" * 64, road_signature=lambda v: "other-r9")                       # D200: the sketch's context
+              ctx_init_sha256=lambda v: "0" * 64, road_signature=lambda v: "other-r9",                       # D200: the sketch's context
+              head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -706,12 +744,7 @@ def runs(T, w, tmp):
     assert math.isfinite(last["asg"]) and last["asg"] > 0, ("the assignment was trained", last["asg"])
     # D177: --curve-weight W with --node-pos none: the items carry their GT centre lines, the curve loss runs in every step on the live tokens (a stub of
     # exactly 5 that carries the graph of the positions: its share of the step's loss is read from the log), B''s node loss has no position term
-    citems = []
-    for it in w["items"][2:]:
-        p = np.asarray(it["table"]["pos"], float)
-        d = (p[-1] - p[0]) / max(np.linalg.norm(p[-1] - p[0]), 1e-9)
-        citems.append(dict(it, g05=np.linspace(p[0], p[-1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32)))
-    cb = LLD.collate(citems)
+    cb = curve_batch(w)
     assert len(cb["lines"]) == 2 and cb["lines"][0][0].shape == (40, 2)
     seen_c, seen_pos, real_cl = [], [], T.LCV.curve_loss
     T.LCV.curve_loss = lambda out, pos, dirv, lines: (seen_c.append((tuple(pos.shape), pos.requires_grad, len(lines))) or (pos.sum() * 0.0 + 5.0, dict(curve=5.0)))
@@ -889,6 +922,154 @@ def pyr_arms(T, w, tmp):
           f"pyramid + node head moved from the start, gn_pyr {last['gn_pyr']:.3g} (share {last['pshare']:.3f}); c moves the node head only, e both; the pyramid-gradient kill, the frozen pyramid in c, the B-rise kill with the anchor only; p resumed = p straight", flush=True)
 
 
+def against_record(ck, row, name):
+    """W3: a toy run's model.pt `ck` and last log `row` against RECORDED[name]: the losses to 2e-6 relative (two threads, the numbers of the record: 0.0 apart; the one-thread children of the mutant run: up to 3.5e-7 apart, a float32 sum in another order, so a margin of
+    almost 6), the sums of the weights to 1e-6 (one thread: 8e-10 apart); a change of the default path moves them by 1e-3 and more"""
+    want = RECORDED[name]
+    close = lambda g, x, tol=2e-6: abs(g - x) <= tol * abs(x)  # noqa: E731
+    total = lambda sd: sum(float(v.double().abs().sum()) for v in sd.values() if v.dtype.is_floating_point)  # noqa: E731
+    assert len(ck["rec"]["h"]) == len(ck["rec"]["b"]) == len(want["h"]) and all(close(g, x) for g, x in zip(ck["rec"]["h"] + ck["rec"]["b"], want["h"] + want["b"])), (name, ck["rec"], want)
+    assert close(row["total"], want["total"]) and close(total(ck["state"]), want["head_abs"], 1e-6) and close(total(ck["b_state"]), want["b_abs"], 1e-6), (name, row["total"], total(ck["state"]), total(ck["b_state"]), want)
+    assert "curve" not in want or close(row["curve"], want["curve"]), (name, row.get("curve"), want)
+    assert not {"curve_w"} & set(row), f"{name}: the ramp's weight is logged although the ramp is off"
+
+
+def spy_groups(T, tmp, argv, batch):
+    """`train` of argv on `batch` -> (fit's params, the lr of every optimiser group at each update, the Joint, fit's keyword arguments)"""
+    from lane_center.training import trainer
+    seen, real_fit = dict(lr=[]), trainer.fit
+
+    def fit(model, loss_fn, run, **kw):
+        seen["params"], seen["kw"] = kw["params"], kw
+        h = register_optimizer_step_pre_hook(lambda opt, a_, k_: seen["lr"].append([g["lr"] for g in opt.param_groups]))
+        try:
+            return real_fit(model, loss_fn, run, **kw)
+        finally:
+            h.remove()
+    T.T.fit = fit
+    try:
+        with Built(T, [batch]) as bt:
+            T.train(T.parse_args(argv), runs=tmp, ckpt_every=2)
+    finally:
+        T.T.fit = real_fit
+    return seen["params"], seen["lr"], bt.joints[0], seen["kw"]
+
+
+def e456(T, w, tmp):
+    """E456 through the trainer, every option off by default: the refusals; the random head (the seeded init that stage 1 draws, neither the head run's weights nor the champion chain's init, its `step` counter 0; what a head run gives otherwise comes from the options); the
+    optimiser's groups (the head's lr, B''s node head at its multiple, the pyramid as its own); the ramp of the curve weight (by hand, in the loss, in the log); fit's guard ratio (not passed by default, passed with the option, a changed value refused at a resume);
+    a run with the options of the card's arm through `train` and its resume bit for bit; the default path of the
+    champion's recipe against recorded numbers (the plain arm: `runs`)"""
+    import torch
+    nohead = lambda name, steps=2: ["--name", name, "--seed", "0", "--b-run", w["b_dir"], "--train-nodes", "1", "--steps", str(steps), "--bs", "2", "--workers", "0"]  # noqa: E731
+    rcli = lambda name, steps=2, extra=(): nohead(name, steps) + ["--head-init", "random", "--none-weight", "0.25"] + list(extra)  # noqa: E731
+    rd = lambda n: [json.loads(x) for x in open(os.path.join(tmp, n, "log.jsonl"))]  # noqa: E731
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--head-init", "random", "--none-weight", "0.25"])), "takes no --head-run")
+    refuses(lambda: T.parse_args(nohead("x")), "needs one")
+    refuses(lambda: T.parse_args(nohead("x") + ["--head-init", "random"]), "needs --none-weight")
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--none-weight", "0.5"])), "go with --head-init random")
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--ident", "e292_a"])), "go with --head-init random")
+    refuses(lambda: T.parse_args(cli(w, "x", 0, extra=["--node-lr-mult", "0.1"])), "only with --train-nodes 1")
+    refuses(lambda: T.parse_args(rcli("x", extra=["--node-lr-mult", "0"])), "--node-lr-mult")
+    refuses(lambda: T.parse_args(rcli("x", extra=["--curve-ramp", "5"])), "only with --curve-weight > 0")
+    refuses(lambda: T.parse_args(rcli("x", extra=["--curve-weight", "1", "--curve-ramp", "-1"])), "not negative")
+    refuses(lambda: T.parse_args(rcli("x", steps=2, extra=["--curve-weight", "1", "--curve-ramp", "3"])), "not above --steps 2")
+    assert T.parse_args(rcli("x", steps=2, extra=["--curve-weight", "1", "--curve-ramp", "2"])).curve_ramp == 2, "a ramp as long as the run is accepted"
+    refuses(lambda: T.parse_args(rcli("x", extra=["--guard-ratio", "1.0"])), "--guard-ratio 1.0")
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--guard-ratio", "0.5"])), "--guard-ratio 0.5")
+    # what a head run gives otherwise: the cache, the none weight, the head seed (default --seed: jtoken_train's rule), no file and no sha256 of a head
+    a = T.resolve(T.parse_args(rcli("x")), tmp)
+    assert a["head_run"] is None and a["head_sha256"] is None and a["ident"] == "e292_a" and a["none_weight"] == 0.25 and a["head_seed"] == 0 and a["b_run"] == w["b_dir"] and a["head_init"] == "random", a
+    a = T.resolve(T.parse_args(rcli("x", extra=["--ident", "e273_p", "--head-seed", "5"])), tmp)
+    assert a["ident"] == "e273_p" and a["head_seed"] == 5 and a["none_weight"] == 0.25, a
+    a = T.resolve(T.parse_args(cli(w, "x", 1)), tmp)
+    assert a["head_init"] == "stage1" and a["head_seed"] == 2 and a["ident"] == "e292_a" and a["none_weight"] == 0.25 and a["head_sha256"] == BP.file_sha256(os.path.join(tmp, "h", "model.pt")), a
+    assert T.build(a, tmp)[0].head._step_py == 12000, "a stage-1 head keeps its step counter"
+    # the random head: the init stage 1 draws for its head seed (`seed_all`, `build_head`), the same every time, not the stage-1 head and not the init of the champion chain (head seed 2 = seed + 2) unless the seed says so; the head's own counter is 0
+    ck = torch.load(os.path.join(tmp, "h", "model.pt"), weights_only=False)
+    seeded = lambda seed: (T.T.seed_all(seed), LN.build_head(ck["args"]))[1].state_dict()  # noqa: E731
+    same = lambda x, y: list(x) == list(y) and all(torch.equal(x[k], y[k]) for k in x)  # noqa: E731
+    head = lambda *extra: T.build(T.resolve(T.parse_args(rcli("x", extra=list(extra))), tmp), tmp)[0]  # noqa: E731
+    j0, j7, j7b, j2 = head(), head("--head-seed", "7"), head("--head-seed", "7"), head("--head-seed", "2")
+    assert same(j7.head.state_dict(), seeded(7)) and same(j7.head.state_dict(), j7b.head.state_dict()) and same(j2.head.state_dict(), seeded(2)), "the random head is the seeded init of build_head"
+    assert not same(j0.head.state_dict(), seeded(2)) and not same(j0.head.state_dict(), j7.head.state_dict()), "the default head seed is --seed (0), not the champion chain's 2; another seed, another head"
+    assert all(not torch.equal(j.head.proj.weight, ck["state"]["proj.weight"]) and int(j.head.step) == 0 and j.head._step_py == 0 and j.head.live_inputs for j in (j0, j7)), "random: not the stage-1 head, its step counter 0"
+    assert T.state_sha256(j7.head.state_dict()) == T.state_sha256(j7b.head.state_dict()) != T.state_sha256(j0.head.state_dict()) and len(T.state_sha256(j0.head.state_dict())) == 64
+    start = torch.load(os.path.join(w["b_dir"], "model.pt"))["state"]
+    assert all(torch.equal(v, start[k]) for k, v in j7.b.state_dict().items()), "B' is the file's state"
+    jm = head("--assign-map", "1")
+    assert all(torch.equal(v, jm.b.menc.state_dict()[k]) for k, v in jm.head.amap_enc.state_dict().items()), "a random head's map encoder starts as B''s"
+    # the groups: B''s node head at its multiple of the head's lr (fit's `lr_mult`), the pyramid as a third group; one group as before without a multiple
+    cb = curve_batch(w)
+    params, lrs, j, kw = spy_groups(T, tmp, cli(w, "g1", 1, extra=["--lr", "0.001", "--node-lr-mult", "0.1"]), w["B"])
+    assert "guard_ratio" not in kw and "guard" not in kw, "without --guard-ratio fit is called as before: its own guard and ratio"
+    assert [id(p) for p in params[0]["params"]] == [id(p) for p in j.head.parameters()] and [id(p) for p in params[1]["params"]] == [id(p) for p in j.node_params()] and len(params) == 2, "the head, then B''s node head"
+    assert "lr_mult" not in params[0] and params[1].get("lr_mult") == 0.1 and all(len(x) == 2 and abs(x[1] - 0.1 * x[0]) < 1e-15 for x in lrs) and abs(lrs[0][0] - 1e-3) < 1e-15 and abs(lrs[0][1] - 1e-4) < 1e-15, lrs
+    params, lrs, j, _ = spy_groups(T, tmp, cli(w, "g3", 1, extra=["--lr", "0.001", "--node-lr-mult", "0.1", "--b-state-from", "bst", "--train-pyr", "1", "--pyr-lr-mult", "0.5"]), w["B"])
+    assert len(params) == 3 and [id(p) for p in params[2]["params"]] == [id(p) for p in j.pyr_params()] and params[2].get("lr_mult") == 0.5 and all(abs(x[1] - 0.1 * x[0]) < 1e-15 and abs(x[2] - 0.5 * x[0]) < 1e-15 for x in lrs), lrs
+    # the ramp: weight x min(1, step / ramp) by hand; in the loss of every step (a curve loss of exactly 5 with the graph of the positions) and as `curve_w` in the log; ramp 0: the constant weight, nothing new in the log
+    assert [T.curve_weight_at(s, 1.0, 5000) for s in (0, 2500, 5000, 10000)] == [0.0, 0.5, 1.0, 1.0] and [T.curve_weight_at(s, 2.0, 0) for s in (0, 1, 7)] == [2.0] * 3
+    real_cl = T.LCV.curve_loss
+    T.LCV.curve_loss = lambda out, pos, dirv, lines: (pos.sum() * 0.0 + 5.0, dict(curve=5.0))
+    try:
+        for ramp, want in ((4, [0.5, 1.0, 1.5, 2.0, 2.0, 2.0]), (0, [2.0] * 3)):
+            joint, lf, *_ = direct(T, w, tmp, 1, 1, steps=6, extra=["--curve-weight", "2", "--node-pos", "none"] + (["--curve-ramp", str(ramp)] if ramp else []))
+            for cw in want:
+                loss, info = lf(joint, cb)
+                assert (info.get("curve_w") == cw if ramp else "curve_w" not in info) and abs(float(loss) - info["head"] - info["b_loss"] - cw * 5.0) < 0.05, (ramp, cw, info.get("curve_w"), float(loss))
+    finally:
+        T.LCV.curve_loss = real_cl
+    # a run with the options of the card's arm (random head, lr 1e-3, node head x 0.1, the curve loss ramped over 4 steps, the delivery as the champion): the groups at the head's 1e-3 and the node head's 1e-4, the ramp reaches its weight at step 4, the log names the
+    # random start, model.pt (no head run) builds the network, the head's counter is 4; its resume bit for bit with the same recipe, flagged
+    arm = ["--lr", "0.001", "--node-lr-mult", "0.1", "--curve-weight", "1.0", "--curve-ramp", "4", "--guard-ratio", "2.0", "--node-pos", "none", "--output-snap", "map", "--deliver-nms", "dir14"]
+    params, lrs, j, kw = spy_groups(T, tmp, rcli("arm", 4, arm), cb)
+    assert kw.get("guard_ratio") == 2.0 and "guard" not in kw, "--guard-ratio reaches fit's guard_ratio"
+    row = rd("arm")[-1]
+    assert row["step"] == 4 and row.get("curve_w") == 1.0 and math.isfinite(row["total"]) and math.isfinite(row["curve"]) and len(params) == 2 and len(lrs) == 4, row
+    assert abs(lrs[0][0] - 1e-3 * 1 / 1) < 1e-15 and all(abs(x[1] - 0.1 * x[0]) < 1e-15 for x in lrs), lrs                 # warm-up 5 % of 4 steps: one step
+    tx = open(os.path.join(tmp, "arm", "train.log"), encoding="utf-8").read()
+    assert "head from a random init (seed 0, sha256 of its start state " in tx and "head step 0)" in tx and "node head at lr x 0.1 in its own group" in tx and "ramped linearly from 0 over the first 4 steps" in tx and "loss-spike guard rolls back at 2.0 x the best" in tx, tx[:1500]
+    mk = torch.load(os.path.join(tmp, "arm", "model.pt"), weights_only=False)
+    assert mk["args"]["head_init"] == "random" and mk["args"]["head_run"] is None and mk["args"]["head_sha256"] is None and int(mk["state"]["step"]) == 4 and mk["args"]["guard_ratio"] == 2.0, mk["args"]
+    arm_args = json.load(open(os.path.join(tmp, "arm", "config.json")))["args"]
+    T.check_start(arm_args, os.path.join(tmp, "arm"))
+    refuses(lambda: T.check_start(dict(arm_args, guard_ratio=3.0), os.path.join(tmp, "arm")), "of another run")
+    assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "arm", "model.pt"))[0].head.live_inputs, "model.pt of a random head builds the network"
+    with Built(T, [cb]):
+        real_make, n = T.make_loss, [0]
+
+        def flaky(run, joint, args, hook):
+            f = real_make(run, joint, args, hook)
+
+            def g(m, b):
+                n[0] += 1
+                if n[0] == 3:
+                    raise RuntimeError("killed")
+                return f(m, b)
+            return g
+        T.make_loss = flaky
+        try:
+            try:
+                T.train(T.parse_args(rcli("arm_rs", 4, arm)), runs=tmp, ckpt_every=2)
+                raise AssertionError("the run was not killed")
+            except RuntimeError as e:
+                assert "killed" in str(e), e
+            T.make_loss = real_make
+            T.train(T.parse_args(rcli("arm_rs", 4, arm)), runs=tmp, ckpt_every=2)
+        finally:
+            T.make_loss = real_make
+    mr = torch.load(os.path.join(tmp, "arm_rs", "model.pt"), weights_only=False)
+    for k in ("state", "b_state"):
+        assert all(torch.equal(mk[k][x], mr[k][x]) for x in mk[k]), f"the resumed random-head run is not the straight run ({k})"
+    assert mk["rec"] == mr["rec"] and json.load(open(os.path.join(tmp, "arm_rs", "status.json")))["resumed_at"] == [2] and rd("arm_rs")[-1].get("curve_w") == 1.0
+    # W3: the champion's recipe (snap and close-token step delivered, no node position loss, the curve loss) against recorded numbers: the options off change nothing
+    with Built(T, [cb]):
+        T.train(T.parse_args(cli(w, "champ", 1, steps=4, extra=RECORDED["champ"]["extra"])), runs=tmp, ckpt_every=2)
+    against_record(torch.load(os.path.join(tmp, "champ", "model.pt"), weights_only=False), rd("champ")[-1], "champ")
+    print("E456 through jlive_train: the random head = the seeded init (head seed default --seed, not the champion chain's), step counter 0, no head run; groups head 1e-3 / node head 1e-4 (/ pyramid); the ramp 0 / half / full / full; the card's arm and its resume; "
+          "the default path = the recorded numbers", flush=True)
+
+
 def selftest(train_path=TRAIN):
     import torch
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "2")))
@@ -901,6 +1082,7 @@ def selftest(train_path=TRAIN):
         steps_by_hand(T, w, tmp)
         runs(T, w, tmp)
         pyr_arms(T, w, tmp)
+        e456(T, w, tmp)
     print("jlive_train selftest ok", flush=True)
 
 
