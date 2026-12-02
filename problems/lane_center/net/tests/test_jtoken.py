@@ -1285,6 +1285,42 @@ def test_sigma_head():
           f"trunk; the pixel logit is read, needed, cut unless live; 66 / 67 parameters; textual mutants ({', '.join(mutants)}) fail: ok")
 
 
+def test_sigma_with_road_fuse():
+    """the two chains' head extensions on ONE head (`road_fuse` of D200, `sigma` of the sigma chain): they meet only in the features (`rfuse` adds to x before layer 1, the scale
+    head reads LN(x) of the last layer), so no input width is shared and none has to add. With one seed the road-fused head's tensors are the combined head's (the cross-attention is
+    built first, the scale head after it); the combined head gives every output of the road-fused head bit for bit and the scale 0.3 m; with a non-zero scale weight and
+    projection the scale reads the road tokens (a gradient into `rfuse.o`, a change with `rtok`); the road tokens are needed as in the road-fused head"""
+    b = JK.synthetic_batch(2, 64, seed=5)
+    b["rtok"] = torch.randn(2, 625, JK.TOK, generator=torch.Generator().manual_seed(1))
+    torch.manual_seed(0)
+    road = JK.JTokenHead(road_fuse=True).eval()
+    torch.manual_seed(0)
+    both = JK.JTokenHead(road_fuse=True, sigma=2).eval()
+    assert all(torch.equal(both.state_dict()[k], v) for k, v in road.state_dict().items() if k != "step"), "the road-fused head's tensors of the same seed are not the combined head's"
+    with torch.no_grad():
+        ref, got = road(b), both(b)
+    assert sorted(got) == sorted(set(ref) | {"btok", "bcommon"}) and all(torch.equal(got[k], ref[k]) for k in ref if torch.is_tensor(ref[k])), "the scale head changed an output of the road-fused head"
+    assert float((got["btok"] - 0.3).abs().max()) < 1e-6, "the scale starts at 0.3 m"
+    gen = torch.Generator().manual_seed(3)
+    with torch.no_grad():                                                   # a trained state: the scale weight and the cross-attention's projection off zero
+        both.sigma_head.weight.copy_(0.2 * torch.randn(both.sigma_head.weight.shape, generator=gen))
+        both.rfuse.o.weight.copy_(0.2 * torch.randn(both.rfuse.o.weight.shape, generator=gen))
+        before = both(b)["btok"]
+        after = both(dict(b, rtok=b["rtok"] + 1.0))["btok"]
+    assert not torch.equal(before, after), "the scale does not read the road tokens"
+    both.zero_grad()
+    both(b)["btok"].sum().backward()
+    assert float(both.rfuse.o.weight.grad.abs().sum()) > 0, "the scale's gradient does not reach the cross-attention"
+    try:
+        both({k: v for k, v in b.items() if k != "rtok"})
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("the combined head ran without the road tokens")
+    print("sigma_with_road_fuse: the road-fused head's tensors and outputs are the combined head's bit for bit (the scale 0.3 m); the scale reads the road tokens through the features "
+          "(its gradient reaches the cross-attention's projection); the road tokens are needed: ok")
+
+
 def test_head_seed():
     """--head-seed N: the head's initialisation and the data order use N, --seed keeps choosing the cache (the loader's seed); head_seed in the recipe;
     --head-seed equal to --seed (and none) = the default run bit for bit"""
@@ -1601,7 +1637,7 @@ def test_fork_data():
 
 TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
-         test_live_inputs, test_sigma_head, test_head_seed, test_champion, test_curve, test_fork_data]
+         test_live_inputs, test_sigma_head, test_sigma_with_road_fuse, test_head_seed, test_champion, test_curve, test_fork_data]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]
     assert all(n in {t.__name__ for t in TESTS} for n in want), want

@@ -953,6 +953,9 @@
   "evaluation/split_eval.py": "a diagnostic beside a run's record: its delivered splits and merges (nodes, parting curves, forks that rejoin) against a score GT (D188)",
   "net/model/qfuse.py": "the sigma chain (PLAN_sigma_chain.md, off in the champion): the bounded scale across the lane line and the fusion of a token with its more certain neighbour; the boxes follow when the chain is wired",
   "net/loss/laplace.py": "the sigma chain's Laplace NLL, one form for the curve loss, the token anchor and the pixel scale; a box follows when the chain is wired",
+  "net/tests/test_qfuse.py": "test of the sigma chain's fusion, Laplace NLL and curve loss with a scale (qfuse.py, laplace.py, curves.py)",
+  "net/tests/test_calib.py": "test of the scale's calibration diagnostic (calib_eval.py)",
+  "evaluation/calib_eval.py": "a diagnostic beside a run's record: whether the scale of a token is an uncertainty (the sigma chain, PLAN_sigma_chain.md)",
   "net/tests/test_road_tokens.py": "test of the 4 m context, the road tokens and their wiring (context.py, jtoken.RoadFuse, jlive_train's ctx options)",
   "net/tests/test_road_cells.py": "test of the road-token targets and loss (road_cells.py, loss_context.py)"
  }
