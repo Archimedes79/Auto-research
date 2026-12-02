@@ -566,7 +566,7 @@ def test_e293(tmp, base_run):
         QT.main = small_main
         refused("needs stage0.e271_from", e271_from=None)
         refused("no phases", e293=dict(cfg["stage0"]["e293"], phases=[], steps=[]))
-        refused("no finished B'", e292_from="runs/E1.not_there")
+        refused("no B' (a model.pt)", e292_from="runs/E1.not_there")
         assert not trained and not os.path.exists(os.path.join(BP.RUNS, "E1.c_s0")), "a part ran, or the run folder was made, although the config was refused"
         assert run_stage0(tmp, cfg) == 0 and trained == ["E1.c_s0/stage0/e293"], trained
     finally:
