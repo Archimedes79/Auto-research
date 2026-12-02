@@ -161,7 +161,8 @@ def parse_args(argv=None):
     assert a.pyr_lr_mult > 0 and (a.train_pyr or a.pyr_lr_mult == 1.0), f"--pyr-lr-mult {a.pyr_lr_mult}: > 0, and only with --train-pyr 1"
     assert a.tok_sigma or not (a.fuse or a.nll or a.anchor_weight), "--fuse, --nll and --anchor-weight need --tok-sigma 1 (the scale they use)"
     assert not a.nll or a.curve_weight > 0, "--nll replaces the distance of the curve loss: it needs --curve-weight > 0"
-    assert a.fuse_window > 0 and 0 <= a.fuse_thr < 1 and a.fuse_rounds >= 1, f"--fuse-window {a.fuse_window} > 0, --fuse-thr {a.fuse_thr} in [0, 1), --fuse-rounds {a.fuse_rounds} >= 1"
+    # --fuse-thr 0 (review N5) would let every pair pass the link gate (`qfuse`: g >= thr): an unlinked, more certain token could shadow a linked parent with w = 0
+    assert a.fuse_window > 0 and 0 < a.fuse_thr < 1 and a.fuse_rounds >= 1, f"--fuse-window {a.fuse_window} > 0, --fuse-thr {a.fuse_thr} in (0, 1), --fuse-rounds {a.fuse_rounds} >= 1"
     assert a.nll_beta >= 0 and a.anchor_weight >= 0, f"--nll-beta {a.nll_beta} --anchor-weight {a.anchor_weight}: not negative"
     return a
 

@@ -125,7 +125,8 @@ MUTANTS = [
     ("the share at a bound of a step is not recorded (sigma chain)", "            m.rec.setdefault(\"bhit\", []).append(stats[\"bhit\"])\n", "            pass\n"),
     ("--fuse, --nll or --anchor-weight without --tok-sigma is accepted", "    assert a.tok_sigma or not (a.fuse or a.nll or a.anchor_weight),", "    assert True,"),
     ("--nll without a curve loss is accepted", "    assert not a.nll or a.curve_weight > 0,", "    assert True,"),
-    ("a fusion window of 0, a threshold of 1 or no round is accepted", "    assert a.fuse_window > 0 and 0 <= a.fuse_thr < 1 and a.fuse_rounds >= 1,", "    assert True,"),
+    ("a fusion window of 0, a threshold of 1 or no round is accepted", "    assert a.fuse_window > 0 and 0 < a.fuse_thr < 1 and a.fuse_rounds >= 1,", "    assert True,"),
+    ("a fusion threshold of 0 is accepted (every pair passes the link gate)", "0 < a.fuse_thr < 1", "0 <= a.fuse_thr < 1"),
     ("a negative beta or anchor weight is accepted", "    assert a.nll_beta >= 0 and a.anchor_weight >= 0,", "    assert True,"),
     ("the recipe lacks the sigma chain's keys", ",\n          \"tok_sigma\", \"fuse\", \"fuse_window\", \"fuse_thr\", \"fuse_rounds\", \"nll\", \"nll_beta\", \"anchor_weight\")", ")"),
     ("a config of before the sigma chain does not resume", "nll=0, nll_beta=0.5, anchor_weight=0.0)", "nll=0, nll_beta=0.25, anchor_weight=0.0)"),
@@ -953,6 +954,8 @@ def sigma_chain(T, w, tmp):
     for extra, text in ((["--fuse", "1"], "need --tok-sigma 1"), (["--nll", "1", "--curve-weight", "1"], "need --tok-sigma 1"), (["--anchor-weight", "0.3"], "need --tok-sigma 1"),
                         (["--tok-sigma", "1", "--nll", "1"], "--curve-weight > 0"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-window", "0"], "--fuse-window"),
                         (["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "1"], "--fuse-window"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-rounds", "0"], "--fuse-window"),
+                        (["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "0"], "in (0, 1)"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "-0.1"], "in (0, 1)"),
+                        (["--tok-sigma", "1", "--fuse", "1", "--fuse-window", "-1"], "--fuse-window"),
                         (["--tok-sigma", "1", "--nll-beta", "-1"], "not negative"), (["--tok-sigma", "1", "--anchor-weight", "-1"], "not negative")):
         refuses(lambda: T.parse_args(cli(w, "x", 1, extra=extra)), text)
     # resolve and build
