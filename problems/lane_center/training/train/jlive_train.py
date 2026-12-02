@@ -4,7 +4,7 @@
         [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--fork-loss all] [--node-pos lateral|none] [--assign-map 1]
         [--curve-weight 1.0] [--assign-level link] [--assign-detach 1]
         [--ctx attn|road] [--ctx-rounds 1] [--road-weight 1.0] [--ctx-lr-mult 1.0] [--ctx-init <run>]
-        [--tok-sigma 1 [--fuse 1 --fuse-window 3.0 --fuse-thr 0.3 --fuse-rounds 1] [--nll 1] [--nll-beta 0.5] [--anchor-weight 0.3]]
+        [--tok-sigma 1 [--tok-sigma-pix 0] [--fuse 1 --fuse-window 3.0 --fuse-thr 0.3 --fuse-rounds 1] [--nll 1] [--nll-beta 0.5] [--anchor-weight 0.3]]
 
 The options of the last lines (all off by default): --curve-weight W (D177): + W x the curve loss (`curves`: every link's curve between two tokens lies on
 the GT lane centre and runs in its direction; each item carries its GT centre lines); with --node-pos none B''s node loss has no position term, so the
@@ -19,7 +19,7 @@ close-token step in the network's forward (`qthin.PRESETS`, kept in the model); 
 it (the champion's recipe, D167); not together with --token-nms; --assign-detach 1 (D184, with --assign-map 1): the assignment reads the tokens
 detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own. The sigma chain (PLAN_sigma_chain.md, the last line of the usage: each option
 off by default, the run is then the champion's): --tok-sigma 1: the head gives every token a scale across its lane line (`jtoken` `sigma`, `out["btok"]`, 0.3 m at the start; with `pix_sigma` in B''s args the pixel scale at the
-token is an input too: `sigma_pix`, derived in `resolve`); --fuse 1: after the head the tokens' positions are fused to the more certain neighbour along the short links (`LaneNet.fused`, `qfuse.fuse`: window, link threshold,
+token is an input too: `sigma_pix`, derived in `resolve`; --tok-sigma-pix 0 leaves it out, the head is then the one of a B' without the pixel scale and the pyramid's `logb1` is not read); --fuse 1: after the head the tokens' positions are fused to the more certain neighbour along the short links (`LaneNet.fused`, `qfuse.fuse`: window, link threshold,
 rounds), the curve loss reads the fused positions, the labels / nn_min / the assignment the unfused tokens; --nll 1: the curve loss measures a sample by the Laplace NLL across the GT line with the scale of the curve
 (`curves.curve_loss` sigma=) in place of the distance; --anchor-weight W: + W x `curves.anchor_loss` (each kept token's lateral miss against its own scale: the scale trains, the position does not). Logged: btok_mean,
 btok_lo / btok_hi (the kept tokens at a bound), bhit (their sum), fuse_share (the kept tokens with a parent), anchor, anchor_z, curve_nll, curve_b, curve_z. The kill `sigma pinned`: from step 500 the mean of `bhit` over
@@ -94,11 +94,11 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
           "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
-          "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight")
+          "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
-                       tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0)       # the sigma chain's keys (off)
+                       tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1)       # the sigma chain's keys (off; tok_sigma_pix 1 = the head reads B''s pixel scale where there is one)
 K = 512                     # tokens per frame, as the cache
 CLIP = 3.0                  # the clip of each group (the head, the node head)
 LOG_EVERY = 100             # fit's logged steps
@@ -161,7 +161,9 @@ def parse_args(argv=None):
     ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits", help="D188: the GT's splits and merges at the map's joint (as stored) or where two branches are 0.5 m apart ('parting', `lane_parting.parted`): the labels and the centre lines")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table", help="D198: the refined training table (`lane_table`) for a run on the stored lane GT (the parted GT has it always)")
     ap.add_argument("--tok-sigma", type=int, choices=(0, 1), default=0, dest="tok_sigma", help="the sigma chain (PLAN_sigma_chain.md): 1 = the head gives every token a scale across its lane line (`jtoken` sigma head, 0.3 m at the start); "
-                    "reads the pixel scale at the token too when B''s pyramid has one")
+                    "reads the pixel scale at the token too when B''s pyramid has one (--tok-sigma-pix)")
+    ap.add_argument("--tok-sigma-pix", type=int, choices=(0, 1), default=1, dest="tok_sigma_pix", help="with --tok-sigma 1: 1 = the head reads the pixel scale at the token when B''s pyramid has one (`sigma_pix`, derived from B''s args); "
+                    "0 = it does not (the head has no pixel input, the pyramid's `logb1` is not read)")
     ap.add_argument("--fuse", type=int, choices=(0, 1), default=0, help="the sigma chain: 1 = the delivered positions are fused to the more certain neighbour along the short links (`qfuse.fuse`); needs --tok-sigma 1")
     ap.add_argument("--fuse-window", type=float, default=3.0, dest="fuse_window", help="--fuse: the neighbours within this distance in m")
     ap.add_argument("--fuse-thr", type=float, default=0.3, dest="fuse_thr", help="--fuse: the neighbours whose short-link probability is at least this")
@@ -183,6 +185,7 @@ def parse_args(argv=None):
     assert not a.train_pyr or a.train_nodes, "--train-pyr 1 needs --train-nodes 1 (the pyramid learns from the head's loss through the node head)"
     assert a.pyr_lr_mult > 0 and (a.train_pyr or a.pyr_lr_mult == 1.0), f"--pyr-lr-mult {a.pyr_lr_mult}: > 0, and only with --train-pyr 1"
     assert a.tok_sigma or not (a.fuse or a.nll or a.anchor_weight), "--fuse, --nll and --anchor-weight need --tok-sigma 1 (the scale they use)"
+    assert a.tok_sigma or a.tok_sigma_pix, "--tok-sigma-pix 0 needs --tok-sigma 1 (it is the head's pixel input it leaves out)"
     assert not a.nll or a.curve_weight > 0, "--nll replaces the distance of the curve loss: it needs --curve-weight > 0"
     # --fuse-thr 0 (review N5) would let every pair pass the link gate (`qfuse`: g >= thr): an unlinked, more certain token could shadow a linked parent with w = 0
     assert a.fuse_window > 0 and 0 < a.fuse_thr < 1 and a.fuse_rounds >= 1, f"--fuse-window {a.fuse_window} > 0, --fuse-thr {a.fuse_thr} in (0, 1), --fuse-rounds {a.fuse_rounds} >= 1"
@@ -217,8 +220,8 @@ def resolve(a, runs):
         s_sha = BP.file_sha256(p)
     steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None,      # the settings the model keeps
                  deliver_nms=QTH.PRESETS[a.deliver_nms] if a.deliver_nms else None)
-    if a.tok_sigma:                                                                             # the sigma chain: the head reads the pixel scale at the token when B''s pyramid has one (stored, not an option)
-        steps["sigma_pix"] = int(bool((LN.load_checkpoint(os.path.join(_abs(b_run), "model.pt")).get("args") or {}).get("pix_sigma")))
+    if a.tok_sigma:                                                                             # the sigma chain: the head reads the pixel scale at the token when B''s pyramid has one (stored) and --tok-sigma-pix is 1
+        steps["sigma_pix"] = int(bool((LN.load_checkpoint(os.path.join(_abs(b_run), "model.pt")).get("args") or {}).get("pix_sigma")) and a.tok_sigma_pix == 1)
     return dict(dict(vars(a), **steps), ident=h.get("ident") or "e292_a",
                 none_weight=LN.ARCH_DEFAULTS["none_weight"] if h.get("none_weight") is None else h["none_weight"],          # (a key stored as None means the default, as `lane_net.build_head` reads it)
                 head_seed=a.head_seed if a.head_seed is not None else (h["seed"] if h.get("head_seed") is None else h["head_seed"]),

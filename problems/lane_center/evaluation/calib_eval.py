@@ -20,7 +20,7 @@ its scale b(s), and `matched_share` is the group's share of matched samples. `to
 kept source and class in bits from the dump's `cand` and `none_cls` (approximate: the dump holds the candidates from p 0.05 on). `pass`: mean |r| / b in [0.8, 1.25]
 and Spearman >= 0.3, both outside the intersections, and only with `matched_share` >= PASS_MATCHED there (with fewer matched samples a pass is reported as `pass`
 null and the `reason`): a fail says the scale is not an uncertainty, whatever the topo F1. The residual is across the line only (R14): a
-sample beyond a line's end is not a miss. A run whose B' has `pix_sigma` also gets `pixel`: z1, the mean r / b1 of the pixel scale on the first PIX_FRAMES VAL frames,
+sample beyond a line's end is not a miss. A run whose head reads the pixel scale (the args' `sigma_pix`: B' has `pix_sigma` and `--tok-sigma-pix` is 1) also gets `pixel`: z1, the mean r / b1 of the pixel scale on the first PIX_FRAMES VAL frames,
 weighted as the pixel loss weights its offset term (`losses.grid_loss`). The GT is the lane graph of the GT tool (`GtGenerator.load_lane`). Test: net/tests/test_calib.py"""
 import argparse
 import json
@@ -271,7 +271,7 @@ def lane_graph_of(token):
 
 
 def evaluate(run, runs=None, read=read_checked, graph_of=lane_graph_of, pixel=pixel_scale):
-    """-> the numbers of `measure` for the run (and `pixel_scale` of a B' with pix_sigma), written to <runs>/<run>/calib_eval.json; `read` returns the dump's frames,
+    """-> the numbers of `measure` for the run (and `pixel_scale` of a run whose head reads the pixel scale: `sigma_pix`), written to <runs>/<run>/calib_eval.json; `read` returns the dump's frames,
     `graph_of(token)` the frame's `lane_truth`: the arguments of a test"""
     runs = runs or BP.RUNS
     ck = LN.load_checkpoint(os.path.join(runs, run, "model.pt"))
@@ -279,7 +279,7 @@ def evaluate(run, runs=None, read=read_checked, graph_of=lane_graph_of, pixel=pi
     frames = read(run, ck, runs)
     check_frames(frames)
     res = dict(run=run, **measure(frames, graph_of, common))
-    if ck.get("b_args", {}).get("pix_sigma"):
+    if ck["args"].get("sigma_pix"):                                         # the head reads the pixel scale (`--tok-sigma-pix 1` on a B' with pix_sigma); a head without it asks nothing of it
         res["pixel"] = pixel(run, ck, runs)
     path = os.path.join(runs, run, "calib_eval.json")
     with open(path + ".tmp", "w", encoding="utf-8") as fh:

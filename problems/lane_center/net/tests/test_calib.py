@@ -19,7 +19,7 @@ the pass needs 0.8 of the outside samples matched (`check_pass`: with fewer a pa
 fused scale, 1 at a bound), the wiring entropy (1.5 bits short, 1 bit long), the file written by `evaluate`, the refusals; mutants (a textual change of calib_eval.py
 each, must fail): the raw scale where the fused one is meant (the dump holds no unfused POSITION: the delivered curve is the only one), the coverage of b for 2 b,
 inside and outside swapped, the common mode dropped, the unmatched samples kept, the scale of the two ends swapped. The pixel scale (`pixel_z1` on the pyramid's maps, the
-loss of E293): the mean scale of a constant scale is that scale, z1 is inversely proportional to it, the frames are equal. Its driver on the real pyramid and data is not run here."""
+loss of E293): the mean scale of a constant scale is that scale, z1 is inversely proportional to it, the frames are equal; `evaluate` asks for it only of a run whose head reads it (`sigma_pix`), not of a `--tok-sigma-pix 0` run on a B' that has it (one mutant). Its driver on the real pyramid and data is not run here."""
 import json
 import math
 import os
@@ -293,9 +293,32 @@ def test_run():
             raise AssertionError("a dump without btok was accepted")
 
 
+def check_pix_gate(mod):
+    """`evaluate` asks for the pixel scale of a run whose head reads it (`sigma_pix` of its args) and of no other: a run of `--tok-sigma-pix 0` on a B' WITH `pix_sigma` has a head
+    without the pixel input, its `calib_eval.json` holds no `pixel`"""
+    with tempfile.TemporaryDirectory() as tmp:
+        run = os.path.join(tmp, "toy")
+        os.makedirs(run)
+        with open(os.path.join(run, "token_val_live.pkl"), "wb") as fh:
+            pickle.dump(dict(meta=dict(run="toy", live=True), frames=frames()), fh)
+        asked = []
+        for sigma_pix in (0, 1):
+            torch.save(dict(args=dict(seed=0, sigma_pix=sigma_pix), state={"sigma_common": torch.tensor(math.log(C))}, b_args=dict(pix_sigma=1)), os.path.join(run, "model.pt"))
+            del asked[:]
+            res = mod.evaluate("toy", tmp, read=mod.read_plain, graph_of=lambda token: mod.lane_truth(graph()), pixel=lambda r, ck, runs: asked.append(r) or dict(frames=0, z1=1.0, b1_mean=0.3))
+            assert ("pixel" in res) == bool(sigma_pix) and len(asked) == sigma_pix, (sigma_pix, sorted(res), asked)
+
+
+def test_pix_gate():
+    check_pix_gate(CE)
+    must_fail(check_pix_gate, mutant('if ck["args"].get("sigma_pix"):', 'if ck.get("b_args", {}).get("pix_sigma"):'))              # the gate read from B' (the old one)
+    print("  mutant fails: the pixel scale asked of a head that does not read it")
+
+
 if __name__ == "__main__":
     test_toy()
     test_dump()
     test_run()
+    test_pix_gate()
     print("test_calib ok: the toy dump (six links) gives the hand numbers - z, cover b / 2 b, rank correlation by zone, the raw scale, the tokens, the wiring entropy; "
-          f"{len(MUTANTS)} mutants fail; the pass line; the pixel scale; the file of a run, the refusals; the pre-snap curve and the snap's shift; the dump's fields")
+          f"{len(MUTANTS)} mutants fail; the pass line; the pixel scale, asked only of a head that reads it; the file of a run, the refusals; the pre-snap curve and the snap's shift; the dump's fields")

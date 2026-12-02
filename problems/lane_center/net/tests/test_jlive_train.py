@@ -115,7 +115,10 @@ MUTANTS = [
     ("the loader is not asked for the lines by the anchor (sigma chain)", "{\"lines\": True} if a.curve_weight or a.anchor_weight else {}", "{\"lines\": True} if a.curve_weight else {}"),
     ("the fusion's chain is not passed to the network (sigma chain)", "                  chain=LN.chain_of(args))", "                  chain=None)"),
     ("the new head tensors are not accepted as fresh (sigma chain)", " or (args.get(\"tok_sigma\") and k.startswith((\"sigma_head.\", \"sigma_common\")))", ""),
-    ("the pixel scale of B''s pyramid is not read (sigma chain)", "int(bool((LN.load_checkpoint(os.path.join(_abs(b_run), \"model.pt\")).get(\"args\") or {}).get(\"pix_sigma\")))", "0"),
+    ("the pixel scale of B''s pyramid is not read (sigma chain)", "int(bool((LN.load_checkpoint(os.path.join(_abs(b_run), \"model.pt\")).get(\"args\") or {}).get(\"pix_sigma\")) and a.tok_sigma_pix == 1)", "0"),
+    ("--tok-sigma-pix 0 is ignored: the head reads B''s pixel scale (sigma chain)", " and a.tok_sigma_pix == 1)", ")"),
+    ("--tok-sigma-pix 0 without --tok-sigma 1 is accepted", "    assert a.tok_sigma or a.tok_sigma_pix,", "    assert True,"),
+    ("--tok-sigma-pix takes values other than 0 and 1", "\"--tok-sigma-pix\", type=int, choices=(0, 1), default=1,", "\"--tok-sigma-pix\", type=int, default=1,"),
     ("the scale's share at a bound counts the low side only (sigma chain)", "bhit=lo_share + hi_share", "bhit=lo_share"),
     ("the scale statistics count the tokens that are not kept (sigma chain)", "keep = out[\"valid\"] & (out[\"types\"].float().softmax(-1)[..., 0] < 0.5)\n        raw", "keep = out[\"valid\"]\n        raw"),
     ("the sigma-pinned kill is off", "    if len(bh) >= BHIT_FROM and", "    if False and"),
@@ -128,8 +131,10 @@ MUTANTS = [
     ("a fusion window of 0, a threshold of 1 or no round is accepted", "    assert a.fuse_window > 0 and 0 < a.fuse_thr < 1 and a.fuse_rounds >= 1,", "    assert True,"),
     ("a fusion threshold of 0 is accepted (every pair passes the link gate)", "0 < a.fuse_thr < 1", "0 <= a.fuse_thr < 1"),
     ("a negative beta or anchor weight is accepted", "    assert a.nll_beta >= 0 and a.anchor_weight >= 0,", "    assert True,"),
-    ("the recipe lacks the sigma chain's keys", ",\n          \"tok_sigma\", \"fuse\", \"fuse_window\", \"fuse_thr\", \"fuse_rounds\", \"nll\", \"nll_beta\", \"anchor_weight\")", ")"),
-    ("a config of before the sigma chain does not resume", "nll=0, nll_beta=0.5, anchor_weight=0.0)", "nll=0, nll_beta=0.25, anchor_weight=0.0)"),
+    ("the recipe lacks the sigma chain's keys", ",\n          \"tok_sigma\", \"fuse\", \"fuse_window\", \"fuse_thr\", \"fuse_rounds\", \"nll\", \"nll_beta\", \"anchor_weight\", \"tok_sigma_pix\")", ")"),
+    ("the recipe lacks tok_sigma_pix: a resume with another value is not refused", ", \"tok_sigma_pix\")", ")"),
+    ("a config of before the sigma chain does not resume", "nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1)", "nll=0, nll_beta=0.25, anchor_weight=0.0, tok_sigma_pix=1)"),
+    ("a config of before --tok-sigma-pix does not resume", "anchor_weight=0.0, tok_sigma_pix=1)", "anchor_weight=0.0, tok_sigma_pix=0)"),
     ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no, b[\"targets\"]) if node_pos else"),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
@@ -622,7 +627,7 @@ def runs(T, w, tmp):
               ctx_init_sha256=lambda v: "0" * 64, road_signature=lambda v: "other-r9",                       # D200: the sketch's context
               gt_splits=lambda v: "parting", gt_table=lambda v: "refined",
               tok_sigma=lambda v: 1 - v, fuse=lambda v: 1 - v, fuse_window=lambda v: v + 1.0, fuse_thr=lambda v: v + 0.1, fuse_rounds=lambda v: v + 1, nll=lambda v: 1 - v, nll_beta=lambda v: v + 0.25,
-              anchor_weight=lambda v: v + 0.5)
+              anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v)
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -942,7 +947,7 @@ def pyr_arms(T, w, tmp):
 
 
 def sigma_chain(T, w, tmp):
-    """the sigma chain through the trainer (PLAN_sigma_chain.md 6.4): the eight options and their refusals; `resolve` derives `sigma_pix` from B''s args; `build` gives the network its chain and the head
+    """the sigma chain through the trainer (PLAN_sigma_chain.md 6.4): the eight options and their refusals; `resolve` derives `sigma_pix` from B''s args and `--tok-sigma-pix` (0: the head of a B' without the pixel scale on a B' with it); `build` gives the network its chain and the head
     its new tensors at their start (the head run holds none); the start of a chain run (a zero scale head, fusion on) has the loss of the run without it, bit for bit; with the scale head engaged the curve
     loss receives the FUSED positions, the fused scales, the head's common scale and the beta (the labels, nn_min and the anchor read the unfused tokens), the loss is the sum of its parts at their weights, the
     anchor term alone gives no position a gradient and the scale head one, its weights carry none; the numbers of the step are logged, a skipped step records NaN, an old record resumes; the kills `sigma
@@ -953,7 +958,14 @@ def sigma_chain(T, w, tmp):
     keys = ("tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight")
     a, d = T.parse_args(cli(w, "x", 1, extra=CH)), T.parse_args(cli(w, "x", 1))
     assert tuple(getattr(a, k) for k in keys) == (1, 1, 3.0, 0.05, 2, 1, 0.25, 0.3) and tuple(getattr(d, k) for k in keys) == (0, 0, 3.0, 0.3, 1, 0, 0.5, 0.0), "the options and their defaults (off)"
-    for extra, text in ((["--fuse", "1"], "need --tok-sigma 1"), (["--nll", "1", "--curve-weight", "1"], "need --tok-sigma 1"), (["--anchor-weight", "0.3"], "need --tok-sigma 1"),
+    assert a.tok_sigma_pix == d.tok_sigma_pix == 1 and T.parse_args(cli(w, "x", 1, extra=["--tok-sigma", "1", "--tok-sigma-pix", "0"])).tok_sigma_pix == 0, "--tok-sigma-pix: default 1, 0 given"
+    try:
+        T.parse_args(cli(w, "x", 1, extra=["--tok-sigma", "1", "--tok-sigma-pix", "2"]))
+    except SystemExit as e:                                                              # argparse's refusal of a value outside its choices
+        assert e.code == 2, e
+    else:
+        raise AssertionError("--tok-sigma-pix 2 is accepted")
+    for extra, text in ((["--tok-sigma-pix", "0"], "needs --tok-sigma 1"), (["--fuse", "1"], "need --tok-sigma 1"), (["--nll", "1", "--curve-weight", "1"], "need --tok-sigma 1"), (["--anchor-weight", "0.3"], "need --tok-sigma 1"),
                         (["--tok-sigma", "1", "--nll", "1"], "--curve-weight > 0"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-window", "0"], "--fuse-window"),
                         (["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "1"], "--fuse-window"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-rounds", "0"], "--fuse-window"),
                         (["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "0"], "in (0, 1)"), (["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "-0.1"], "in (0, 1)"),
@@ -964,8 +976,14 @@ def sigma_chain(T, w, tmp):
     assert T.resolve(a, tmp)["sigma_pix"] == 0 and "sigma_pix" not in T.resolve(d, tmp)
     os.makedirs(os.path.join(tmp, "bpix"))
     ck_b = torch.load(os.path.join(w["b_dir"], "model.pt"), weights_only=False)
-    torch.save(dict(ck_b, args=dict(ck_b["args"], pix_sigma=1)), os.path.join(tmp, "bpix", "model.pt"))
-    assert T.resolve(T.parse_args(cli(w, "x", 1, extra=CH + ["--b-run", os.path.join(tmp, "bpix")])), tmp)["sigma_pix"] == 1, "B''s pyramid with a pixel scale makes the head read it"
+    from lane_center.net.model import qgraph as QG
+    pb = QG.QGraph(width=16, soft_nms=SOFT, pix_sigma=True)                              # the toy B' with the pyramid's pixel scale conv (a stage-0 file of `pix_sigma 1`: its weights, the conv at its start)
+    got = pb.load_state_dict(ck_b["state"], strict=False)
+    assert sorted(got.missing_keys) == ["pyr.logb1.bias", "pyr.logb1.weight"] and not got.unexpected_keys, got
+    torch.save(dict(state=pb.state_dict(), args=dict(ck_b["args"], pix_sigma=1)), os.path.join(tmp, "bpix", "model.pt"))
+    PIXB = ["--b-run", os.path.join(tmp, "bpix")]
+    assert T.resolve(T.parse_args(cli(w, "x", 1, extra=CH + PIXB)), tmp)["sigma_pix"] == 1, "B''s pyramid with a pixel scale makes the head read it"
+    assert T.resolve(T.parse_args(cli(w, "x", 1, extra=CH + PIXB + ["--tok-sigma-pix", "0"])), tmp)["sigma_pix"] == 0, "--tok-sigma-pix 0: the head does not read the pixel scale of a pyramid that has one"
     joint, lf, _, _, args = direct(T, w, tmp, 1, 1, extra=CH)
     h0 = torch.load(os.path.join(tmp, "h", "model.pt"), weights_only=False)["state"]
     hs = joint.head.state_dict()
@@ -975,12 +993,26 @@ def sigma_chain(T, w, tmp):
     # the start of a chain run is the run without the chain: the loss, bit for bit (a zero scale head; fusion on: equal scales, nobody has a parent)
     j0, f0, *_ = direct(T, w, tmp, 1, 1, extra=["--curve-weight", "1.0"])
     l0, i0 = f0(j0, cb)
+    same = ("head", "b_loss", "curve", "curve_lat", "curve_links", "nn_min", "gt_cov", "pair_cov", "n_valid")
     for extra in (["--tok-sigma", "1", "--curve-weight", "1.0"], ["--tok-sigma", "1", "--fuse", "1", "--fuse-thr", "0.05", "--fuse-rounds", "2", "--curve-weight", "1.0"]):
         j1, f1, *_ = direct(T, w, tmp, 1, 1, extra=extra)
         l1, i1 = f1(j1, cb)
-        same = ("head", "b_loss", "curve", "curve_lat", "curve_links", "nn_min", "gt_cov", "pair_cov", "n_valid")
         assert torch.equal(l0, l1) and all(i0[k] == i1[k] for k in same) and set(i1) - set(i0) == {"btok_mean", "btok_lo", "btok_hi", "bhit", "fuse_share"}, f"{extra}: the start is not the champion's loss"
         assert abs(i1["btok_mean"] - 0.3) < 1e-6 and i1["fuse_share"] == 0.0 and i1["bhit"] == 0.0 and j1.rec.get("bhit") == [0.0]
+    # --tok-sigma-pix on a B' WITH the pixel scale: 0 = the head of a B' without it (sigma 1, 65 parameters, no pixel input: the pyramid's logb1 is not looked up, the start loss is the champion's), 1 = the head that reads it (sigma 2, 66)
+    pix = {}
+    for flag in (0, 1):
+        jx, fx, _, _, ax = direct(T, w, tmp, 1, 1, extra=["--tok-sigma", "1", "--curve-weight", "1.0"] + PIXB + ["--tok-sigma-pix", str(flag)])
+        tx, seen = jx.tokens, []
+        jx.tokens = lambda x, *a_, tx=tx, seen=seen, **k: seen.append(tx(x, *a_, **k)) or seen[-1]
+        lx, ix = fx(jx, cb)
+        pix[flag] = (jx, ax, seen[0][1])
+        assert torch.equal(lx, l0) and all(ix[k] == i0[k] for k in same), f"--tok-sigma-pix {flag}: the start is not the champion's loss"
+    (j_0, a_0, tk_0), (j_1, a_1, tk_1) = pix[0], pix[1]
+    assert j_0.b.pyr.logb1 is not None and a_0["sigma_pix"] == 0 and j_0.head.sigma == 1 and "logb_pix" not in tk_0 and a_1["sigma_pix"] == 1 and j_1.head.sigma == 2 and "logb_pix" in tk_1
+    hp = j_0.head.state_dict()
+    assert set(hp) == set(hs) and all(hp[k].shape == hs[k].shape for k in hs) and sorted(set(hp) - set(h0)) == ["sigma_common", "sigma_head.bias", "sigma_head.weight"], "the head of --tok-sigma-pix 0 is the head of a B' without the pixel scale"
+    assert [sum(p.numel() for p in j.head.sigma_head.parameters()) for j in (j_0, j_1)] == [65, 66], "the pixel scale is one more input of the scale head"
     # the engaged chain: spies on the fusion, the tokens, the labels, the curve loss and the anchor
     real = dict(curve=T.LCV.curve_loss, anchor=T.LCV.anchor_loss)
     saw = dict(fused=[], tokens=[], labelled=[], curve=[], anchor=[])
@@ -1114,7 +1146,7 @@ def sigma_chain(T, w, tmp):
     for k in ("state", "b_state"):
         assert all(torch.equal(s_[k][x], r_[k][x]) for x in s_[k]), f"the resumed chain run is not the straight run ({k})"
     assert s_["rec"] == r_["rec"] and len(s_["rec"].get("bhit", [])) == 4, (s_["rec"], r_["rec"])
-    print(f"sigma chain through jlive_train: the options and refusals, sigma_pix from B''s args, the new head tensors fresh, the start = the champion's loss bit for bit, the curve loss on the fused positions with the fused scales "
+    print(f"sigma chain through jlive_train: the options and refusals, sigma_pix from B''s args and --tok-sigma-pix (0 = the head of a B' without the pixel scale), the new head tensors fresh, the start = the champion's loss bit for bit, the curve loss on the fused positions with the fused scales "
           f"(unfused labels / nn_min / anchor), the anchor trains the scale only, the share at a bound logged and killed, a skipped step NaN, an old record resumes, model.pt rebuilds the chain, resume = straight", flush=True)
 
 
