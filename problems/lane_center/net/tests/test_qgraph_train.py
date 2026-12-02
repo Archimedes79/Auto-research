@@ -27,7 +27,7 @@ CPU (forced: CUDA_VISIBLE_DEVICES is emptied before torch is imported), a small 
 8. the part e293 (PLAN_sigma_chain.md 6.5): phase 10 through the trainer's wiring (`phase_params`, `phase_loss`); the options and their refusals, the old recipes
    that still resume (`test_args`); lane_train's rules for the part, each with a mutant (`test_e293_rules`: off in the base config, `e292_from` replaces the parts
    before it, its `--resume-from`); and a run of the part from a finished B' with `e271_from` and `e292_from` (`test_e293`: only e293 trains, the old tensors of
-   the pyramid are the B''s, the additions moved, the checkpoint loads strictly into `build_b(ctx4=True, pix_sigma=True)`)."""
+   the pyramid are the B''s, the pixel scale moved, the checkpoint loads strictly into `build_b(pix_sigma=True)`)."""
 import argparse
 import hashlib
 import itertools
@@ -119,32 +119,30 @@ def test_phases():
 
 
 def test_phase10(qb):
-    """E293: phase 10 through the trainer's wiring (`build`, `phase_params`, `phase_loss`): the arguments build the pyramid with its additions, the phase trains
-    exactly their 9 tensors (a gradient on each once the projection is not zero), the pixel scale's NLL is in the loss with the weight of --pix-nll-weight and not
-    without --pix-sigma"""
-    a = QT.parse_args(["--name", "x", "--phases", "10", "--ctx4", "1", "--pix-sigma", "1", "--width", "16", "--head", "runs/e271_a_s0/model.pt"])
-    m = LN.build_b(dict(width=16, soft_nms=a.soft_nms, ctx4=bool(a.ctx4), pix_sigma=bool(a.pix_sigma)))
+    """E293: phase 10 through the trainer's wiring (`build`, `phase_params`, `phase_loss`): the arguments build the pyramid with the pixel scale, the phase trains
+    exactly its two tensors (a gradient on each), the pixel scale's NLL is in the loss with the weight of --pix-nll-weight and not without --pix-sigma"""
+    a = QT.parse_args(["--name", "x", "--phases", "10", "--pix-sigma", "1", "--width", "16", "--head", "runs/e271_a_s0/model.pt"])
+    m = LN.build_b(dict(width=16, soft_nms=a.soft_nms, pix_sigma=bool(a.pix_sigma)))
     ps = QT.phase_params(m, 10)
-    with torch.no_grad():
-        m.pyr.ctx4.proj.weight.normal_(0.0, 0.02)
     want = {n for n, p in m.named_parameters() if p.requires_grad}
-    assert len(want) == len(ps) == 9 and all(n.startswith(("pyr.ctx4.", "pyr.logb1.")) for n in want), sorted(want)
+    assert len(want) == len(ps) == 2 and want == {"pyr.logb1.weight", "pyr.logb1.bias"}, sorted(want)
     loss, info = QT.phase_loss(10, "cpu", a.pos, a.pix_nll_weight if a.pix_sigma else 0.0, a.nll_beta)(m, qb)
     loss.backward()
     got = {n for n, p in m.named_parameters() if p.grad is not None and float(p.grad.abs().sum()) > 0}
     assert got == want and "px_pix_nll" in info, (sorted(want - got), sorted(info))
     assert "px_pix_nll" not in QT.phase_loss(10, "cpu", a.pos, 0.0, a.nll_beta)(m, qb)[1], "the pixel scale's NLL is in the loss without --pix-sigma"
-    print("phase 10: the trainer's wiring trains the 9 tensors of ctx4 and logb1 and no other, the pixel scale's NLL is in the loss")
+    print("phase 10: the trainer's wiring trains the two tensors of logb1 and no other, the pixel scale's NLL is in the loss")
 
 
 def args_refused(qt):
-    """E293, `parse_args`: the defaults (the old recipes), phase 10 and its steps and rate, the refusals: phase 10 with no addition, the additions with the E271
-    grid head, a negative weight or beta"""
+    """E293, `parse_args`: the defaults (the old recipes), phase 10 and its steps and rate, the refusals: phase 10 with no pixel scale or no NLL weight for it, the
+    pixel scale with the E271 grid head, a negative weight or beta"""
     d = qt.parse_args(["--name", "x"])
-    assert (d.ctx4, d.pix_sigma, d.pix_nll_weight, d.nll_beta) == (0, 0, 0.1, 0.5) and qt.STEPS[10] == 1500 and qt.LR[10] == 1e-3
-    ok = qt.parse_args(["--name", "x", "--phases", "10", "3", "--ctx4", "1"])
-    assert (ok.steps, ok.ctx4, ok.pix_sigma) == ([1500, 6000], 1, 0) and qt.parse_args(["--name", "x", "--phases", "10", "--pix-sigma", "1"]).steps == [1500]
-    for bad, text in ((["--phases", "10", "3"], "nothing to train"), (["--phases", "1", "--ctx4", "1"], "phase 1"), (["--phases", "1", "--pix-sigma", "1"], "phase 1"),
+    assert (d.pix_sigma, d.pix_nll_weight, d.nll_beta) == (0, 0.1, 0.5) and qt.STEPS[10] == 1500 and qt.LR[10] == 1e-3
+    ok = qt.parse_args(["--name", "x", "--phases", "10", "3", "--pix-sigma", "1"])
+    assert (ok.steps, ok.pix_sigma) == ([1500, 6000], 1) and qt.parse_args(["--name", "x", "--phases", "10", "--pix-sigma", "1"]).steps == [1500]
+    for bad, text in ((["--phases", "10", "3"], "nothing to train"), (["--phases", "1", "--pix-sigma", "1"], "phase 1"), (["--phases", "10", "--pix-sigma", "1", "--pix-nll-weight", "0"],
+                                                                                                                      "leaves the loss without it"),
                       (["--pix-nll-weight", "-0.1"], "not below 0"), (["--nll-beta", "-1"], "not below 0")):
         try:
             qt.parse_args(["--name", "x"] + bad)
@@ -155,15 +153,15 @@ def args_refused(qt):
 
 
 def recipe_resumes(qt):
-    """E293, `check_start`: a recipe written before the additions (none of the four keys) resumes with the defaults and is refused with any of the four changed; a
-    recipe with the additions is refused by one without them"""
+    """E293, `check_start`: a recipe written before the pixel scale (none of its three keys) resumes with the defaults and is refused with any of the three changed; a
+    recipe with the pixel scale is refused by one without it"""
     base = vars(qt.parse_args(["--name", "x"]))
-    new = ("ctx4", "pix_sigma", "pix_nll_weight", "nll_beta")
+    new = ("pix_sigma", "pix_nll_weight", "nll_beta")
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "recipe.json"), "w", encoding="utf-8") as fh:
             json.dump({k: base[k] for k in qt.RECIPE if k not in new}, fh)
         qt.check_start(base, d)
-        for other in (dict(ctx4=1), dict(pix_sigma=1), dict(pix_nll_weight=0.2), dict(nll_beta=0.25)):
+        for other in (dict(pix_sigma=1), dict(pix_nll_weight=0.2), dict(nll_beta=0.25)):
             try:
                 qt.check_start(dict(base, **other), d)
             except LaneError as e:
@@ -171,23 +169,25 @@ def recipe_resumes(qt):
             else:
                 raise RuntimeError(f"a part written before E293 was resumed with {other}")
         with open(os.path.join(d, "recipe.json"), "w", encoding="utf-8") as fh:
-            json.dump({k: dict(base, ctx4=1, pix_sigma=1)[k] for k in qt.RECIPE}, fh)
-        qt.check_start(dict(base, ctx4=1, pix_sigma=1), d)
+            json.dump({k: dict(base, pix_sigma=1)[k] for k in qt.RECIPE}, fh)
+        qt.check_start(dict(base, pix_sigma=1), d)
         try:
             qt.check_start(base, d)
         except LaneError:
             return
-        raise RuntimeError("a part with the additions was resumed without them")
+        raise RuntimeError("a part with the pixel scale was resumed without it")
 
 
 def test_args():
     args_refused(QT)
     recipe_resumes(QT)
-    killed("phase 10 without an addition accepted", args_refused, mutated(QT.__file__, ("if 10 in a.phases and not (a.ctx4 or a.pix_sigma):", "if False:")))
-    killed("old recipes: ctx4 default 1", recipe_resumes, mutated(QT.__file__, ("ctx4=0, pix_sigma=0,", "ctx4=1, pix_sigma=0,")))
-    killed("ctx4 not in the recipe", recipe_resumes, mutated(QT.__file__, ('"gt_table", "ctx4", "pix_sigma"', '"gt_table", "pix_sigma"'), ("ctx4=0, pix_sigma=0,", "pix_sigma=0,")))
-    print("e293 options: the defaults are the old recipes (an old recipe.json resumes), phase 10 without an addition and the additions with the grid head are refused, "
-          "any of the four keys in the recipe; 3 mutants fail")
+    killed("phase 10 without a pixel scale accepted", args_refused, mutated(QT.__file__, ("if 10 in a.phases and not a.pix_sigma:", "if False:")))
+    killed("phase 10 without an NLL weight accepted", args_refused, mutated(QT.__file__, ("if 10 in a.phases and a.pix_nll_weight <= 0:", "if False:")))
+    killed("old recipes: pix_sigma default 1", recipe_resumes, mutated(QT.__file__, ("gt_table=None, pix_sigma=0,", "gt_table=None, pix_sigma=1,")))
+    killed("pix_sigma not in the recipe", recipe_resumes, mutated(QT.__file__, ('"gt_table", "pix_sigma", "pix_nll_weight",', '"gt_table", "pix_nll_weight",'),
+                                                                 ("gt_table=None, pix_sigma=0,", "gt_table=None,")))
+    print("e293 options: the defaults are the old recipes (an old recipe.json resumes), phase 10 without the pixel scale or its NLL weight and the pixel scale with the "
+          "grid head are refused, each of the three keys in the recipe; 4 mutants fail")
 
 
 def test_pos(grid, b, gb, qb):
@@ -484,7 +484,7 @@ def e293_rules(lt):
     on = dict(cfg, stage0=dict(BASE["stage0"], enabled=1))
     parts = lambda c: [p for p in lt.STAGE0 if lt.runs_part(c, p)]  # noqa: E731
     assert lt.STAGE0 == BASE_PARTS + ("e293",) and parts(on) == list(BASE_PARTS), "the base config does not run the three parts of before"
-    e293 = dict(BASE["stage0"]["e293"], phases=[10, 3], steps=[1500, 3000], ctx4=1, pix_sigma=1)
+    e293 = dict(BASE["stage0"]["e293"], phases=[10, 3], steps=[1500, 3000], pix_sigma=1)
     chain = dict(cfg, stage0=dict(BASE["stage0"], enabled=1, e271_from="runs/e271_a_s{seed}", e293=e293))
     assert parts(chain) == ["e273", "e292", "e293"], parts(chain)
     own = dict(chain, stage0=dict(chain["stage0"], e292_from="runs/e292_a_s{seed}"))
@@ -492,8 +492,8 @@ def e293_rules(lt):
     a, c = lt.stage0_args(own, "e293"), lt.stage0_args(chain, "e293")
     assert a[a.index("--resume-from") + 1] == "runs/e292_a_s1/model.pt" and a[a.index("--head") + 1] == "runs/e271_a_s1/model.pt", a
     assert c[c.index("--resume-from") + 1] == "runs/E1.a_s1/stage0/e292/model.pt" and a[a.index("--name") + 1] == "E1.a_s1/stage0/e293", c
-    assert a[a.index("--phases") + 1:a.index("--phases") + 3] == ["10", "3"] and a[a.index("--ctx4") + 1] == "1" and a[a.index("--pix-sigma") + 1] == "1", a
-    assert "--ctx4" not in lt.stage0_args(on, "e292") and "--pix-sigma" not in lt.stage0_args(on, "e292"), "a null key of the config reached an old part"
+    assert a[a.index("--phases") + 1:a.index("--phases") + 3] == ["10", "3"] and a[a.index("--pix-sigma") + 1] == "1", a
+    assert "--pix-sigma" not in lt.stage0_args(on, "e292"), "a null key of the config reached an old part"
 
 
 def test_e293_rules():
@@ -511,7 +511,7 @@ def test_e293(tmp, base_run):
     cfg = small_cfg("E1.c_s0", dict(gate_phases=[]))
     cfg["stage0"]["e271_from"] = "runs/E1.s0_s0/stage0/e271"
     cfg["stage0"]["e292_from"] = "runs/E1.s0_s0/stage0"
-    cfg["stage0"]["e293"] = dict(BASE["stage0"]["e293"], width=16, workers=0, bs=2, phases=[10, 3], steps=[1, 1], ctx4=1, pix_sigma=1, gate_phases=[])
+    cfg["stage0"]["e293"] = dict(BASE["stage0"]["e293"], width=16, workers=0, bs=2, phases=[10, 3], steps=[1, 1], pix_sigma=1, gate_phases=[])
     trained, keep = [], QT.main
 
     def small_main(argv, step_dir):
@@ -538,34 +538,34 @@ def test_e293(tmp, base_run):
     run = os.path.join(BP.RUNS, "E1.c_s0", "stage0")
     assert not any(os.path.exists(os.path.join(run, p)) for p in BASE_PARTS), "a part before e293 was trained although e292_from names a finished B'"
     ck = LN.load_checkpoint(os.path.join(run, "e293", "model.pt"))
-    assert ck["steps"] == {10: 1, 3: 1} and (ck["args"]["ctx4"], ck["args"]["pix_sigma"]) == (1, 1)
+    assert ck["steps"] == {10: 1, 3: 1} and ck["args"]["pix_sigma"] == 1
     rec = json.load(open(os.path.join(run, "e293", "recipe.json")))
-    assert (rec["resume_from"], rec["head"], rec["ctx4"], rec["pix_sigma"]) == ("runs/E1.s0_s0/stage0/model.pt", "runs/E1.s0_s0/stage0/e271/model.pt", 1, 1), rec
+    assert (rec["resume_from"], rec["head"], rec["pix_sigma"]) == ("runs/E1.s0_s0/stage0/model.pt", "runs/E1.s0_s0/stage0/e271/model.pt", 1), rec
     with open(os.path.join(run, "e293", "model.pt"), "rb") as a, open(os.path.join(run, "model.pt"), "rb") as b:
         assert a.read() == b.read(), "stage0/model.pt is not e293's, byte for byte"
-    net = LN.load_b(run)                                                   # strict: the checkpoint is the network with its additions
-    assert net.pyr.ctx4 is not None and net.pyr.logb1 is not None and net.mnms == (1.75, 0.1)
+    net = LN.load_b(run)                                                   # strict: the checkpoint is the network with the pixel scale
+    assert net.pyr.logb1 is not None and net.mnms == (1.75, 0.1)
     old = LN.load_checkpoint(os.path.join(base_run, "model.pt"))["state"]
     new = ck["state"]
-    assert set(new) - set(old) == {k for k in new if k.startswith(("pyr.ctx4.", "pyr.logb1."))} and len(set(new) - set(old)) == 9
+    assert set(new) - set(old) == {"pyr.logb1.weight", "pyr.logb1.bias"}
     assert all(torch.equal(old[k], new[k]) for k in old if k.startswith("pyr.")), "phases 10 and 3 changed a tensor of the stored pyramid"
-    assert float(new["pyr.ctx4.proj.weight"].abs().sum()) > 0, "phase 10 did not move the attention's projection"
+    assert float(new["pyr.logb1.weight"].abs().sum()) > 0, "phase 10 did not move the pixel scale"
     rows = [json.loads(line) for line in open(os.path.join(run, "log.jsonl"))]
     assert {(r["part"], r["phase"]) for r in rows} == {("e293", 10), ("e293", 3)}
     assert any(r.get("e293.p10.px_pix_nll") is not None for r in rows), "the pixel scale's NLL is not in the loss of phase 10"
     g10 = next(r for r in rows if "e293.p10.gate_pass" in r)
-    assert g10["e293.p10.gate_centre_f1"] >= 0.0 and g10["e293.p10.ctx4_proj_norm"] > 0.0 and any("e293.p3.gate_node_f1" in r for r in rows), g10
-    # a part written with the additions is not resumed without them (a recipe of its own)
-    argv = LT.stage0_args(dict(cfg, seed=0, out_root=BP.RUNS), "e293")
-    argv[argv.index("--ctx4") + 1] = "0"
+    assert g10["e293.p10.gate_centre_f1"] >= 0.0 and any("e293.p3.gate_node_f1" in r for r in rows), g10
+    # a part written with the pixel scale is not resumed without it (a recipe of its own)
+    again = vars(QT.parse_args(LT.stage0_args(dict(cfg, seed=0, out_root=BP.RUNS), "e293")))          # (parse_args refuses phase 10 without the pixel scale)
+    QT.check_start(again, os.path.join(run, "e293"))
     try:
-        QT.train(QT.parse_args(argv), BP.RUNS, **SMALL)
+        QT.check_start(dict(again, pix_sigma=0), os.path.join(run, "e293"))
     except LaneError as e:
         assert "another recipe" in str(e), e
     else:
-        raise RuntimeError("a finished part with another ctx4 was accepted")
+        raise RuntimeError("a finished part with another pix_sigma was accepted")
     print("e293: refused without e271_from / without phases / without a finished B'; only the part ran, from the B' of e292_from; the stored pyramid is unchanged, "
-          "the additions moved, the checkpoint loads strictly with them; another ctx4 is another recipe")
+          "the pixel scale moved, the checkpoint loads strictly with it; another pix_sigma is another recipe")
 
 
 def test_resume(tmp, head):

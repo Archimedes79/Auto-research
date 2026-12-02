@@ -43,7 +43,6 @@
    "gate_node_prec": null,
    "gate_node_rec": null,
    "pos": null,
-   "ctx4": null,
    "pix_sigma": null,
    "pix_nll_weight": null,
    "nll_beta": null
@@ -73,7 +72,6 @@
    "gate_node_prec": null,
    "gate_node_rec": null,
    "pos": null,
-   "ctx4": null,
    "pix_sigma": null,
    "pix_nll_weight": null,
    "nll_beta": null
@@ -106,7 +104,6 @@
    "gate_node_prec": 0.75,
    "gate_node_rec": 0.5,
    "pos": null,
-   "ctx4": null,
    "pix_sigma": null,
    "pix_nll_weight": null,
    "nll_beta": null
@@ -127,7 +124,6 @@
    "gate_node_prec": 0.75,
    "gate_node_rec": 0.5,
    "pos": null,
-   "ctx4": null,
    "pix_sigma": null,
    "pix_nll_weight": null,
    "nll_beta": null

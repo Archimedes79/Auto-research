@@ -28,8 +28,8 @@ PHASE_FROZEN = {2: (), 3: ("pyr",), 4: ("pyr", "nodes"), 5: ("pyr", "links"), 6:
 # final checkpoint that leaves its pixel maps as they are)
 PHASE_TRAIN[9] = ("nodes", "links", "menc", "asg")
 PHASE_FROZEN[9] = ("pyr",)
-# E293: phase 10 trains only the additions of the pyramid (`PyramidHead(ctx4=, pix_sigma=)`: the 4 m attention, the pixel scale); the rest of the pyramid is
-# not frozen by no_grad (the additions lie inside it) but by requires_grad off (`qgraph_train.phase_params`)
+# E293: phase 10 trains only the addition of the pyramid (`PyramidHead(pix_sigma=)`: the pixel scale across the line, `added_params`); the rest of the pyramid is
+# not frozen by no_grad (the addition lies inside it) but by requires_grad off (`qgraph_train.phase_params`)
 PHASE_TRAIN[10] = ("pyr_new",)
 PHASE_FROZEN[10] = ()
 # Options of the lane head that no longer exist (the tag v1 keeps their code): the value the args of a stored run must hold (or nothing). The loss
@@ -40,9 +40,9 @@ REMOVED = dict(ev_w=1.0, node_w_evt=0.0, node_w_inter=0.0, long_match=0.0, tier_
 
 
 class QGraph(torch.nn.Module):
-    def __init__(self, width=48, f05=32, d=64, soft_nms=None, ctx4=False, pix_sigma=False):
-        """ctx4, pix_sigma: the two additions of the sigma chain to the pyramid (`pyramid.PyramidHead`: the 4 m self-attention, the pixel scale across the line); both
-        are properties of the model and travel with the checkpoint (args['ctx4'], args['pix_sigma'], read by `from_args`), off: the network is the old one.
+    def __init__(self, width=48, f05=32, d=64, soft_nms=None, pix_sigma=False):
+        """pix_sigma: the addition of the sigma chain to the pyramid (`pyramid.PyramidHead`: the pixel scale across the line); a property of the model, it travels
+        with the checkpoint (args['pix_sigma'], read by `from_args`), off: the network is the old one.
         soft_nms = None (the E273 head) or ('mnms', radius m, sigma) of `qmnms.matrix_nms_logit` (E292: the one-pass Matrix-NMS decay right after the node
         head, with a hard neighbour ORDER and a smooth decision to drop; no parameters: the existence logit `no['e']` that every later stage, the loss and the
         read-out see is the damped one; the head's own logit stays in `no['e_raw']`). A property of the model, not of the loss: it travels with the checkpoint
@@ -55,7 +55,7 @@ class QGraph(torch.nn.Module):
             # (radius m, sigma): the asserts of `qmnms.matrix_nms_logit` apply when it runs, here at build time
             self.mnms = (float(soft_nms[1]), float(soft_nms[2]))
             assert 0.0 < self.mnms[0] <= 2.0 and self.mnms[1] > 0.0, soft_nms
-        self.pyr = PyramidHead(width=width, f05=f05, ctx4=ctx4, pix_sigma=pix_sigma)
+        self.pyr = PyramidHead(width=width, f05=f05, pix_sigma=pix_sigma)
         self.nodes = QN.NodeHead(c2=3 * width, c1=width, c05=f05, d=d)
         self.links = QL.LinkHead(d=d)
         self.menc = QA.MapEncoder(d=d)
@@ -116,12 +116,12 @@ class QGraph(torch.nn.Module):
 
 
 def from_args(args):
-    """the lane head of a stored run's args (`width`, `soft_nms`, and since E293 `ctx4`, `pix_sigma`: absent = off, the stored runs'): the ONE place that builds it
+    """the lane head of a stored run's args (`width`, `soft_nms`, and since E293 `pix_sigma`: absent = off, the stored runs'): the ONE place that builds it
     for a checkpoint (`lane_net.load_b`, `lane_net.LaneNet.from_checkpoint`). Args that hold an option of REMOVED at another value are refused: that head or loss
     no longer exists"""
     held = {k: args[k] for k, v in REMOVED.items() if args.get(k) not in (None, v)}
     assert not held, f"the run's args hold {held}: options of the lane head that no longer exist (the tag v1 keeps them)"
-    return QGraph(width=int(args.get("width", 48)), soft_nms=args.get("soft_nms"), ctx4=bool(args.get("ctx4")), pix_sigma=bool(args.get("pix_sigma")))
+    return QGraph(width=int(args.get("width", 48)), soft_nms=args.get("soft_nms"), pix_sigma=bool(args.get("pix_sigma")))
 
 
 def trainable_params(model, phase):
