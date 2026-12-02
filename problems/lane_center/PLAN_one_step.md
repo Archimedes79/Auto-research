@@ -8,6 +8,8 @@ experiments for a training run and for a one-step training and to look at how fa
 D205 (2026-12-02, main f303e40c): the owner lets the lane chats start their prepared training cards by themselves, in order: E454 and E455 first (this chat),
 then E453, then the road-token and sigma cards; D195 is read as "training on the stored GT is allowed as a comparison with the champion, the same arms are
 repeated later on the clean GT". The first question of section 7 is answered by it; E456's code (W1 - W3) is in main (bce5937e, 482fa530; 2026-12-02), so E456 can start the moment E454 has an answer; E457 stays on hold.
+E454 answered (2026-12-02, records commit 7dc6393e): `pyr01` TIE, +0.0010 topo F1 [+0.0000, +0.0020] over the retrained control, no guard broken, link-curve distance unchanged
+(0.230 / 0.227 m against 0.231 / 0.227 m), +17 % GPU memory and about +36 % step time: the pyramid in the loss is safe and brings nothing; E456 may add a pyramid arm, the data give no reason to.
 
 ## 1. The ground truth, and what the cards use
 - The GT tool makes the lane GT, the parted GT (splits where two branches are 0.5 m apart, D188) and the refined table (D198); both are an algorithm with

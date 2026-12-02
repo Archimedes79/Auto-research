@@ -70,4 +70,30 @@ change. Inference is unchanged (R3).
 - Budget: two trained arms x two seeds x (stage 2 25 - 40 min + predict 3 + evaluate 3) = about 2.5 - 3 GPU hours.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-02 08:18 (`research judge lane_center E454 --write`, records commit 7dc6393e). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes: the judge warns that
+a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `base`. The runs: all four finished stage 2, predict and evaluate; no ROLLBACK in any `train.log`.
+
+**Verdict: `pyr01` TIE, `champ` TIE** (reference only). `guards_broken` is empty for both.
+
+| arm | pooled topo F1 | gain over `base` | interval | seed 0 / seed 1 gain |
+|---|---|---|---|---|
+| `base` (control) | 0.7050 | | | 0.7022 / 0.7078 (spread 0.0056, rule 0.010) |
+| `pyr01` | 0.7060 | +0.0010 | [+0.0000, +0.0020] | +0.0014 / +0.0005 |
+| `champ` (E450.champ) | 0.7048 | -0.0003 | [-0.0008, +0.0002] | +0.0000 / -0.0006 |
+
+- Prediction (+0.002, range -0.010 .. +0.008): hit; the gain is +0.001, a tenth of the band and below the seed spread of the control (0.0056). Both seeds have the same sign, the pooled interval's lower end is +0.00004.
+- Guards, `pyr01` against `base` (pooled): junction F1 0.3126 -> 0.3134, F1@1.0 0.8554 -> 0.8554, lanes found 0.7169 -> 0.7171, duplicates 0.0637 -> 0.0621, vertices per 100 m 17.45 -> 17.41. None broken.
+- Validity checks: (1) `base` repeats the champion: topo F1 within 0.0003 of `champ` (seed 0 +0.00003, seed 1 -0.0006; E447, which also retrained stage 0, was +0.0101 / +0.0010); the control's seeds are within 0.0056. (2) Pyramid tensors of `b_state` (hand check, scratch): in `base` 57 of 57 equal the stored B' (`e292_a_s0` / `_s1`) bit for bit; in `pyr01` 55 of 57 differ (the two that do not are `lines05.weight/bias`, which the loss does not reach by design), the relative L2 change of the pyramid is 0.77 % / 0.79 % (E393: 0.7 %). (3) The pyramid's gradient is above 0 from step 1 (0.716 from the head's loss alone, then `gn_pyr` 3.9 / 5.7 at step 100 and 3.3 / 4.0 at step 3000 in the log), no ROLLBACK. The pyramid's output change (E393: 2.7 - 2.9 %) and the node gate numbers of B' before and after stage 2 were not measured here.
+- Link curves (hand-run diagnostic `lateral_eval` on the four dumps, not a run record; main's code): the delivered links lie 0.231 / 0.227 m from the lane line in `base` (seeds 0 / 1; the champion's numbers of E441.curves, 0.231 / 0.227, are reproduced) and 0.230 / 0.227 m in `pyr01`; the node head's links 0.256 / 0.257 m in both arms. The change is -0.001 / 0.000 m against the predicted -0.010 m (-0.020 .. 0.0) and the champion's own seed spread of 0.004 m: the second refutation condition of the card (curve distance not lower by more than 0.004 m while topo F1 is flat) is met. Nodes within 0.15 m of the line after the snap: 0.393 -> 0.393 (seed 0), 0.398 -> 0.399 (seed 1).
+- Own-lane reading (D202, `ego_diag.py` copied to scratch, 873 frames with a start, start found 0.97 in every run): recall at 30 m 0.786 -> 0.789 (seed 0), 0.825 -> 0.818 (seed 1); precision at 30 m 0.787 -> 0.785 / 0.786 -> 0.785; forks complete 0.822 -> 0.828 / 0.753 -> 0.736; false forks per frame 0.281 -> 0.289 / 0.355 -> 0.346. Recall and precision move by at most 0.007; the largest change, forks complete -0.017 in seed 1 (0.753 -> 0.736), is of the size of the difference between `base` and `champ` of that seed (0.012) and far below the difference between the two seeds (0.822 against 0.753): flat, no sign.
+- Cost: peak GPU allocated 4.13 -> 4.82 GB (+17 %), reserved 4.64 -> 5.27 GB (+14 %), as E393 (5.27 GB). Seconds per step cannot be read from these runs (the machine was shared: `base` 0.33 s in the quiet part, 0.91 s beside other jobs; `pyr01` 0.41 to 0.91 s); the D189 timing step measured +36 % (0.59 -> 0.80 s a step, same load).
+
+What was learned: training the pyramid with the stage-2 losses (head loss, link curve loss, no node position loss) on the stage-1 head and the stored B' breaks nothing and
+brings nothing: +0.001 topo F1, no change of the link-curve distance, own-lane reading flat, +17 % GPU memory and about a third more time per step. E393's answer ("stays
+frozen") holds on today's recipe, too, for the champion's quality; what is new is only that the pyramid in the loss is safe (non-inferiority shown within +-0.002), so the
+differentiable end-to-end claim of D204 does not cost anything at stage 2. The mechanism the card named (the pyramid's features pulling the node head's positions towards the
+line through the curve loss) is not seen.
+
+What follows (card rule): a TIE with `guards_broken` empty and the interval's lower end above -0.010 means E456 **may** add a pyramid arm; nothing is adopted, nothing in
+the champion changes. The data give no reason to spend the +36 % time and the memory on a pyramid arm in the first one-run training: E456 stays as it is (one arm, frozen
+pyramid), the arm can be added later if the one-run training shows a gap the pyramid could close. Not run: a third seed (not INCONCLUSIVE), the repeat on the refined parted GT (waits for E453's decision, see the note).
