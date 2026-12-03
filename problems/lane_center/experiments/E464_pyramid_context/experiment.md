@@ -7,6 +7,8 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 
 **Decided 2026-12-03 (D210 of `problems/lane_center/DECISIONS.md` in main):** the owner said "Starten" to these four points; the arms were not named, read as this card as it stands. The start script was called the same day and **held minutes later on the owner's word (D211), before any run**.
 
+**Dropped 2026-12-03 (D213 of `problems/lane_center/DECISIONS.md` in main):** the owner dropped E464; it is not run and no run of it was started. The text below is the card as it was prepared.
+
 ```json card
 {
  "id": "E464",
