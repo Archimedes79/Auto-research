@@ -9,7 +9,7 @@
     python -P -m lane_center.training.train.jlive_train --name R --seed 0 --head-init random --none-weight 0.25 --train-nodes 1 --train-pyr 1 --b-init e271 --e271-from runs/e271_a_s0/model.pt
         [--pixel-weight 1.0] [--token-ramp 4000] [--pyr-shield 4000] --node-pos none --curve-weight 1.0 --steps 20000 --lr 5e-4 ...      (E457: no --head-run, no --b-run)
 
-The options of the last lines (all off by default): --curve-weight W (D177): + W x the curve loss (`curves`: every link's curve between two tokens lies on
+The options in brackets (all off by default): --curve-weight W (D177): + W x the curve loss (`curves`: every link's curve between two tokens lies on
 the GT lane centre and runs in its direction; each item carries its GT centre lines); with --node-pos none B''s node loss has no position term, so the
 positions move only through the curves; --assign-level link (D177, with --assign-map 1): the links instead of the tokens are assigned to the map's pieces
 (`link_assign`); --assign-map 1 (D172): the head assigns every token to the pieces of the frame's map (`jtoken` amap, its map
@@ -20,7 +20,7 @@ live labels split by successor: `lane_live_data.successor_groups`); without it a
 close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto the pixel map
 (`qsnap.PRESETS`; no loss reads it); --deliver-nms: the model delivers WITH the named close-token step (its args `token_nms`), the training runs without
 it (the champion's recipe, D167); not together with --token-nms; --assign-detach 1 (D184, with --assign-map 1): the assignment reads the tokens
-detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own. The sigma chain (PLAN_sigma_chain.md, the last line of the usage: each option
+detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own. The sigma chain (PLAN_sigma_chain.md, the `--tok-sigma` line of the usage: each option
 off by default, the run is then the champion's): --tok-sigma 1: the head gives every token a scale across its lane line (`jtoken` `sigma`, `out["btok"]`, 0.3 m at the start; with `pix_sigma` in B''s args the pixel scale at the
 token is an input too: `sigma_pix`, derived in `resolve`; --tok-sigma-pix 0 leaves it out, the head is then the one of a B' without the pixel scale and the pyramid's `logb1` is not read); --fuse 1: after the head the tokens' positions are fused to the more certain neighbour along the short links (`LaneNet.fused`, `qfuse.fuse`: window, link threshold,
 rounds), the curve loss reads the fused positions, the labels / nn_min / the assignment the unfused tokens; --nll 1: the curve loss measures a sample by the Laplace NLL across the GT line with the scale of the curve

@@ -73,7 +73,7 @@ class LiveData(torch.utils.data.Dataset):
 
     def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False):
         """rcells (D200): the road-level GT of the frame as a cell graph on the 4 m grid (`road_cells`); splits (D188): the GT's splits and merges at the map's joint
-        ("joint") or at the parting point ("parting"): the tables and the centre lines"""
+        ("joint") or at the parting point ("parting"): the tables, the centre lines and the pixel targets"""
         injected = td is not None
         if not injected:
             from lane_center.net.prep import lane_tok_data as LT

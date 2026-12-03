@@ -184,6 +184,9 @@ MUTANTS = [
     ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\")\n", "          )\n"),
     ("--pixel-weight / --token-ramp / --pyr-shield without --b-init are accepted (E457)", "    assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield),", "    assert True,"),
     ("--b-init with a head of stage 1 is accepted (E457)", "    assert not a.b_init or (a.head_init == \"random\" and", "    assert not a.b_init or (True and"),
+    ("--tok-sigma 1 with --b-init is accepted (merge)", "    assert not (a.b_init and a.tok_sigma),", "    assert True,"),
+    ("the splits are not passed to the loader (D188)", "**({\"splits\": a.gt_splits} if a.gt_splits != \"joint\" else {}), ", ""),
+    ("the refined table is not passed to the loader (D198)", "**({\"table\": a.gt_table} if a.gt_table else {}), ", ""),
     ("the E271 pyramid is not loaded (E457)", "n_e271, want = b.pyr.load_e271(p), len(", "n_e271, want = len(LN.load_checkpoint(p)[\"state\"]) - 2, len("),
     ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(B_ARGS)", "        b_args, b = dict(B_ARGS)"),
     ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
@@ -1237,6 +1240,12 @@ def sigma_chain(T, w, tmp):
         T.train(T.parse_args(cli(w, "sgp", 1, extra=["--tok-sigma", "1", "--anchor-weight", "0.3"])), runs=tmp, ckpt_every=500)
         T.train(T.parse_args(cli(w, "sgx", 1)), runs=tmp, ckpt_every=500)
     assert [k.get("lines") for k in bt.kw] == [True, True, None], bt.kw
+    # the labels of a run are the ones its record names (D188, D198): `train` hands --gt-splits and --gt-table to the loader, a plain run neither
+    with Built(T, [cb]) as bt:
+        T.train(T.parse_args(cli(w, "gtp", 1, extra=["--gt-splits", "parting"])), runs=tmp, ckpt_every=500)
+        T.train(T.parse_args(cli(w, "gtr", 1, extra=["--gt-table", "refined"])), runs=tmp, ckpt_every=500)
+        T.train(T.parse_args(cli(w, "gtn", 1)), runs=tmp, ckpt_every=500)
+    assert [(k.get("splits"), k.get("table")) for k in bt.kw] == [("parting", None), (None, "refined"), (None, None)], bt.kw
     mp = torch.load(os.path.join(tmp, "sg", "model.pt"), weights_only=False)
     assert tuple(mp["args"][k] for k in keys) == (1, 1, 3.0, 0.05, 2, 1, 0.25, 0.3) and mp["args"]["sigma_pix"] == 0 and len(mp["rec"].get("bhit", [])) == 2 and all(math.isfinite(x) for x in mp["rec"]["bhit"]), mp["rec"]
     assert "bhit" not in torch.load(os.path.join(tmp, "sgx", "model.pt"), weights_only=False)["rec"] and not set(keys) - set(json.load(open(os.path.join(tmp, "sgx", "config.json")))["args"]), "a plain run records no bhit"
@@ -1514,6 +1523,7 @@ def e457_start(T, w, tmp, e271, gh):
     refuses(lambda: T.parse_args(one(["--train-pyr", "0"])), "--train-pyr 1")
     refuses(lambda: T.parse_args(one(["--b-run", w["b_dir"]])), "takes no --head-run, --b-run")
     refuses(lambda: T.parse_args(one(["--ctx", "attn"])), "takes no --head-run, --b-run")
+    refuses(lambda: T.parse_args(one(["--tok-sigma", "1"])), "was never built together")
     refuses(lambda: T.parse_args(one(["--head-run", "h"])), "takes no --head-run")
     refuses(lambda: T.parse_args(["--name", "x", "--seed", "0", "--head-run", "h", "--train-nodes", "1", "--train-pyr", "1", "--b-init", "e271", "--e271-from", e271]), "needs --head-init random")
     refuses(lambda: T.parse_args(one(["--pixel-weight", "-1"])), "not negative")

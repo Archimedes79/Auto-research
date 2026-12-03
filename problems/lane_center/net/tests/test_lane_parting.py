@@ -297,6 +297,7 @@ def test_hops():
 
     import GtGenerator
     from lane_center.evaluation import adapter as AD
+    from lane_center.net.prep import lane_gt_data as LD
     from lane_center.net.prep import lane_live_data as LLD
     from lane_center.net.prep import lane_table as LTB
     from lane_center.net.prep import lane_tok_data as TD
@@ -340,6 +341,11 @@ def test_hops():
         assert ds.td.splits == "parting"
         item = ds[i]
         assert np.array_equal(item["g05"], QR.centre_points(LP.parted(g)[0], box=50.0)[0]), "the centre lines of the curve loss"
+        # the pixel targets of a one-run training (E457's `pixels`) come from the moved graph too
+        got_p = LLD.LiveData("val", 0, "e292_a", td=ds.td, pixels=True, splits="parting")[i]["pix"]
+        want_p, old_p = LD.pixel_item(LP.parted(g)[0]), LD.pixel_item(g)
+        assert sorted(got_p) == sorted(want_p) and all(np.array_equal(got_p[k].numpy(), want_p[k].numpy()) for k in want_p), "the pixel targets of the parted GT"
+        assert any(not np.array_equal(want_p[k].numpy(), old_p[k].numpy()) for k in want_p), "this frame's pixel targets differ between the two GTs"
         run = os.path.join(d, "run")
         os.makedirs(run)
         for conf, name in ((dict(gt_splits="parting"), "graph_gt_val_parting.pkl"), (dict(gt_splits=None), "graph_gt_val.pkl"),
