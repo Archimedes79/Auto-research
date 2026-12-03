@@ -105,3 +105,7 @@ E452,E452.refined_s0,refined,0,ok,graph.topo_F1,0.689197,CUT,"loss -0.0220 beyon
 E452,E452.refined_s1,refined,1,ok,graph.topo_F1,0.689473,CUT,"loss -0.0220 beyond the band 0.01 and its interval [-0.0323, -0.0124] lies below 0",1cad8530d187,2026-12-01 20:58:36,2026-12-01 21:42:40,e731a6ff80e4 / bf069d768c99,yes
 E452,E452.table_s0,table,0,ok,graph.topo_F1,0.710208,control,,1cad8530d187,2026-12-01 17:50:04,2026-12-01 19:12:53,e731a6ff80e4 / bf069d768c99,yes
 E452,E452.table_s1,table,1,ok,graph.topo_F1,0.7124,control,,1cad8530d187,2026-12-01 20:13:33,2026-12-01 20:58:13,e731a6ff80e4 / bf069d768c99,yes
+E453,E453.refined0_s0,refined0,0,ok,graph.topo_F1,0.703575,TIE,"gain -0.0082 lies inside the band 0.01 (interval [-0.0205, +0.0027])",fd66eaa2c9ee,2026-12-02 03:31:08,2026-12-02 07:40:22,e731a6ff80e4 / bf069d768c99,yes
+E453,E453.refined0_s1,refined0,1,ok,graph.topo_F1,0.705787,TIE,"gain -0.0082 lies inside the band 0.01 (interval [-0.0205, +0.0027])",fd66eaa2c9ee,2026-12-02 03:31:08,2026-12-02 13:24:50,e731a6ff80e4 / bf069d768c99,yes
+E453,E453.table0_s0,table0,0,ok,graph.topo_F1,0.71757,control,,fd66eaa2c9ee,2026-12-02 03:31:08,2026-12-02 17:19:29,e731a6ff80e4 / bf069d768c99,yes
+E453,E453.table0_s1,table0,1,ok,graph.topo_F1,0.708196,control,,fd66eaa2c9ee,2026-12-02 03:31:08,2026-12-03 03:20:36,e731a6ff80e4 / bf069d768c99,yes
