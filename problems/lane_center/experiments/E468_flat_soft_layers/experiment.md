@@ -54,4 +54,33 @@ frame. DESIGN.md changes only at an adoption.
   touched.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-03 (`research judge lane_center E468 --write`, records commit 4486013a; snapshot 5c1a30803082). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes:
+the judge warns that a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `flat`. TEST not used.
+
+**`skipgap` KEEP**: topo F1 0.7676 against 0.7414, +0.0263 [+0.0223, +0.0307] (seeds +0.0259 / +0.0266). **`skipgapt04` KEEP**: 0.7670, +0.0256 [+0.0216, +0.0302]
+(+0.0250 / +0.0263). No guard broken. The prediction (+0.02) is hit.
+
+Means of the seeds; `champ` (E466) and `champ + layers` (E450 `skipgap`, an older evaluator that gives the champion the same numbers) are read beside:
+
+| metric | `flat` | `skipgap` | `skipgapt04` | `champ` | `champ + layers` |
+|---|---|---|---|---|---|
+| topo F1 | 0.741 | 0.768 | 0.767 | 0.705 | 0.741 |
+| topo precision / recall | 0.782 / 0.705 | 0.822 / 0.720 | 0.825 / 0.717 | 0.734 / 0.678 | 0.802 / 0.689 |
+| junction F1 | 0.349 | 0.419 | 0.439 | 0.312 | 0.377 |
+| junction precision / recall | 0.249 / 0.585 | 0.372 / 0.479 | 0.415 / 0.468 | 0.212 / 0.594 | 0.326 / 0.446 |
+| F1@0.5 / F1@1.0 | 0.698 / 0.869 | 0.695 / 0.869 | 0.696 / 0.869 | 0.685 / 0.856 | 0.681 / 0.856 |
+| lanes found | 0.737 | 0.743 | 0.742 | 0.717 | 0.724 |
+| duplicates | 0.034 | 0.014 | 0.015 | 0.065 | 0.018 |
+| vertices per 100 m | 16.5 | 14.1 | 13.6 | 17.4 | 14.6 |
+| heading error (deg) | 8.43 | 8.63 | 8.54 | 8.74 | 9.09 |
+
+**Validity.** `flat` repeats E457.flat: on both seeds the stored VAL dumps are equal in every field on all 873 frames except the timing, and the scores are the same.
+The layered arms differ from `flat` only in the link candidates and link records, the wiring's none probability and the delivered headings (the output snap's chord
+blend reads the link probabilities, as in E442); positions, existence, node types and kept nodes are equal. Times are not quiet (E461 trained beside): no cost claim.
+
+**Read.** The two gains largely add: the layers give +0.026 on `flat` against +0.036 on the champion. Per frame (seed 0, a scratch count, no record) `skipgap` beats
+`flat` by more than 0.02 frame topo F1 in 485 of 873 frames and loses in 12. The layers still buy junction precision with junction recall (0.585 -> 0.479). Their
+settings were chosen for the former champion's heads and not re-tuned here.
+
+**Follows.** Nothing is adopted. The adoption of `flat` is asked again after E467 (D215); an adoption with the layers also needs the owner's call on the hard top-8
+search inside the skip layer (R1) and the time per frame on an idle GPU (R3).
