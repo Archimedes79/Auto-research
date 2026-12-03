@@ -13,7 +13,9 @@ the label step -> `loss_jtoken.jtoken_loss` at the champion's none weight. Asser
 - the inputs and the hard steps carry no gradient: the GaussianCaR features are a constant input (no parameter of the network outside the
   head and B'), the top-K choice is an index (`cell`, `valid`), the pair gate with the 8 m split is a boolean mask (`cand`), the read-out
   thresholds act on host arrays (`LaneNet.graph`).
-Two planted faults must make the check fail: a detach of the live tokens, and a no_grad around the pyramid with `train_pyr 1`."""
+Two planted faults must make the check fail: a detach of the live tokens, and a no_grad around the pyramid with `train_pyr 1`.
+E457 (the one run from the E271 grid head, `jlive_train --pixel-weight`): stage 0's pixel loss on the pyramid output (`loss_qgraph.pixel_loss`, the targets the live loader hands out with `pixels`) reaches EVERY tensor of the pyramid, `lines05` too (the one that the token loss does
+not reach), and nothing outside the pyramid; the same fault (no_grad around the pyramid) must make that check fail."""
 import contextlib
 import os
 
@@ -21,6 +23,7 @@ import torch
 
 from lane_center.training import bflc_paths as BP
 from lane_center.net.loss import loss_jtoken as LJK
+from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.model import lane_net as LN
 from lane_center.net.prep import lane_live_data as LLD
 
@@ -95,6 +98,18 @@ def check_hard_steps(net, b, tk, out):
     assert not held, f"the read-out (its four thresholds) delivers host arrays, not tensors: {held}"
 
 
+def check_pixel_reach(net, b):
+    """E457: the pixel loss on the pyramid output reaches every pyramid tensor (BY_DESIGN's `lines05` included) and no other tensor of the network"""
+    for p in net.parameters():
+        p.grad = None
+    loss, _ = LQG.pixel_loss(net.pyramid(b["x"]), b["pixels"])
+    assert loss.requires_grad, "the pixel loss does not reach b.pyr (it has no graph)"
+    loss.backward()
+    reached = {n for n, p in net.named_parameters() if p.grad is not None and bool(p.grad.ne(0).any()) and bool(torch.isfinite(p.grad).all())}
+    pyr = {n for n, p in net.named_parameters() if n.startswith("b.pyr.")}
+    assert reached == pyr, f"the pixel loss does not reach b.pyr {sorted(pyr - reached)[:5]}" if pyr - reached else f"the pixel loss reaches tensors outside the pyramid {sorted(reached - pyr)[:5]}"
+
+
 @contextlib.contextmanager
 def planted(fault, net):
     """a fault that cuts a module off: `detach` = the live tokens lose their graph, `pyr_no_grad` = the pyramid runs under no_grad"""
@@ -139,6 +154,11 @@ def main():
             fails(lambda: check_reach(net, gradients(net, args, b)[0], 1), text)
         print(f"planted {fault}: refused ({text} not reached)")
     check_reach(net, gradients(net, args, b)[0], 1)                                    # the faults are gone again
+    bp = LLD.collate([LLD.LiveData("train", 0, "e292_a", pixels=True)[i] for i in FRAMES])
+    check_pixel_reach(net, bp)
+    with planted("pyr_no_grad", net):
+        fails(lambda: check_pixel_reach(net, bp), "b.pyr")
+    print("the pixel loss reaches every tensor of the pyramid, lines05 too; planted pyr_no_grad: refused")
     print("test_e2e_reach ok: the output loss reaches the token head, the node head and the pyramid; the features and the hard steps carry none")
 
 

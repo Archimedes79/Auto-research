@@ -17,9 +17,10 @@ contract line per name (what goes in, what comes back as numpy / dict / str), [`
 |---|---|
 | where the GT is, which GT it is | `store_root`, `rig_names`, `current_signature`, `lane_signature`, `current_version`, `version_of_key`, `version_names`, `gt_key`, `GtKey` |
 | read stored GT | `load`, `missing`, `load_lane`, `lane_tokens`, `load_road`, `road_tokens`, `road_signature`, `load_parted_lane`, `parted_lane_tokens`, `parted_lane_signature`, `scene_tokens` |
-| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `generate_parted_lane`, `part_lane`, `part_score_graph`, `build_road_level`, `pixel_maps`, `load_pixel_maps`, `pixel_signature` (the pixel maps are made on demand, nothing is stored) |
+| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `generate_parted_lane`, `part_lane`, `part_score_graph`, `build_road_level`, `pixel_maps`, `load_pixel_maps`, `pixel_signature`, `sparse_map`, `load_sparse_map`, `sparse_signature`, `sparse_grid_maps`, `sparse_link_scales`, `sparse_link_curves`, `hermite_curve`, `road_pixel_maps`, `load_road_pixel_maps`, `road_pixel_signature` (the pixel maps, the sparse map and the road pixel maps are made on demand, nothing is stored) |
 | raw nuScenes as the GT reads it | `light_nuscenes`, `pose_matrix` |
-| definitions shared with a network and its tests | `GridSpec`, `AREAS`, `LINES`, `OBJECTS`, `DIST_MAX`, `PIXEL_LINES`, `PIXEL_EVENTS`, `cell_centres`, `occlusion`, `radar_cells`, `coverage_for`, `shares_in`, `mask_for` |
+| definitions shared with a network and its tests | `GridSpec`, `AREAS`, `LINES`, `OBJECTS`, `DIST_MAX`, `PIXEL_LINES`, `PIXEL_EVENTS`, `SPARSE_FLAGS`, `ROAD_PIXEL_CHANNELS`, `ROAD_PIXEL_BINS`, `cell_centres`, `occlusion`, `radar_cells`, `coverage_for`, `shares_in`, `mask_for` |
+| the ground truth of the lane score | `score_graphs`, `score_signature` |
 | pictures | `lane_camera_image` |
 | the rule | `check_imports` |
 
@@ -74,7 +75,7 @@ on one thread.
   raise `ValueError` for wrong arguments.
 
 ## The parted lane GT
-`generate-parted` writes, from the stored lane GT, the graphs whose splits and merges lie where the branches are 0.5 m apart (AGENTS.md section 3e) to
+`generate-parted` writes, from the stored lane GT, the graphs whose splits and merges lie where the branches are 0.5 m apart (AGENTS.md section 3h) to
 `<store root>/lane_parted/<lane signature>-p<version>/`; read with `GtGenerator.load_parted_lane(token)`. Without a token list it makes every stored keyframe:
 a problem that holds frames out passes the tokens it may read (`generate_parted_lane(tokens=...)`).
 

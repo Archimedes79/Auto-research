@@ -100,7 +100,7 @@ def test_phases():
     assert bool((live[(0, 0)]["lk_scale"] == 0.5).all()), "an item does not read the stored scales"
     assert LD.scales_path().endswith(".pkl") and GtGenerator.lane_signature() in LD.scales_path(), LD.scales_path()
     # the stored GT's file keeps its name (every stored run reads it): the lane signature and the hash of qtargets.py
-    assert LD.scales_path() == f"{BP.DATA}/cache/long_scales_{GtGenerator.lane_signature()}_{hashlib.sha256(open(QTG.__file__, 'rb').read()).hexdigest()[:12]}.pkl"
+    assert LD.scales_path() == f"{BP.DATA}/cache/long_scales_{GtGenerator.sparse_signature()}_{hashlib.sha256(open(QTG.__file__, 'rb').read()).hexdigest()[:12]}.pkl"
     assert {k: QG.PHASE_FROZEN[k] for k in V1_FROZEN} == V1_FROZEN, f"the frozen stages of the phases are not v1's: {QG.PHASE_FROZEN}"
     assert QG.PHASE_FROZEN[10] == () and set(QG.PHASE_FROZEN) == set(V1_FROZEN) | {10}, "E293: phase 10 freezes by requires_grad, not by stage"
     grid, b = QT.build(QT.parse_args(["--name", "x", "--phases", "1", "--width", "16"]))[0], LN.build_b(dict(width=16, soft_nms=["mnms", 1.75, 0.1]))

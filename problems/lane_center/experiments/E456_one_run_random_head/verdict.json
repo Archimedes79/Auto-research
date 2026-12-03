@@ -1,0 +1,52 @@
+{
+ "experiment": "E456",
+ "problem": "lane_center",
+ "tag": "lane_center/E456",
+ "snapshot": "92ed7ab62dceecde4ebc30725184a024f2da2bd5",
+ "control": "champ",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {
+  "max_seed_spread": 0.01
+ },
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "live15k": {
+   "verdict": "INVALID",
+   "reason": "the arms are not scored alike: evaluator differs: ['\"518b1fbe4116\"', '\"bf49712e5977\"']"
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "34a2c8af5e94",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-02 17:54",
+ "control_check": {
+  "scores": {
+   "0": 0.7022360551551022,
+   "1": 0.7072363829085127
+  },
+  "floor": 0.5,
+  "max_seed_spread": 0.01,
+  "problems": []
+ },
+ "verdict": "DONE"
+}

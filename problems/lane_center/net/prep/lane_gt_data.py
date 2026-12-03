@@ -14,7 +14,7 @@ polygons are grown by `dilate` = 2 m (the owner: slightly enlarged; the GT itsel
 `map_sim.make_map` with its piece targets (`piece_map`: GT piece -> map pieces,
 `piece_road`).
 `collate` stacks the fixed arrays and pads the variable ones (links with -1, g05 with 1e4, the map to the largest K / T of the batch, with masks `kmask`,
-`tmask`). Run the self-test: python -P -m lane_center.net.prep.lane_gt_data
+`tmask`); the pixel targets are `pixel_item` (one frame) and `collate_pixels` (a batch), which the live loader's `pixels` (E457) uses too. Run the self-test: python -P -m lane_center.net.prep.lane_gt_data
 LABELS OF ITS OWN (D188, D198, PLAN_split_spline P7): `QData(splits="parting")` reads the GT tool's parted lane graphs (`GtGenerator.load_parted_lane`: splits and
 merges where two branches are 0.5 m apart), `QData(table="refined")` gives the stored graph the refined node table too (the parted one always has it). The
 node table is then made from `lane_table.events_apart` (events of different lanes in cells of their own) and its handle scales fitted on the fine grid
@@ -39,26 +39,36 @@ from lane_center.net.prep import qtargets as QT
 from lane_center.net.prep.errors import LaneError
 
 BOX = 48.0
+DILATE = 2.0                                                     # the intersection polygons of the pixel targets grow by this (m)
+PIXEL_KEYS = ("lines_mask", "lines_dist", "g05", "t05", "events1", "road2")
+
+
+def pixel_item(g, dilate=DILATE):
+    """the pixel-stage targets of a lane GT graph (`qraster.pixel_targets`) as the tensors of an item (QData and the live loader's `pixels`)"""
+    from lane_center.net.prep import qraster as QR
+    pix = QR.pixel_targets(g, dilate=dilate)
+    return {n: torch.from_numpy(np.asarray(pix[n])) for n in PIXEL_KEYS}
 
 
 # ------------------------------------------------------------------------------------------------ the fitted handle scales, once per GT
 # `qtargets.fit_long_scales` is a grid search (36 curves per long link, KD trees): 70 ms of the 130 ms of an item, a function of the frame's lane GT
-# alone. `build_scales` stores it for every frame of TRAIN and VAL with a stored GT in one file named by the GT store and the code of qtargets.py,
-# so another GT or another fit never reads the old numbers; QData reads it, a frame not in it is fitted per item as before (the same float32 values).
-# The labels of their own (module docstring) have a file of their own per label set: the refined table's fit (`lane_table.fit_scales` on the table of
-# `lane_table.events_apart`, 0.14 s of the 0.3 s an item takes without it) named by the GT store (the parted one has its own signature) and the code of
-# qtargets.py and lane_table.py.
+# alone. `build_scales` stores it for every frame of TRAIN and VAL with a stored GT in one file named by the GT store, the version of the GT tool's sparse map (the table and
+# the fit are its code) and the code of qtargets.py, so another GT or another fit never reads the old numbers; QData reads it, a frame not in it is fitted per item as before
+# (the same float32 values). The labels of their own (module docstring) have a file of their own per label set: the refined table's fit (`lane_table.fit_scales` on the table of
+# `lane_table.events_apart`, 0.14 s of the 0.3 s an item takes without it) named by the same (and, parted, by the parted store's signature) and the code of qtargets.py and lane_table.py.
 def scales_path(splits="joint", refined=False):
     import hashlib
     if splits not in ("joint", "parting"):
         raise LaneError(f"gt splits {splits!r}: 'joint' or 'parting'")
     h = hashlib.sha256(open(QT.__file__, "rb").read())
+    sig = GtGenerator.sparse_signature()
     if not refined:
         if splits != "joint":
             raise LaneError("the parted GT has the refined table always")
-        return f"{BP.DATA}/cache/long_scales_{GtGenerator.lane_signature()}_{h.hexdigest()[:12]}.pkl"
+        return f"{BP.DATA}/cache/long_scales_{sig}_{h.hexdigest()[:12]}.pkl"
     h.update(open(LTB.__file__, "rb").read())
-    sig = GtGenerator.lane_signature() if splits == "joint" else GtGenerator.parted_lane_signature()
+    if splits != "joint":
+        sig += f"_{GtGenerator.parted_lane_signature()}"
     return f"{BP.DATA}/cache/long_scales_refined_{sig}_{h.hexdigest()[:12]}.pkl"
 
 
@@ -104,7 +114,7 @@ def build_scales(workers=6, log=print, splits="joint", refined=False):
 
 
 class QData(torch.utils.data.Dataset):
-    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=2.0, map_seed=None, held=True, splits="joint", table=None):
+    def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=DILATE, map_seed=None, held=True, splits="joint", table=None):
         """map_seed (map_mode train): None = the simulated map of an item from OS entropy; a number = the item is asked as (key, i) and its map is drawn from
         RandomState([map_seed, key, i]) (the stage-0 trainer: map_seed from the seed and the phase, key = the step), so a run and its resume see the same
         maps. splits ("joint" | "parting") and table (None | "refined"): the labels (module docstring)"""
@@ -155,17 +165,14 @@ class QData(torch.utils.data.Dataset):
                    piece_map=MS.piece_targets(g, mp), piece_road=MS.road_targets(g, mp), mp=mp, n_pieces=len(g["pieces"]))
         out.update({n: torch.from_numpy(v) for n, v in t.items()})
         if self.pixels:
-            from lane_center.net.prep import qraster as QR
-            pix = QR.pixel_targets(g, dilate=self.dilate)
-            out.update({n: torch.from_numpy(np.asarray(pix[n])) for n in ("lines_mask", "lines_dist", "g05", "t05", "events1", "road2")})
+            out.update(pixel_item(g, self.dilate))
         return out
 
 
-def collate(b):
+def collate_pixels(b):
+    """the pixel targets of the items `b` (`pixel_item`) as the batch holds them: lines_mask, lines_dist, events1, road2 stacked; g05 / t05 padded to the longest frame with 1e4 / 0, m05 = 1 on the real points"""
     B = len(b)
-    out = dict(row=torch.tensor([o["row"] for o in b]), k=torch.tensor([o["k"] for o in b]), token=[o["token"] for o in b])
-    for n in ("x", "exists", "flags", "offset", "dirv", "sstart", "piece", "uout", "uin"):
-        out[n] = torch.stack([o[n] for o in b])
+    out = {}
     for n in ("lines_mask", "lines_dist", "events1", "road2"):
         if n in b[0]:
             out[n] = torch.stack([o[n] for o in b])
@@ -176,6 +183,15 @@ def collate(b):
             n = len(o["g05"])
             g05[i, :n], t05[i, :n], m05[i, :n] = o["g05"], o["t05"], 1.0
         out.update(g05=g05, t05=t05, m05=m05)
+    return out
+
+
+def collate(b):
+    B = len(b)
+    out = dict(row=torch.tensor([o["row"] for o in b]), k=torch.tensor([o["k"] for o in b]), token=[o["token"] for o in b])
+    for n in ("x", "exists", "flags", "offset", "dirv", "sstart", "piece", "uout", "uin"):
+        out[n] = torch.stack([o[n] for o in b])
+    out.update(collate_pixels(b))
     L =max(1, max(len(o["lk"]) for o in b))
     lk, lkl, lks = -torch.ones(B, L, 4, dtype=torch.long), torch.zeros(B, L, dtype=torch.bool), torch.full((B, L, 2), float("nan"))
     for i, o in enumerate(b):

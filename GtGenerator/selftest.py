@@ -26,6 +26,7 @@ CASES = [
     ("clean",      "clean",             "clean:selftest",                       None),
     ("lane_graph", "lane_graph_toy",    "lane_graph_selftest:toy",              None),
     ("lane_toy",   "lane_toy",          "lane_tiers:selftest",                  None),
+    ("score_graph", "score_graph_toy",  "score_graph_selftest:toy",             None),
     ("lane_tiers", "lane_tiers",        "lane_tiers_selftest:run",              None),
     ("lane_parting", "lane_parting_toy", "lane_parting_selftest:toy",           None),
     ("gt_api",     "gt_api_toy",        "gt_api_selftest:toy",                  None),
@@ -34,6 +35,8 @@ CASES = [
     ("rig_masks",  "rig_masks_toy",     "rig_masks:selftest_toy",               None),
     ("road_level", "road_level_toy",    "road_level_selftest:toy",              None),
     ("pixel_map",  "pixel_map_toy",     "pixel_map_selftest:toy",               None),
+    ("sparse_gt",  "sparse_gt_toy",     "sparse_gt_selftest:toy",               None),
+    ("road_pixel", "road_pixel_toy",    "road_pixel_selftest:toy",              None),
     ("interface",  "interface_rules",   "interface_selftest:package",           None),
     ("interface",  "interface_tree",    "interface_selftest:tree",              "asked"),
     ("front",      "real_keyframes",    "front_selftest:real_keyframes",        "mini"),
@@ -51,12 +54,15 @@ CASES = [
     ("front",      "light_cache",       "front_selftest:light_cache",           "mini"),
     ("front",      "video",             "front_selftest:video",                 "mini"),
     ("lane_graph", "lane_graph",        "lane_graph_selftest:mini",             "mini"),
+    ("score_graph", "score_graph",      "score_graph_selftest:mini",            "mini"),
     ("gt_api",     "gt_api",            "gt_api_selftest:mini",                 "mini"),
     ("generator",  "generator",         "generator_selftest:mini",              "mini"),
     ("cli",        "cli",               "cli_selftest:mini",                    "mini"),
     ("rig_masks",  "rig_masks",         "rig_masks:selftest",                   "mini"),
     ("road_level", "road_level",        "road_level_selftest:mini",             "mini"),
     ("pixel_map",  "pixel_map",         "pixel_map_selftest:mini",              "mini"),
+    ("sparse_gt",  "sparse_gt",         "sparse_gt_selftest:mini",              "mini"),
+    ("road_pixel", "road_pixel",        "road_pixel_selftest:mini",             "mini"),
 ]
 NAMES = sorted({x for part, case, _, _ in CASES for x in (part, case)})       # what --only takes
 

@@ -83,4 +83,42 @@ a candidate, needs the measure card, the champion review and the owner. TIE or C
 worth the cost (D188); at CUT they are not adopted. The references say how much a retrained B' alone changes (e452table against table0).
 
 ## Conclusion
-Not started.
+2026-12-03. **refined0 against table0: TIE** (`verdict.json`, `research judge`, commit ef47b2af): topo F1 -0.0082, interval [-0.0205, +0.0027], seeds -0.0140 / -0.0024; **three guards broken**: F1@1.0 -0.0119, lanes found -0.0211, vertices per 100 m +1.07 (allowance 1.0). VAL, parted score GT bf069d768c99, evaluator e731a6ff80e4, 22 scenes (the judge's warning on so few holds for every interval here). Snapshot fd66eaa2c9ee.
+
+| mean of the two seeds | champ (E451, rescored) | e452table | e452refined | table0 | refined0 |
+|---|---|---|---|---|---|
+| topo F1 | 0.7079 | 0.7113 | 0.6893 | 0.7129 | 0.7047 |
+| F1@0.5 / F1@1.0 | 0.681 / 0.854 | 0.685 / 0.857 | 0.669 / 0.833 | 0.682 / 0.859 | 0.677 / 0.847 |
+| lanes found | 0.703 | 0.709 | 0.666 | 0.711 | 0.690 |
+| vertices per 100 m / duplicate share | 17.45 / 0.065 | 17.51 / 0.061 | 18.89 / 0.043 | 17.71 / 0.062 | 18.78 / 0.039 |
+| junction F1 | 0.115 | 0.115 | 0.244 | 0.119 | 0.267 |
+| split nodes within 3 m, recall / precision | 0.18 / 0.06 | 0.19 / 0.06 | 0.36 / 0.12 | 0.18 / 0.06 | 0.39 / 0.13 |
+| split nodes within 1 m, recall | 0.03 | 0.04 | 0.18 | 0.03 | 0.19 |
+| merge nodes within 3 m, recall / precision | 0.22 / 0.07 | 0.21 / 0.07 | 0.55 / 0.17 | 0.24 / 0.08 | 0.61 / 0.18 |
+| forks with every branch delivered | 0.256 | 0.273 | 0.269 | 0.270 | 0.293 |
+
+Against the hypothesis:
+1. **Held.** B' trained on the parted GT covers the lanes as well as the control's (token cache, VAL, refined0 minus table0 per seed): node recall -0.004 / +0.005, links with both ends covered at K 512 -0.002 / -0.002, links reachable -0.002 / -0.001. The stored B' had lost 0.014 / 0.015, 0.011 / 0.010 and 0.004 / 0.004 there.
+2. **D = (refined0 - table0) - (e452refined - e452table) = +0.0141, interval [+0.0050, +0.0229]**; per seed +0.0039 [-0.0050, +0.0131] and +0.0242 [+0.0118, +0.0364]. By the reading written before: the lower end is above 0, so the frozen maps of E452 were a cause of its loss. Their share is poorly measured: the two seeds differ by 0.02, and the pooled value is above the expected +0.005 to +0.009. e452refined minus e452table is -0.0200 [-0.0293, -0.0112], refined0 minus table0 by the same bootstrap -0.0060 [-0.0167, +0.0035] (the judge's -0.0082 pools the counts, this one the per-scene scores). A retrained B' alone changes nothing (table0 minus e452table -0.0001 [-0.0052, +0.0057]). The judge's prediction (-0.015) counts as hit (within the band).
+3. **Refuted** for the guards: F1@1.0, lanes found and vertices are beyond the limits (above); duplicates are fewer.
+
+What the parted splits buy and cost with a chain trained on them from stage 0: split nodes within 3 m 0.18 -> 0.39 and merge nodes 0.24 -> 0.61, junction F1 0.12 -> 0.27 (these favour the parted labels by definition); forks with every branch delivered, the number a path planner needs, only 0.27 -> 0.29; against it topo F1 -0.008 (inside the band), 2 points fewer lanes found, 1.2 points less F1@1.0 and one vertex more per 100 m. No candidate and no adoption. By the card, the owner decides whether the parted splits are a goal worth this cost (D188). Not covered: the 480 tokens and the junctions held out of TRAIN (the rest of P7), the stored score GT, TEST.
+
+**Why the forks stay incomplete** (added 2026-12-03 at the owner's word, "Untersuche die Ursache"; read-only from the stored read-outs of the four runs, no training, no record, not reviewed by a critic). The 2210 forks of the parted score GT on VAL, every branch reached as `split_eval` defines it (reproduced exactly); means of the two seeds. "Ideal links" = links taken from the GT between nodes the net has (within 2 m of a GT lane; downstream pairs up to 12 m, dumped candidates up to 40 m), counted together with what was delivered: an upper mark of this construction, not an exact bound.
+
+| share of the forks with every branch reached | table0 | refined0 |
+|---|---|---|
+| delivered | 0.27 | 0.29 |
+| ideal links on the kept nodes | 0.48 | 0.56 |
+| ideal links on all 512 tokens | 0.68 | 0.73 |
+| link thresholds 0.15 / 0.10 instead of 0.3 / 0.2 (delivered fork nodes per frame about 9 -> 20; the GT has 2.5) | 0.44 | 0.46 |
+| keep threshold 0.95 instead of 0.6 | 0.28 | 0.30 |
+
+- **The parted labels helped the nodes, the wiring did not follow:** what the kept nodes allow rose by 8 points, what is delivered by 2.
+- **The wiring takes one branch.** At a fork source of the run's own table (`successor_groups`) all branches are linked in 12 - 16 % (a single successor: 93 %). Forks whose branches share a link class, all nodes kept: the weaker branch's median probability is 0.000 (stored only from 0.05). Stage 1 and stage 2 of both arms train with `fork_loss` off: the likelihood of the SUM over the successors (`loss_jtoken` fork 'any'), which one branch satisfies.
+- **Long links across intersections are weak:** 2013 of the 2210 forks lie in or at the entry of an intersection (within 1 m of a connector point inside one), where the node table has no node, so branches there are often long links (> 8 m). A single long successor is linked in 47 - 53 % (short: 96 - 97 %). With all nodes kept, two long branches are both linked in 7 - 9 % in either arm, two short ones in 17 - 24 % (table0) and 33 - 37 % (refined0). The other 197 forks: ideal links on the kept nodes 0.87 - 0.88, delivered 0.31 / 0.34, so there the loss of branches is the wiring alone.
+- **Nodes are the second part:** 27 % of the forks (refined0) are not reached even with ideal links on all tokens, and keeping the needed tokens would add up to 17 points; a higher keep threshold alone adds 1.
+- Prior test of the loss: E437 (`fork_loss` all in stage 2 only) against its own control E436.champ gives 0.264 -> 0.283 on this measure (per seed +0.019 / +0.020). The loss in stage 1 and 2 together (P2 of `PLAN_split_spline.md`; the code is there, default off) has not been run.
+- Scripts, not in git: `temp/e453_cause_2026-12-03/` (`ladder.py`, `fork_mass.py`, `inside.py`, `delivered_only.py`, `pics.py`).
+
+Run notes: table0_s1 failed on 2026-12-02 21:45:33 in stage 2 after step 600 (`torch.AcceleratorError: CUDA error: unknown error`, trainer.py:251; another training, E463.ctx1_s1, ran on the GPU then, no cause shown) and was resumed on 2026-12-03 02:11 with `research resume ... --failed` from the checkpoint of 21:44; whether a resumed run equals an uninterrupted one was not checked. The control's seeds are 0.0094 apart (0.7176 / 0.7082, the resumed one the lower), just inside `max_seed_spread` 0.01. The runs had been held once before (2026-12-02, 05:45 - 08:35, for E454 / E455). Scripts, read only, not in git: `temp/sigma_post_2026-12-02/` e453_D.py (D), e453_cache.py (hypothesis 1), e453_split.sh (split_eval), e453_side.py (the table).

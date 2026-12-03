@@ -3,7 +3,7 @@
 The card is the json block below: `research check <problem> E456` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**Draft. Needs code (PLAN_one_step.md W1 - W3): `research check` refuses the new stage-2 options until they are in the base config, default off.**
+**Ready to start after E454's answer (D205). The code (PLAN_one_step.md W1 - W3, default off) is in main since 2026-12-02 (bce5937e, 482fa530); `research check lane_center E456` passes there.**
 
 ```json card
 {
@@ -72,11 +72,28 @@ already reaches the head and B''s node head).
 ## Plan
 - Code (PLAN_one_step.md W1 - W3), in a worktree, default off, with tests: `head_init random` in `jlive_train` and `lane_train` stage 2 (no `--head-run`: the
   ident, B' run, head seed and sha come from the config, the stage-1 path injected by `lane_train.stage_args` is skipped), `none_weight`, `ident`, `curve_ramp` and `guard_ratio` as
-  stage-2 options (also in `RECIPE` / `RECIPE_DEFAULTS` so that resume and the mutation tests see them), `node_lr_mult` through the trainer's per-group multiplier. Done on the branch
-  `lane/e456-random-head` (a5c55a83 and the guard-ratio commit after it); a critic reads the diff and `research tests lane_center --all` runs before the merge.
+  stage-2 options (also in `RECIPE` / `RECIPE_DEFAULTS` so that resume and the mutation tests see them), `node_lr_mult` through the trainer's per-group multiplier. Done and merged
+  into main as bce5937e and 482fa530 (2026-12-02; rebased onto the road-token code of D200 and D206, the conflicts resolved as the union of both sides; a critic accepted the code and,
+  again, the merge; `research tests lane_center --all` ok on the final state; `--head-init random` with `--ctx` is refused, the pair is not tested).
   Tests: option plumbing, optimiser groups, ramp values, default-off equality, step-0 weights and the head's `step` buffer.
 - Before the start: `research check`, `research tests lane_center --all`, a seed-0 probe to step 3000 with the kill levels.
 - Budget: 1 arm x 2 seeds x (85 - 110 min + 6) = about 3.5 - 4 GPU hours.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-02 17:5x (`research judge lane_center E456 --write`, records commit ecbcd939): **INVALID** - "the arms are not scored alike: evaluator differs" (the control `champ` is E450's stored run, scored by the evaluator `bf49712e5977`; E456's runs were scored after
+D206 by `518b1fbe4116`; `autoresearch/REFERENCE.md`: run the control again instead of reusing it). The valid verdict is **E466** (the champion predicted and scored again by the current evaluator, E456's stored runs as the arm; records commit ac19310c): **`live15k` TIE, gain +0.0081
+(interval [+0.0042, +0.0117])**, seed 0 +0.0111, seed 1 +0.0051, no guard broken, the control bit-equal to E450's (0.7022 / 0.7072). The numbers below are E456's own.
+
+- Scores (`graph.topo_F1`, VAL 873 frames in 22 scenes): seed 0 0.7133, seed 1 0.7124 (control 0.7022 / 0.7072); the prediction (-0.010 (-0.030 .. +0.005)) is refuted upward: the one run is not worse than the champion, within +0.011 on both seeds. By the card's own words ("within 0.005 of `champ` on both seeds ...
+  then one run suffices") the first part is met on seed 1 (+0.005) and just missed on seed 0 (+0.011, above the champion): no cut, no kill.
+- Training: 15000 steps, `head_init random` with the seed of the run (head state sha 86acd8bd47e1 / 0aa41342fd09, head step 0), B' `e292_a` (sha 51728b33ec30 / 4293489b3b78), `train_pyr 0` (the trainer's frozen check holds the pyramid; a bit comparison against `e292_a` was not made), `curve_w` 0.02 at step 100, 1.0 from 5000.
+  No ROLLBACK in either `train.log`, no kill rule of the card or of the trainer fired. Loss, mean of the logged rows per 1000 steps (seed 0 / seed 1): `curve` 0.463 / 0.485 (steps 1 - 1000), 0.381 / 0.427 (2000 - 3000), 0.343 / 0.320 (7000 - 8000), 0.333 / 0.338 (14000 - 15000);
+  `nll_s` 0.365 / 0.380, 0.130 / 0.133, 0.105 / 0.092, 0.099 / 0.107; `total` at the end 1.551 / 1.580 (the ramp lifts it, as the card said). Both curves are flat from about step 5000; the best 1000-step mean of `curve` lies at 11000 - 12000 (0.309 / 0.333).
+- Seed 1 was interrupted at step 3760 (`OSError: Cannot allocate memory` in a loader worker: host RAM, with E453 stage 0 and a pyramid-lab job on the 23 GB box) and resumed with `research resume lane_center E456 --failed` from its checkpoint at step 3500 (15:16, waited about 90 min for 6000 MiB of GPU memory);
+  a resume draws a new batch order (`train.log`: "the pair with the twin arm is broken from here"), so seed 1 is not an uninterrupted twin of seed 0, and `log.jsonl` holds the rows of steps 3600 and 3700 twice (two processes). The resumed run reproduces the loss level of seed 0 at the same steps.
+- Time: seed 0 took 137.6 min from the first to the last log row on a loaded box: 0.91 s a step in steps 100 - 3500, 0.73 in 3500 - 5000, **0.41 in 5000 - 15000** (min 0.33, max 0.68); seed 1: 0.47 s a step in steps 100 - 3500 and 0.48 after the resume (E456 and E453 / pyramid jobs beside it). The card's 85 - 110 min is the quiet-box number (0.33 - 0.39 s a step alone).
+  Peak GPU memory 4.13 GB allocated, 4.64 GB reserved. The gates of B''s node head after the run were not read (this trainer logs none; E457's options log them).
+- Own-lane reading: see E466 (the same runs: on a par with the champion on recall and precision, seed 1 weaker on forks and branches).
+
+What was learned: a random token head trained on live tokens together with B''s node head, with the curve loss ramped in over 5000 steps and no stage 1 and no token cache, reaches the champion's topo F1 on VAL (E466: +0.008, a TIE inside the band). It is not cheaper in wall time: 15000 live steps take about 100 min at the quiet rate (140 min under load) against about 55 min for the staged chain's cache + stage 1 + stage 2 (D204's own note: one run is not faster); E465 asks how far the steps can be cut.
+It rests on the stored B' with the pyramid frozen: it is a screening of the one-run head, not the from-scratch network (E457's). Nothing is adopted; the champion does not change. What follows: E465 (the same recipe at 8000 and 4000 steps, control = these runs) asks how cheap it can get; E463 (the road tokens as context) trains on this recipe; E457 asks the owner's question.

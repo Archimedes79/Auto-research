@@ -1,0 +1,177 @@
+{
+ "_about": "the base config of a lane run; an experiment's arms change values of it (nested sections key by key). stage1 / stage2 are the options of the two trainers, key by key (training/train/lane_train.py: null = the trainer's own default, a text may hold {seed}); from_run = a finished run whose stage 1 the run starts from; gpu_mb = the GPU memory (MiB) a step reserves (the core's key, null = problem.json). Measured 2026-11-28 with nvidia-smi: plain stage 2 takes 4567, predict 1386; stage 1 from its log (2.28 GB reserved). An arm whose stage 2 takes more sets it, also when it is adopted: peak reserved of its log in GB x 954 + 400 (heavier heads or losses have taken 5.9 - 6.9 GB). stage2.head_init / ident / none_weight / node_lr_mult / curve_ramp / guard_ratio (E456) are null: the trainer's default, the head of stage 1 with its own none weight and cache, one lr for the head and the node head, a constant curve weight, fit's own loss-spike guard (1.2); head_init random trains the head from a seeded init with no stage 1",
+ "_weights_from": [
+  "import_weights",
+  "from_run",
+  "stage2.head_run",
+  "stage2.b_run",
+  "stage2.b_state_from"
+ ],
+ "name": "E456.live15k_s1",
+ "seed": 1,
+ "out_root": "{runs}",
+ "import_weights": "",
+ "from_run": "",
+ "gpu_mb": {
+  "stage0": null,
+  "tokens": null,
+  "stage1": 2600,
+  "stage2": 6000,
+  "predict": 1700
+ },
+ "stage0": {
+  "enabled": 0,
+  "e271": {
+   "phases": [
+    1
+   ],
+   "steps": [
+    4000
+   ],
+   "bs": 8,
+   "workers": 3,
+   "width": 48,
+   "soft_nms_mnms": null,
+   "gate_phases": [],
+   "gate_node_prec": null,
+   "gate_node_rec": null,
+   "pos": null
+  },
+  "e273": {
+   "phases": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "steps": [
+    3000,
+    6000,
+    5000,
+    2000,
+    1500,
+    2000
+   ],
+   "bs": 4,
+   "workers": 6,
+   "width": 48,
+   "soft_nms_mnms": null,
+   "gate_phases": [],
+   "gate_node_prec": null,
+   "gate_node_rec": null,
+   "pos": null
+  },
+  "e292": {
+   "phases": [
+    3,
+    4,
+    5,
+    6,
+    9
+   ],
+   "steps": [
+    3000,
+    2500,
+    1000,
+    750,
+    1000
+   ],
+   "bs": 4,
+   "workers": 6,
+   "width": 48,
+   "soft_nms_mnms": [
+    1.75,
+    0.1
+   ],
+   "gate_phases": [
+    3
+   ],
+   "gate_node_prec": 0.75,
+   "gate_node_rec": 0.5,
+   "pos": null
+  }
+ },
+ "tokens": {
+  "enabled": 0,
+  "K": 512,
+  "f2": 1,
+  "workers": 2
+ },
+ "decode": {
+  "link_thr": 0.3,
+  "link_thr_long": 0.2,
+  "keep_thr": 0.6,
+  "none_gate": false
+ },
+ "stage1": {
+  "ident": "e292_a",
+  "head_seed_offset": 2,
+  "none_weight": 0.25,
+  "steps": 12000,
+  "bs": 8,
+  "lr": 0.001,
+  "workers": 4
+ },
+ "stage2": {
+  "head_run": null,
+  "head_init": "random",
+  "ident": null,
+  "none_weight": 0.25,
+  "b_run": null,
+  "b_state_from": null,
+  "head_seed": null,
+  "train_nodes": 1,
+  "live_inputs": 1,
+  "b_weight": 1.0,
+  "train_pyr": 0,
+  "pyr_lr_mult": 1.0,
+  "node_lr_mult": 0.1,
+  "token_nms": null,
+  "output_snap": "map",
+  "deliver_nms": "dir14",
+  "fork_loss": null,
+  "node_pos": "none",
+  "assign_map": null,
+  "curve_weight": 1.0,
+  "curve_ramp": 5000,
+  "guard_ratio": 1.5,
+  "assign_level": null,
+  "assign_detach": null,
+  "ctx": null,
+  "ctx_rounds": null,
+  "road_weight": null,
+  "ctx_lr_mult": null,
+  "ctx_init": null,
+  "steps": 15000,
+  "bs": 8,
+  "lr": 0.001,
+  "workers": 4
+ },
+ "phase_r": {
+  "steps": 0,
+  "bs": null,
+  "lr": null,
+  "workers": null
+ },
+ "road": {
+  "enabled": 0,
+  "base": null,
+  "levels": [
+   2.0,
+   4.0
+  ],
+  "steps": [
+   6000,
+   7000,
+   5500
+  ],
+  "bs": 16,
+  "workers": 6,
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "mem": null
+ }
+}

@@ -38,9 +38,16 @@ read stored GT (no nuScenes needed; `data` = another store root)
                                                made now, not stored; `only` = some of the groups "lines", "centre", "events", "areas"
     pixel_signature(rig="lane_center")         str "<lane signature>-x<version>": the pixel maps of this source: what a record that carries them names
     load_parted_lane(token, rig="lane_center", data=None)     dict: the parted lane graph of a keyframe: as `load_lane`, every split / merge where its
-                                               branches are 0.5 m apart (AGENTS.md section 3e), "signature", "lane_signature", "parting" (the counts)
+                                               branches are 0.5 m apart (AGENTS.md section 3h), "signature", "lane_signature", "parting" (the counts)
     parted_lane_tokens(rig="lane_center", data=None)          set[str]: the sample tokens with a stored parted lane graph
     parted_lane_signature(rig="lane_center")   str "<lane signature>-p<version>": the parted store of this source: what a record carries
+    load_sparse_map(token, rig="lane_center", data=None, res=2.0, marker_dist=0.0, short=8.0)
+                                               dict: the node and link table of the stored lane graph of a keyframe (AGENTS.md section 3e), made now, not stored
+    sparse_signature(rig="lane_center")        str "<lane signature>-s<version>": the sparse map of this source: what a record that carries it names
+    load_road_pixel_maps(token, rig="lane_center", data=None)
+                                               (22, 100, 100) float32 numpy array: the 1 m pixel maps of the stored road level of a keyframe (AGENTS.md section 3f),
+                                               made now, not stored
+    road_pixel_signature(rig="lane_center")    str "<road signature>-p<version>": the road pixel maps of this source: what a record that carries them names
     scene_tokens(scene, version="v1.0-mini", dataroot=None)     list[str]: the sample tokens of a sequence in time order (json tables only)
 make GT
     GtGenerator(dataroot, version, *, grid=None, ss=4, light=False, scenes=None, nusc=None)
@@ -65,17 +72,30 @@ make GT
                                                (or of `tokens`); resumable, no nuScenes needed
     part_lane(graph)                           (dict, counts): the parted form of a lane graph dict, made now; the input is not changed
     part_score_graph(graph)                    (dict, counts): the same for a graph of polylines "pts" with "edges" [(i, j)] (the layout of a score graph)
+    sparse_map(graph, res=2.0, marker_dist=0.0, short=8.0)     dict as `load_sparse_map`, made now from a lane graph dict of the rig lane_center (another frame or
+                                               window, or a cell size that does not divide 100 m: ValueError)
+    sparse_grid_maps(table, n=50, res=2.0)     dict of float32 / int32 arrays: the maps of a node head made from a table (exists, flags, offset, dirv, sstart, piece,
+                                               uout, uin; AGENTS.md section 3e)
+    sparse_link_scales(table, scales=(0.1, 0.25, 0.4, 0.55, 0.7, 0.85))     (L, 2) float: the Hermite handle scales fitted to the GT path of every long link (NaN
+                                               for a short link)
+    sparse_link_curves(table, fit_long=True, fit=None)     list of (K, 2) float arrays: the Hermite curve of every link of a table
+    hermite_curve(p0, h0, p1, h1, a=1 / 3, b=1 / 3, step=0.5)     (K, 2) float array: the cubic Hermite curve from the pose (p0, h0) to the pose (p1, h1)
+    road_pixel_maps(road)                      (22, 100, 100) float32 array as `load_road_pixel_maps`, made now from a road level dict (`load_road`,
+                                               `build_road_level`) of the rig lane_center (another frame or window: ValueError)
 raw nuScenes as the GT reads it
     light_nuscenes(dataroot, version, scenes=None, cameras=("CAM_FRONT",), radars=True)
                                                a devkit-like object (get, the tables) holding only these sequences and sensors
     pose_matrix(record)                        (4, 4) float64: the transform of a nuScenes ego_pose / calibrated_sensor record
-definitions the network and the tests share with the GT (numpy only; the two PIXEL_ names also load scipy and shapely, with their module)
+definitions the network and the tests share with the GT (numpy only; the PIXEL_ names and SPARSE_FLAGS also load scipy and shapely, with their module)
     GridSpec                                   frozen dataclass x_min, x_max, y_min, y_max, res (default the front grid, 0.5 m): nx, ny, centres() -> (gx, gy),
                                                both (nx, ny)
     AREAS, LINES, OBJECTS                      tuple[str]: the names of the map-area, line and object layers of a front keyframe
     DIST_MAX                                   float: the truncation of the line distance layers in metres
     PIXEL_LINES, PIXEL_EVENTS                  tuple[str]: the classes of the line maps (lane_divider, road_divider, boundary) and the event channels
                                                (split, merge, stop, exit, start, end) of the pixel maps of a lane graph, in channel order
+    SPARSE_FLAGS                               tuple[str]: the node flags of the sparse map (stop, exit, split, merge, start, end, win_in, win_out), in column order
+    ROAD_PIXEL_CHANNELS, ROAD_PIXEL_BINS       tuple[str], int: the channel names of the road pixel maps (on, off_x, off_y, one_way, dir_0 .. dir_15, entry, fork), in
+                                               channel order, and the number of direction bins (16)
     cell_centres(grid)                         (gx, gy): the cell-centre coordinates of a grid, both float (nx, ny)
     occlusion(gx, gy, cam_xy, footprints)      bool array of gx's shape: cells whose line of sight from the camera crosses a (4, 2) box footprint
     radar_cells(gx, gy, poses)                 bool array of gx's shape: cells inside the fan of one of the radars (poses: 4 x 4 sensor -> ego)
@@ -85,6 +105,11 @@ definitions the network and the tests share with the GT (numpy only; the two PIX
                                                        keyframe g
     mask_for(project)                          dict of bool arrays "camera", "radar", "fusion": the static coverage of a rig of rig_names(), no boxes:
                                                "bev_fusion" (120, 104), "lane_center" (200, 200)
+the ground truth of the lane score (the grey lines)
+    score_graphs(dataroot, tokens, version="v1.0-trainval", half=50.0, nusc=None)     list, one dict per keyframe in the order of `tokens`: "tokens",
+                                               "kind", "pts" (m, 2), "start_open", "end_open" per piece (one per map lane / connector, cut to |x|, |y| <= half,
+                                               frame lane) and "edges" [(i, j)] (the map's links); made from the map, not stored
+    score_signature(half=50.0)                 str, 10 hex: the code that makes these graphs, for a record that names its ground truth
 pictures
     lane_camera_image(gt, sample, graph, channel, T_e2g_front, scale=0.5)     (H, W, 3) uint8 BGR: the camera image of `channel` with the lane graph projected
     on the ground
@@ -111,11 +136,17 @@ _PUBLIC = {
     "PIXEL_LINES": ("pixel_map", "PIXEL_LINES"), "PIXEL_EVENTS": ("pixel_map", "PIXEL_EVENTS"),
     "load_parted_lane": ("lane_parting", "load"), "parted_lane_tokens": ("lane_parting", "held"), "parted_lane_signature": ("lane_parting", "signature"),
     "part_lane": ("lane_parting", "parted"), "part_score_graph": ("lane_parting", "parted_polylines"), "generate_parted_lane": ("api", "generate_parted_lane"),
+    "sparse_map": ("sparse_gt", "build"), "load_sparse_map": ("sparse_gt", "load"), "sparse_signature": ("sparse_gt", "signature"),
+    "sparse_grid_maps": ("sparse_gt", "grid_maps"), "sparse_link_scales": ("sparse_gt", "link_scales"), "sparse_link_curves": ("sparse_gt", "link_curves"),
+    "hermite_curve": ("sparse_gt", "hermite"), "SPARSE_FLAGS": ("sparse_gt", "SPARSE_FLAGS"),
+    "road_pixel_maps": ("road_pixel", "build"), "load_road_pixel_maps": ("road_pixel", "load"), "road_pixel_signature": ("road_pixel", "signature"),
+    "ROAD_PIXEL_CHANNELS": ("road_pixel", "ROAD_PIXEL_CHANNELS"), "ROAD_PIXEL_BINS": ("road_pixel", "ROAD_PIXEL_BINS"),
     "GtGenerator": ("suite", "GtGenerator"), "generate": ("api", "generate"), "generate_bev_gt": ("gt_api", "generate_bev_gt"), "generate_lane_gt": ("gt_api", "generate_lane_gt"),
     "light_nuscenes": ("light_nusc", "light_nuscenes"), "pose_matrix": ("nuscenes_adapter", "pose_matrix"),
     "GridSpec": ("grid", "GridSpec"), "AREAS": ("layers", "AREAS"), "LINES": ("layers", "LINES"), "OBJECTS": ("layers", "OBJECTS"), "DIST_MAX": ("layers", "DIST_MAX"),
     "cell_centres": ("layers", "cell_centres"), "occlusion": ("layers", "occlusion"), "radar_cells": ("coverage", "radar_cells"), "coverage_for": ("coverage", "coverage_for"),
     "shares_in": ("coverage", "shares_in"), "mask_for": ("rig_masks", "mask_for"),
+    "score_graphs": ("score_graph", "graphs"), "score_signature": ("score_graph", "signature"),
     "lane_camera_image": ("lane_graph_view", "camera_image"),
     "check_imports": ("interface_selftest", "check_imports"),
 }
