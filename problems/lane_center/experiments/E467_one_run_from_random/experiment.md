@@ -61,8 +61,10 @@ peak memory. A KEEP is not an adoption (D205: asked); the adoption question of Q
 At an adoption only, as E457's: R6 becomes "one run from random weights"; B''s link, section, map-encoder and assignment heads are not trained; the pixel loss is stage 0's `pos l1` (R14 open).
 
 ## Plan
-- Code: commit d995ff4a on `lane/e467-start` (`--b-init random`, `qgates.NO_REF`, tests); `ar-critic` code review; `research tests lane_center --all`; `research anchor lane_center E450.champ_s0`; fast-forward into `main` (no push);
-  `research check lane_center E467`; after E461: `research start lane_center E467`.
+- Code: commits d995ff4a and ca72f4d4 on `lane/e467-start` (`--b-init random`, `qgates.NO_REF`, tests); `ar-critic` code review (no defect in the training code; its two test findings fixed); `test_lane_train`, `test_net_layering`, `test_jlive_train selftests` and a two-step probe on real data pass.
+- **Run from the branch, not from `main`** (as E461 from its own): the sigma chain's merge of 2026-12-03 changes the same files and the evaluator (518b1fbe4116 -> 28e6878b464e), so running on the branch keeps `champ` and `flat` comparable without a re-scoring.
+  The full tests (mutant passes included), `research anchor` and the merge into `main` follow after the runs, on the new `main`; **until then the mutant pass of this change has not run to its end**.
+- `research check lane_center E467` in the work tree; after E461 and the pyramid chat's following lab job: `research start lane_center E467` from the work tree.
 - Budget: 2 seeds x about 3.5 h, about 7 GPU hours.
 
 ## Conclusion
