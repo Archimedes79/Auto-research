@@ -89,6 +89,11 @@ side by side (stage 0 reserves 8100 MB, `problem.json`, so the two stage-0 steps
   or these are scored again.
 - The branch's fast tests passed (commit `9e54809a`). The slow tests (`research tests lane_center --all`) were not run; they are due before any merge.
 
+## Run notes
+- Started 2026-12-03 18:07 (snapshot `ea30f1abc9fd`, tag `lane_center/E461`).
+- 20:49 `E461.ref_s1` failed in `tokens`: `OSError [Errno 12] Cannot allocate memory` at a flush of the token cache (800 of 8414 TRAIN frames recorded as done); test suites of other chats ran beside the
+  four runs and the host ran short of memory. Resumed 20:54 (`research resume lane_center E461.ref_s1 --failed`): the cache build goes on from its progress file; no setting changed.
+
 ## Validity checks (before any verdict is used)
 - The seeds of `ref` are within 0.010 topo F1 of each other (`max_seed_spread`).
 - The composed configs of the two arms differ in `stage0.pyr` and the name only.
