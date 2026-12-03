@@ -45,7 +45,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 
 ## What was seen before
 - E463: the add-on on the stored pyramid, TIE +0.0050 topo F1 (seeds +0.0077 / +0.0022), engaged, no gain where the hypothesis looked.
-- Pyramid chat (PLAN_pyramid 5d, 5e): pixel maps from scratch within 0.003 F1 across the measured structures; the lab pyramids are about one F1 point of the node decode behind the stored B' (.788).
+- Pyramid chat (PLAN_pyramid 5d, 5e): pixel maps from scratch within 0.003 F1 across the measured structures; under the same phase-3 run the lab pyramids decode a little worse than the stored one (node F1 .780 / .781 against .788; the .783 / .784 of the hypothesis are the gates at the end of the node parts, not to be read against .788).
 - `p4` / `p1` and the add-on are not the same block (section 13): token embedding, feed-forward, place of insertion, losses. `p1` against `p0ctx` compares two designs, not one block in two places.
 
 ## Prediction and what would count
@@ -72,8 +72,8 @@ Per arm against `p0` (ranges in the hypothesis). The judge's rule: KEEP = pooled
 - **R1:** in `p4` / `p1` no graph loss reaches the new block (frozen from the lab pixel run on). **R6:** as E456 and E463, with a stage 0 that is itself two partial lab trainings. **R3 / R4:** `p4` / `p1` are cheaper than the stored structure, `p0ctx` adds about 8 % of the pyramid's FLOPs. **R16:** as E463. `DESIGN.md` changes only after a KEEP and the owner's decision.
 
 ## Plan
-- Code: branch `lane/e464`, worktree `.claude/worktrees/e464` = main plus the merge of `lane/pyramid` (06760982: `pyr_top.py`, the pyramid's structure options, `--pyr`, the pixel review); no other code change.
-- Checked 2026-12-03: `research tests lane_center --all` on the branch (see the acceptance file); the self-tests of `net.model.pyramid`, `net.model.pyr_top` and `evaluation.tests.test_pyramid_review` by hand (not in `problem.json`): ok; `research check` clean; end-to-end smoke of `p4`'s body (no ctx): `tokens` on TRAIN and VAL, 20 steps of stage 2 with the export read-back, `predict` on VAL, the dump read with `read_dump` / `check_b`: ok; the evaluation step was not run (it reads that dump).
+- Code: branch `lane/e464`, worktree `.claude/worktrees/e464` = main plus the merge of `lane/pyramid` (06760982: `pyr_top.py`, the pyramid's structure options, `--pyr`, the pixel review); no other code change. Two `not_drawn` entries in `training/architecture.json` for the two new modules.
+- Checked 2026-12-03: `research tests lane_center --all` on the branch (76 min): all ok but the drawing check, which did not know the two new modules; with the two entries the drawing check is ok. The self-tests of `net.model.pyramid`, `net.model.pyr_top` and `evaluation.tests.test_pyramid_review` by hand (not in `problem.json`): ok; `research check` clean; end-to-end smoke of `p4`'s body (no ctx): `tokens` on TRAIN and VAL, 20 steps of stage 2 with the export read-back, `predict` on VAL, the dump read with `read_dump` / `check_b`: ok; the evaluation step was not run (it reads that dump).
 - Start: after the owner's decision, `temp/b_pyr_2026-12-02/run_e464.sh` (scratch): waits for waiting card runs, trains the missing lab bodies with the pyramid chat's `run_rest_later.sh` (`ref` seed 1, `no8n144x1` seeds 0 and 1), copies the six files, checks the gates and recipe fields, writes the section below, commits, `research check`, `research start`.
 - Until the bodies are built nobody changes the `pyramid` worktree, the lab scripts or main's pyramid and loss modules (the lab chain imports them).
 - Budget: `tokens` about 10 min a run on a busy box and 3 GB of cache each (24 GB); stage 2 1.5 - 4 h a run; 8 runs about 14 - 30 GPU hours wall; the missing lab bodies about 3 h before that. At most two GPU slots, the scheduler keeps the memory slots.
