@@ -5,7 +5,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 
 **Prepared 2026-12-03 by the chat "Spurmitte Experiments II" on the owner's order of that day ("Bereite die Experimente vor, dass nur ausgeführt werden muss"). Not started. A start needs the owner's explicit decision, as a row in `DECISIONS.md`, on four points (D208 asks for the owner's word, D209 says "E464 waits", D205 does not name this card):** (1) the card does not wait for the merge of `lane/pyramid`: it runs from the branch `lane/e464` (main plus that branch), which this card does not merge into main; (2) E461 has not concluded: `p4` takes the pyramid chat's candidate `no8n144x2`; (3) the six B' files are scratch of the pyramid lab (`PLAN_road_tokens.md` sections 12, 13: not pinnable), pinned here by sha256 only; (4) every number rests on partial trainings (a lab pixel run, node phases with the node head started from the stored B', then stage 2).
 
-**Decided 2026-12-03 (D210 of `problems/lane_center/DECISIONS.md` in main):** the owner said "Starten" to these four points; the arms were not named, read as this card as it stands. The start script was called the same day.
+**Decided 2026-12-03 (D210 of `problems/lane_center/DECISIONS.md` in main):** the owner said "Starten" to these four points; the arms were not named, read as this card as it stands. The start script was called the same day and **held minutes later on the owner's word (D211), before any run**.
 
 ```json card
 {
