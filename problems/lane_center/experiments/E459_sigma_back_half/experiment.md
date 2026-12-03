@@ -104,7 +104,40 @@ KEEP (more than +0.01) is a candidate, needs the champion review and the owner; 
 No adoption from this card.
 
 ## Conclusion
-Not started. Record of the checks before the start (2026-12-02, the lead chat of Experiments I; branch lane/sigma-chain, the start commit is the one that follows this record):
+2026-12-03. **chaina against ctrl2: TIE** (`verdict.json`, `research judge`, commit 26bd18cb): topo F1 -0.0004, interval [-0.0022, +0.0013], seeds -0.0013 / +0.0004, no guard broken; the prediction (0.00) is hit. Beside it: chainb TIE +0.0004 [-0.0007, +0.0017]; ctrl2b (only another data order) TIE -0.0009 [-0.0021, +0.0002]. VAL, joint score GT 5a92e34113f3, evaluator e731a6ff80e4, snapshot c5dd787dce4d, 22 scenes (the judge's warning on so few holds for every interval here). ctrl2 reproduces E451.joint within 0.0003 on topo F1 and 0.0001 on F1@0.5 (limit 0.001).
+
+**Geometry** (pooled over the seeds, d with its interval, the judge's scene bootstrap):
+
+| | ctrl2 | chaina - ctrl2 | chainb - ctrl2 | ctrl2b - ctrl2 (noise) | chaina - chainb |
+|---|---|---|---|---|---|
+| F1@0.5 | 0.6851 | +0.0010 [-0.0003, +0.0026] | +0.0006 [-0.0001, +0.0015] | -0.0002 [-0.0012, +0.0006] | +0.0004 [-0.0006, +0.0016] |
+| heading error (deg) | 8.741 | -0.109 [-0.228, -0.006] | -0.035 [-0.113, +0.050] | -0.059 [-0.091, -0.025] | -0.074 [-0.155, +0.006] |
+| vertices per 100 m | 17.44 | +0.41 [+0.23, +0.61] | +0.02 [-0.03, +0.06] | -0.02 [-0.06, +0.02] | +0.40 [+0.24, +0.58] |
+| F1@1.0 (records) | 0.8554 | +0.0011 | +0.0012 | -0.0003 | -0.0001 |
+| lanes found (records) | 0.7166 | +0.0023 | +0.0019 | -0.0014 | +0.0005 |
+
+By the reading written before: **F1@0.5 +0.02 REFUTED, heading -0.5 deg REFUTED** (chaina's seeds: +0.011 / -0.225), vertices within the allowance of 1.0. What the fusion adds is 0.4 vertices per 100 m and nothing measurable else.
+
+**Calibration: FAIL in all four chain runs** (`calib_eval.passes` on `pre.outside`, by hand):
+
+| run | mean abs(r) / b | cov1 | cov2 | Spearman | matched share | null b = 0.3 m: mean abs(r) / b, cov1, cov2 |
+|---|---|---|---|---|---|---|
+| chaina_s0 | 1.73 | 0.43 | 0.71 | 0.42 | 0.955 | 1.14, 0.62, 0.82 |
+| chaina_s1 | 1.72 | 0.43 | 0.71 | 0.42 | 0.956 | 1.12, 0.63, 0.82 |
+| chainb_s0 | 1.55 | 0.48 | 0.75 | 0.42 | 0.952 | 1.13, 0.63, 0.82 |
+| chainb_s1 | 1.55 | 0.47 | 0.75 | 0.43 | 0.951 | 1.12, 0.63, 0.82 |
+
+A calibrated Laplace scale has 1.0 (band 0.8 - 1.25), 0.632 and 0.865. The null lies inside the band, so by the card a run's ratio is no evidence either way; the coverages decide, and they are off. The scale ranks the misses (Spearman 0.42) but is 1.5 - 1.7 times too small on VAL; a constant 0.3 m covers better than the learned scale. On the training batches the logged mean r / b (`curve_z`, step 3000) was 1.01 (chaina) and 0.93 (chainb); that is not the same statistic (weighting, which links), so the cause is not established. Beside it: inside the intersections the scale is less too small (1.26 - 1.41) than outside, against the card's expectation; near forks 1.48 - 1.63; the delivered curve (`fused.outside`) 1.47 - 1.66.
+
+**Mechanism.** The fusion engaged (`fuse_share` 0.76), but the mean pre-snap lateral miss of chaina lies above chainb's in both seeds (0.3409 against 0.3375 m, 0.3373 against 0.3350 m): the pre-registered direction is refuted. The snap's median shift is 0.07 m.
+
+**Cost.** +66 parameters (2.323143 -> 2.323209 M), peak memory +1.0 MB (chaina). The time per frame is **not measured**: `cost.quiet` is 0 in every run (the GPU was never quiet), so the +3 ms bar is unread.
+
+**What follows.** No candidate, no adoption; by the card the owner decides whether the geometry numbers are worth the switches. By E460's note E460 is **not started** (chaina's scale is no uncertainty), and E462, which takes E460's chainx runs, falls with it.
+
+Run notes: the run-time checks passed for both seeds (ctrl2b's head_seed 11 and log line, the pairing of the data order, the kill bounds, the fusion engaged); no kill rule fired. The runs were held three times on 2026-12-02 for E465 (first on the lead chat's request, then twice by the owner's word), each time before any of them had computed a step. Scripts, read only, not in git, in `temp/sigma_post_2026-12-02/`: check_e459.py, e459_repro.py, geom_bootstrap.py `--e459` (e459_geom.log), calib_chain.py (e459_calib.log, e459_calib.json).
+
+Record of the checks before the start (2026-12-02, the lead chat of Experiments I; branch lane/sigma-chain, the start commit is the one that follows this record):
 - Tests: `research tests lane_center --all` on the merge of main (b3d1b499): every test passed except `test_lane_net`, whose two mutants of `LaneNet.delivered` named a source line that review item S1 had changed (they crashed, nothing survived); fixed in 6387daa5, then `test_lane_net`: 101 of 101 mutants killed. `test_qfuse` ("test_qfuse ok: laplace_nll, fuse (pair, gates, parents, rounds, loop reference, gradcheck, permutation), curve_loss with sigma ...") and `test_calib` ("test_calib ok: the toy dump (six links) gives the hand numbers ...; 14 mutants fail; the pass line; the pixel scale ...") are not in problem.json `tests` (the owner's edit is asked) and were run by hand on 6387daa5, exit 0 both. A KEEP of this card, or a merge into main, repeats them.
 - Champion: `research anchor lane_center E441.curves_s0` on the branch at b3d1b499 (the merge of main; the later commits changed one test file and cards only): agree true at tolerance 0 on 873 frames (every switch off).
 - Smoke (300 steps of chaina, stage 2, seed 0, run folder `_smoke_chaina`, inside the worker's GPU slots): peak GPU reserved 4.77 GB (4.77 x 954 + 400 = 4951 MiB, under the problem's 6000: `gpu_mb` stays 6000), 0.67 s a step on a box at load 20 (not a quiet timing), no skipped step, `bhit` 0, `fuse_share` 0.74, `btok_mean` 0.318 / 0.330 / 0.358, `curve_z` 1.19 / 1.16 / 1.30, `curve` 0.047 / 0.057 / 0.181, `curve_lat` 0.33 - 0.42, `total` 1.47 / 1.44 / 1.39 (steps 100 / 200 / 300); the NaN of step 100 is in the trainer's start-window fields (`b_start`, `h_start`, `cov_start`, `nact_start`), which E441.curves_s0's own log has too; the head has +66 parameters over E441's.
