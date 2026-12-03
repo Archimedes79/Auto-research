@@ -11,7 +11,7 @@ Phase 2  centre-pixel F1 of the 1 m centre channel (recall of the cells within 0
 Phase 3  node F1 against the lane points (a node counts when a GT lane point lies within 2 m, a GT lane point every 4 m is found when a node lies within 2 m)
          not more than 0.05 below that of the E271 read-out (`read_out` at the threshold of 11.2 vertices per 100 m of GT lane, fitted on 300 TRAIN frames:
          `fit_threshold`), median position error of the nodes in cells with a GT node <= 0.5 m (across the GT line when the stage trains `pos` 'lateral', D175), and, when given, node precision >= prec_min and recall >=
-         rec_min within 2 m of the true node positions (E292 a: 0.75 / 0.5); flag recall reported.
+         rec_min within 2 m of the true node positions (E292 a: 0.75 / 0.5); flag recall reported. With ref = NO_REF (E467: the one run from a random pyramid reads this gate) there is no E271 comparison, e271_f1 is NaN.
 Phase 4  link precision / recall / F1 on the GT-linked cells: numbers only.
 Phase 5  the most probable section start is the right node for >= 95 % of the GT nodes.
 Phase 6  assignment accuracy on the nodes with a map 1-2 m off not below the geometric start assigner's; with the exact map not more than 0.03 below.
@@ -48,6 +48,7 @@ E271_BUDGET = 11.2                 # vertices per 100 m of GT lane: the read-out
 FIT_FRAMES = 300                   # TRAIN frames the threshold is fitted on (in-sample, as the E271 card)
 _REF = {}                          # path -> (the E271 head, its threshold or None): read once per process
 UNREAD = "gate could not be read"  # the start of the reason of a gate that failed closed (a restart reads it again)
+NO_REF = "none"                    # E467: `gate(model, 3, NO_REF)`: the node numbers of a run that starts from no E271 head (stage 0 never passes it)
 
 
 def val_batches(map_mode, n, bs=4, workers=2):
@@ -206,13 +207,13 @@ def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None, pos="l1"):
                     n_flag[f] += int(t.sum())
                     rec_flag[f] += int((t & fl[f] & m.cpu()).sum())
     p, r = float(np.mean(prec)), float(np.mean(rec))
-    f, f_ref = _f1(p, r), e271_vertex_f1(ref, n, workers)
+    f, f_ref = _f1(p, r), e271_vertex_f1(ref, n, workers) if ref is not None else float("nan")     # E467: ref None only through NO_REF (`gate`): no E271 head to compare with
     pos_err = float(np.median(err)) if err else float("nan")
     pos_err_lat = float(np.median(err_lat)) if err_lat else float("nan")
     p2, r2 = (float(np.mean(prec2)) if prec2 else float("nan")), (float(np.mean(rec2)) if rec2 else float("nan"))
     read = pos_err_lat if pos == "lateral" else pos_err
-    ok = f >= f_ref - 0.05 and read <= 0.5
-    why = f"node F1 {f:.3f} vs E271 {f_ref:.3f} - 0.05; median position error{' across the line' if pos == 'lateral' else ''} {read:.2f} m <= 0.5"
+    ok = (ref is None or f >= f_ref - 0.05) and read <= 0.5
+    why = f"node F1 {f:.3f} " + ("(no E271 head: not compared)" if ref is None else f"vs E271 {f_ref:.3f} - 0.05") + f"; median position error{' across the line' if pos == 'lateral' else ''} {read:.2f} m <= 0.5"
     if prec_min is not None:
         ok, why = ok and p2 >= prec_min, why + f"; node precision within 2 m {p2:.3f} >= {prec_min}"
     if rec_min is not None:
@@ -299,7 +300,8 @@ GATES = {1: gate_grid, 2: gate_pixels, 3: gate_nodes, 4: gate_links, 5: gate_sec
 
 def gate(model, phase, ref, n=150, prec_min=None, rec_min=None, log=print, workers=2, fit_n=FIT_FRAMES, pos="l1"):
     """the gate of `phase` on the model in eval mode (its mode is restored afterwards) -> dict(pass, why, numbers); ref = the path of the E271 head, fit_n = the
-    TRAIN frames of its threshold, pos = the stage's position loss (`gate_nodes`)"""
+    TRAIN frames of its threshold, pos = the stage's position loss (`gate_nodes`). ref = NO_REF (E467: a run that starts from no E271 head), phase 3 only: the
+    node numbers without the comparison with the E271 read-out; any other ref that cannot be read still fails the gate"""
     was = model.training
     model.eval()
     try:
@@ -307,7 +309,7 @@ def gate(model, phase, ref, n=150, prec_min=None, rec_min=None, log=print, worke
             res = {f"p{k}": {kk: vv for kk, vv in gate(model, k, ref, n, log=log, workers=workers, fit_n=fit_n, pos=pos).items() if kk != "pass"}
                    for k in ((2, 3, 4, 5, 6) if phase == 7 else (3, 4, 5, 6))}
             return dict(res, **{"pass": True, "why": f"phase {phase}: numbers only"})
-        r = reference(ref, _dev(model), phase == 3, fit_n, workers) if phase in (2, 3, 10) else None
+        r = reference(ref, _dev(model), phase == 3, fit_n, workers) if phase in (2, 3, 10) and not (phase == 3 and ref == NO_REF) else None
         extra = dict(prec_min=prec_min, rec_min=rec_min, pos=pos) if phase == 3 else {}
         return GATES[phase](model, r, n, workers, **extra)
     except Exception as e:                                                                 # fail CLOSED: a gate that cannot be read stops the stage

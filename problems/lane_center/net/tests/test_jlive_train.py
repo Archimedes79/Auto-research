@@ -224,6 +224,9 @@ MUTANTS = [
     ("the blow-up kill takes the windows from step 200 (E457)", "    first = max(B_BLOW_FROM, WIN)\n", "    first = WIN\n"),
     ("the blow-up kill is at 1.0 x (E457)", "B_BLOW, B_BLOW_FROM = 1.5, 400", "B_BLOW, B_BLOW_FROM = 1.0, 400"),
     ("the E271 tensors are not counted (E457)", "        assert n_e271 == want,", "        assert True,"),
+    ("a random start reads an E271 file (E467)", "p = _abs(args[\"e271_from\"]) if args[\"b_init\"] == \"e271\" else None", "p = _abs(args[\"e271_from\"])"),
+    ("the gate of a random start gets no NO_REF (E467)", "if args.get(\"e271_from\") else QGt.NO_REF", "if args.get(\"e271_from\") else None"),
+    ("--b-init random with an E271 file is accepted (E467)", "    assert (a.b_init == \"e271\") == (a.e271_from is not None),", "    assert True,"),
     ("--curve-ramp with --token-ramp is accepted (E457)", "    assert not (a.b_init and a.curve_ramp and a.token_ramp),", "    assert True,"),
 ]
 
@@ -369,6 +372,15 @@ def one_cli(e271, name, steps=2, extra=()):
     """the argv of a one-run training (E457) on the toy: a random head, the pyramid and the node head trained, B' built here from the toy E271 head `e271` (no head run, no B' run)"""
     return ["--name", name, "--seed", "0", "--head-init", "random", "--none-weight", "0.25", "--train-nodes", "1", "--train-pyr", "1", "--b-init", "e271", "--e271-from", e271, "--steps", str(steps), "--bs", "2",
             "--workers", "0"] + list(extra)
+
+
+def random_cli(e271, name, steps=2, extra=()):
+    """E467: `one_cli` with the pyramid at its seeded init: --b-init random and no --e271-from"""
+    argv = one_cli(e271, name, steps, extra)
+    k = argv.index("--e271-from")
+    argv = argv[:k] + argv[k + 2:]
+    argv[argv.index("--b-init") + 1] = "random"
+    return argv
 
 
 def plant_tokens(joint):
@@ -1571,6 +1583,14 @@ def e457_start(T, w, tmp, e271, gh):
     assert all(n.startswith(("head.", "b.nodes.", "b.pyr.")) for n in trained) and joint.pyr_params() and joint.node_params() and not any(p.requires_grad for n, p in joint.named_parameters() if n.startswith(("b.links.", "b.menc.", "b.asg."))), \
         "the head, B''s node head and B''s pyramid train; B''s link, map-encoder and assignment heads are frozen"
     refuses(lambda: T.build(dict(a, e271_sha256="0" * 64), tmp), "changed since")
+    # E467: --b-init random: the same one run with no stored network: no --e271-from, no E271 sha, all of B' (the pyramid too) the seeded init, the same tensors trained
+    refuses(lambda: T.parse_args(random_cli(e271, "x", 2, ["--e271-from", e271])), "go together")
+    refuses(lambda: T.parse_args(random_cli(e271, "x", 2, ["--train-pyr", "0"])), "--train-pyr 1")
+    ar = T.resolve(T.parse_args(random_cli(e271, "x")), tmp)
+    assert ar["b_init"] == "random" and ar["e271_from"] is None and ar["e271_sha256"] is None and "b_sha256" not in ar and ar["b_run"] is None and ar["b_state_from"] == "x/start", ar
+    jr = T.build(ar, tmp)[0]
+    assert jr.e271_tensors is None and all(torch.equal(jr.b.state_dict()[k], ref[k]) for k in ref), "random: all of B', the pyramid too, is the seeded init"
+    assert {n for n, p in jr.named_parameters() if p.requires_grad} == trained, "random: the same tensors train"
 
 
 def e457_loss(T, w, tmp, e271):
@@ -1706,6 +1726,14 @@ def e457_run(T, w, tmp, e271):
         torch.rand(3)
         model.train(was)
         return dict(node_f1=0.5, node_prec_2m=0.6, node_rec_2m=0.7, e271_f1=0.9, **{"pass": True})
+    # E467: `gate(model, 3, NO_REF)` reads the node gate with no E271 head; a path is read as the head it names
+    got, real_nodes, real_reference = [], QGt.GATES[3], QGt.reference
+    QGt.GATES[3] = lambda model, ref, n, workers, **kw: got.append(ref) or {"pass": True, "why": ""}
+    QGt.reference = lambda path, *a, **k: "the head of " + path
+    try:
+        assert QGt.gate(torch.nn.Linear(1, 1), 3, QGt.NO_REF)["pass"] and QGt.gate(torch.nn.Linear(1, 1), 3, "a.pt")["pass"] and got == [None, "the head of a.pt"], got
+    finally:
+        QGt.GATES[3], QGt.reference = real_nodes, real_reference
     QGt.gate = fake_gate
     try:
         # the gate: the call, float32 in the trainer's autocast, the modes and the RNG put back, NaN where it cannot be read
@@ -1777,6 +1805,18 @@ def e457_run(T, w, tmp, e271):
         evaluator_accepts(mk)
         moved = dict(mk["b_state"], **{next(k for k in start if k.startswith("links.")): mk["b_state"][next(k for k in start if k.startswith("links."))] + 1.0})
         refuses(lambda: evaluator_accepts(dict(mk, b_state=moved)), "outside its node head and pyramid")
+        # E467: a run from a random init through `train`: the gate without an E271 head, the log, model.pt accepted by check_b
+        jg, _, _, rung, argsg = direct_one(T, tmp, random_cli(e271, "gr", 3, ["--curve-weight", "1.0", "--node-pos", "none"]))
+        seen.clear()
+        T.gate_row(jg, argsg, rung)
+        assert seen[-1]["ref"] == QGt.NO_REF, seen[-1]["ref"]
+        with Built(T, [cb]):
+            T.train(T.parse_args(random_cli(e271, "e467_rnd", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0"])), runs=tmp, ckpt_every=2)
+        mr = torch.load(os.path.join(tmp, "e467_rnd", "model.pt"), weights_only=False)
+        assert mr["args"]["b_init"] == "random" and mr["args"]["e271_sha256"] is None and math.isfinite(rd("e467_rnd")[-1]["total"]), mr["args"]["b_init"]
+        evaluator_accepts(mr)
+        tr = open(os.path.join(tmp, "e467_rnd", "train.log"), encoding="utf-8").read()
+        assert "no stored network" in tr and "E467 one run from a random init" in tr and "from the E271" not in tr, tr[:2000]
         # the recipe: the same resumes, each option of E457 changed is another run; a start file that holds another start state is refused
         cfg = json.load(open(os.path.join(tmp, "e457_one", "config.json")))["args"]
         T.check_start(cfg, os.path.join(tmp, "e457_one"))

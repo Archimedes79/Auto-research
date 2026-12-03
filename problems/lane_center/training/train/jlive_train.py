@@ -75,7 +75,7 @@ the pyramid is a third group); 1 = one group with the head as before. --curve-ra
 at R x the best; fit and its guard are not changed.
 
 E457 (ONE run from the E271 grid head, all off by default; D204; the owner's standard: a network trained from scratch in one run): --b-init e271 --e271-from <the E271 head's model.pt> trains the pyramid, B''s node head and the token head TOGETHER in this one stage-2 run:
-no stage 0, no token cache tensors, no stage 1. B' is built as stage 0 builds it (`B_ARGS` = width 48 and the champion's Matrix-NMS layer; `seed_all(--seed)`, `lane_net.build_b`), its pyramid loaded from the E271 head (`PyramidHead.load_e271`; the file's sha256 is in the recipe), its node head
+no stage 0, no token cache tensors, no stage 1. (E467, --b-init random: the same run, but the pyramid keeps its seeded init as well: no --e271-from, e271_sha256 None, no stored network enters the weights, and the node gate is read without the E271 comparison, `qgates.NO_REF`. The pyramid then learns from scratch: give --pyr-lr-mult accordingly.) B' is built as stage 0 builds it (`B_ARGS` = width 48 and the champion's Matrix-NMS layer; `seed_all(--seed)`, `lane_net.build_b`), its pyramid loaded from the E271 head (`PyramidHead.load_e271`; the file's sha256 is in the recipe), its node head
 at the seeded init. B''s link, section, map-encoder and assignment heads stay as built and are NOT trained (the card drops them; model.pt carries them in `b_state`, which `LaneNet.from_checkpoint` needs complete). The head starts random: --head-init random is required, and --train-nodes 1,
 --train-pyr 1; no --head-run, --b-run, --b-state-from, --assign-map, --ctx. The frames are those of the stored cache of --ident (as E456): the live loader still checks that cache's frames.json, no B' sha is checked (there is no base B'). The losses are the stages' own functions (imported):
 --pixel-weight W: + W x `loss_qgraph.pixel_loss(P, ...)` (stage 0's pixel loss, pos l1) on the pyramid output of the step with the pixel targets of the frame (`LiveData(pixels=True)`: `batch['pixels']`), so the maps stay maps while the head's losses move the pyramid; 0 = off;
@@ -89,7 +89,7 @@ Kill rules of this mode (`verdict` with relative=False): the four rules RELATIVE
 the LabelOverflow count, loosely inside the ramp (more than OVERFLOW_RAMP_MAX = 20 % of the steps since step 100, judged once 100 of them are done: the tokens of a not yet trained node head may overlap) and as before after it (1 % of the steps since the ramp's end, judged 100 steps after it); a LabelOverflow step does NOT skip the update here: B''s own terms (the node loss and the pixel loss do not read the labels) are computed and trained on it, only the head's terms are left out (else a high overflow rate would be a fixed point: the same state, a new batch, the same skip; only fit's `max_bad` would stop it, as a crash), and `rec["b"]` / `rec["nact"]` hold its B' numbers; `live` (the head's live_inputs; at the first step the head's loss reaches the node head);
 the pyramid at the first step: B''s node loss gives it a gradient > 0, and the head's loss gives it exactly 0 while --pyr-shield holds (else finite and > 0); the frozen-tensor check of the first update. A node head at its init makes no valid token (its existence starts at sigmoid(-4) = 0.018 against the bar `lane_tokcache.P_ACTIVE` 0.05), so the head's loss is an empty sum, a zero with a graph, until B''s own loss has lifted some cell: the head's first-step checks (above, and "the head's loss reaches the node head") and its update-norm rule ("not learning") wait for the first step whose batch holds a valid token (`tokens` in the hook's record). Two kills of the mode that are not relative to steps 1 - 200 (`verdict`, relative=False): no active cell at all in the first TOKENS_BY = 1000 steps ("the node head made no valid token"), and B''s node loss over the last 200 steps above B_BLOW = 1.5 x the lowest 200-step mean of the windows that end at step 400 or later (`b_blow`).
 The card's own `kill` list (levels set from a seed-0 probe on the gate rows) is the kill rule of this mode.
-The evaluation's `check_b` compares every tensor of B' that stays as built with a START state, named by args b_state_from / b_state_sha256: in this mode it is the run's own file <name>/start/model.pt (b_state = B' as it starts: the E271 pyramid, the seeded node head, the rest as built; `start_file`), written once, checked at a resume.
+The evaluation's `check_b` compares every tensor of B' that stays as built with a START state, named by args b_state_from / b_state_sha256: in this mode it is the run's own file <name>/start/model.pt (b_state = B' as it starts: the E271 pyramid (random: the seeded one), the seeded node head, the rest as built; `start_file`), written once, checked at a resume.
 Limits of this mode, to be read with its log: fit's loss-spike guard reads the TOTAL loss, the ramped head terms included, so a ramp can trip it (--guard-ratio is to be set and `rollbacks_at` of status.json read, as E456); a resume draws a new batch order (`resumed_at` flags it), the resume test (test_jlive_train) is state-exact only for the same batches; a gate row rides in the row that fit logs, so the gate row of a step that fit skips (a
 non-finite loss or gradient) is lost, the next one comes 1000 steps later; --curve-ramp and --token-ramp together are refused (two ramps on the curve loss multiply).
 """
@@ -220,8 +220,8 @@ def parse_args(argv=None):
     ap.add_argument("--node-lr-mult", type=float, default=1.0, dest="node_lr_mult", help="E456: B''s node head's lr = this x the schedule's (its own AdamW group, trainer.fit's lr_mult); 1 = one group with the head; needs --train-nodes 1")
     ap.add_argument("--curve-ramp", type=int, default=0, dest="curve_ramp", help="E456: the weight of the curve loss grows linearly from 0 to --curve-weight over the first N steps (N <= --steps); 0 = constant; needs --curve-weight")
     ap.add_argument("--guard-ratio", type=float, default=None, dest="guard_ratio", help="E456: fit's loss-spike guard rolls back at this x the best 100-step mean of the total loss (must be > 1); default: fit's own 1.2")
-    ap.add_argument("--b-init", default=None, choices=("e271",), dest="b_init", help="E457: 'e271' = ONE run from the E271 grid head: B' built as stage 0 builds it, its pyramid from --e271-from, its node head from the seeded init; the pyramid, the node head and the token head train together "
-                    "(needs --head-init random --train-nodes 1 --train-pyr 1; no --head-run / --b-run / --b-state-from)")
+    ap.add_argument("--b-init", default=None, choices=("e271", "random"), dest="b_init", help="E457: 'e271' = ONE run from the E271 grid head: B' built as stage 0 builds it, its pyramid from --e271-from, its node head from the seeded init; the pyramid, the node head and the token head train together "
+                    "(needs --head-init random --train-nodes 1 --train-pyr 1; no --head-run / --b-run / --b-state-from). E467: 'random' = the same one run, but the pyramid keeps its seeded init too: no stored network, no --e271-from")
     ap.add_argument("--e271-from", default=None, dest="e271_from", help="E457, with --b-init e271: the E271 grid head's model.pt (e.g. runs/e271_a_s0/model.pt) that the pyramid starts from")
     ap.add_argument("--pixel-weight", type=float, default=0.0, dest="pixel_weight", help="E457, with --b-init e271: + this x stage 0's pixel loss (`loss_qgraph.pixel_loss`) on the pyramid output; 0 = off")
     ap.add_argument("--token-ramp", type=int, default=0, dest="token_ramp", help="E457, with --b-init e271: the weight of all the head's losses grows linearly from 0 to 1 over the first N steps (N <= --steps); 0 = no ramp")
@@ -251,11 +251,11 @@ def parse_args(argv=None):
     assert a.node_lr_mult > 0 and (a.train_nodes or a.node_lr_mult == 1.0), f"--node-lr-mult {a.node_lr_mult}: > 0, and only with --train-nodes 1"
     assert 0 <= a.curve_ramp <= a.steps and (a.curve_weight > 0 or a.curve_ramp == 0), f"--curve-ramp {a.curve_ramp}: not negative, not above --steps {a.steps}, and only with --curve-weight > 0"
     assert a.guard_ratio is None or a.guard_ratio > 1.0, f"--guard-ratio {a.guard_ratio}: above 1 (a roll-back at or below the best loss would fire at once)"
-    assert (a.b_init is None) == (a.e271_from is None), "--b-init e271 and --e271-from go together"
-    assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield), "--pixel-weight, --token-ramp and --pyr-shield need --b-init e271"
+    assert (a.b_init == "e271") == (a.e271_from is not None), "--b-init e271 and --e271-from go together (--b-init random takes no --e271-from)"
+    assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield), "--pixel-weight, --token-ramp and --pyr-shield need --b-init e271 (or random)"
     assert not a.b_init or (a.head_init == "random" and a.train_nodes and a.train_pyr and not (a.b_run or a.b_state_from or a.assign_map or a.ctx)), \
-        "--b-init e271 needs --head-init random --train-nodes 1 --train-pyr 1 and takes no --head-run, --b-run, --b-state-from, --assign-map or --ctx (B' is built here, its link / map heads are not trained)"
-    assert not (a.b_init and a.curve_ramp and a.token_ramp), "--b-init e271: --curve-ramp and --token-ramp are two ramps on the curve loss (they multiply): give one"
+        f"--b-init {a.b_init} needs --head-init random --train-nodes 1 --train-pyr 1 and takes no --head-run, --b-run, --b-state-from, --assign-map or --ctx (B' is built here, its link / map heads are not trained)"
+    assert not (a.b_init and a.curve_ramp and a.token_ramp), f"--b-init {a.b_init}: --curve-ramp and --token-ramp are two ramps on the curve loss (they multiply): give one"
     assert a.pixel_weight >= 0 and 0 <= a.token_ramp <= a.steps and 0 <= a.pyr_shield <= a.steps, f"--pixel-weight {a.pixel_weight} --token-ramp {a.token_ramp} --pyr-shield {a.pyr_shield}: not negative, the steps not above --steps {a.steps}"
     assert not (a.b_init and a.tok_sigma), "--tok-sigma 1 with --b-init e271 was never built together (that B' has no pixel scale, the ramps and the token anchor were never joined)"
     return a
@@ -310,7 +310,7 @@ def resolve(a, runs):
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
         out.pop("b_sha256")
         sp = start_path(runs, a.name)
-        out.update(e271_sha256=BP.file_sha256(_abs(a.e271_from)), b_state_from=f"{a.name}/start", b_state_sha256=BP.file_sha256(sp) if os.path.exists(sp) else None)
+        out.update(e271_sha256=BP.file_sha256(_abs(a.e271_from)) if a.e271_from else None, b_state_from=f"{a.name}/start", b_state_sha256=BP.file_sha256(sp) if os.path.exists(sp) else None)
     return out
 
 
@@ -365,13 +365,14 @@ def build(args, runs):
                            or (args.get("tok_sigma") and k.startswith(("sigma_head.", "sigma_common"))))
         assert all(fresh(k) for k in new), f"the head run {args['head_run']} lacks {new[:4]}"
         head.load_state_dict(dict({k: head.state_dict()[k] for k in new}, **state))
-    if args.get("b_init"):                                                                      # E457: B' as stage 0 builds it, its pyramid the E271 head's
-        p = _abs(args["e271_from"])
-        assert BP.file_sha256(p) == args["e271_sha256"], f"{p} changed since the run was resolved"
+    if args.get("b_init"):                                                                      # E457: B' as stage 0 builds it, its pyramid the E271 head's (E467, 'random': the pyramid keeps its seeded init)
+        p = _abs(args["e271_from"]) if args["b_init"] == "e271" else None
+        assert p is None or BP.file_sha256(p) == args["e271_sha256"], f"{p} changed since the run was resolved"
         T.seed_all(args["seed"])
         b_args, b = dict(B_ARGS), LN.build_b(B_ARGS)
-        n_e271, want = b.pyr.load_e271(p), len(LN.load_checkpoint(p)["state"]) - 2             # (`load_e271` skips a tensor whose name or shape differs: all but the grid head's out.weight / out.bias must fit)
-        assert n_e271 == want, f"{p}: {n_e271} of the {want} body tensors of the E271 head fit B''s pyramid (width {B_ARGS['width']}): another width or another head"
+        if p is not None:
+            n_e271, want = b.pyr.load_e271(p), len(LN.load_checkpoint(p)["state"]) - 2         # (`load_e271` skips a tensor whose name or shape differs: all but the grid head's out.weight / out.bias must fit)
+            assert n_e271 == want, f"{p}: {n_e271} of the {want} body tensors of the E271 head fit B''s pyramid (width {B_ARGS['width']}): another width or another head"
     else:
         b_args = LN.load_checkpoint(os.path.join(_abs(args["b_run"]), "model.pt")).get("args") or {}
         b = LN.load_b(_abs(args["b_run"]))
@@ -385,7 +386,7 @@ def build(args, runs):
         ctx.load_state_dict(ck["ctx_state"])
     joint = Joint(b, head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"), ctx=ctx,
                   chain=LN.chain_of(args))
-    joint.e271_tensors = n_e271 if args.get("b_init") else None                                  # E457: the tensors that the E271 head gave the pyramid (logged)
+    joint.e271_tensors = n_e271 if args.get("b_init") == "e271" else None                        # E457: the tensors that the E271 head gave the pyramid (logged)
     if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
         joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())
     if args.get("b_state_from") and not args.get("b_init"):                                    # (E457: b_state_from names the run's own start file, made from this build, `start_file`)
@@ -436,11 +437,11 @@ def rng_kept():
 
 
 def gate_row(joint, args, run):
-    """E457: the node gate of stage 0 (`qgates.gate`, phase 3, the E271 head `e271_from` as its reference) on GATE_N VAL frames for B' as it stands, in float32 as B' runs here -> dict(gate_node_f1, gate_node_prec_2m, gate_node_rec_2m), NaN where the gate could not be read (it
+    """E457: the node gate of stage 0 (`qgates.gate`, phase 3, the E271 head `e271_from` as its reference; a run without one, E467: `qgates.NO_REF`) on GATE_N VAL frames for B' as it stands, in float32 as B' runs here -> dict(gate_node_f1, gate_node_prec_2m, gate_node_rec_2m), NaN where the gate could not be read (it
     fails closed: its reason is in the log). The gate leaves B' in eval mode (the node head trains) and its loader draws a seed: both are put back"""
     from lane_center.training.train import qgates as QGt                                        # lazily: stage 0's reader of VAL, needed in this mode only
     with rng_kept(), torch.autocast(device_type=next(joint.b.parameters()).device.type, enabled=False):
-        res = QGt.gate(joint.b, 3, _abs(args["e271_from"]), GATE_N, log=run.log)
+        res = QGt.gate(joint.b, 3, _abs(args["e271_from"]) if args.get("e271_from") else QGt.NO_REF, GATE_N, log=run.log)
     joint.train()
     return {"gate_" + k: float(res.get(k, float("nan"))) for k in ("node_f1", "node_prec_2m", "node_rec_2m")}
 
@@ -961,7 +962,9 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     n_par = lambda ps: sum(p.numel() for p in ps)  # noqa: E731
     start_head = (f"head from a random init (seed {args['head_seed']}, sha256 of its start state {state_sha256(joint.head.state_dict())[:12]}, head step {joint.head._step_py})" if a.head_init == "random"
                   else f"head {a.head_run} (sha256 {args['head_sha256'][:12]}, head step {joint.head._step_py})")
-    start_b = (f"B' built as stage 0 builds it ({B_ARGS}, seed {a.seed}), its pyramid from the E271 head {a.e271_from} ({joint.e271_tensors} tensors, sha256 {args['e271_sha256'][:12]}), its node head at the seeded init, the rest as built and not trained, "
+    from_head = (f"its pyramid from the E271 head {a.e271_from} ({joint.e271_tensors} tensors, sha256 {args['e271_sha256'][:12]}), its node head at the seeded init" if a.b_init == "e271"
+                 else "its pyramid and its node head at the seeded init (no stored network)")
+    start_b = (f"B' built as stage 0 builds it ({B_ARGS}, seed {a.seed}), {from_head}, the rest as built and not trained, "
                f"start state {args['b_state_from']} (sha256 {args['b_state_sha256'][:12]})" if a.b_init else f"B' {args['b_run']} (sha256 {args['b_sha256'][:12]})")
     run.log(f"jlive arm {arm(tn)}{' + pyramid' if a.train_pyr else ''}: {start_head}, {start_b}"
             + (f", its state from {a.b_state_from} (b_state, sha256 {args['b_state_sha256'][:12]})" if a.b_state_from else "") + f", live_inputs {joint.head.live_inputs}, train_nodes {a.train_nodes}, train_pyr {a.train_pyr}; "
@@ -971,7 +974,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
             + f"; {a.steps} steps, bs {a.bs}, lr {a.lr} (cosine, 5 % warm-up, " + (f"B''s node head at lr x {a.node_lr_mult} in its own group" if a.node_lr_mult != 1.0 else "every group")
             + f"), clip {CLIP} per group (fit's joint clip off), head seed {args['head_seed']} (data order), B' seed {a.seed}, K {K}, label gate off")
     if a.b_init:
-        run.log(f"E457 one run from the E271 grid head: the pyramid, B''s node head and the head train together; + {a.pixel_weight} x the pixel loss; the head's terms ramped over the first {a.token_ramp} steps, the pyramid shielded from the head's loss for the first "
+        run.log(("E457 one run from the E271 grid head" if a.b_init == "e271" else "E467 one run from a random init") + f": the pyramid, B''s node head and the head train together; + {a.pixel_weight} x the pixel loss; the head's terms ramped over the first {a.token_ramp} steps, the pyramid shielded from the head's loss for the first "
                 f"{a.pyr_shield} steps; the node gate on {GATE_N} VAL frames every {GATE_EVERY} steps; the relative kill rules are off (the card's own kill list)")
     if a.token_nms or a.deliver_nms or a.output_snap:
         run.log(f"steps on top: token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}")
