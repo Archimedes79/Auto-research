@@ -1322,7 +1322,10 @@ def e457_start(T, w, tmp, e271, gh):
     refuses(lambda: T.parse_args(random_cli(e271, "x", 2, ["--train-pyr", "0"])), "--train-pyr 1")
     ar = T.resolve(T.parse_args(random_cli(e271, "x")), tmp)
     assert ar["b_init"] == "random" and ar["e271_from"] is None and ar["e271_sha256"] is None and "b_sha256" not in ar and ar["b_run"] is None and ar["b_state_from"] == "x/start", ar
-    jr = T.build(ar, tmp)[0]
+    try:
+        jr = T.build(ar, tmp)[0]
+    except Exception as e:                                                                      # a random start that reads a file it was not given fails here, by assertion (a mutant is "killed", not "crashed")
+        raise AssertionError(f"the random start does not build: {e!r}") from None
     assert jr.e271_tensors is None and all(torch.equal(jr.b.state_dict()[k], ref[k]) for k in ref), "random: all of B', the pyramid too, is the seeded init"
     assert {n for n, p in jr.named_parameters() if p.requires_grad} == trained, "random: the same tensors train"
 
@@ -1468,6 +1471,26 @@ def e457_run(T, w, tmp, e271):
         assert QGt.gate(torch.nn.Linear(1, 1), 3, QGt.NO_REF)["pass"] and QGt.gate(torch.nn.Linear(1, 1), 3, "a.pt")["pass"] and got == [None, "the head of a.pt"], got
     finally:
         QGt.GATES[3], QGt.reference = real_nodes, real_reference
+    # E467: the real `gate_nodes` behind NO_REF, on a batch of two nodes that the "model" answers exactly: finite numbers, no E271 comparison, no E271 read-out
+    from lane_center.net.model import qnodes as QN
+    n, c = QN.N, QN.cell_centres("cpu")[0]
+    at = torch.zeros(1, n, n, dtype=torch.bool)
+    at[0, 10, 10] = at[0, 20, 30] = True
+    vb = dict(x=torch.zeros(1, 1), g05=c[:, at[0]].T[None].clone(), m05=torch.ones(1, 2), exists=at.float(), offset=torch.zeros(1, 2, n, n), dirv=torch.zeros(1, 2, n, n), flags=torch.zeros(1, 8, n, n))
+
+    class Exact(torch.nn.Linear):
+        def forward(self, b, upto=None):
+            return dict(no=dict(e=at.float() * 20.0 - 10.0, pos=c[None].clone(), flags=torch.full((1, 8, n, n), -10.0)))
+
+    def no_e271(*a, **k):
+        raise AssertionError("the gate with NO_REF read the E271 head")
+    real_vb, real_f1 = QGt.val_batches, QGt.e271_vertex_f1
+    QGt.val_batches, QGt.e271_vertex_f1 = lambda *a, **k: [vb], no_e271
+    try:
+        res = QGt.gate(Exact(1, 1), 3, QGt.NO_REF, 1)
+    finally:
+        QGt.val_batches, QGt.e271_vertex_f1 = real_vb, real_f1
+    assert res["pass"] and res["node_f1"] > 0.99 and res["node_prec_2m"] == 1.0 and res["node_rec_2m"] == 1.0 and math.isnan(res["e271_f1"]) and "not compared" in res["why"], res
     QGt.gate = fake_gate
     try:
         # the gate: the call, float32 in the trainer's autocast, the modes and the RNG put back, NaN where it cannot be read

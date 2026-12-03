@@ -159,7 +159,7 @@ def test_one_run():
     assert "--e271-from" not in LT.stage_args(rnd, "stage2") and (parsed(rnd, "stage2")["b_init"], parsed(rnd, "stage2")["e271_from"]) == ("random", None), LT.stage_args(rnd, "stage2")
     refused(lambda: parsed(with_block(cfg, "stage2", b_init="random"), "stage2"), "go together")
     refused(lambda: LT.stage_args(dict(rnd, stage0=dict(BASE["stage0"], enabled=1)), "stage2"), "stage2.b_init random trains no stage 0")
-    older ={k: v for k, v in BASE["stage2"].items() if k not in ("b_init", "e271_from", "pixel_weight", "token_ramp", "pyr_shield")}
+    older = {k: v for k, v in BASE["stage2"].items() if k not in ("b_init", "e271_from", "pixel_weight", "token_ramp", "pyr_shield")}
     assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E457 (without its keys) reads as off"
     off = parsed(cfg_of(), "stage2")
     assert (off["b_init"], off["e271_from"], off["pixel_weight"], off["token_ramp"], off["pyr_shield"]) == (None, None, 0.0, 0, 0), off
