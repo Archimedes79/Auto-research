@@ -61,6 +61,20 @@ RECIPE = ("seed", "phases", "steps", "bs", "width", "head", "resume_from", "soft
 OLD_RECIPE = dict(pos="l1", gt_splits="joint", gt_table=None, pix_sigma=0, pix_nll_weight=0.1, nll_beta=0.5, pyr=None)
 
 
+def parse_pyr(text):
+    """the structure options of the pyramid from the command line: 'no8=1,cm=144,r4=2' (the form a card's setting stage0.pyr takes: no braces) or a JSON object"""
+    if text.strip().startswith("{"):
+        return json.loads(text)
+    out = {}
+    for kv in text.split(","):
+        key, _, value = kv.partition("=")
+        key = key.strip()
+        if not value:
+            raise argparse.ArgumentTypeError(f"--pyr {text!r}: key=value pairs separated by commas, e.g. no8=1,cm=144,r4=2")
+        out[key] = bool(int(value)) if key in ("no8", "conv4") else int(value)
+    return out
+
+
 def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
@@ -93,9 +107,9 @@ def parse_args(argv=None):
     ap.add_argument("--pix-nll-weight", type=float, default=0.1, dest="pix_nll_weight", help="E293: the weight of the pixel scale's NLL (with --pix-sigma 1)")
     ap.add_argument("--nll-beta", type=float, default=0.5, dest="nll_beta", help="E293: beta of the beta-NLL of the pixel scale (0.5: the gradient on the offset's "
                                                                                  "residual stays the sign of the miss)")
-    ap.add_argument("--pyr", default=None, type=json.loads,
-                    help="the structure options of the pyramid as a JSON object (`pyramid.PyramidHead`: r8, r4, conv4, no8, cm, x_stem, x_e1, x_e2; plan PLAN_pyramid.md); "
-                         "default: the stored pyramid. It travels with the checkpoint (args['pyr'])")
+    ap.add_argument("--pyr", default=None, type=parse_pyr,
+                    help="the structure options of the pyramid, 'no8=1,cm=144,r4=2' or a JSON object (`pyramid.PyramidHead`: r8, r4, conv4, no8, cm, x_stem, x_e1, x_e2; "
+                         "plan PLAN_pyramid.md); default: the stored pyramid. It travels with the checkpoint (args['pyr']); a run sets it with stage0.pyr")
     ap.add_argument("--smoke", action="store_true", help="20 steps per phase, 8 VAL frames, gates only reported")
     a = ap.parse_args(argv)
     a.steps = [20] * len(a.phases) if a.smoke else (a.steps or [STEPS[k] for k in a.phases])

@@ -187,6 +187,10 @@ def stage0_args(cfg, part):
             own += ["--gt-splits", gt_splits(cfg)]
         if gt_table(cfg):
             own += ["--gt-table", gt_table(cfg)]
+        # the pyramid's structure options (`stage0.pyr`, e.g. no8=1,cm=144,r4=2; null: the stored pyramid): one structure for every B' part; the E271 part
+        # trains its grid head alone, which has none
+        if cfg["stage0"].get("pyr"):
+            own += ["--pyr", cfg["stage0"]["pyr"]]
     if i > 1:
         own += ["--resume-from", f"{part_before(cfg, part)}/model.pt"]
     return own + options(cfg["stage0"][part], cfg["seed"])

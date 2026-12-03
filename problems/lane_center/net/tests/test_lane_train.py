@@ -39,7 +39,7 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                        tok_sigma=1, tok_sigma_pix=0, fuse=1, fuse_window=2.5, fuse_thr=0.4, fuse_rounds=2, nll=1, nll_beta=0.25,
                        anchor_weight=0.5)]}                                                                    # the sigma chain (PLAN_sigma_chain.md): all off in the base config
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)
-STAGE0_GIVES = ("head", "resume_from")                                     # the chain of stage 0: the run's own E271 head and the part before
+STAGE0_GIVES = ("head", "resume_from", "pyr")                              # the chain of stage 0: the run's own E271 head and the part before; the run's stage0.pyr
 
 
 def cfg_of(name="E1.a_s1", seed=1, **top):
@@ -116,7 +116,8 @@ def test_keys():
         assert keys == want, (f"{stage}: options of the trainer without a key of base.json {sorted(want - keys)}, keys without an option "
                               f"{sorted(keys - want)}")
     want = set(vars(QGT.parse_args(["--name", "x"]))) - set(RUN_GIVES) - set(STAGE0_GIVES) - {"soft_nms"}       # soft_nms: made from soft_nms_mnms
-    assert set(BASE["stage0"]) == {"enabled", "e271_from", "e292_from"} | set(LT.STAGE0), sorted(BASE["stage0"])
+    assert set(BASE["stage0"]) == {"enabled", "e271_from", "e292_from", "pyr"} | set(LT.STAGE0), sorted(BASE["stage0"])
+    assert BASE["stage0"]["pyr"] is None, "the base config trains the stored pyramid"
     for key in ("e271_from", "e292_from"):
         assert BASE["stage0"][key] is None and f"stage0.{key}" in BASE["_weights_from"], f"{key}: off in the base config, named as a source of weights"
     for part in LT.STAGE0:
@@ -148,6 +149,12 @@ def test_stage0_tokens():
     chain = dict(cfg, stage0=dict(cfg["stage0"], e271_from="runs/e271_a_s{seed}", e292_from="runs/e292_a_s{seed}", e293=on))
     assert LT.e292_from(cfg) is None and LT.e292_from(chain) == "runs/e292_a_s1"
     assert [p for p in LT.STAGE0 if LT.runs_part(chain, p)] == ["e293"], "e292_from replaces the parts e271 - e292"
+    # the pyramid's structure options: stage0.pyr reaches every B' part (not the E271 grid head), in the compact form the trainer parses
+    shaped = dict(cfg, stage0=dict(cfg["stage0"], pyr="no8=1,cm=144,r4=2"))
+    got_p = {p: vars(QGT.parse_args(LT.stage0_args(shaped, p)))["pyr"] for p in ("e271", "e273", "e292")}
+    assert got_p == dict(e271=None, e273=dict(no8=True, cm=144, r4=2), e292=dict(no8=True, cm=144, r4=2)), got_p
+    assert vars(QGT.parse_args(LT.stage0_args(cfg, "e292")))["pyr"] is None, "without stage0.pyr the stored pyramid"
+    assert QGT.parse_pyr('{"r4": 1}') == dict(r4=1) and QGT.parse_pyr("r8=2,conv4=0") == dict(r8=2, conv4=False)
     a = vars(QGT.parse_args(LT.stage0_args(chain, "e293")))
     assert (a["resume_from"], a["head"]) == ("runs/e292_a_s1/model.pt", "runs/e271_a_s1/model.pt"), a
     assert parsed(cfg, "stage1")["ident"] == "runs/E1.a_s1/tokens" and LT.tokens_b(cfg) == "runs/E1.a_s1/stage0"
