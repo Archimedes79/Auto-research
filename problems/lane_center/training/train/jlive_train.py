@@ -223,9 +223,9 @@ def parse_args(argv=None):
     ap.add_argument("--b-init", default=None, choices=("e271", "random"), dest="b_init", help="E457: 'e271' = ONE run from the E271 grid head: B' built as stage 0 builds it, its pyramid from --e271-from, its node head from the seeded init; the pyramid, the node head and the token head train together "
                     "(needs --head-init random --train-nodes 1 --train-pyr 1; no --head-run / --b-run / --b-state-from). E467: 'random' = the same one run, but the pyramid keeps its seeded init too: no stored network, no --e271-from")
     ap.add_argument("--e271-from", default=None, dest="e271_from", help="E457, with --b-init e271: the E271 grid head's model.pt (e.g. runs/e271_a_s0/model.pt) that the pyramid starts from")
-    ap.add_argument("--pixel-weight", type=float, default=0.0, dest="pixel_weight", help="E457, with --b-init e271: + this x stage 0's pixel loss (`loss_qgraph.pixel_loss`) on the pyramid output; 0 = off")
-    ap.add_argument("--token-ramp", type=int, default=0, dest="token_ramp", help="E457, with --b-init e271: the weight of all the head's losses grows linearly from 0 to 1 over the first N steps (N <= --steps); 0 = no ramp")
-    ap.add_argument("--pyr-shield", type=int, default=0, dest="pyr_shield", help="E457, with --b-init e271: for the first N steps the head's loss gives the pyramid no gradient (its tokens come from a second node-stage pass on the detached pyramid output); 0 = no shield")
+    ap.add_argument("--pixel-weight", type=float, default=0.0, dest="pixel_weight", help="E457, with --b-init e271 or random: + this x stage 0's pixel loss (`loss_qgraph.pixel_loss`) on the pyramid output; 0 = off")
+    ap.add_argument("--token-ramp", type=int, default=0, dest="token_ramp", help="E457, with --b-init e271 or random: the weight of all the head's losses grows linearly from 0 to 1 over the first N steps (N <= --steps); 0 = no ramp")
+    ap.add_argument("--pyr-shield", type=int, default=0, dest="pyr_shield", help="E457, with --b-init e271 or random: for the first N steps the head's loss gives the pyramid no gradient (its tokens come from a second node-stage pass on the detached pyramid output); 0 = no shield")
     a = ap.parse_args(argv)
     assert a.ctx or (a.ctx_rounds == 1 and a.road_weight == 0 and a.ctx_lr_mult == 1.0 and not a.ctx_init), "--ctx-rounds, --road-weight, --ctx-lr-mult and --ctx-init need --ctx"
     assert a.road_weight >= 0 and (a.ctx == "road" or a.road_weight == 0), f"--road-weight {a.road_weight}: not negative, and only with --ctx road"
