@@ -13,7 +13,7 @@ map is extractable from the pixels; finish quickly so the other chats can start.
  "id": "E461",
  "title": "the pyramid without the 8 m level: a 4 m neck of 144 channels with two rounds of self-attention",
  "question": "on VAL, through the system's runs and judge: trained from random weights in one chain (stage 0, token cache, stages 1 and 2) by the same recipe, does the lane head on the pyramid 'no8' (1 / 2 / 4 m, a 4 m neck of 144 channels, two rounds of self-attention at 4 m, no 8 m level) reach the quality of the same chain on the stored pyramid structure ('ref')?",
- "hypothesis": "the 8 m path carries almost nothing for the maps (mean replacement: lane-centre F1 -0.001 / -0.002 outside / inside intersections) and the pyramid lab trained both structures from scratch to the same pixel maps (F1 0.920 / 0.913 against 0.921 / 0.913) and the same node decoding (node F1 0.781 against 0.780), with 30 % fewer parameters and equal FLOPs; the self-attention gives every 4 m cell the whole map, which the token head may use at junctions",
+ "hypothesis": "the 8 m path carries almost nothing for the maps (mean replacement: lane-centre F1 -0.001 / -0.002 outside / inside intersections) and the pyramid lab trained both structures from scratch to the same pixel maps (F1 0.920 / 0.913 against 0.921 / 0.913, seed 0) and the same node decoding on the one seed both have (node F1 0.781 against 0.780), with 30 % fewer parameters and equal FLOPs; the self-attention gives every 4 m cell the whole map, which the token head may use at junctions",
  "prediction": 0.0,
  "kind": "compare",
  "control": "ref",
@@ -24,7 +24,7 @@ map is extractable from the pixels; finish quickly so the other chats can start.
   "no8": {"set": {"stage0": {"enabled": 1, "pyr": "no8=1,cm=144,r4=2"}, "tokens": {"enabled": 1}}, "note": "the same recipe with the pyramid no8n144x2: every part of stage 0 builds it, the E271 grid head fills the layers that fit (stem, e1, e2, d1, d0, the lane-centre tap)"}
  },
  "rule": {"max_seed_spread": 0.01},
- "note": "the same seeds, data, steps and read-out in both arms; the structure is the only difference. A TIE at equal cost is the expected result and keeps 'no8' as the foundation for its fewer parameters"
+ "note": "the same seeds, data, steps and read-out in both arms; the structure is the only setting that differs (what that means for the training of the new layers: 'What differs between the arms'). 'no8' is kept as shown only if the interval's lower end is at or above -0.010 and no guard is broken"
 }
 ```
 
@@ -37,8 +37,8 @@ map is extractable from the pixels; finish quickly so the other chats can start.
 1. **No structure moves the pixel maps by more than 0.003 F1, trained from scratch** (11000 steps at batch 4): the stored structure, extra residual blocks in the down path, self-attention on the
    8 m level, no 8 m level with a 144 or 192 channel neck and two rounds of self-attention. Both seeds of the two finalists, lane-centre F1 outside / inside intersections: stored structure 0.921 / 0.913
    and 0.918 / 0.912, `no8` 0.920 / 0.913 and 0.918 / 0.912: the seed spread is as large as the difference. Finetuning from the stored weights shows the same picture.
-2. **Node decoding** (the real `qgraph_train` phase 3 on the lab pyramids, node head from the stored B'): node F1 0.780 (stored structure) / 0.781 (`no8`, seed 1 0.777), precision / recall within
-   2 m 0.92 / 0.89 - 0.90, gate passed. The stored B' under the same phase: 0.788: the lab pyramids are about one point behind it (a shorter recipe), so compare lab arms with each other only.
+2. **Node decoding** (the real `qgraph_train` phase 3 on the lab pyramids, node head from the stored B'): node F1 0.780 (stored structure, seed 0 only: its seed-1 body is not built) / 0.781 and
+   0.777 (`no8`, seeds 0 and 1), precision / recall within 2 m 0.92 / 0.89 - 0.90, gate passed. The stored B' under the same phase: 0.788: the lab pyramids are about one point behind it (a shorter recipe), so compare lab arms with each other only.
 3. **Cost** (counted on the code, FLOPs per frame): stored structure 2.10 M parameters / 9.35 GFLOP; `no8` 1.47 M (-30 %) / 9.27 GFLOP. Milliseconds not measured.
 4. **Pixels see much further in `no8`** (effective receptive field of a lane pixel's logit, absolute input gradient, 40 pixels of 8 VAL frames, GroupNorm statistics detached so only convolutions
    and attention carry the gradient): half of it within 6.2 m (stored structure 4.6 m), **90 % within 45 m (17 m), 24 % from beyond 20 m (7 %)**. The two rounds of self-attention at 4 m give every cell
@@ -58,13 +58,32 @@ read alike). The next step, not yet run: the 16-bin multi-label direction output
 
 ## Conclusion of the lab (interim, until the card has run)
 **The foundation for architectures A and B is the pyramid `no8` = `stage0.pyr` "no8=1,cm=144,r4=2"** (1 / 2 / 4 m, a 4 m neck of 144 channels, two rounds of self-attention, no 8 m level;
-`feat2` / `feat4` 3 x 48 = 144 channels, key names as stored). Reasons: equal maps and node decoding over two seeds; every pixel sees far (90 % of the input gradient within 45 m against 17 m);
+`feat2` / `feat4` 3 x 48 = 144 channels, key names as stored). Reasons: equal pixel maps over two seeds and equal node decoding on seed 0; every pixel sees far (90 % of the input gradient within 45 m against 17 m);
 30 % fewer parameters at equal FLOPs; the structure of the owner's sketch. It is chosen for what it carries and costs, **not** for a measured gain of the lane graph: that is the card's question.
 **Open gap, named:** the second direction inside intersections (above). An output for it, if trained, is an addition (new port, `no8`'s other outputs and the winner's name unchanged).
 
 ## Prediction and what would count
-**0.000 topo F1** of `no8` over `ref` (range -0.010 to +0.010), junction F1 0.000 (range -0.02 to +0.03). A TIE at equal or smaller cost keeps `no8` as the pyramid of the next cards (fewer
-parameters, the sketch's structure, the 4 m context built in). A loss of more than 0.010 on both seeds refutes it: the 8 m level or the stored pyramid's lineage matters in the chain.
+**0.000 topo F1** of `no8` over `ref` (range -0.010 to +0.010), junction F1 0.000 (range -0.02 to +0.03). The readings, fixed before the run (E465's):
+- **Shown:** gain at or above -0.010, the interval's lower end at or above -0.010 and no guard broken. `no8` is the pyramid of the next cards (equal quality, fewer parameters, the 4 m context built in).
+- **TIE, not shown free** (the interval's lower end below -0.010): `no8` is not shown. The stored structure stays the pyramid of record, `no8` stays an option of `stage0.pyr`, and the owner is asked whether
+  a second pair of seeds is worth its night.
+- **Refuted:** a loss of more than 0.010 on both seeds. The stored structure stays; the card does not tell why (below).
+
+## What differs between the arms
+The setting is `stage0.pyr` alone, but the new layers also get less training. The E271 part (4000 steps) trains the stored grid-head body in both arms; `load_e271` copies every tensor whose name and
+shape fit, so `ref` takes stem, e1, e2, e3, d2, d1, d0 and the centre tap, and `no8` the same without e3 and d2. `no8`'s neck, its two attention rounds and `to_d` start random at the E273 part and are
+trained in its phase 2 (3000 steps) and phase 7 (2000 steps) only; phases 3 to 6 there and E292's phases 3 4 5 6 9 leave the pyramid frozen (`qgraph.PHASE_TRAIN`). A TIE is therefore on the safe
+side for `no8`; a loss would not separate the structure from the shorter training of its new layers.
+
+## Cost
+From E447.retrain (the same chain, 2026-12-01, two runs side by side): stage 0 about 1.3 h, a whole chain 3.5 to 4 h of wall per run. Four runs are 13 to 16 run-hours, about 8 to 9 h of wall with two
+side by side (stage 0 reserves 8100 MB, `problem.json`, so the two stage-0 steps of a pair run one after the other).
+
+## Before the start (not done)
+- A smoke run of the `no8` arm through every step (short stage 0, tokens, stage 1, stage 2, predict, evaluate): no run on the run root has taken a B' with `pyr` beyond stage 0's phases. Read in the code:
+  every loader builds the B' from its checkpoint's arguments (`qgraph.from_args`), `pyr` included. The smoke also reads stage 0's peak GPU memory.
+- The branch is 43 commits behind `main` and lacks `main`'s `cda460d8` (D206, the sparse map in the GT tool), which moved the evaluator hash. The two arms are judged alike; their numbers are not
+  comparable with `main`'s runs, the champion included. If `lane/sigma-chain` is in `main` before the start, the branch is rebased onto `main` first.
 
 ## Validity checks (before any verdict is used)
 - The seeds of `ref` are within 0.010 topo F1 of each other (`max_seed_spread`).
