@@ -1,0 +1,46 @@
+{
+ "run": "E465.live4k_s0",
+ "problem": "lane_center",
+ "experiment": "E465",
+ "arm": "live4k",
+ "seed": 0,
+ "commit": "cef56874da75a564673e08bef167e988c7705151",
+ "tag": "lane_center/E465",
+ "steps": {
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 1355.1,
+   "log": "stage2.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 5300,
+   "gpu_free_mb": 11153
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 95.2,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 1700,
+   "gpu_free_mb": 11030
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 118.2,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-02 22:41:08",
+ "host": "Desktop-I511600",
+ "started": "2026-12-02 22:41:08",
+ "ended": "2026-12-02 23:07:17"
+}
