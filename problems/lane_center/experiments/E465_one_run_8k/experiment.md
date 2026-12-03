@@ -63,4 +63,23 @@ None; at an adoption only the step count of the one-run recipe.
 - Budget at the quiet rate (0.40 s/step): `live8k` 53 min, `live4k` 27 min a run, so about 2.7 h for both arms and both seeds, plus predict and evaluate 6 - 11 min a run; a side-by-side run at two jobs ran at about 0.65 s/step in E447. The loader may fail again for host RAM (E456 seed 1 did): the chain script resumes a failed run twice.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-03 (`research judge lane_center E465 --write`, records commit 4a2648c1). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes: the judge warns that a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `live15k` (E456's stored runs).
+
+| arm | pooled topo F1 | gain | interval | seed 0 | seed 1 | verdict |
+|---|---|---|---|---|---|---|
+| `live15k` | 0.7128 | | | 0.7133 | 0.7124 | control |
+| `live8k` | 0.7046 | -0.0082 | [-0.0115, -0.0048] | 0.7055 (-0.0078, [-0.0150, -0.0018]) | 0.7038 (-0.0086, [-0.0141, -0.0026]) | TIE |
+| `live4k` | 0.6919 | -0.0210 | [-0.0306, -0.0107] | 0.6962 (-0.0171, [-0.0258, -0.0082]) | 0.6876 (-0.0248, [-0.0375, -0.0095]) | CUT |
+
+**`live8k`: TIE, not shown free** (the card's reading): the gain is inside the band and no guard is broken, but the interval's lower end lies below -0.010, and the whole interval lies below 0: half the steps cost a small, real amount on both seeds.
+**`live4k`: CUT**, and the guard `graph.lanes_found` is broken (0.7221 -> 0.7068, worse by 0.0152).
+Prediction: `live8k` -0.008 is hit; `live4k` -0.021 lies inside the text's range (-0.045 .. -0.010) near its -0.025 (the judge's `prediction_hit` false for `live4k` compares with the card's one `prediction` field, which is `live8k`'s). Neither refutation of the card applies.
+
+- Validity: the control's seeds differ by 0.0009; every run's `stage2/config.json` holds its steps, ramp and `head_init` random; `curve_w` reads as the card says; no ROLLBACK, no resume, no kill; the code since E456's commit 92ed7ab6 changed only the `--ctx` path (`context.MapFuse` keeps its delta in a variable, the assert and the logging of E463); the evaluation blocks of the control and the arms agree (evaluator 518b1fbe4116, gt_signature 5a92e34113f3, engine 56f4fe59f85ced30).
+- Guards (pooled, control -> `live8k` / `live4k`): junction F1 0.3097 -> 0.3118 / 0.3061, F1@1.0 0.8594 -> 0.8566 / 0.8501, lanes found 0.7221 -> 0.7189 / 0.7068, duplicates 0.0556 -> 0.0590 / 0.0569, vertices per 100 m 17.45 -> 17.52 / 17.73.
+- Time (stage 2, one run at a time on the GPU unless said): `live8k` 50.5 / 48.9 min (0.38 / 0.36 s/step; seed 0 had two probe runs of E457 beside it for about 12 min), `live4k` 22.6 / 27.2 min (0.33 / 0.40 s/step; seed 1 ran partly beside E459). E456's 139.9 / 95.4 min were measured under heavier load (seed 1 also resumed), so the halving is read from the steps and s/step, not from these two numbers. Peak GPU memory reserved 4.64 GB.
+- Own-lane reading (D202, 873 frames with a start, champion decode, mean of the two seeds; scratch `temp/_session_scratch_e454/ego_diag455.py`), control / `live8k` / `live4k` / champion: recall at 15 m 0.866 / 0.871 / 0.872 / 0.862 and at 30 m 0.813 / 0.815 / 0.820 / 0.806; precision at 15 m 0.874 / 0.858 / 0.861 / 0.864 and at 30 m 0.798 / 0.781 / 0.781 / 0.785; false forks per frame 0.329 / 0.361 / 0.389 / 0.322 (more with fewer steps on both seeds). Forks complete 0.759 / 0.721 / 0.719 / 0.785 scatter between seeds by more (0.68 - 0.83) than between the arms. So the shorter runs keep the own lane's recall and lose precision.
+
+What was learned: the loss curves of E456 flattening from about step 5000 did not mean the score had settled; the schedule cannot be cut for free. 8000 steps are a trade of about -0.008 topo F1 (and more false forks) for half of the stage-2 time, which may suit screening runs; 4000 steps are too few.
+
+What follows: nothing is adopted and the champion does not change. The one-run recipe keeps 15000 steps; E457 keeps its 20000. A screening on the stored B' with its pyramid frozen, not a claim about the from-scratch network.
