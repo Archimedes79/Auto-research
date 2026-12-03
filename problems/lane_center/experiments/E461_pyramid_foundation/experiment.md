@@ -1,8 +1,8 @@
 # E461 the pyramid without the 8 m level: the foundation of the two lane architectures
 
 The card is the json block below: `research check lane_center E461` checks it, `research start` freezes it in the snapshot. The card is the confirming experiment (the whole chain from random
-weights) and is **not started**; its start is the owner's word. Everything above the card's runs is the pyramid lab's record (scratch, `temp/p0_gt_2026-12-01/`, plan `PLAN_pyramid.md`): screening
-numbers, not results of the research system.
+weights); it is started on the owner's word of 2026-12-03 (row D214 of `DECISIONS.md` on `main`). Everything above the card's runs is the pyramid lab's record (scratch, `temp/p0_gt_2026-12-01/`,
+plan `PLAN_pyramid.md`): screening numbers, not results of the research system.
 
 **Asked for by the owner** (2026-12-02 and 12-03, typed in the pyramid chat): train and test the pyramid, permutations, the depth of the down path, fast experiments, whether the pyramid can be
 decoded into the targets; make it a foundation for the chats "Experiments I" (sigma chain) and "Experiments II" (road tokens) in which pixels see their surroundings, information propagates, and the
@@ -79,11 +79,15 @@ side for `no8`; a loss would not separate the structure from the shorter trainin
 From E447.retrain (the same chain, 2026-12-01, two runs side by side): stage 0 about 1.3 h, a whole chain 3.5 to 4 h of wall per run. Four runs are 13 to 16 run-hours, about 8 to 9 h of wall with two
 side by side (stage 0 reserves 8100 MB, `problem.json`, so the two stage-0 steps of a pair run one after the other).
 
-## Before the start (not done)
-- A smoke run of the `no8` arm through every step (short stage 0, tokens, stage 1, stage 2, predict, evaluate): no run on the run root has taken a B' with `pyr` beyond stage 0's phases. Read in the code:
-  every loader builds the B' from its checkpoint's arguments (`qgraph.from_args`), `pyr` included. The smoke also reads stage 0's peak GPU memory.
-- The branch is 43 commits behind `main` and lacks `main`'s `cda460d8` (D206, the sparse map in the GT tool), which moved the evaluator hash. The two arms are judged alike; their numbers are not
-  comparable with `main`'s runs, the champion included. If `lane/sigma-chain` is in `main` before the start, the branch is rebased onto `main` first.
+## Before the start (2026-12-03)
+- **Smoke of the `no8` arm** (a diagnostic, no run of the research system; folder `smoke_e461_no8_s0` on the run root): the card's `no8` settings with 40 steps per training part and no stage-0 gate
+  enforced, through stage 0, tokens, stage 1, stage 2 and predict. Every step ended with exit 0, no traceback or error in a log. The B' in the stage-0 and in the stage-2 checkpoint carries `args['pyr']`
+  = no8 / cm 144 / r4 2 with the keys `neck`, `top`, `to_d` and no `e3`. Peak memory of the whole card: stage 0 4562 MiB, stage 2 5466 MiB (stage 0 reserves 8100 MB). Not smoked: `evaluate` and the
+  `ref` arm (the base recipe).
+- **The branch is not rebased.** `lane/sigma-chain` was not in `main` at the start, so by D214 the card runs from `lane/pyramid-on-sigma` as it is. The branch lacks `main`'s `cda460d8` (D206, the sparse
+  map in the GT tool), which moved the evaluator hash; the branch's is `e731a6ff80e4`. The two arms are judged alike; their numbers compare with runs on `main`, the champion included, only after those
+  or these are scored again.
+- The branch's fast tests passed (commit `9e54809a`). The slow tests (`research tests lane_center --all`) were not run; they are due before any merge.
 
 ## Validity checks (before any verdict is used)
 - The seeds of `ref` are within 0.010 topo F1 of each other (`max_seed_spread`).
