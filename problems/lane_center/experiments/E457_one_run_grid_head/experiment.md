@@ -82,4 +82,49 @@ of E443 cannot be started from this B' without them; said in the verdict. The pi
 - Budget: 2 arms x 2 seeds x (4.5 - 5 h + 6 - 11 min), about 19 - 21 GPU hours, from the probe's 0.80 - 0.90 s/step; `gpu_mb` 9400 fits beside no other training step: the run waits until the GPU is otherwise free.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-03 (`research judge lane_center E457 --write`, records commit 49e43043; all four runs from the snapshot 479b325b1db9). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes: the judge warns that a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `champ` (E466.champ: the champion of D182, scored by the current evaluator). TEST not used.
+
+| arm | pooled topo F1 | gain | interval | seed 0 | seed 1 | verdict |
+|---|---|---|---|---|---|---|
+| `champ` | 0.7048 | | | 0.7022 | 0.7072 | control |
+| `ramp` | 0.7308 | +0.0261 | [+0.0171, +0.0351] | 0.7308 (+0.0286, [+0.0194, +0.0393]) | 0.7308 (+0.0236, [+0.0076, +0.0367]) | KEEP |
+| `flat` | 0.7414 | +0.0366 | [+0.0280, +0.0448] | 0.7417 (+0.0395, [+0.0299, +0.0511]) | 0.7411 (+0.0338, [+0.0194, +0.0457]) | KEEP |
+
+**One run from the E271 grid head beats the staged champion on both seeds, with and without the two devices.** No guard is broken in either arm.
+
+Prediction and refutation:
+- `ramp` -0.030 (-0.080 .. +0.005) and `flat` -0.060 (-0.150 .. 0.0) are both missed: the gains lie above both ranges (the judge's `prediction_hit` compares both arms with the card's one `prediction` field, -0.03).
+- "`ramp` within 0.010 of `champ` on both seeds": to the letter not met (`ramp` is more than 0.010 above `champ` on both seeds); what the clause was there to say, that the one run does not fall behind and the three-stage training is a history and not a need, holds the more so.
+- "`flat` above `ramp`": met (+0.011 seed 0, +0.010 seed 1, pooled +0.011): the token ramp and the pyramid shield show no help here. The size is at the band, the judge gives no interval for `flat` against `ramp`, and on each seed one of the two arms was resumed (`flat` seed 0, `ramp` seed 1): this reads as "no sign that the devices help", not as a measured cost of them.
+
+Numbers beside the score:
+- Guards (pooled, `champ` -> `ramp` / `flat`): junction F1 0.3123 -> 0.3360 / 0.3494, F1@1.0 0.8556 -> 0.8633 / 0.8693, lanes found 0.7166 -> 0.7263 / 0.7373, duplicates 0.0648 -> 0.0286 / 0.0339, vertices per 100 m 17.45 -> 16.64 / 16.52.
+- Mean of the seeds, `champ` / `ramp` / `flat`: topo precision 0.734 / 0.778 / 0.782, topo recall 0.678 / 0.689 / 0.705, junction precision 0.212 / 0.241 / 0.249, junction recall 0.594 / 0.553 / 0.585 (`ramp` loses 0.04), heading error 8.74 / 8.19 / 8.43 deg, false length share 0.052 / 0.050 / 0.049.
+- Scenes better than the control (of 22): seed 0 20 / 20, seed 1 15 / 19 (`ramp` / `flat`). Scenes 23 and 31 get clearly worse on seed 1: scene 31 -0.058 / -0.032, scene 23 -0.023 / -0.046.
+- Own-lane reading (D202, 873 frames with a start, champion decode, mean of the two seeds; scratch `temp/_session_scratch_e454/ego_diag455.py`), `champ` / `ramp` / `flat`: start found 0.970 / 0.987 / 0.985; recall at 15 m 0.862 / 0.870 / 0.879 and at 30 m 0.806 / 0.827 / 0.834; precision at 15 m 0.864 / 0.884 / 0.882 and at 30 m 0.785 / 0.842 / 0.833; false forks per frame 0.322 / 0.253 / 0.245; complete forks (of 174) 0.785 / 0.776 / 0.845; branches found (of 353) 0.830 / 0.819 / 0.871. Complete forks scatter between seeds as much as between arms (`champ` 0.83 / 0.74, `flat` 0.87 / 0.82).
+- Stage-0 gates of the final B' (150 VAL frames, node existence at 2 m, step 20000; F1 / precision / recall, seed 0 and seed 1): `ramp` 0.820 / 0.927 / 0.927 and 0.814 / 0.928 / 0.920, `flat` 0.815 / 0.929 / 0.921 and 0.816 / 0.930 / 0.922. Stage 0's thresholds of phase 3 (precision 0.75, recall 0.5) are met; from step 1000 on no run is below 0.89 / 0.89.
+- Wall time and memory (stage 2, 20000 steps, batch 8): the two runs without a crash took 192 min (`ramp` seed 0, 0.57 s/step) and 201 min (`flat` seed 1, 0.60 s/step, another chat's test suite on the CPU for part of it); the resumed runs are not usable as time measurements. Peak GPU memory allocated / reserved: `ramp` 8.1 / 10.7 - 11.4 GB, `flat` 7.0 / 9.7 GB; the card's `gpu_mb` 9400 was too low for both. Against the staged chain (E447: 148 - 165 min a seed, the E271 pretraining included) the one run with its 14 min E271 head is **not cheaper**: about 3.5 h, and the card nearly to itself. The delivered network is the same size (2.323 M parameters, 94.5 MB peak at inference; inference times were not measured quiet).
+
+Validity:
+- Evaluator, GT signature, engine and frames equal the control's in every run (518b1fbe4116, 5a92e34113f3, 56f4fe59f85ced30, 873), no warnings in the results.
+- No VAL token is among the 8414 frames of the training split; the frame ids each run's log names (40) have no overlap with its VAL dump.
+- Settings outside `stage2` equal the control's apart from the name, the weight import and the `_about` / `_weights_from` texts; the delivered networks have the champion's tensor names and shapes (B' 192, head 81).
+- At step 0 the pyramid holds the E271 head's 42 body tensors (logged). `ramp`: the head's gradient into the pyramid is logged as 0 at the first step with a valid token (65 / 67), `shield` is 1 up to step 4000 and 0 after, `head_w` goes 0 -> 1 over the first 4000 steps; the code logs no gradient norm after the shield ends, so "above 0 after" rests on the flag and the tests. `flat`: the head's gradient into the pyramid is above 0 from the first such step (norm 3.9 / 6.0).
+- No roll-back (`rollbacks_at` absent), no kill: the largest `nll_s` from step 10000 is 0.18 (kill above 0.5), the largest `curve` from step 12000 0.49 (0.8). The default-off and loss-composition checks are the tests that were green before the merge cb5915c7.
+- Resumes: `flat` seed 0 three times (from steps 10000, 10500, 10500), `ramp` seed 1 once (from 2000), each after "CUDA error: unknown error". A resume draws a new batch order: those runs are not paired with their twin from there on and are not reproducible bit for bit. Four such crashes on 2026-12-03 (08:40, 08:58, 09:01, 11:20); at 08:40 and 11:20 no other GPU job was found; the cause is not known.
+
+What this does not show:
+- Not from scratch in the strict sense: the run starts from the E271 grid head (14 min) and, as the champion, from the frozen GaussianCaR features.
+- Why it is better is not measured: the one run differs from the champion's chain in several things at once (20000 joint steps at batch 8, no phases, the pyramid under the head's loss).
+- Trained and scored on the stored GT (D195 / D205: a comparison); to be repeated on the refined GT after E453.
+- As the Design delta says: B''s link, section, map-encoder and assignment heads are dropped (not trained, not delivered), so E443's assignment cannot be started from this B'; the pixel loss is stage 0's `pos l1` (R14's lateral loss has no option in this mode). The hard output steps of D167 are unchanged (R1).
+
+What follows: both arms are KEEP; `flat` is the candidate (higher score, no devices, less memory). The champion is unchanged.
+
+Champion review of `flat` (D171, `ar-critic`, `review_flat.md`, commit 3fd5c354): **doubt**, with nothing found that is a reason to reject.
+- Confirmed by the reviewer's own re-scoring: every `graph.*` number; the gain is 3.7 bands; `flat` is also +0.031 [+0.024, +0.039] above the champion chain retrained from random weights (E447); the training split holds no VAL token.
+- Seen in the pictures: fewer stray and doubled links in intersections and closed holes; the losses are gaps on the straight lanes of scene 23 and one frame (k796, seed 1) where `flat` delivers nothing on the own and the neighbour lane around the car.
+- Why doubt: the questions are the owner's (Q-2026-12-03b): the start from the stored E271 grid head (trained 2026-11-03 outside the research system) is not one run from random weights and the base config cannot make it (open recipe); the D205 "asked"; the map-assignment heads that this run does not train; R14, R6 and an arm cost of about 3.4 h a seed alone on the GPU.
+- For an adoption: no `--recipe '{}'` (it would write `b_init e271` without `e271_from` and every base run would stop at the trainer's assert); `training/architecture.svg` draws the three-stage chain.
+
+Nothing is adopted without the owner's decision.
