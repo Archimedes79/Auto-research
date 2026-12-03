@@ -124,13 +124,14 @@
    "row": 0,
    "code": [
     "net/model/pyramid.py::PyramidHead",
-    "net/model/head.py"
+    "net/model/head.py",
+    "net/model/pyr_top.py"
    ],
    "note": "one encoder-decoder with three taps: 0.5 m lines, 1 m centres + event heats, 2 m road / intersection; features of the node grid; frozen in both stages",
    "why": "the pixel stage of the lane head B' (E273 stage A, trained before, checkpoint runs/e292_a_s<seed>) is frozen: in stage 2 only its node head trains",
    "replace_with": "train the pyramid with the token loss in stage 2 as well",
    "catch": "measured, no gain: E393 (2026-11-25, VAL, seeds 0 / 1, card in tag v1) trained the pyramid with the token loss from the champion; against the same recipe with the pyramid frozen (B''s node loss off in both) topo F1 changed by +0.0012 / -0.0004, both intervals include 0, so it stays frozen; with the node loss kept it gained +0.0016 on seed 0 (below the 0.010 bar; seed 1 invalid)",
-   "sub": "pyramid.py +1"
+   "sub": "pyramid.py +2"
   },
   {
    "id": "nodes",
@@ -949,6 +950,7 @@
   "net/prep/map_store.py": "D172, off in the champion: the stored VAL maps and the labels of the head's map assignment (stage2.assign_map)",
   "evaluation/assign_eval.py": "a diagnostic beside a run's record: how its delivered nodes are assigned to the map's pieces (D172)",
   "evaluation/lateral_eval.py": "a diagnostic beside a run's record: how far its nodes and drawn curves lie across the GT line (D175, D177)",
+  "evaluation/pyramid_review.py": "a diagnostic beside a run's record: what the lane head B' maps hold inside and outside intersections (E461)",
   "net/tests/test_road.py": "test of the road output (D199): its modules, the lanes unchanged by it, training, measures",
   "evaluation/split_eval.py": "a diagnostic beside a run's record: its delivered splits and merges (nodes, parting curves, forks that rejoin) against a score GT (D188)",
   "net/model/qfuse.py": "the sigma chain (PLAN_sigma_chain.md, off in the champion): the bounded scale across the lane line and the fusion of a token with its more certain neighbour; the boxes follow when the chain is wired",
