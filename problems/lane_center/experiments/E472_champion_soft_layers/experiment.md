@@ -75,7 +75,8 @@ Means of the seeds; `flat + layers` (E468 `skipgap`) and the former champion (E4
 
 **Validity.** `rand` repeats E467.rand: on both seeds the stored VAL dumps are equal in every field on all 873 frames except the cost block (times, memory, the
 quiet flag), and the scores are the same (the evaluator moved from 518b1fbe4116 to 28e6878b464e without changing them). The layered arms differ from `rand` only
-in the link candidates and link records and the delivered headings (and times); positions, existence, node type scores, flags, cells and sections are equal.
+in the link candidates and link records, the wiring's none probability (`none_cls` of the predict dump) and the delivered headings (and times); positions,
+existence, node type probabilities, flags, cells and sections are equal.
 
 **Against `flat` with the layers** (a scratch paired scene bootstrap, not the judge): `skipgap` +0.0091 [+0.0042, +0.0144] (seeds +0.0098 / +0.0085, 18 of 22
 scenes up). The interval lies above 0 and the gain below the band of 0.010: not a gain by the problem's rule. Per frame `skipgap` beats `rand` by more than 0.02
@@ -96,8 +97,10 @@ of then: forks found completely 0.51, false forks 10.6, own lane 0.828). Means o
 
 - Whole picture: the layers find forks completely less often, as on the former champion (0.525 to 0.330 there), and deliver half the false forks. The measure
   counts a jump link beside a path as a found fork, so it is read with the false forks.
-- Own lane: no cost seen; every row is a little better with the layers. The fork rows differ by a few of 174 forks and the seeds differ by as much (`rand`
-  0.868 / 0.816, `skipgap` 0.885 / 0.845): read as "not worse".
+- Own lane, as D202 counts it (a branch is there when the delivered graph reaches it): no cost seen; every row is a little better with the layers. The fork rows
+  differ by a few of 174 forks and the seeds differ by as much (`rand` 0.868 / 0.816, `skipgap` 0.885 / 0.845): read as "not worse".
+- This reading does not ask for a branch node where the branch opens. The champion review (D171, in progress) finds that fork nodes are traded away on the own
+  lane too: delivered branchings within 6 m of an own-lane GT fork -0.052 [-0.092, -0.006], and single frames of one seed lose an own-lane way outright.
 - The diagnostics: `temp/_session_scratch_e467_layers/` (`compare.py`, `boot472.py`, `forks472.py`; not in git).
 
 **Read.** `rand` with the layers is the highest VAL topo F1 on record, and its vertices per 100 m (13.2) are within R3's 14.3, which `rand` alone (15.2) is not.
