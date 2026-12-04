@@ -53,4 +53,57 @@ frame. DESIGN.md changes only at an adoption.
 - Runs: predict and evaluate of the three arms, both seeds (6 runs; predict reserves 2000 MiB). TEST is not touched.
 
 ## Conclusion
-Not run.
+Judged 2026-12-04 (`research judge lane_center E472 --write`, records commit e9e32c59; snapshot 099340e5bd44). Score `graph.topo_F1`, split VAL (873 frames,
+22 scenes: the judge warns that a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `rand`. TEST not used.
+
+**`skipgap` KEEP**: topo F1 0.7768 against 0.7561, +0.0207 [+0.0173, +0.0242] (seeds +0.0177 / +0.0236). **`skipgapt04` KEEP**: 0.7762, +0.0201 [+0.0169, +0.0234]
+(+0.0172 / +0.0230). No guard broken. The prediction (+0.018) is hit.
+
+Means of the seeds; `flat + layers` (E468 `skipgap`) and the former champion (E466) are read beside, scored by the evaluator of before D218:
+
+| metric | `rand` | `skipgap` | `skipgapt04` | `flat + layers` | former champion |
+|---|---|---|---|---|---|
+| topo F1 | 0.756 | 0.777 | 0.776 | 0.768 | 0.705 |
+| topo precision / recall | 0.803 / 0.715 | 0.827 / 0.733 | 0.829 / 0.730 | 0.822 / 0.720 | 0.734 / 0.678 |
+| junction F1 | 0.391 | 0.456 | 0.469 | 0.419 | 0.312 |
+| junction precision / recall | 0.302 / 0.555 | 0.435 / 0.480 | 0.466 / 0.473 | 0.372 / 0.479 | 0.212 / 0.594 |
+| F1@0.5 / F1@1.0 | 0.704 / 0.875 | 0.704 / 0.876 | 0.704 / 0.876 | 0.695 / 0.869 | 0.685 / 0.856 |
+| lanes found | 0.743 | 0.748 | 0.747 | 0.743 | 0.717 |
+| duplicates | 0.020 | 0.011 | 0.012 | 0.014 | 0.065 |
+| vertices per 100 m | 15.2 | 13.2 | 12.9 | 14.1 | 17.4 |
+| heading error (deg) | 8.02 | 8.05 | 8.01 | 8.63 | 8.74 |
+
+**Validity.** `rand` repeats E467.rand: on both seeds the stored VAL dumps are equal in every field on all 873 frames except the cost block (times, memory, the
+quiet flag), and the scores are the same (the evaluator moved from 518b1fbe4116 to 28e6878b464e without changing them). The layered arms differ from `rand` only
+in the link candidates and link records and the delivered headings (and times); positions, existence, node type scores, flags, cells and sections are equal.
+
+**Against `flat` with the layers** (a scratch paired scene bootstrap, not the judge): `skipgap` +0.0091 [+0.0042, +0.0144] (seeds +0.0098 / +0.0085, 18 of 22
+scenes up). The interval lies above 0 and the gain below the band of 0.010: not a gain by the problem's rule. Per frame `skipgap` beats `rand` by more than 0.02
+frame topo F1 in 342 / 432 of 873 frames (seeds 0 / 1) and loses in 7 / 11.
+
+**Forks** (scratch, no record; the code of E450's diagnostic and of D202's own-lane reading, which on today's code repeat E450's recorded values for the champion
+of then: forks found completely 0.51, false forks 10.6, own lane 0.828). Means of the seeds:
+
+| | `rand` | `skipgap` | `skipgapt04` | `flat + layers` |
+|---|---|---|---|---|
+| whole picture (1993 GT forks): forks found completely | 0.457 | 0.357 | 0.354 | 0.346 |
+| false forks per frame | 7.11 | 3.58 | 3.11 | 4.58 |
+| GT entry-exit pairs joined / right among the joined | 0.563 / 0.581 | 0.572 / 0.569 | 0.571 / 0.572 | 0.550 / 0.571 |
+| own lane (D202, 174 forks within 30 m): forks with all branches | 0.842 | 0.865 | 0.860 | 0.819 |
+| own lane: branches found | 0.862 | 0.891 | 0.887 | 0.869 |
+| own lane: precision / recall at 30 m | 0.878 / 0.853 | 0.915 / 0.872 | 0.915 / 0.870 | 0.898 / 0.849 |
+| own lane: false forks per frame | 0.149 | 0.049 | 0.046 | 0.080 |
+
+- Whole picture: the layers find forks completely less often, as on the former champion (0.525 to 0.330 there), and deliver half the false forks. The measure
+  counts a jump link beside a path as a found fork, so it is read with the false forks.
+- Own lane: no cost seen; every row is a little better with the layers. The fork rows differ by a few of 174 forks and the seeds differ by as much (`rand`
+  0.868 / 0.816, `skipgap` 0.885 / 0.845): read as "not worse".
+- The diagnostics: `temp/_session_scratch_e467_layers/` (`compare.py`, `boot472.py`, `forks472.py`; not in git).
+
+**Read.** `rand` with the layers is the highest VAL topo F1 on record, and its vertices per 100 m (13.2) are within R3's 14.3, which `rand` alone (15.2) is not.
+The price is junction recall (0.555 to 0.480). The layers' settings were chosen for the former champion's heads and not re-tuned.
+
+**Not measured.** The layers' time per frame (two predicts ran side by side: not quiet; E436 measured +2.07 ms on the champion of then).
+
+**Follows.** Nothing is adopted; the champion stays as D219 sets it. An adoption needs the owner's word, the owner's call on the hard top-8 search inside the
+skip layer (R1), the time per frame on an idle GPU (R3) and a champion review (D171).
