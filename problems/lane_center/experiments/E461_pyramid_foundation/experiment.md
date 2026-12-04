@@ -113,3 +113,45 @@ side by side (stage 0 reserves 8100 MB, `problem.json`, so the two stage-0 steps
 ## Hand-over (interim, until the card has run)
 The lab bodies of the candidate exist as B'-style run folders on the run root (`pyrlab/<arm>_scratch_s<seed>_s<seed>_e293/model.pt`, stage 0 phases 3 4 5 6 9 on the lab pyramid); they are scratch
 (not in the research records) and are pinned by sha256 by the cards that read them.
+
+## Conclusion
+Judged 2026-12-04 (`research judge lane_center E461 --write`, records commit 16edc8ee; snapshot ea30f1abc9fd). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes: the judge warns that a scene
+bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `ref`. TEST not used. This section replaces the two interim sections above.
+
+**`no8` TIE**: topo F1 0.7070 against 0.7125, **-0.0056 [-0.0119, +0.0013]** (seeds -0.0046 / -0.0065). No guard broken. **By the reading fixed before the run this is "TIE, not shown free"**: the
+interval's lower end lies below -0.010, so `no8` is not shown. **The stored structure stays the pyramid of record**; `no8` stays an option of `stage0.pyr`. Not refuted either (no loss beyond 0.010).
+
+| means of the seeds | `ref` | `no8` |
+|---|---|---|
+| topo F1 | 0.7125 | 0.7070 |
+| junction F1 | 0.310 | 0.313 |
+| F1@0.5 / F1@1.0 | 0.685 / 0.859 | 0.688 / 0.857 |
+| lanes found | 0.721 | 0.714 |
+| duplicates | 0.057 | 0.056 |
+| vertices per 100 m | 17.57 | 17.58 |
+| parameters of the delivered model (M) | 2.32 | 1.70 |
+| peak GPU memory of the evaluation (MB) | 94.5 | 99.0 |
+
+**Validity.** `ref`'s seeds are 0.0017 apart (rule: 0.010). The composed configs of the two arms differ in `stage0.pyr` and the name only. The stage-0 node gate passes in all four runs (precision /
+recall within 2 m 0.92 - 0.93 / 0.90 - 0.91). The section-start report gate of stage 0 reads "not passed" twice in each of the four runs, both arms alike; it ends no run. One resume (`ref_s1`, token
+cache, host out of memory, see "Run notes"), no recipe change.
+
+**Pixel maps** (`lane_center.evaluation.pyramid_review` on each run's stage-0 lane head, 300 VAL frames, means of the seeds; outside / inside intersections):
+| | `ref` | `no8` |
+|---|---|---|
+| lane-centre F1 | 0.914 / 0.905 | 0.914 / 0.904 |
+| position error, median (m) | 0.227 / 0.292 | 0.226 / 0.291 |
+| headings off by more than 30 degrees | 0.014 / 0.168 | 0.013 / 0.175 |
+| road IoU / intersection IoU | 0.874 / 0.811 | 0.872 / 0.807 |
+
+The maps are equal within about the spread of the seeds; `no8`'s intersection IoU is lower in both seeds by 0.003 - 0.007.
+
+**Cost.** 27 % fewer parameters in the delivered model; FLOPs equal (counted in the lab, 9.35 against 9.27 GFLOP). **Milliseconds per frame were not measured on a quiet GPU** (the runs' timings are
+marked not quiet), so there is no speed claim either way.
+
+**What the card does not show.** The further view of `no8` (90 % of a lane pixel's input gradient within 45 m against 17 m) was measured in the lab, not on these runs; on these runs it gives no
+gain of the lane graph. What differs between the arms is also the training of the new layers (see above); a TIE is on `no8`'s safe side.
+
+**Follows.** Nothing is adopted and nothing merged. The next cards build on the stored pyramid (the default of `stage0.pyr`). Open for the owner: whether a second pair of seeds is worth its
+night. The agent's advice is no: the interval's width is mostly the spread between 22 scenes (its estimate, not computed), so two more seeds would narrow it little, and the reading changes only if
+the new pair came out clearly better than the first. These numbers compare with runs on `main` only after scoring again (evaluator `e731a6ff80e4`).
