@@ -93,4 +93,48 @@ Machine: trainings of other cards run all night. CPU only (`CUDA_VISIBLE_DEVICES
 Not in this step: the card's start, `research tests --all`, the merge, anything on TEST.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-04 (`research judge lane_center E469 --write`, records commit f0d62c77; snapshot 4370346a8b09). Score `graph.topo_F1`, split VAL (873 frames, 22 scenes:
+the judge warns that a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `flat` (stored E457 runs), evaluator 518b1fbe4116.
+TEST not used.
+
+**`p2` TIE**: topo F1 0.732 against 0.741, -0.0092 [-0.0202, +0.0002] (seeds -0.0060 / -0.0125). **Two guards broken**: junction F1 0.263 against 0.349 (-0.086) and
+vertices per 100 m 20.4 against 16.5 (+3.9). The prediction (+0.01) is not hit.
+
+Means of the seeds; `rand` (E467, the champion decided by D219, not this card's control) is read beside:
+
+| metric | `flat` | `p2` | `rand` |
+|---|---|---|---|
+| topo F1 | 0.741 | 0.732 | 0.756 |
+| topo precision / recall | 0.782 / 0.705 | 0.781 / 0.689 | 0.803 / 0.715 |
+| junction F1 | 0.349 | 0.263 | 0.391 |
+| junction precision / recall | 0.249 / 0.585 | 0.168 / 0.611 | 0.302 / 0.555 |
+| F1@0.5 / F1@1.0 | 0.698 / 0.869 | 0.699 / 0.871 | 0.704 / 0.875 |
+| lanes found | 0.737 | 0.742 | 0.743 |
+| duplicates | 0.034 | 0.031 | 0.020 |
+| vertices per 100 m | 16.5 | 20.4 | 15.2 |
+| heading error (deg) | 8.43 | 8.20 | 8.02 |
+
+**Own lane (D202, a scratch reading, no record; 174 forks, 353 branches; seed 0 / seed 1).** `p2` loses branches on the own route:
+
+| reading | `flat` | `p2` | `rand` |
+|---|---|---|---|
+| forks with every branch | 0.874 / 0.816 | 0.672 / 0.603 | 0.868 / 0.816 |
+| branches found | 0.884 / 0.858 | 0.739 / 0.652 | 0.881 / 0.844 |
+| recall to 30 m | 0.836 / 0.833 | 0.726 / 0.709 | 0.863 / 0.843 |
+| precision to 30 m | 0.830 / 0.837 | 0.848 / 0.846 | 0.883 / 0.872 |
+| false forks per frame | 0.271 / 0.219 | 0.262 / 0.229 | 0.135 / 0.162 |
+
+**Cost.** Parameters 3.63 M against 2.32 M. Training 328 / 313 min against 218 / 200 min (not on an idle machine), 0.99 / 0.94 s per step against 0.60, peak GPU
+reserved 11.4 / 11.7 GB of 12 against 9.7 / 9.8. Prediction per frame (median, as recorded by each run) 37 / 34 ms against 24 / 21 ms, 146 MB against 95 MB.
+
+**Validity.** `flat`'s stored scores repeat (0.7417 / 0.7411). Both `p2` runs: 20,000 steps, batch 8, no resume, no roll-back, no skipped step. The log states widths
+128, the 4 m and 8 m context, two exchange rounds with the early losses, the position moves, the own-path curve (0.43 / 0.42 of the measured links) and the detached
+map assignment per link. Node gates at the end as `flat` (precision / recall within 2 m 0.93 / 0.92).
+
+**Not read.** `p2` with the soft output layers (needs imported weights and a card of its own; `p2` itself is 0.036 below `flat` with the layers, 0.768, E468); the
+inference time on an idle GPU under control; the map assignment per connection (no scorer reads it). No D171 review: the verdict is not KEEP.
+
+**Learned.** The six changes together do not help: the same line quality, worse branching, 56 % more parameters. Which change costs it is not known: the card
+changes them all at once and no removal test was run.
+
+**Follows.** Nothing is adopted. `p2`'s code stays on `lane/e469-p2`.
