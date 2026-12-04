@@ -20,8 +20,8 @@ proposal was given in the chat on 2026-12-04. Nothing is adopted by this card.
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "champ": {"from": "E471.champ", "note": "stored: the control, the champion (D219, E467 rand's networks) predicted and scored again by today's evaluator in E471 (28e6878b464e)"},
-  "pick": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "b_init": "random", "e271_from": null, "train_nodes": 1, "train_pyr": 1, "steps": 20000, "bs": 8, "lr": 0.001, "node_lr_mult": 1.0, "pyr_lr_mult": 1.0, "pixel_weight": 1.0, "token_ramp": 0, "pyr_shield": 0, "curve_weight": 1.0, "guard_ratio": 1.5, "node_pos": "none", "node_pick": 3.0}, "gpu_mb": {"stage2": 9800}},
-           "note": "E467 rand's settings (the champion's recipe) plus node_pick 3.0"}
+  "pick": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "b_init": "random", "e271_from": null, "train_nodes": 1, "train_pyr": 1, "steps": 20000, "bs": 8, "lr": 0.001, "node_lr_mult": 1.0, "pyr_lr_mult": 1.0, "pixel_weight": 1.0, "token_ramp": 0, "pyr_shield": 0, "curve_weight": 1.0, "guard_ratio": 1.5, "node_pos": "none", "node_pick": 3.0, "deliver_nms": null}, "gpu_mb": {"stage2": 9800}},
+           "note": "E467 rand's settings (the champion's recipe) plus node_pick 3.0, and WITHOUT the delivery step dir14: the pick is the thinning, in training as in delivery"}
  },
  "rule": {"max_seed_spread": 0.01},
  "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.8}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}],
@@ -49,7 +49,8 @@ graph itself and the free rule is the better way to a sparse graph.
 
 ## Validity checks (before any verdict is used)
 - `champ` against its stored scoring (0.7597 / 0.7526 under 518b1fbe4116): say how far the new numbers are from it before anything else.
-- `train.log` / args: `node_pick` 3.0, from random weights as E467 (no stored network, no `--e271-from`).
+- `train.log` / args: `node_pick` 3.0, no `deliver_nms`, from random weights as E467 (no stored network, no `--e271-from`).
+- The log's `picked` / `picked_nodes` (tokens per frame): a pick that never thins shows there during the run.
 - The delivered nodes per frame of `pick` and `champ` from the dumps; links per frame (a graph that lost its links would show here).
 - Resumes, roll-backs, kills and label overflows are reported; the node gate of the final B' as E467.
 
@@ -62,13 +63,19 @@ is the owner's decision.
 - No speed gain: the head still works on 512 tokens.
 - The choice WHICH node stays is learned only weakly: the order of two tokens has no gradient, the gradient reaches the weights through the last round of the layer.
 - The pick is a fixed layer, not a learned rule; the reach is a setting.
+- Event nodes are protected only as far as the head reads them as events. With the champion's weights (forward only, 40 VAL frames, the code review) about 31 % of the tokens
+  that hold a GT fork, merge, entry or exit were switched off, and 8 % of the section boundaries. Junction recall, the champion's open doubt, can suffer: read it.
+- `pick` differs from the control in two settings (`node_pick`, `deliver_nms` off); they are one change by design and no arm separates them.
 
 ## Plan
 Code: commit b9250073 on `lane/node-pick` (from `lane/adopt-rand` f08ec7ed): `qpick`, the head's `pick`, `lane_live_data.pick_links`, the loss rows and curve sources, `stage2.node_pick`
 (default off), tests. No scored file changes: the evaluator hash is main's. Passed: `test_qpick`, `test_lane_train`, `test_jtoken`, `test_lane_tokcache`, `test_qmnms`,
 `test_net_layering`, `test_evaluator_hash`; a two-step probe of the trainer on real data (CPU, the champion's weights). Not yet run: `test_jlive_train`, the mutant passes.
+Code review (`ar-critic`, of b9250073): **fix first**: the link labels could run through a weak duplicate that the type loss calls no node (21.8 % of the link sources with both ends
+delivered had no label target, against 7.1 % without the pick). Fixed (links join picked tokens that hold a GT node), with the tests that could not fail, the refusal of
+options that ignore the pick, `deliver_nms` off for the arm and the log lines.
 Run from the branch (as E467); the full tests and a merge would follow only if the switch is kept (D176).
-Before the start: a code review (`ar-critic`), `test_jlive_train` and a short GPU memory probe, once chat III reports that its tests, merge and adoption are done.
+Before the start: `test_jlive_train` and a short GPU memory probe, once chat III reports that its tests, merge and adoption are done.
 Budget: 2 seeds x about 3.5 h on a free card.
 
 ## Conclusion

@@ -187,7 +187,8 @@ def successor_groups(tn, table, gt_id, K):
 
 
 def pick_links(tn, table, K):
-    """the link labels of the node pick: `lane_tokcache.label_frame` of the PICKED tokens (tn: one frame's pos, dirv, e_p, valid = valid and picked) on the GT
+    """the link labels of the node pick: `lane_tokcache.label_frame` of the tokens that may carry a link (tn: one frame's pos, dirv, e_p; valid = valid, picked
+    and holding a GT node among all tokens, so that no link runs through a token that the type loss calls no node) on the GT
     table contracted over the nodes that no such token is ASSIGNED to. Without that contraction a GT node between two picked tokens is near one and held by
     none, and the chain breaks there. The assignment on the contracted table is the one on the full table, so every contracted link starts at a token"""
     from lane_center.net.prep.lane_tok_data import sub_table
@@ -203,7 +204,7 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False, picked=No
     the label dicts of `lane_tokcache.label_frame`; the seconds of the per-frame CPU loop). `allowed` = the pair gate (B, K, K) bool of the tokens (`lane_net.pair_gate`) or None; it only feeds statistics (`ypair_gate`, `n_reach` of the label
     dicts: y, ylong, yscale, valid, ytype and the rest are the same without it). groups=True adds ygroup (B, K, K) uint8 (`successor_groups`: the targets per GT successor).
     A frame over PMAX target pairs raises `LabelOverflow`.
-    picked (B, K) bool (the node pick, `qpick`): y, ylong and yscale are the links among the picked tokens (`pick_links`); ytype, valid
+    picked (B, K) bool (the node pick, `qpick`): y, ylong and yscale are the links among the picked tokens that hold a GT node (`pick_links`); ytype, valid
     and the label dicts stay those of all tokens (the node labels stay dense). Not together with groups"""
     assert picked is None or not groups, "the successor groups (fork loss 'all') are made on all tokens: not with the node pick"
     tn = host_tokens(tk)
@@ -219,7 +220,7 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False, picked=No
         links = lab
         if pk is not None:
             try:
-                links = pick_links(dict({k: tn[k][b] for k in ("pos", "dirv", "e_p")}, valid=tn["valid"][b] & pk[b]), tables[b], K)
+                links = pick_links(dict({k: tn[k][b] for k in ("pos", "dirv", "e_p")}, valid=tn["valid"][b] & pk[b] & (lab["gt_id"] >= 0)), tables[b], K)
             except LC.PairOverflow as e:
                 raise LabelOverflow(token[b], e.pairs) from e
         y, _, ys = LP.densify(links["ypair"], links["ypair_long"], links["ypair_scale"], K)

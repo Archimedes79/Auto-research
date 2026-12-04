@@ -237,6 +237,8 @@ def parse_args(argv=None):
     assert a.head_init == "stage1" or a.none_weight is not None, "--head-init random needs --none-weight (there is no head run to take it from)"
     assert a.head_init == "stage1" or a.ctx in (None, "attn"), "--head-init random takes --ctx attn only (--ctx road starts from a stage 1 head and phase R; that pair is not tested)"
     assert a.assign_map or not a.assign_detach, "--assign-detach 1 needs --assign-map 1"
+    assert a.node_pick is None or (a.node_pick > 0 and not (a.fork_loss or a.assign_map or a.tok_sigma or a.deliver_nms or a.token_nms)), \
+        "--node-pick: a reach above 0; not with --fork-loss, --assign-map or --tok-sigma (they read all tokens), and without --deliver-nms / --token-nms (the pick is the thinning, in training as in delivery)"
     assert not (a.token_nms and a.deliver_nms), "--token-nms trains with the step, --deliver-nms only delivers with it: give one"
     assert a.curve_weight >= 0, f"--curve-weight {a.curve_weight}: not negative"
     assert a.assign_level == "node" or a.assign_map, "--assign-level link needs --assign-map 1"
@@ -863,6 +865,9 @@ def make_loss(run, joint, args, hook):
             loss = loss + hw * loss_a
             info.update(asg=float(loss_a), asg_acc=acc_a, asg_labelled=n_lab)
         info.update(gate, **({"shield": float(shielded)} if shield_n else {}), **({"head_w": hw} if token_ramp else {}))                   # E457: the gate rows, the shield (1 while it holds) and the head's weight of this step
+        if "pick" in out and (i % LOG_EVERY == 0 or i == steps):                                # the node pick: the picked tokens per frame, and those of them that the head reads as nodes
+            on = out["valid"] & out["pick"]
+            info.update(picked=float(on.sum(1).float().mean()), picked_nodes=float((on & (out["types"].detach().float().softmax(-1)[..., 0] < 0.5)).sum(1).float().mean()))
         st["tokens"] = st["tokens"] or sum(float(x["n_valid"]) for x in lb["lab"]) > 0                  # E457: a node head at its init makes no valid token (its existence is 0.018, the bar 0.05): the head's loss is an empty sum, no check of it can pass yet
         gb = None
         if tn and not st["checked"] and st["tokens"]:                                           # the first step of the process: does the head's loss reach the node head (s4)?

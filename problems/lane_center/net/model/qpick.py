@@ -5,14 +5,15 @@ token's heading (`reach` along, SIDE across); all tokens are updated at once:
     k_i <- prot_i + (1 - prot_i) x prod over the near, stronger j of (1 - w_j k_j)          from k = 1, ROUNDS times
 
 w_j = the node weight of token j (the head's key weight: only a node switches another off), prot_i = the probability that token i is an event node (fork,
-merge, entry, exit, boundary: never switched off). "Stronger": the larger node log odds, a token with prot > 0.5 above every other, equal values by position;
+merge, entry, exit, boundary): a token is protected as far as the HEAD reads it as an event, so a fork or merge that the head reads as a lane point can be
+switched off. "Stronger": the larger node log odds, a token with prot > 0.5 above every other, equal values by position;
 never by the token's index, so the result does not depend on the order of the tokens. With w and prot in {0, 1} the fixed point is what a strongest-first
 pass keeps. Differentiable in w and prot through the last round only (the rounds before it are the same values without a graph); not in the order and not in the
 positions. A token is PICKED when k > 0.5. Tests: net/tests/test_qpick.py"""
 import torch
 
 SIDE, SAME = 1.4, 0.5       # across the lane in metres; two tokens thin each other only when the cosine of their headings is above SAME (as `qthin`)
-ROUNDS = 32                 # a chain of rising strength resolves one token per round: 32 tokens, over 100 m at a reach of 3 m
+ROUNDS = 32                 # a chain of falling strength resolves one token per round: 32 tokens, about 64 m at the grid's 2 m (real frames: as 400 rounds)
 EVENT_RANK = 1e4
 
 

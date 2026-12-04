@@ -34,7 +34,8 @@ OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3",
 # another value for every key of a block (stage 2 in two sets: the pyramid needs train_nodes and live_inputs at 1); a new key gets a value here
 SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, steps=7, bs=3, lr=0.5, workers=1, fork_loss="all")],
        "stage2": [dict(head_run="h_s{seed}", b_run="runs/b_s{seed}", b_state_from="c_s{seed}", head_seed=9, b_weight=0.5, train_pyr=1, pyr_lr_mult=0.1, steps=7, bs=3,
-                       lr=0.5, workers=1, node_pick=3.0),
+                       lr=0.5, workers=1),
+                  dict(node_pick=3.0, deliver_nms=None),                                                  # the node pick: the delivery step is the pick itself
                   dict(train_nodes=0, live_inputs=0, token_nms="dir14", output_snap=None, deliver_nms=None, fork_loss="all", node_pos="lateral", assign_map=1,
                        curve_weight=0.5, assign_level="link", assign_detach=1, ctx="road", ctx_rounds=2, road_weight=0.5, ctx_lr_mult=0.5, ctx_init="p_s{seed}",      # D200: the sketch's context
                        tok_sigma=1, tok_sigma_pix=0, fuse=1, fuse_window=2.5, fuse_thr=0.4, fuse_rounds=2, nll=1, nll_beta=0.25,

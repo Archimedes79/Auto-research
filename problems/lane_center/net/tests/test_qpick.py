@@ -1,19 +1,25 @@
-"""Test of the node pick (`net/model/qpick.node_pick`, `JTokenHead(pick=...)`, `lane_tokcache.label_frame(thin=True)`):
+"""Test of the node pick (`net/model/qpick.node_pick`, `JTokenHead(pick=...)`, `lane_live_data.label_batch(picked=...)`):
   * with node weights in {0, 1} it keeps exactly what a strongest-first pass keeps (numpy reference below), and the result does not depend on the token order;
   * event tokens are never switched off; a lane 3 m beside another is not thinned by it; the gradient reaches the stronger token's weight;
   * in the head: the type readings are those of the head without the pick, a token that is not picked is not delivered (`probs`, the dump's p_none) and makes no
     link loss; without `pick` the output holds no new key;
-  * the thinned link labels (`lane_live_data.pick_links`) join every picked token to the next one, also when the picked tokens lie between two GT nodes.
+  * the thinned link labels (`lane_live_data.pick_links`) join every picked token to the next one, also when the picked tokens lie between two GT nodes;
+    through `label_batch` they join picked tokens that hold a GT node only (never a weak duplicate), and the node types stay those of all tokens;
+  * the curve loss and the direction blend read the picked tokens only; before the switch of the key weights the pick follows the existence;
+  * a run with the pick refuses the delivery step and the options that read all tokens.
 CPU, seconds."""
 import numpy as np
 import torch
 
+from lane_center.net.loss import curves as LCV
 from lane_center.net.loss import loss_jtoken as LJ
 from lane_center.net.model import jtoken as JK
 from lane_center.net.model import lane_readout as RO
 from lane_center.net.model import qpick as QP
+from lane_center.net.model import qsnap as QS
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.prep import lane_tokcache as LC
+from lane_center.training.train import jlive_train as JLT
 
 REACH = 3.0
 
@@ -137,10 +143,75 @@ def check_labels():
     assert int(plain["n_nosrc"]) > 0 and int(plain["n_pairs"]) < 4, (plain["n_nosrc"], plain["n_pairs"])
 
 
+def check_batch_labels():
+    """a lane with a token every 2 m (every second one switched off) and a weak duplicate beside the 2 m token that stays on"""
+    n = 6
+    gpos = np.stack([np.zeros(n), 2.0 * np.arange(n)], 1)
+    table = dict(pos=gpos, dirv=np.tile([0.0, 1.0], (n, 1)), flags=np.zeros((n, 8), bool), sstart=np.zeros(n, bool), src=np.arange(n - 1), dst=np.arange(1, n), long=np.zeros(n - 1, bool),
+                 conn=np.zeros(n - 1, bool), scale=np.full((n - 1, 2), np.nan), cell=np.zeros((n, 2), int), piece=np.zeros(n, int))
+    pos = np.concatenate([gpos, [[1.2, 2.0]]])
+    picked = np.array([True, False, True, False, True, False, True])
+    K = len(pos)
+    t = lambda a: torch.as_tensor(a)[None]  # noqa: E731
+    tk = dict(cell=t(np.zeros(K, np.int64)), valid=t(np.ones(K, bool)), pos=t(pos).float(), dirv=t(np.tile([0.0, 1.0], (K, 1))).float(), e_p=t(np.linspace(0.9, 0.5, K)).float(),
+              flags_p=t(np.zeros((K, 8))).float(), s_p=t(np.zeros(K)).float())
+    dense, _, _ = LLD.label_batch(tk, [table], ["a"], [0], K)
+    thin, labs, _ = LLD.label_batch(tk, [table], ["a"], [0], K, picked=t(picked))
+    assert torch.equal(dense["ytype"], thin["ytype"]) and int(thin["ytype"][0, 6]) == 0 and int(labs[0]["gt_id"][6]) < 0, thin["ytype"]
+    pairs = {tuple(x) for x in torch.nonzero(thin["y"][0]).tolist()}
+    assert pairs == {(0, 2), (2, 4)}, pairs
+
+
+def check_paths():
+    K = 3
+    pos = torch.tensor([[[0.0, 0.0], [1.0, 2.0], [0.0, 4.0]]])
+    dirv = torch.tensor([[[0.0, 1.0]] * K])
+    logp = torch.full((1, 2, K, K + 1), -20.0)
+    logp[..., K] = 0.0
+    for i, j in ((0, 1), (1, 2), (0, 2)):
+        logp[0, 0, i, j] = -0.7
+    cand = torch.zeros(1, 2, K, K, dtype=torch.bool)
+    cand[0, 0, 0, 1] = cand[0, 0, 1, 2] = cand[0, 0, 0, 2] = True
+    out = dict(logp=logp, cand=cand, scale=torch.full((1, K, K, 2), 0.33), valid=torch.ones(1, K, dtype=torch.bool), types=torch.tensor([[[-4.0, 4.0, 0, 0, 0, 0, 0]] * K]))
+    lines = [(np.stack([np.zeros(20), np.linspace(0, 4, 20)], 1).astype(np.float32), np.tile([0.0, 1.0], (20, 1)).astype(np.float32))]
+    on = dict(out, pick=torch.tensor([[True, False, True]]))
+    _, all_ = LCV.curve_loss(out, pos, dirv, lines)
+    loss, some = LCV.curve_loss(on, pos, dirv, lines)
+    assert all_["curve_links"] == 3 and some["curve_links"] == 1 and float(loss) < 0.05, (all_, some, float(loss))
+    blend = lambda o: QS.chord_blend(dirv, pos, o, 0.8, 0.2)  # noqa: E731
+    assert float(blend(out)[0, 2, 0].abs()) > 0.05 and float(blend(on)[0, 2, 0].abs()) < 1e-3, (blend(out), blend(on))
+
+
+def check_before_switch():
+    _, b = heads()
+    b.set_step(0)
+    batch = JK.synthetic_batch(B=1, K=48, seed=2)
+    with torch.no_grad():
+        o = b(batch)
+        pt = o["types"].float().softmax(-1)
+        k = QP.node_pick(batch["e"].sigmoid(), batch["e"], 1.0 - pt[..., 0] - pt[..., 1], batch["pos"], batch["dirv"], batch["valid"], REACH)
+    assert torch.equal(o["pick"], k > 0.5) and int((batch["valid"] & ~o["pick"]).sum()) > 3
+
+
+def check_refusals():
+    base = ["--name", "x", "--head-run", "h", "--train-nodes", "1", "--node-pick", "3"]
+    assert JLT.parse_args(base).node_pick == 3.0
+    for extra in (["--deliver-nms", "dir14"], ["--token-nms", "dir14"], ["--fork-loss", "all"], ["--assign-map", "1"], ["--tok-sigma", "1"]):
+        try:
+            JLT.parse_args(base + extra)
+        except (AssertionError, SystemExit):
+            continue
+        raise AssertionError(f"accepted although it must be refused: {extra}")
+
+
 def main():
     check_layer()
     check_head()
     check_labels()
+    check_batch_labels()
+    check_paths()
+    check_before_switch()
+    check_refusals()
     print("test_qpick ok: the pick is a strongest-first thinning without an order, the head delivers the picked tokens only, the thinned labels stay connected")
 
 

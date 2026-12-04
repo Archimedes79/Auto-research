@@ -245,6 +245,7 @@ class JTokenHead(nn.Module):
         super().__init__()
         assert sigma in (0, 1, 2), sigma
         self.pick = None if pick is None else float(pick)                    # the node pick (`qpick`): its reach in metres; no parameter
+        assert pick is None or (skip is None and gap is None and fork is None and refine is None and not amap and not sigma), "the node pick with a layer that reads all tokens: not built"
         self.amap = bool(amap)
         # D184: the map assigns, it sets no geometry: the assignment reads the tokens detached, so its loss trains the two map modules only
         self.amap_detach = bool(amap_detach)
