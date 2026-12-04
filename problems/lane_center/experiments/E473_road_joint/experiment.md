@@ -19,9 +19,9 @@ is not covered by that order.**
  "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
-  "blocked": {"set": {"stage2": {"road_nodes": 1, "road_cross": "blocked", "road_joint": 2, "road_nodes_weight": 1.0}},
-              "note": "the control: the champion's one run plus the road branch and the two joint layers, every lane-road pair blocked: the lane side is the champion with five self-attention layers instead of three, the road side stands alone"},
-  "open": {"set": {"stage2": {"road_nodes": 1, "road_cross": "open", "road_joint": 2, "road_nodes_weight": 1.0}},
+  "blocked": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "blocked", "road_joint": 2, "road_nodes_weight": 1.0}},
+              "note": "the control: the champion's one run at token width 96 plus the road branch and the two joint layers, every lane-road pair blocked: the lane side has five self-attention layers instead of three, the road side stands alone"},
+  "open": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "open", "road_joint": 2, "road_nodes_weight": 1.0}},
            "note": "the same network, weights and recipe; the joint layers see all pairs. The road queries read the lane keys and values detached"}
  },
  "rule": {"max_seed_spread": 0.01},
@@ -33,7 +33,13 @@ Keys: `prediction` = the expected gain of the score over the control; `rule` may
 `[{"metric": "total", "after_step": 400, "above": 0.7}]` on the training's log.jsonl; an arm can reuse stored runs (`"from": "E12.a"`)
 or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kind": "measure"` measures arms without a control and without a verdict; `steps` and `split` override the problem's defaults.
 
+**Width (the owner, 2026-12-05: "use a feature vector of 96 instead of 64"), read as the token width of both token sets** in every attention
+layer (`head_d` 96, `head_ffn` 192, 4 heads). The node token that comes out of B''s node head stays 64 (`node_d` unchanged). The settings are
+those of the branch `lane/w128` (the chat "Spurmitte Experiments III", E469's changes ported onto main), on which this branch sits.
+**Speed (the owner, same message: "accelerate the training"):** see Plan, point 11.
+
 ## Design delta
+- **R10 (heads keep 64 channels), attacked by the owner's word:** token width 96. Both arms have it, so open against blocked does not test it.
 - **R4 (one token set), attacked:** two token sets (512 lane nodes, 256 road nodes). Each has its own self-attention; two joint attention layers see
   both, with own weights per set. The lane wiring (successor softmax with the none slot, node types) stays within the lane set; the road links stay
   within the road set.
@@ -49,6 +55,9 @@ or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kin
 -> lane self 3 -> the head's outputs as today. Road side in step with it: road proposal -> road self 1 -> joint 1 -> road self 2 -> joint 2 -> road
 self 3 -> road link head and road type head. `road_joint` 1 = only joint 1; 0 = no joint layer.
 
+**Width:** d below = `head_d` (96 in this card), the feed-forward size = `head_ffn` (192), for the lane layers, the road layers, both halves of
+the joint layers and the road proposal's cell context. The code must work for any d divisible by 4.
+
 **The tested reference for the road side** is the probe `/mnt/c/Auto-research/temp/road_tokens_probe_2026-12-04/slots2.py` (outside git, read
 only; it may still be running: never edit it): slot targets, the "two nodes further" targets, the loss with the extra nodes, the road measures.
 Take its definitions over; where this plan differs, the plan counts.
@@ -60,10 +69,10 @@ Take its definitions over; where this plan differs, the plan counts.
    end of a road with >= 1 successor curve; exit = start of a road with >= 1 predecessor curve; boundary = a road end without successor or a road
    start without predecessor; else the plain type. Several events in a slot: the priority of `lane_tokcache.types_of` (fork > merge > entry > exit >
    boundary). `lane_live_data.LiveData(rnodes=True)` carries them, `collate` batches them (links and samples as lists).
-2. **`net/model/road_nodes.py`** (the road branch): proposal = `context.ContextAttn(288, 64, rounds=1)` on [feat4, avg_pool2d(feat2, 2)], **both
+2. **`net/model/road_nodes.py`** (the road branch): proposal = `context.ContextAttn(288, d, rounds=1)` on [feat4, avg_pool2d(feat2, 2)], **both
    detached**; per cell 4 slots x (existence logit, offset +-2.5 m, heading); the **256 slots with the largest existence logit are the road nodes,
    in training too** (the probe forced the true slots in during training: not here, the lanes would read nodes chosen with the ground truth). Token
-   = cell context + sector embedding + Fourier code of the position + heading, d = 64. Within-set layers = three `jtoken.SelfLayer` on
+   = cell context + sector embedding + Fourier code of the position + heading, width d. Within-set layers = three `jtoken.SelfLayer` on
    `jtok.pair_geometry` of the road nodes (key weight sigmoid(existence)). Link head: pair MLP on [q_i (32), k_j (32), pair features] -> two logits
    (next, two further), candidates within 12 m. Type head: Linear -> 7.
 3. **`net/model/jtoken.py`**: a joint layer = one parameter set per node set, each like `SelfLayer` (norms, qkv, out, pair-bias MLP, FFN). Queries
@@ -93,6 +102,11 @@ Take its definitions over; where this plan differs, the plan counts.
    types on a hand-built road graph; link targets against a brute force; (e) a few training steps of both arms through the trainer, the checkpoint
    read back, a predict. New files get their boxes in `training/architecture.json` (`reporter/archdraw.py`). `problem.json` is protected: the new
    test file is not added to its list by an agent (the exact edit is handed to the owner).
+11. **Speed, without changing results (D189):** the new code must not slow a step more than its arithmetic does: road targets are made in the
+   data-loader workers; the road loss is batched on the GPU with **no per-frame Python loop that reads a value back to the host** (the probe's loss
+   has such a loop: do not carry it over; `.nonzero()` on the GPU is a sync, use fixed shapes and masks). Speed levers of the trainer itself
+   (compile, cudnn, precision, the label step) are being worked on by the chat "Experiments III" for `lane/w128`: take theirs once committed, build
+   no second set. A lever that changes results is not switched on here without the owner's word.
 10. **Memory and time (before any start):** the champion's run reserves 9.75 GB of 12 GB. Measure the peak of about 20 steps of arm `open` on a free
     GPU; above 11 GB reserved, recompute the joint layers' activations in the backward pass (checkpointing; same results). Report seconds per step
     and the peak, then set `gpu_mb`.
