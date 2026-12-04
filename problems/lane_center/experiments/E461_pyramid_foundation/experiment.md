@@ -149,6 +149,12 @@ The maps are equal within about the spread of the seeds; `no8`'s intersection Io
 **Cost.** 27 % fewer parameters in the delivered model; FLOPs equal (counted in the lab, 9.35 against 9.27 GFLOP). **Milliseconds per frame were not measured on a quiet GPU** (the runs' timings are
 marked not quiet), so there is no speed claim either way.
 
+**The named gap, followed up** (lab, scratch, not part of the card's runs; `temp/p0_gt_2026-12-01/pyr_dirs.py`, seed 0, 11000 steps): a 16-bin direction output trained together with each pyramid
+from random weights. Recall where two travel directions meet inside intersections, threshold 0.2: **stored 0.62, `no8` 0.65** (one heading per cell: 0.29; a head trained afterwards on frozen
+features: 0.45 / 0.42). All directions inside: recall 0.82, precision 0.90, both. The maps keep their quality: lane-centre F1 outside / inside 0.921 / 0.917 (stored) and 0.920 / 0.918 (`no8`),
+without the output 0.921 / 0.913 and 0.920 / 0.913. So the second direction gets into the features when it is trained as an output, with either pyramid; about a third of it is still missed. Whether
+this helps the lane graph is not tested, and the output is not part of the chain's code.
+
 **What the card does not show.** The further view of `no8` (90 % of a lane pixel's input gradient within 45 m against 17 m) was measured in the lab, not on these runs; on these runs it gives no
 gain of the lane graph. What differs between the arms is also the training of the new layers (see above); a TIE is on `no8`'s safe side.
 
