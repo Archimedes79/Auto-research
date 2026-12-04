@@ -1,0 +1,24 @@
+{
+ "experiment": "E467",
+ "arm": "rand",
+ "verdict": "doubt",
+ "by": "ar-critic",
+ "date": "2026-12-04 10:33",
+ "judged": {
+  "verdict": "KEEP",
+  "gain": 0.051375630204099076,
+  "seeds": [
+   "0",
+   "1"
+  ]
+ },
+ "champion": "E441.curves",
+ "champion_facts": "cb5892357fedcc6c",
+ "runs": {
+  "E467.rand_s0": "1b85194f61c6ecbc",
+  "E467.rand_s1": "2e9bb0b3c4241e3d",
+  "E466.champ_s0": "762814e2d1465dc5",
+  "E466.champ_s1": "9689b92652ef8975"
+ },
+ "report": "review_rand.md"
+}
