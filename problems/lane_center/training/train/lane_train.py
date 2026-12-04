@@ -27,7 +27,8 @@ starts from no stage 1: its head is a seeded random init (stage2.head_seed, else
 block's, its cache (--ident) the one stage 1 reads (`cache_ident`) unless the block names one; from_run is refused. With stage2.b_init "e271" (E457: one run from the E271 grid head
 `stage2.e271_from`, the pyramid and the node head trained with the head: b_init, e271_from, pixel_weight, token_ramp, pyr_shield, `jlive_train`) stage 2 is the whole training: no stage 0, no token
 cache of its own (stage0.enabled and tokens.enabled 0), no stage 1; it needs head_init "random", train_pyr 1 and no head_run / b_run / from_run. b_init "random" (E467): the same without
-e271_from, the pyramid from its seeded init: no stored network. A stop request of the worker ends a stage only
+e271_from, the pyramid from its seeded init: no stored network. Such a one run takes the run's gt_splits / gt_table as it is (no token cache: it learns the
+labels in its only stage). A stop request of the worker ends a stage only
 through its exit (the trainers watch their own folder); a stage that is complete is not run again. Test: net/tests/test_lane_train.py"""
 import argparse
 import json
@@ -86,8 +87,9 @@ def gt_table(cfg):
 
 
 def own_labels(cfg, what):
-    """a run with labels of its own trains every stage it reads on them: refused otherwise, `what` names the setting"""
-    if not enabled(cfg, "tokens"):
+    """a run with labels of its own trains every stage it reads on them: refused otherwise, `what` names the setting. The one run (stage2.b_init, E457 / E467)
+    makes and reads no token cache: it trains B' and the head on the run's labels in its only stage (of a stored cache it takes the frames' order alone)"""
+    if not (cfg.get("stage2") or {}).get("b_init") and not enabled(cfg, "tokens"):
         raise SystemExit(f"{what}: stage 1 would learn the labels of the stored cache (the stored GT, its table): set tokens.enabled 1")
     if cfg.get("from_run") or (cfg.get("stage2") or {}).get("head_run"):
         raise SystemExit(f"{what}: the head of from_run / stage2.head_run learned another GT: leave both empty")

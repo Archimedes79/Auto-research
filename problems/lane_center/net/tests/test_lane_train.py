@@ -207,6 +207,17 @@ def test_width_context():
         refused(lambda: parsed(with_block(on, "stage2", ctx_append=bad), "stage2"), "2")          # argparse's own exit (code 2; its message is on stderr)
 
 
+def test_one_run_labels():
+    """the champion's one run takes labels of its own (D188 / D198: the parted GT, the refined table) without a token cache of its own; a head from elsewhere is
+    still refused, and the chain of stages still asks for its own cache"""
+    got = parsed(cfg_of(gt_splits="parting"), "stage2")
+    assert (got["gt_splits"], got["gt_table"], got["b_init"]) == ("parting", None, "random"), got
+    assert parsed(cfg_of(gt_table="refined"), "stage2")["gt_table"] == "refined"
+    assert parsed(cfg_of(), "stage2")["gt_splits"] == "joint"
+    refused(lambda: LT.stage_args(cfg_of(gt_splits="parting", from_run="runs/E9.b_s1"), "stage2"), "learned another GT")
+    refused(lambda: LT.stage_args(dict(chain_of(gt_splits="parting")), "stage2"), "tokens.enabled")
+
+
 def test_keys():
     need = {"stage1": ["--name", "x"], "stage2": ["--name", "x", "--head-run", "h", "--train-nodes", "1"]}
     for stage, parse in PARSE.items():
@@ -377,6 +388,7 @@ if __name__ == "__main__":
     test_random_head()
     test_one_run()
     test_width_context()
+    test_one_run_labels()
     test_keys()
     test_stage0_tokens()
     test_stage0_labels()
