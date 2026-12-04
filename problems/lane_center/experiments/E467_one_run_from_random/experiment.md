@@ -68,4 +68,69 @@ At an adoption only, as E457's: R6 becomes "one run from random weights"; B''s l
 - Budget: 2 seeds x about 3.5 h, about 7 GPU hours.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-04 (`research judge lane_center E467 --write`, records commit fd7fc3e0; both `rand` runs from the snapshot 6ce655cfe51c). Score `graph.topo_F1`, split VAL
+(873 frames, 22 scenes: the judge warns that a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `champ` (E466.champ). TEST not used.
+
+| arm | pooled topo F1 | gain | interval | seed 0 | seed 1 | verdict |
+|---|---|---|---|---|---|---|
+| `champ` | 0.7048 | | | 0.7022 | 0.7072 | control |
+| `flat` (stored, E457) | 0.7414 | +0.0366 | [+0.0280, +0.0448] | 0.7417 | 0.7411 | KEEP |
+| `rand` | 0.7561 | +0.0514 | [+0.0392, +0.0636] | 0.7597 (+0.0574, [+0.0454, +0.0715]) | 0.7526 (+0.0453, [+0.0285, +0.0622]) | KEEP |
+
+`rand` - `flat` (the card's own reading; paired over the same frames with the core's compute step, 2000 draws, a diagnostic): pooled +0.0147 [+0.0085, +0.0218], seed 0
++0.0180 [+0.0115, +0.0243], seed 1 +0.0115 [+0.0025, +0.0210]. "Holds" (not below -0.010): yes.
+
+**One training from random weights everywhere beats the champion on both seeds, and lies above the same run started from the E271 grid head.** No guard is broken.
+
+Prediction and refutation:
+- +0.025 (-0.030 .. +0.040) is missed upward (+0.051), and "about 0.01 below `flat`" is wrong in sign.
+- The refutation "`rand` above `flat`" is met to the letter. It does **not** show that the E271 start costs something: `rand` differs from `flat` in two settings
+  (`b_init`, and `pyr_lr_mult` 0.2 -> 1.0), and no arm separates them.
+
+Numbers beside the score (mean of the seeds, `champ` / `flat` / `rand`):
+- Guards: junction F1 0.3123 / 0.3494 / 0.3913, F1@1.0 0.8556 / 0.8693 / 0.8750, lanes found 0.7166 / 0.7373 / 0.7428, duplicates 0.0648 / 0.0339 / 0.0202,
+  vertices per 100 m 17.45 / 16.52 / 15.17.
+- Topo precision 0.734 / 0.782 / 0.803, topo recall 0.678 / 0.705 / 0.715; junction precision 0.212 / 0.249 / 0.302, **junction recall 0.594 / 0.585 / 0.555**
+  (lower); heading error 8.74 / 8.43 / 8.02 deg; false length share 0.052 / 0.049 / 0.045.
+- Scenes better (of 22): against `champ` 21 / 18 (seed 0 / 1), against `flat` 21 / 16. Scene 23 is worse than the champion on both seeds (-0.027 / -0.052).
+- Own-lane reading (D202, 873 frames with a start, champion decode; scratch `temp/_session_scratch_e454/ego_diag455.py`): start found 0.970 / 0.985 / 0.988; recall
+  at 15 m 0.862 / 0.879 / 0.894 and at 30 m 0.806 / 0.834 / 0.853; precision at 15 m 0.864 / 0.882 / 0.914 and at 30 m 0.785 / 0.833 / 0.877; false forks per frame
+  0.322 / 0.245 / 0.149; complete forks (of 174) 0.785 / 0.845 / 0.842; branches found (of 353) 0.830 / 0.871 / 0.862.
+- Node gate of the final B' (150 VAL frames, node existence at 2 m, step 20000; F1 / precision / recall): seed 0 0.817 / 0.933 / 0.932, seed 1 0.816 / 0.933 / 0.935
+  (`flat`: 0.815 / 0.929 / 0.921 and 0.816 / 0.930 / 0.922). The start from random weights was no problem: valid tokens by step 50 (46 / 27 in the largest frame),
+  gate F1 0.846 / 0.794 at step 1000.
+- Wall time and memory (stage 2, 20000 steps, batch 8): seed 1 in one piece 183 min, seed 0 about 191 min in two pieces; 0.55 - 0.57 s/step; peak GPU memory
+  allocated / reserved 7.1 / 9.75 GB: no other training fits beside it. As `flat`, **not cheaper** than the staged chain (E447: 148 - 165 min a seed). The delivered
+  network has `flat`'s tensor names and shapes (273).
+- Inference (the review's reading): 2.3231 M parameters and 94.52 MiB peak, as the champion; the `rand` runs were measured quiet at 21.0 / 20.3 ms median. The
+  champion's own runs were not quiet, so there is no side-by-side time.
+
+Validity:
+- Evaluator, GT signature, engine and frames equal the control's in every run (518b1fbe4116, 5a92e34113f3, 56f4fe59f85ced30, 873), no warnings in the results.
+- From random weights: `train.log` says "no stored network", `e271_from` and `e271_sha256` are null, no `--e271-from` in the argv; the reviewer rebuilt B' from
+  each seed and found all 192 tensors equal to the start file. The run's settings differ from `flat`'s in `b_init`, `e271_from` and `pyr_lr_mult` only.
+- No roll-back, no kill, no skipped step: largest `nll_s` from step 10000 0.138 / 0.159 (kill above 0.5), largest `curve` from step 12000 0.371 / 0.411 (0.8).
+- Resumed: seed 0 once, from step 2500, after "CUDA error: unknown error" at step 2780 (seed 0 draws a new batch order from there).
+- Code: the fast checks named in the Plan passed before the start; **the mutant pass of this change has not run to its end** (as the Plan says).
+
+What this does not show:
+- Which of the two changes (random start, the pyramid's learning rate) carries the gain over `flat`.
+- Not from scratch in the strictest sense: the frozen GaussianCaR features still come from outside, as for every lane network.
+- Trained and scored on the stored GT (D195 / D205: a comparison); to be repeated on the refined GT after E453. The newer evaluator on `main` (D218) was not used.
+- The soft output layers are not measured on `rand`. E468 reads `flat` with them at 0.768 (junction recall 0.479), above `rand` without them (0.756, 0.555).
+
+What follows: `rand` is the candidate, not `flat`. The champion is unchanged.
+
+Champion review of `rand` (D171, `ar-critic`, `review_rand.md`, commit a758f1ee): **doubt**, with nothing found that is a reason to reject.
+- Confirmed by the reviewer's own re-scoring: all `graph.*` numbers; against `flat` +0.0147 [+0.0081, +0.0214].
+- Junction recall is traded for precision (lower in 17 of 22 scenes); the loss is off the own lane, and paths through forks and merges are found more often
+  (the reviewer's diagnostic, not a number of the scorer: 0.719 `champ`, 0.759 `rand`).
+- Pictures: fewer stray and doubled links in intersections; the losses are gaps and a false diagonal on the straight road of scene 23, and one frame (k796, seed 1)
+  with about 35 m of the oncoming lane missing near the car.
+- Why doubt: the decision is the owner's (D215); junction recall; the code is not merged and its mutant pass is open.
+- For an adoption: merge `lane/e467-start` with the full tests onto the new `main`; the anchor there must reproduce the records' numbers; no `--recipe` is needed
+  (the reviewer's read-only check of `champions.base_settings`); `training/architecture.svg` still draws the three-stage chain.
+- As the Design delta says: B''s link, section, map-encoder and assignment heads are not trained (E443's assignment cannot start from this network), and R14's
+  lateral loss has no option in this mode.
+
+Nothing is adopted without the owner's decision.
