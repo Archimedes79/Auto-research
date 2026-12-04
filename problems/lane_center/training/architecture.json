@@ -1,6 +1,6 @@
 {
  "title": "lane_center: the token champion, camera + radar BEV features -> lane-centre graph",
- "subtitle": "Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 2 m and 4 m levels.",
+ "subtitle": "Token champion trained in one run from random weights (E467.rand, D219; the two steps of D167), VAL 873 frames: topo F1 0.7597 / 0.7526 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 2 m and 4 m levels.",
  "root": "..",
  "kinds": {
   "input": {
@@ -118,23 +118,20 @@
   },
   {
    "id": "pyr",
-   "label": "B' pixel stage\npyramid, frozen\n(0.5 / 1 / 2 m maps)",
-   "kind": "frozen",
+   "label": "B' pixel stage\npyramid, trained\n(0.5 / 1 / 2 m maps)",
+   "kind": "learned",
    "col": 2,
    "row": 0,
    "code": [
     "net/model/pyramid.py::PyramidHead",
     "net/model/head.py"
    ],
-   "note": "one encoder-decoder with three taps: 0.5 m lines, 1 m centres + event heats, 2 m road / intersection; features of the node grid; frozen in both stages",
-   "why": "the pixel stage of the lane head B' (E273 stage A, trained before, checkpoint runs/e292_a_s<seed>) is frozen: in stage 2 only its node head trains",
-   "replace_with": "train the pyramid with the token loss in stage 2 as well",
-   "catch": "measured, no gain: E393 (2026-11-25, VAL, seeds 0 / 1, card in tag v1) trained the pyramid with the token loss from the champion; against the same recipe with the pyramid frozen (B''s node loss off in both) topo F1 changed by +0.0012 / -0.0004, both intervals include 0, so it stays frozen; with the node loss kept it gained +0.0016 on seed 0 (below the 0.010 bar; seed 1 invalid)",
+   "note": "one encoder-decoder with three taps: 0.5 m lines, 1 m centres + event heats, 2 m road / intersection; features of the node grid; trained from its seeded init in the champion's one run, by stage 0's pixel loss (weight 1) and, through the tokens, by the head's losses (D219)",
    "sub": "pyramid.py +1"
   },
   {
    "id": "nodes",
-   "label": "B' node head\none node per 2 m cell\n(trained in stage 2)",
+   "label": "B' node head\none node per 2 m cell",
    "kind": "learned",
    "col": 3,
    "row": 0,
@@ -142,7 +139,7 @@
     "net/model/qnodes.py::NodeHead",
     "net/model/qgraph.py::QGraph"
    ],
-   "note": "per cell: existence logit, offset, direction, 8 flag logits, section-start and long-link scores, a 64-d node token; in stage 2 the loss of the token head (D120) and the link curve loss (D182) reach it, and B' keeps its own node loss without its position term"
+   "note": "per cell: existence logit, offset, direction, 8 flag logits, section-start and long-link scores, a 64-d node token; trained from random weights in the champion's one run: the loss of the token head, the link curve loss (D182) and B''s own node loss without its position term reach it"
   },
   {
    "id": "mnms",
@@ -167,7 +164,7 @@
     "net/model/lane_net.py::live_tokens"
    ],
    "note": "the K = 512 cells with the largest existence logit (a stable argsort) become tokens; cells with sigmoid(e) <= 0.05 are padding",
-   "why": "a hard index choice on the existence of B' (the named compute budget of R5): no gradient goes through the choice, the picked tokens carry the gradient to the node head in stage 2",
+   "why": "a hard index choice on the existence of B' (the named compute budget of R5): no gradient goes through the choice, the picked tokens carry the gradient to the node head and the pyramid in training",
    "replace_with": "an attention cheap enough for all 2,500 cells of the node grid, or a sparser pair set that keeps the ground-truth links",
    "catch": "K 384 is faster but loses node coverage (E383: GT node coverage 0.9878 against the written 0.99), so K 512 stays; K sets the time of the head",
    "sub": "lane_tokcache.py +1"
@@ -182,7 +179,7 @@
     "net/model/lane_net.py::LaneNet",
     "net/prep/lane_live_data.py"
    ],
-   "note": "the delivered path and stage 2: B' runs inside the step, the K tokens are made from its live output with the graph kept (token rounded to float16 as the cache stores it, gradient passed straight through)",
+   "note": "the delivered path and the training: B' runs inside the step, the K tokens are made from its live output with the graph kept (token rounded to float16 as the cache stores it, gradient passed straight through)",
    "sub": "lane_net.py +1"
   },
   {
@@ -390,8 +387,8 @@
   },
   {
    "id": "st0",
-   "label": "Stage 0: lane head B'\nE271 -> E273 -> E292\n(off: the stored B')",
-   "kind": "train",
+   "label": "Stage 0: lane head B'\nphase by phase\n(not the champion)",
+   "kind": "alt",
    "col": 2,
    "row": 6,
    "code": [
@@ -403,12 +400,12 @@
     "net/model/soft_lines.py",
     "net/prep/targets.py"
    ],
-   "note": "from random weights, phase by phase with a gate each: the E271 grid head (phase 1), pixel maps, nodes, links, sections, assignment, jointly (E273 phases 2 - 7), then phases 3 4 5 6 9 with the Matrix-NMS layer (E292); the step stage0 with stage0.enabled, else the stored checkpoint runs/e292_a_s<seed> (the B' of the champion)",
+   "note": "the chain of stages that made the champions up to E441.curves, off in the champion's recipe: from random weights, phase by phase with a gate each: the E271 grid head (phase 1), pixel maps, nodes, links, sections, assignment, jointly (E273 phases 2 - 7), then phases 3 4 5 6 9 with the Matrix-NMS layer (E292); the step stage0 with stage0.enabled",
    "sub": "qgraph_train.py +6"
   },
   {
    "id": "cache",
-   "label": "Token cache (stage 1)\nB' run once, tokens\n+ GT labels stored",
+   "label": "Stored token cache\n(the champion reads\nits frame list only)",
    "kind": "frozen",
    "col": 3,
    "row": 6,
@@ -418,30 +415,31 @@
     "net/prep/lane_tok_data.py",
     "net/prep/lane_tok_data.py::sub_table"
    ],
-   "note": "derived data, not in git: the K = 512 tokens of the frozen B' on every TRAIN and VAL frame with the labels of every token (assignment to the GT nodes, contracted link targets); the loader batches it. The stored cache of runs/e292_a_s<seed>, or (the step tokens, tokens.enabled) the run's own in <run>/tokens"
+   "note": "derived data, not in git: the K = 512 tokens of a stored B' on every TRAIN and VAL frame with their labels. The champion's one run reads only its frame list (frames.json of runs/e292_a_s<seed>'s cache, the order of the frames): no tokens, no weights. Stage 1 of the chain of stages trains on it"
   },
   {
    "id": "st1",
-   "label": "Stage 1: token head\non the cache\n12000 steps",
-   "kind": "train",
+   "label": "Stage 1: token head\non the cache\n(not the champion)",
+   "kind": "alt",
    "col": 5,
    "row": 6,
    "code": [
     "training/train/jtoken_train.py"
    ],
-   "note": "batch 8, lr 1e-3 (5 % warm-up, cosine), AdamW, none weight 0.25; no gradient reaches B' (cached)"
+   "note": "part of the chain of stages, off in the champion's recipe: batch 8, lr 1e-3, none weight 0.25; no gradient reaches B' (cached)"
   },
   {
    "id": "st2",
-   "label": "Stage 2 (S4): head +\nB' node head together\n3000 steps, lr 1e-4",
+   "label": "One run: pyramid +\nnode head + head from\nrandom, 20000 steps",
    "kind": "train",
    "col": 6,
    "row": 6,
    "code": [
     "training/train/jlive_train.py",
-    "net/loss/loss_qgraph.py::node_loss"
+    "net/loss/loss_qgraph.py::node_loss",
+    "net/loss/loss_qgraph.py::pixel_loss"
    ],
-   "note": "B' runs in the step (live tokens), its node head trains on the token loss, its own node loss without the position term and the link curve loss on the GT lane centre (net/loss/curves.py, weight 1, no node position target; D182, E441.curves); no past block, no map block"
+   "note": "the champion's whole training (stage2.b_init random, D219): B' (pyramid + node head) and the token head start from their seeded inits and train together, batch 8, lr 1e-3 (5 % warm-up, cosine); the token loss, the link curve loss on the GT lane centre (no node position target, D182), B''s node loss without its position term and stage 0's pixel loss; B''s link, section, map-encoder and assignment heads are not trained; no stored network enters the weights"
   },
   {
    "id": "trainer",
@@ -461,15 +459,17 @@
   },
   {
    "id": "loss",
-   "label": "Token loss (likelihood with the none slot, type CE, handle scales) + link curve loss on the lane centre",
+   "label": "Token loss (likelihood with the none slot, type CE, handles) + link curve loss + node and pixel loss of B'",
    "kind": "train",
    "col": 5,
    "row": 7,
    "code": [
     "net/loss/loss_jtoken.py::jtoken_loss",
-    "net/loss/curves.py::curve_loss"
+    "net/loss/curves.py::curve_loss",
+    "net/loss/loss_qgraph.py::node_loss",
+    "net/loss/loss_qgraph.py::pixel_loss"
    ],
-   "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25 in the champion; matching inside the loss only (D55). Stage 2 adds the curve loss (D182): per token the 3 most probable links as the read-out's curve, its distance across the GT lane centre + 0.5 (1 - cos)",
+   "note": "per class and per source the negative log of the summed probability of the GT successors (the none slot when there is none); the none target and class weighted 0.25; matching inside the loss only (D55). The champion's run adds the curve loss (D182): per token the 3 most probable links as the read-out's curve, its distance across the GT lane centre + 0.5 (1 - cos); and B''s node loss (no position term) and pixel loss (weight 1)",
    "w": 2,
    "hpx": 52,
    "sub": "jtoken.py::jtoken_loss"
@@ -489,7 +489,7 @@
   },
   {
    "id": "ref_b",
-   "label": "B's link, section and assignment stages (E273 C - E): trained in B, not run on the token path",
+   "label": "B's link, section and assignment heads: not trained in the champion's run",
    "kind": "alt",
    "col": 0,
    "row": 9,
@@ -500,7 +500,7 @@
     "net/model/qassign.py",
     "net/prep/map_sim.py"
    ],
-   "note": "the lane head B is trained with these stages (phases 4 - 6); the token head replaces them; the map side simulates lane-level maps with errors",
+   "note": "trained only by the chain of stages (E273 C - E, phases 4 - 6), which is off; in the champion's one run they stay at their init; the token head does the links; the map side simulates lane-level maps with errors",
    "w": 2,
    "hpx": 52,
    "sub": "qlinks.py +3"
@@ -758,9 +758,19 @@
    "label": "tokens + labels"
   },
   {
-   "from": "st1",
+   "from": "cache",
    "to": "st2",
-   "label": "head weights"
+   "label": "frame order",
+   "via": [
+    [
+     3.0,
+     5.55
+    ],
+    [
+     6.0,
+     5.55
+    ]
+   ]
   },
   {
    "from": "loss",
@@ -773,7 +783,7 @@
   {
    "from": "st2",
    "to": "embed",
-   "label": "trains head + node head",
+   "label": "trains pyramid, node head, head",
    "dashed": true
   },
   {
@@ -827,7 +837,7 @@
  ],
  "groups": [
   {
-   "label": "B' = frozen lane head B + soft Matrix-NMS layer (E273, E292): stage 2 trains its node head",
+   "label": "B' = lane head (pyramid + node head) + soft Matrix-NMS layer: trained from random weights in the champion's one run",
    "nodes": [
     "pyr",
     "nodes",
@@ -835,7 +845,7 @@
    ]
   },
   {
-   "label": "token head JTokenHead, 0.127 M parameters (stage 1, then stage 2)",
+   "label": "token head JTokenHead, 0.127 M parameters (trained in the same run)",
    "nodes": [
     "gate",
     "embed",
@@ -861,7 +871,7 @@
    ]
   },
   {
-   "label": "training: stage 0 (B'), stage 1 (head on the cache), stage 2 (head + node head together)",
+   "label": "training: the champion's one run from random weights; stage 0, token cache and stage 1 = the chain of stages, kept in the code",
    "nodes": [
     "gt",
     "data",

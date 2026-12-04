@@ -3,8 +3,8 @@
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
 <rect width="1448" height="1168" fill="#ffffff"/>
 <text x="24" y="30" font-size="19" font-weight="700" fill="#0f172a">lane_center: the token champion, camera + radar BEV features -&gt; lane-centre graph</text>
-<text x="24" y="50" font-size="12" fill="#475569">Token champion (D113 - D120, the two steps of D167, the link curve loss of D182), VAL 873 frames: topo F1 0.7022 / 0.7072 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid&#x27;s 2 m and 4 m levels.</text>
-<text x="24" y="67" font-size="12" font-weight="600" fill="#b91c1c">main path (bold): 16 stages = 6 learned, 3 fixed-differentiable, 2 frozen, 5 rule steps</text>
+<text x="24" y="50" font-size="12" fill="#475569">Token champion trained in one run from random weights (E467.rand, D219; the two steps of D167), VAL 873 frames: topo F1 0.7597 / 0.7526 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid&#x27;s 2 m and 4 m levels.</text>
+<text x="24" y="67" font-size="12" font-weight="600" fill="#b91c1c">main path (bold): 16 stages = 7 learned, 3 fixed-differentiable, 1 frozen, 5 rule steps</text>
 <rect x="432.0" y="73.0" width="584.0" height="98.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
 <rect x="832.0" y="178.0" width="584.0" height="293.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
 <rect x="632.0" y="273.0" width="184.0" height="198.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
@@ -42,7 +42,7 @@
 <path d="M404.0,728.0 C424.0,728.0 424.0,728.0 444.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
 <path d="M604.0,728.0 C624.0,728.0 624.0,728.0 644.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
 <path d="M804.0,728.0 C924.0,728.0 924.0,728.0 1044.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
-<path d="M1204.0,728.0 C1224.0,728.0 1224.0,728.0 1244.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M724.0,697.0 L632.4,638.4 Q624.0,633.0 634.0,633.0 L1214.0,633.0 Q1224.0,633.0 1232.4,638.4 L1324.0,697.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
 <path d="M1124.0,802.0 C1124.0,780.5 1124.0,780.5 1124.0,759.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
 <path d="M1324.0,802.0 C1324.0,780.5 1324.0,780.5 1324.0,759.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
 <path d="M1324.0,697.0 C1324.0,528.0 1324.0,528.0 1324.0,359.0" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
@@ -79,17 +79,16 @@
 <text x="324.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">cached</text>
 <text x="324.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">gcar_features.py +1</text>
 </g>
-<g><title>pyr: net/model/pyramid.py::PyramidHead; net/model/head.py</title><rect x="444" y="97.0" width="160" height="62" rx="7" fill="#e5e7eb" stroke="#6b7280" stroke-width="2.2"/>
+<g><title>pyr: net/model/pyramid.py::PyramidHead; net/model/head.py</title><rect x="444" y="97.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
 <text x="524.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27; pixel stage</text>
-<text x="524.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">pyramid, frozen</text>
+<text x="524.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">pyramid, trained</text>
 <text x="524.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(0.5 / 1 / 2 m maps)</text>
 <text x="524.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">pyramid.py +1</text>
 </g>
 <g><title>nodes: net/model/qnodes.py::NodeHead; net/model/qgraph.py::QGraph</title><rect x="644" y="97.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
-<text x="724.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27; node head</text>
-<text x="724.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">one node per 2 m cell</text>
-<text x="724.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(trained in stage 2)</text>
-<text x="724.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qnodes.py::NodeHead +1</text>
+<text x="724.0" y="118.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27; node head</text>
+<text x="724.0" y="133.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">one node per 2 m cell</text>
+<text x="724.0" y="147.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qnodes.py::NodeHead +1</text>
 </g>
 <g><title>mnms: net/model/qmnms.py::matrix_nms_logit</title><rect x="844" y="97.0" width="160" height="62" rx="7" fill="#ccfbf1" stroke="#0d9488" stroke-width="2.2"/>
 <text x="924.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Soft Matrix-NMS</text>
@@ -190,39 +189,40 @@
 <text x="324.0" y="733.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">splits and GT targets</text>
 <text x="324.0" y="747.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_gt_data.py +7</text>
 </g>
-<g><title>st0: training/train/qgraph_train.py; training/train/qgates.py; net/prep/grid_data.py; net/loss/loss_qgraph.py::qgraph_loss; net/loss/losses.py; net/model/soft_lines.py; net/prep/targets.py</title><rect x="444" y="697.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<g><title>st0: training/train/qgraph_train.py; training/train/qgates.py; net/prep/grid_data.py; net/loss/loss_qgraph.py::qgraph_loss; net/loss/losses.py; net/model/soft_lines.py; net/prep/targets.py</title><rect x="444" y="697.0" width="160" height="62" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
 <text x="524.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Stage 0: lane head B&#x27;</text>
-<text x="524.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">E271 -&gt; E273 -&gt; E292</text>
-<text x="524.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(off: the stored B&#x27;)</text>
+<text x="524.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">phase by phase</text>
+<text x="524.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(not the champion)</text>
 <text x="524.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qgraph_train.py +6</text>
 </g>
 <g><title>cache: net/prep/lane_tokcache.py; net/prep/lane_ptok_data.py; net/prep/lane_tok_data.py; net/prep/lane_tok_data.py::sub_table</title><rect x="644" y="697.0" width="160" height="62" rx="7" fill="#e5e7eb" stroke="#6b7280" stroke-width="1.4"/>
-<text x="724.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Token cache (stage 1)</text>
-<text x="724.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27; run once, tokens</text>
-<text x="724.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">+ GT labels stored</text>
+<text x="724.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Stored token cache</text>
+<text x="724.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(the champion reads</text>
+<text x="724.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">its frame list only)</text>
 <text x="724.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_tokcache.py +3</text>
 </g>
-<g><title>st1: training/train/jtoken_train.py</title><rect x="1044" y="697.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<g><title>st1: training/train/jtoken_train.py</title><rect x="1044" y="697.0" width="160" height="62" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
 <text x="1124.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Stage 1: token head</text>
 <text x="1124.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">on the cache</text>
-<text x="1124.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">12000 steps</text>
+<text x="1124.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(not the champion)</text>
 <text x="1124.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken_train.py</text>
 </g>
-<g><title>st2: training/train/jlive_train.py; net/loss/loss_qgraph.py::node_loss</title><rect x="1244" y="697.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
-<text x="1324.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Stage 2 (S4): head +</text>
-<text x="1324.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27; node head together</text>
-<text x="1324.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">3000 steps, lr 1e-4</text>
-<text x="1324.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jlive_train.py +1</text>
+<g><title>st2: training/train/jlive_train.py; net/loss/loss_qgraph.py::node_loss; net/loss/loss_qgraph.py::pixel_loss</title><rect x="1244" y="697.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="1324.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">One run: pyramid +</text>
+<text x="1324.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">node head + head from</text>
+<text x="1324.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">random, 20000 steps</text>
+<text x="1324.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jlive_train.py +2</text>
 </g>
 <g><title>trainer: training/trainer.py; ../../autoresearch/trainkit/control.py; ../../autoresearch/trainkit/probe.py; training/train/lane_train.py</title><rect x="44" y="803.0" width="360" height="50" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
 <text x="224.0" y="818.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Shared trainer: checkpoint, resume, status.json,</text>
 <text x="224.0" y="833.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">probe; the stages from a run&#x27;s config</text>
 <text x="224.0" y="847.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">trainer.py +3</text>
 </g>
-<g><title>loss: net/loss/loss_jtoken.py::jtoken_loss; net/loss/curves.py::curve_loss</title><rect x="1044" y="802.0" width="360" height="52" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
-<text x="1224.0" y="818.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Token loss (likelihood with the none slot, type CE,</text>
-<text x="1224.0" y="833.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">handle scales) + link curve loss on the lane centre</text>
-<text x="1224.0" y="847.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::jtoken_loss</text>
+<g><title>loss: net/loss/loss_jtoken.py::jtoken_loss; net/loss/curves.py::curve_loss; net/loss/loss_qgraph.py::node_loss; net/loss/loss_qgraph.py::pixel_loss</title><rect x="1044" y="802.0" width="360" height="52" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="1224.0" y="811.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Token loss (likelihood with the none slot, type CE,</text>
+<text x="1224.0" y="826.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">handles) + link curve loss + node and pixel loss of</text>
+<text x="1224.0" y="841.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27;</text>
+<text x="1224.0" y="855.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::jtoken_loss</text>
 </g>
 <g><title>ref_j: net/prep/qends.py</title><rect x="444" y="1002.0" width="360" height="52" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
 <text x="624.0" y="1018.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">The ends of the junction GT of E284</text>
@@ -230,8 +230,8 @@
 <text x="624.0" y="1047.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qends.py</text>
 </g>
 <g><title>ref_b: net/model/qlinks.py; net/model/sections.py; net/loss/loss_sections.py; net/model/qassign.py; net/prep/map_sim.py</title><rect x="44" y="1002.0" width="360" height="52" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
-<text x="224.0" y="1018.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27;s link, section and assignment stages (E273 C -</text>
-<text x="224.0" y="1033.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">E): trained in B, not run on the token path</text>
+<text x="224.0" y="1018.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27;s link, section and assignment heads: not trained</text>
+<text x="224.0" y="1033.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">in the champion&#x27;s run</text>
 <text x="224.0" y="1047.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qlinks.py +3</text>
 </g>
 <g><title>road: net/model/road.py::RoadHead</title><rect x="444" y="197.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
@@ -287,11 +287,11 @@
 <text x="924.0" y="933.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">alone, pyramid frozen</text>
 <text x="924.0" y="947.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">ctx_pretrain.py</text>
 </g>
-<text x="442.0" y="88.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">B&#x27; = frozen lane head B + soft Matrix-NMS layer (E273, E292): stage 2 trains its node head</text>
-<text x="842.0" y="193.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">token head JTokenHead, 0.127 M parameters (stage 1, then stage 2)</text>
+<text x="442.0" y="88.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">B&#x27; = lane head (pyramid + node head) + soft Matrix-NMS layer: trained from random weights in the champion&#x27;s one run</text>
+<text x="842.0" y="193.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">token head JTokenHead, 0.127 M parameters (trained in the same run)</text>
 <text x="642.0" y="288.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">read-out: named hard steps on the output</text>
 <text x="42.0" y="488.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">evaluation</text>
-<text x="42.0" y="688.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">training: stage 0 (B&#x27;), stage 1 (head on the cache), stage 2 (head + node head together)</text>
+<text x="42.0" y="688.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">training: the champion&#x27;s one run from random weights; stage 0, token cache and stage 1 = the chain of stages, kept in the code</text>
 <text x="42.0" y="993.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">reference systems and stages that were measured and not adopted (kept, not developed)</text>
 <text x="42.0" y="188.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">road output (D199): off in the base config</text>
 <text x="442.0" y="888.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">4 m context and road tokens (D200, E458): off in the base config</text>
@@ -301,6 +301,7 @@
 <text x="924.0" y="423.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">p_none</text>
 <text x="624.0" y="523.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">ms</text>
 <text x="924.0" y="723.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">tokens + labels</text>
+<text x="930.0" y="636.0" font-size="10" text-anchor="start" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">frame order</text>
 <text x="724.0" y="523.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">trains road head</text>
 <text x="530.0" y="531.0" font-size="10" text-anchor="start" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">4 m level</text>
 <text x="924.0" y="623.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">road tokens (cross-attention)</text>
