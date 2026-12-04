@@ -16,6 +16,11 @@ its metrics: `PROBLEM.md`; the modules and the rules they obey: `DESIGN.md`; the
 | `data/splits.json` | the splits by row: TRAIN, VAL and TEST (the holdout) |
 | `experiments/` | one folder per experiment |
 
+**Proposal 2 (card E469, off in the base config).** Settings of the one run of E457 (`stage2`): `node_d`, `head_d`, `head_ffn` (widths of B''s node head and token, and of the
+token head), `ctx_append` (the pyramid's 4 m and 8 m maps at every token, `net/model/pyramid.py` `context_at`), `xrounds` / `xloss` / `move` (exchange rounds along an early read of the
+connections that also move the nodes, `net/model/jtoken.py` `Round`), `curve_own` (a labelled link's curve against the GT path between its own nodes, `net/prep/own_paths.py`), and the
+detached link assignment (`assign_map`, `assign_level` link, `assign_detach`). Tests: `test_jtoken exchange curve`, `test_lane_net` (`_t_own_paths`, `_t_proposal2`), `test_jlive_train`, `test_lane_train`.
+
 **Road output (D199, off in the base config).** The network can put out a road-level graph per direction of travel beside the lanes, from the pyramid's
 2 m and 4 m levels (`DESIGN.md` R16; `net/model/road.py`). It is trained on a lane network that stays as it is, its ground truth the GT tool's road level
 (`python -m GtGenerator generate-road --rig lane_center`): a card sets `road.enabled` 1, and the road head is trained after stage 2 on the run's own

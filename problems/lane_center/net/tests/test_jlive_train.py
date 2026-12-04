@@ -10,6 +10,8 @@ the logged numbers, the frames, model.pt read back, the export check); every kil
 The options of E456 (`e456`, all off by default): the random head, the optimiser's groups, the curve ramp, the card's arm and its resume, and the default path against RECORDED numbers (W3).
 The options of E457 (`e457`, all off by default; a toy E271 head and B' of the toy's width): the CLI's refusals, B' at the start (the E271 pyramid, the seeded rest), the loss of one seeded batch = the sum of the parts' losses (the stages' own functions), the ramp, the shield
 (exactly 0 on the pyramid from the head's loss), the first-step checks that wait for a valid token, the kill rules, the gate, a run through `train` with its start file, model.pt accepted by the evaluation's `check_b`, the recipe and the resume; `real_check`: the live loader's pixel targets = QData's.
+The options of E469 (`e469`, on top of E457 and all off by default): the CLI's refusals, the loss of one step as the sum of its parts (the early reads, the curve on the moved positions against the own paths, the link assignment there), a run through `train` in
+which every new tensor moves, its model.pt rebuilt, and the resume of the same recipe.
 A mutant = one textual change of jlive_train.py; the mutated copy is loaded in place of the file (`one <path>`); KILLED = the child failed with an AssertionError or a `Kill` (its last line is printed). An unmutated copy runs
 in a child beside the first mutants and must pass: else the launcher, not a mutant, would make the child fail (the mutants not started yet are then cancelled).
 """
@@ -112,9 +114,9 @@ MUTANTS = [
     ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
     ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]\n", "        self.heads = list(joint.head.parameters())\n"),
     ("--assign-detach without --assign-map is accepted (D184)", "    assert a.assign_map or not a.assign_detach,", "    assert True,"),
-    ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"], tk[\"dirv\"], b[\"lines\"])", "LCV.curve_loss(out, tk[\"pos\"].detach(), tk[\"dirv\"], b[\"lines\"])"),
+    ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, pos_end, tk[\"dirv\"], b[\"lines\"],", "LCV.curve_loss(out, pos_end.detach(), tk[\"dirv\"], b[\"lines\"],"),
     ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no_b, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no_b, b[\"targets\"]) if node_pos else"),
-    ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
+    ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork, wire_w=xloss)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"], wire_w=xloss)"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
     ("the delivered step is lost in the model", "kept = dict(args, token_nms=args[\"deliver_nms\"]) if args.get(\"deliver_nms\") else args", "kept = args"),
@@ -151,7 +153,7 @@ MUTANTS = [
     ("--pixel-weight / --token-ramp / --pyr-shield without --b-init are accepted (E457)", "    assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield),", "    assert True,"),
     ("--b-init with a head of stage 1 is accepted (E457)", "    assert not a.b_init or (a.head_init == \"random\" and", "    assert not a.b_init or (True and"),
     ("the E271 pyramid is not loaded (E457)", "n_e271, want = b.pyr.load_e271(p), len(", "n_e271, want = len(LN.load_checkpoint(p)[\"state\"]) - 2, len("),
-    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(B_ARGS)", "        b_args, b = dict(B_ARGS)"),
+    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(one_b)", "        b_args, b = dict(one_b)"),
     ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
     ("the start file holds a part of the start state (E457)", "torch.save(dict(b_state=start, b_args=b_args,", "torch.save(dict(b_state={k: v for k, v in start.items() if not k.startswith(\"pyr.\")}, b_args=b_args,"),
     ("a start file of another start state is accepted at a resume (E457)", "        assert list(held) == list(start) and all(", "        assert True or list(held) == list(start) and all("),
@@ -191,6 +193,16 @@ MUTANTS = [
     ("the gate of a random start gets no NO_REF (E467)", "if args.get(\"e271_from\") else QGt.NO_REF", "if args.get(\"e271_from\") else None"),
     ("--b-init random with an E271 file is accepted (E467)", "    assert (a.b_init == \"e271\") == (a.e271_from is not None),", "    assert True,"),
     ("--curve-ramp with --token-ramp is accepted (E457)", "    assert not (a.b_init and a.curve_ramp and a.token_ramp),", "    assert True,"),
+    ("the recipe lacks the E469 keys", "          \"node_d\", \"head_d\", \"head_ffn\", \"ctx_append\", \"xrounds\", \"xloss\", \"move\", \"curve_own\",\n", ""),
+    ("B' is not built wider (E469)", "one_b = dict(B_ARGS, node_d=args[\"node_d\"]) if args.get(\"node_d\") else B_ARGS", "one_b = B_ARGS"),
+    ("the early reads are not in the loss (E469)", "fork=fork, wire_w=xloss)", "fork=fork)"),
+    ("the curve loss and the link assignment read the input positions of a moving head (E469)", "pos_end = out[\"pos\"] if move else tk[\"pos\"]", "pos_end = tk[\"pos\"]"),
+    ("the curve loss gets no own paths (E469)", "**({\"own\": lb[\"own\"]} if curve_own else {})", "**{}"),
+    ("the own paths are not asked of the loader (E469)", "**({\"own\": True} if a.curve_own else {}), ", ""),
+    ("--node-d / --ctx-append without --b-init are accepted (E469)", "    assert a.b_init or not (a.node_d or a.ctx_append),", "    assert True,"),
+    ("the head's settings with a head run are accepted (E469)", "    assert a.head_init == \"random\" or not (a.head_d or a.head_ffn or a.xrounds),", "    assert True,"),
+    ("--b-init takes a map assignment that shapes the geometry (E469)", "    assert not (a.b_init and a.assign_map) or (", "    assert True or ("),
+    ("--move with a token assignment is accepted (E469)", "    assert not (a.move and a.assign_map) or a.assign_level == \"link\",", "    assert True,"),
 ]
 
 
@@ -720,7 +732,8 @@ def runs(T, w, tmp):
               ctx=lambda v: "attn", ctx_rounds=lambda v: v + 1, road_weight=lambda v: (v or 0.0) + 1.0, ctx_lr_mult=lambda v: (v or 1.0) * 2, ctx_init=lambda v: "ci",
               ctx_init_sha256=lambda v: "0" * 64, road_signature=lambda v: "other-r9",                       # D200: the sketch's context
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
-              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5)       # E457
+              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,       # E457
+              node_d=lambda v: 128, head_d=lambda v: 128, head_ffn=lambda v: 256, ctx_append=lambda v: [4, 8], xrounds=lambda v: v + 1, xloss=lambda v: v + 0.5, move=lambda v: 1 - v, curve_own=lambda v: 1 - v)      # E469
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -1614,6 +1627,116 @@ def e457_run(T, w, tmp, e271):
         QGt.gate = real_gate
 
 
+E469 = ["--node-d", "32", "--head-d", "32", "--head-ffn", "48", "--ctx-append", "4,8", "--xrounds", "2", "--xloss", "0.5", "--move", "1", "--curve-weight", "1.0", "--curve-own", "1", "--node-pos", "none",
+        "--assign-map", "1", "--assign-level", "link", "--assign-detach", "1", "--pixel-weight", "1.0"]          # the card's arm p2 in miniature, on top of `one_cli`
+
+
+def e469_batch(T, tmp, w, argv):
+    """two frames for the one-run network of `argv` as it starts: GT tables of a linked pair on its own tokens (so that the label step has pairs), with centre lines, pixel targets, a map and the table's GT paths"""
+    import numpy as np
+    import torch
+    from lane_center.net.model import jtok as JT
+    from lane_center.net.prep import map_sim as MS
+    from lane_center.net.prep import map_store as MST
+    from lane_center.net.prep import own_paths as OP
+    from lane_center.net.prep import qtargets as QT
+    joint = T.build(T.resolve(T.parse_args(argv), tmp), tmp)[0]
+    plant_tokens(joint)
+    xs = [it["x"] for it in w["items"][2:]]
+    with torch.no_grad():
+        tk = joint.eval().tokens(torch.stack(xs))[1]
+    allowed = JT.pair_geometry(tk["pos"], tk["dirv"], tk["valid"])[1]
+    items = []
+    for f, x in enumerate(xs):
+        chord = (tk["pos"][f][None] - tk["pos"][f][:, None]).norm(dim=-1)
+        i, j = [int(v) for v in (allowed[f] & (chord > 1.0) & (chord < 8.0)).nonzero()[0]]
+        p = tk["pos"][f][[i, j]].double().numpy()
+        table = TLN.toy_table(p, [(0, 1)], [False])
+        table["dirv"] = tk["dirv"][f][[i, j]].double().numpy()
+        d = (p[1] - p[0]) / np.linalg.norm(p[1] - p[0])
+        mid = 0.5 * (p[0] + p[1])                                                                           # two pieces with a relation (one piece alone gives the map encoder's relation biases no gradient)
+        g = dict(pieces=[QT._piece("A", np.linspace(p[0], mid, 5), succ=["B"]), QT._piece("B", np.linspace(mid, p[1], 5), pred=["A"])], events=[], sample=f"f{f}")
+        items.append(dict(MST.map_item(g, MS.make_map(g, "exact")), x=x, token=f"f{f}", row=f, table=table, g05=np.linspace(p[0], p[1], 40).astype(np.float32), t05=np.tile(d, (40, 1)).astype(np.float32),
+                          pix=toy_pixels(3 + f, 20 + 10 * f), own=OP.paths_of_table(TLN.toy_nt(p, [(0, 1)]))))
+    return LLD.collate(items)
+
+
+def e469(T, w, tmp):
+    """E469 on top of the one run of E457 (a toy E271 head, B' of the toy's width): the refusals, the step's loss as the sum of its parts, a run through `train`, its model.pt"""
+    import copy
+    import torch
+    from lane_center.net.loss import curves as LCV
+    from lane_center.net.loss import loss_jtoken as LJK
+    from lane_center.evaluation import lane_dump as DU
+    from lane_center.net.model import head as GH
+    from lane_center.training.train import qgates as QGt
+    torch.manual_seed(5)
+    e271 = os.path.join(tmp, "e271_9", "model.pt")
+    os.makedirs(os.path.dirname(e271))
+    torch.save(dict(state=GH.GridHead(width=16).state_dict(), args=dict(width=16)), e271)
+    real, real_gate = T.B_ARGS, QGt.gate
+    T.B_ARGS = dict(width=16, soft_nms=SOFT)
+    QGt.gate = lambda *a, **k: dict(node_f1=0.5, node_prec_2m=0.6, node_rec_2m=0.7, **{"pass": True})
+    try:
+        one = lambda name, steps, extra=(): one_cli(e271, name, steps, E469 + list(extra))  # noqa: E731
+        # the refusals (every setting's own, with the card's arm accepted)
+        a = T.parse_args(one("x", 2))
+        assert (a.node_d, a.head_d, a.head_ffn, a.ctx_append, a.xrounds, a.xloss, a.move, a.curve_own) == (32, 32, 48, [4, 8], 2, 0.5, 1, 1), vars(a)
+        refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--node-d", "32"])), "need --b-init")
+        refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--ctx-append", "4,8"])), "need --b-init")
+        for opt in (["--head-d", "32"], ["--head-ffn", "48"], ["--xrounds", "2"]):
+            refuses(lambda: T.parse_args(cli(w, "x", 1, extra=opt)), "need --head-init random")
+        refuses(lambda: T.parse_args(one("x", 2, ["--assign-detach", "0"])), "--assign-level link --assign-detach 1 only")
+        refuses(lambda: T.parse_args(one("x", 2, ["--assign-level", "node"])), "--assign-level link --assign-detach 1 only")
+        refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--head-run", "h", "--assign-map", "1", "--curve-own", "1"])), "needs --curve-weight")
+        plain = ["--name", "x", "--head-init", "random", "--none-weight", "0.25", "--train-nodes", "1"]
+        refuses(lambda: T.parse_args(plain + ["--xrounds", "1", "--move", "1", "--assign-map", "1"]), "--move 1 with --assign-map 1 needs --assign-level link")
+        refuses(lambda: T.parse_args(plain + ["--move", "1"]), "need --xrounds")
+        # one step by hand: the head's loss with the early reads, B''s node and pixel loss, the curve loss on the MOVED positions against the own paths, the link assignment there
+        cb = e469_batch(T, tmp, w, one("l", 1))
+        joint, lf, hook, run, args = direct_one(T, tmp, one("l", 1))                                # --steps 1: step 1 is a logged step
+        with torch.no_grad():
+            for rd in joint.head.rounds:
+                rd.shift[-1].bias.fill_(1.0)                                                        # the zero-initialised shift moved: the nodes move by 2 x 0.38 m
+        ref = copy.deepcopy(joint)
+        Pr = ref.pyramid(cb["x"])
+        no, tk = ref.tokens(cb["x"], P=Pr)
+        out = ref.head(LN.head_batch(tk, cb["maps"]))
+        lbatch = ref.labelled(tk, cb["table"], cb["token"], cb["row"], gate=False, own=cb["own"])
+        assert sum(len(o["pairs"]) for o in lbatch["own"]) > 0 and float((out["pos"] - tk["pos"])[tk["valid"]].norm(dim=-1).max()) > 0.5, "the toy has labelled pairs and the nodes move"
+        lh = LJK.jtoken_loss(out, lbatch, none_weight=0.25, wire_w=0.5)[0]
+        lb, lpx = LQG.node_loss(no, cb["targets"], pos="none")[0], LQG.pixel_loss(Pr, cb["pixels"])[0]
+        lc, ic = LCV.curve_loss(out, out["pos"], tk["dirv"], cb["lines"], own=lbatch["own"])
+        la = T.link_assign(out["assign"], out, out["pos"], cb["amap"])[0]
+        want = lh + lb + lpx + lc + la
+        loss, info = lf(joint, cb)
+        assert abs(float(loss) - float(want)) <= 1e-5 * abs(float(want)), f"the loss {float(loss)} is not the sum of its parts {float(want)}: head {float(lh)}, node {float(lb)}, pixel {float(lpx)}, curve {float(lc)}, map {float(la)}"
+        assert info["curve_own"] == ic["curve_own"] > 0 and {"nll1_s", "nll1_l", "nll2_s", "nll2_l", "asg"} <= set(info) and 0.5 < info["move_max"] <= 1.0 + 1e-5, (info.get("curve_own"), info.get("move_max"), sorted(info))
+        # a run through `train`: the loader is asked for the paths and the maps, every new tensor moves, model.pt rebuilds the network, the recipe
+        arm = ["--lr", "0.001", "--output-snap", "map", "--deliver-nms", "dir14"]
+        calls = []
+        spy_groups(T, tmp, one("p2", 4, arm), cb, calls, tokens=True)
+        assert calls[0][1].get("own") is True and calls[0][1].get("maps") == "train" and calls[0][1].get("lines") is True, calls
+        last = [json.loads(x) for x in open(os.path.join(tmp, "p2", "log.jsonl"))][-1]
+        assert all(math.isfinite(last[k]) for k in ("total", "nll1_s", "nll2_s", "curve", "curve_own", "move_mean", "move_max", "asg")), last
+        tx = open(os.path.join(tmp, "p2", "train.log"), encoding="utf-8").read()
+        for text in ("detached (D184)", "widths (E469): B''s node head and node token 32, the token head 32 with feed-forward 48", "the pyramid's 4 m and 8 m maps sampled at every token (112 channels)",
+                     "2 exchange round(s) along the connections (E469): + 0.5 x", "shifts the nodes across their heading by up to 0.5 m", "against the GT path between its two matched nodes"):
+            assert text in tx, (text, tx[:3000])
+        mk = torch.load(os.path.join(tmp, "p2", "model.pt"), weights_only=False)
+        start = T.build(T.resolve(T.parse_args(one("p2", 4, arm)), tmp), tmp)[0].head.state_dict()
+        still = [k for k in start if k != "step" and torch.equal(start[k], mk["state"][k])]
+        assert not still and {k.split(".")[0] for k in start} >= {"rounds", "cnorm", "cproj", "amap_enc", "amap_asg"}, f"head tensors that did not move in 4 steps: {still}"
+        assert mk["b_args"] == dict(width=16, soft_nms=SOFT, node_d=32) and (mk["args"]["ctx_append"], mk["args"]["xrounds"], mk["args"]["move"]) == ([4, 8], 2, 1), (mk["b_args"], mk["args"]["ctx_append"])
+        net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "p2", "model.pt"))[0]
+        assert net.b.nodes.d == 32 and net.head.proj.in_features == 32 and net.head.move and net.head.append_levels == (4, 8) and net.nms is not None
+        DU.check_b(dict(b_source=DU.b_shas(mk["b_state"])), mk, DU.cache_kw(mk["args"]), tmp)             # the evaluation accepts the run (a LaneError refuses it)
+        T.check_start(T.resolve(T.parse_args(one("p2", 4, arm)), tmp), os.path.join(tmp, "p2"))          # the same recipe resumes (every key's refusal: `runs`)
+    finally:
+        T.B_ARGS, QGt.gate = real, real_gate
+    print("E469 through jlive_train: the CLI's refusals; the step's loss = the head's with the early reads + node + pixel + the curve on the moved positions against the own paths + the link assignment there; the run, every new tensor moved, model.pt rebuilt, the resume", flush=True)
+
+
 def selftest(train_path=TRAIN):
     import torch
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "2")))
@@ -1628,6 +1751,7 @@ def selftest(train_path=TRAIN):
         pyr_arms(T, w, tmp)
         e456(T, w, tmp)
         e457(T, w, tmp)
+        e469(T, w, tmp)
     print("jlive_train selftest ok", flush=True)
 
 

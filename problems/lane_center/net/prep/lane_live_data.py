@@ -11,6 +11,8 @@ The batch: the token inputs of the head (`head_inputs`: tok, pos, dirv, e, e_raw
 (ytype, y, ylong, yscale, gt_out, tokens_np, label) are constants made from the DETACHED tokens on the host (`label_frame` + `densify`; ylong on the TOKEN chord), plus
 `lab` (the per-frame label dicts: counts) and `label_s` (seconds of the CPU loop). The pair gate only feeds the statistics `ypair_gate` / `n_reach`; it is computed by
 the caller (the preprocessing does not import the model). A frame with more target pairs than `lane_tokcache.PMAX` raises `LabelOverflow`.
+`LiveData(own=True)` (E469, the curve loss's own paths): each item also carries the GT paths of its node table's links (`own_paths.frame_paths`), `collate` adds `own`, and the label step
+(`live_batch(own=...)`) adds `own`: per frame the path of every labelled pair (`own_paths.pair_paths`).
 `LiveData(rcells=True)` (D200, the road-token loss): each item also carries the cell graph of its frame's road-level GT (`road_cells.cells_of_token`), `collate` adds `rcells`.
 `LiveData(maps='train')` (D172, the stage-2 option --assign-map): each item also carries a random map of its lane GT and what the assignment labels need
 (`map_store.map_item`); `collate` adds maps (the head's map tensors), map_ids and amap (the labels' data).
@@ -28,6 +30,7 @@ from lane_center.training import bflc_paths as BP
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.prep import map_store as MST
+from lane_center.net.prep import own_paths as OP
 from lane_center.net.prep import qtargets as QT
 from lane_center.net.prep import road_cells as RC
 
@@ -71,7 +74,7 @@ class LiveData(torch.utils.data.Dataset):
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
-    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, pixels=False):
+    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, pixels=False, own=False):
         injected = td is not None
         if not injected:
             from lane_center.net.prep import lane_tok_data as LT
@@ -79,7 +82,9 @@ class LiveData(torch.utils.data.Dataset):
         assert maps in (None, "train") and (maps is None or tables), f"maps {maps!r}: None, or 'train' (a random map of the lane GT per item, with the GT tables)"
         assert not lines or tables, "lines (the GT centre lines of the curve loss) come with the GT tables"
         assert not pixels or tables, "pixels (the pixel-stage targets of the lane GT) come with the GT tables"
+        assert not own or tables, "own (the GT paths of the labelled pairs) comes with the GT tables"
         self.td, self.split, self.seed, self.tables, self.maps, self.lines, self.rcells, self.pixels = td, split, int(seed), tables, maps, lines, bool(rcells), bool(pixels)
+        self.own = bool(own)
         self.rows, self.tokens = td.rows, td.tokens
         check_rows(split, self.rows)                                        # the TEST guard: VAL = data/splits.json['val'] exactly
         if cache_dir or not injected:
@@ -93,7 +98,7 @@ class LiveData(torch.utils.data.Dataset):
         out = dict(x=o["x"], token=o["token"], row=o["row"])
         if self.tables:
             out["table"] = {k: v for k, v in o.items() if k not in out}
-        if self.maps == "train" or self.lines or self.pixels:
+        if self.maps == "train" or self.lines or self.pixels or self.own:
             import GtGenerator
             g = GtGenerator.load_lane(o["token"])
             if self.pixels:                                                 # E457: the pixel-stage targets, as `QData` makes them (stage 0's pixel loss)
@@ -105,6 +110,8 @@ class LiveData(torch.utils.data.Dataset):
             if self.lines:                                                  # D177: the GT centre lines (points every 0.5 m, travel tangents) of the curve loss
                 from lane_center.net.prep import qraster as QR
                 out["g05"], out["t05"] = QR.centre_points(g, box=50.0)      # the whole window (48 m, the pixel targets' box, would end lines early)
+            if self.own:                                                    # E469: the GT paths of the node table's links
+                out["own"] = OP.frame_paths(g)
         if self.rcells:                                                     # D200: the road-level GT of the frame as a cell graph on the 4 m grid
             out["rcell"] = RC.cells_of_token(o["token"])
         return out
@@ -119,6 +126,8 @@ def collate(b):
         out["amap"] = [{k: o[k] for k in ("piece_map", "lane_pts", "lane_piece")} for o in b]
     if "g05" in b[0]:                                                       # D177: per frame the GT centre points and tangents (host arrays)
         out["lines"] = [(o["g05"], o["t05"]) for o in b]
+    if "own" in b[0]:                                                       # E469: per frame the GT paths of the node table (host arrays)
+        out["own"] = [o["own"] for o in b]
     if "rcell" in b[0]:                                                     # D200: the batched cell graphs (`road_cells.stack`)
         out["rcells"] = RC.stack([o["rcell"] for o in b])
     if "pix" in b[0]:                                                       # E457: the pixel targets, padded as `lane_gt_data.collate`
@@ -127,9 +136,9 @@ def collate(b):
     return out
 
 
-def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, pixels=False):
+def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, pixels=False, own=False):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, pixels=pixels)
+    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, pixels=pixels, own=own)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 
@@ -179,13 +188,14 @@ def successor_groups(tn, table, gt_id, K):
     return bits
 
 
-def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
+def label_batch(tk, tables, token, row, K, allowed=None, groups=False, own=None):
     """the label side of a live batch from the DETACHED tokens `tk` (numpy: `label_frame`, `densify`) and the GT tables of the frames -> (the dict `lane_ptok_data.collate` makes of the items: valid, ytype, y, ylong, yscale, gt_out, token, row, tokens_np, label;
     the label dicts of `lane_tokcache.label_frame`; the seconds of the per-frame CPU loop). `allowed` = the pair gate (B, K, K) bool of the tokens (`lane_net.pair_gate`) or None; it only feeds statistics (`ypair_gate`, `n_reach` of the label
     dicts: y, ylong, yscale, valid, ytype and the rest are the same without it). groups=True adds ygroup (B, K, K) uint8 (`successor_groups`: the targets per GT successor).
+    own = per frame the GT paths of its table (`own_paths.frame_paths`) adds own: per frame the own path of every target pair (`own_paths.pair_paths`).
     A frame over PMAX target pairs raises `LabelOverflow`"""
     tn = host_tokens(tk)
-    items, labs, bits, t0 = [], [], [], time.perf_counter()
+    items, labs, bits, paths, t0 = [], [], [], [], time.perf_counter()
     for b in range(len(tables)):
         try:
             lab = LC.label_frame({k: tn[k][b] for k in ("pos", "dirv", "valid", "e_p")}, tables[b], K=K, allowed=None if allowed is None else allowed[b])
@@ -197,6 +207,10 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
         if groups:                                                              # the groups are a split of the target pairs, or the loss would train another target
             assert np.array_equal(bits[-1] > 0, y > 0), f"frame {token[b]}: the successor groups are not the label step's target pairs"
         tnp = tokens_np(tn, b)
+        if own is not None:                                                     # the paths are of the target pairs, or the curve would follow another way
+            paths.append(OP.pair_paths(own[b], tables[b], {k: tn[k][b] for k in ("pos", "dirv", "valid")}, lab["gt_id"], K))
+            got = paths[-1]["pairs"]
+            assert y[got[:, 0], got[:, 1]].all() and len(got) == int((y > 0).sum()), f"frame {token[b]}: the own paths are not of the label step's target pairs"
         items.append(dict(valid=tn["valid"][b], ytype=lab["gt_type"].astype(np.int64), y=y, ylong=LP.chord_long(y, tnp["pos"]), yscale=ys,
                           gt_out=int(lab["gt_out"]), token=token[b], row=int(row[b]), tokens_np=tnp,
                           label=dict(gt_id=lab["gt_id"], gd=lab["gd"], gt_flags=lab["gt_flags"], gt_aux=lab["gt_aux"])))
@@ -204,6 +218,8 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
     batch = LP.collate(items)
     if groups:
         batch["ygroup"] = torch.from_numpy(np.stack(bits))
+    if own is not None:
+        batch["own"] = paths
     return batch, labs, time.perf_counter() - t0
 
 
@@ -212,9 +228,9 @@ def head_inputs(tk):
     return {k: tk[k] for k in GRAPH_KEYS + ("valid",)}
 
 
-def live_batch(tk, tables, token, row, K, allowed=None, groups=False):
+def live_batch(tk, tables, token, row, K, allowed=None, groups=False, own=None):
     """the batch of `lane_ptok_data` from the live tokens `tk` of a live B': the token inputs with the graph, the labels as constants (module docstring)"""
-    lb, labs, secs = label_batch(tk, tables, token, row, K, allowed, groups)
+    lb, labs, secs = label_batch(tk, tables, token, row, K, allowed, groups, own)
     batch = head_inputs(tk)
     batch.update({k: v.to(tk["pos"].device) if torch.is_tensor(v) else v for k, v in lb.items()})
     return dict(batch, lab=labs, label_s=secs)

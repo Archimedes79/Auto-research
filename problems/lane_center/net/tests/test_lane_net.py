@@ -820,6 +820,113 @@ def _t_amap():
           "head, the wiring untouched, the geometric baseline: ok")
 
 
+def toy_nt(pos, links):
+    """a node table as `qtargets.node_table` gives it to the own paths: nodes at `pos`, every link a straight way of points about every 0.5 m"""
+    pos = np.asarray(pos, float)
+    seg = [np.linspace(pos[a], pos[b], max(int(np.linalg.norm(pos[b] - pos[a]) / 0.5), 1) + 1) for a, b in links]
+    end = np.cumsum([len(q) for q in seg])
+    return dict(pos=pos, src=np.array([a for a, _ in links]), dst=np.array([b for _, b in links]), pts=np.concatenate(seg), path=[np.arange(e - len(q), e) for e, q in zip(end, seg)])
+
+
+def _t_own_paths():
+    """E469, the own path of every labelled pair (`own_paths`), by hand: a lane along x (nodes 4 -> 0 -> 1 -> 2 -> 5) with a branch 0 -> 3; tokens on 0, 2 and 3 only. The pair of the tokens on 0 and 2 runs over node 1 (no token) and goes
+    on 3 m beyond both ends along the lane, never along the branch; the pair 0 -> 3 takes the branch. The label step makes the paths for exactly its target pairs"""
+    from lane_center.net.prep import own_paths as OP
+    pos = [[-9.0, 5.0], [-7.0, 5.0], [-5.0, 5.0], [-7.0, 8.0], [-14.0, 5.0], [3.0, 5.0]]
+    links = [(0, 1), (1, 2), (0, 3), (4, 0), (2, 5)]
+    fp = OP.paths_of_table(toy_nt(pos, links))
+    table = toy_table(pos, links, [False] * 5)
+    tk = dict(pos=np.array([[-9.0, 5.0], [-5.0, 5.0], [-7.0, 8.0], [0.0, 0.0]]), dirv=np.tile([1.0, 0.0], (4, 1)), valid=np.array([True, True, True, False]))
+    own = OP.pair_paths(fp, table, tk, np.array([0, 2, 3, -1]), 4)
+    assert own["pairs"].tolist() == [[0, 1], [0, 2]] and sorted(own["path"].tolist()) == [0, 1] and own["pts"].shape[:2] == (2, int(own["n"].max())), (own["pairs"], own["path"])
+    of = lambda k: (own["pts"][own["path"][k], :own["n"][own["path"][k]]], own["tan"][own["path"][k], :own["n"][own["path"][k]]])  # noqa: E731
+    along, t = of(0)
+    assert np.allclose(along[:, 1], 5.0) and abs(along[:, 0].min() + 12.0) < 0.6 and abs(along[:, 0].max() + 2.0) < 0.6 and np.allclose(t, [1.0, 0.0]), (along[:, 0].min(), along[:, 0].max())
+    assert np.diff(np.unique(np.round(along[:, 0], 3))).max() <= 0.55, "no gap along the path"
+    branch, _ = of(1)
+    assert abs(branch[:, 1].max() - 8.0) < 1e-5 and abs(branch[:, 0].min() + 12.0) < 0.6 and branch[:, 0].max() < -6.9, "the branch, with the 3 m before node 0"
+    refuses(lambda: OP.pair_paths(fp, toy_table(np.array(pos) + 0.1, links, [False] * 5), tk, np.array([0, 2, 3, -1]), 4), "another GT or lattice")
+    # a pair whose token stands for two successors takes the nearer one: token 1 between the nodes 1 and 3
+    two = OP.pair_paths(OP.paths_of_table(toy_nt([[-9.0, 5.0], [-7.0, 5.0], [-7.0, 6.2]], [(0, 1), (0, 2)])), toy_table([[-9.0, 5.0], [-7.0, 5.0], [-7.0, 6.2]], [(0, 1), (0, 2)], [False] * 2),
+                        dict(pos=np.array([[-9.0, 5.0], [-7.0, 6.0]]), dirv=np.tile([1.0, 0.0], (2, 1)), valid=np.ones(2, bool)), np.array([0, 2]), 2)
+    assert two["pairs"].tolist() == [[0, 1]] and abs(two["pts"][0, :two["n"][0], 1].max() - 6.2) < 1e-5, two["pts"][0, :, 1].max()
+    # the live label step: batch["own"] holds per frame the paths of exactly its target pairs; without own nothing is added
+    K = 16
+    chain, cl = [[-9.0, 5.0], [-7.0, 5.0], [-5.0, 5.0]], [(0, 1), (1, 2)]
+    tabs, fps = [toy_table(chain, cl, [False] * 2)] * 2, [OP.paths_of_table(toy_nt(chain, cl))] * 2
+    tk_ = LN.live_tokens(toy_no(), K)
+    lb = LLD.live_batch(tk_, tabs, ["a", "b"], [0, 1], K, own=fps)
+    assert len(lb["own"]) == 2 and all(o["pairs"].tolist() == lb["y"][i].nonzero().tolist() == [[0, 1], [1, 2]] for i, o in enumerate(lb["own"])), [o["pairs"] for o in lb["own"]]
+    assert "own" not in LLD.live_batch(tk_, tabs, ["a", "b"], [0, 1], K)
+    print("own paths (E469): the chain over a node without a token, 3 m beyond both ends, the branch apart, the nearer of two successors; the label step's pairs: ok")
+
+
+def _t_proposal2():
+    """E469 in the network: the 4 m and 8 m maps at the tokens reach the head (a graph to the pyramid, none under the shield's detached one); a moving head's nodes are delivered at its final positions, with the output snap
+    read there, and those are the records' `pos`; `graph` of an amap head needs the maps; model.pt of a wider B' loads back (also through the predict step's `live_source`) and gives the same graph"""
+    from lane_center.evaluation import lane_predict as LPR
+    from lane_center.net.model import pyramid as PY
+    from lane_center.net.prep import map_sim as MS
+    from lane_center.net.prep import map_store as MST
+    K, B = 64, 2
+    torch.manual_seed(5)
+    b_args = dict(width=16, node_d=32, soft_nms=["mnms", 1.75, 0.1])
+    b = QG.from_args(b_args)
+    with torch.no_grad():
+        b.nodes.head1.bias[0] = 3.0
+    args = dict(node_d=32, head_d=32, head_ffn=48, ctx_append=[4, 8], xrounds=2, move=1, assign_map=1, assign_detach=1, live_inputs=1)
+    head = LN.build_head(args, width=16)
+    head.set_step(JK.SWITCH)
+    assert b.nodes.d == 32 and head.proj.in_features == 32 and head.cproj.in_features == 7 * 16
+    with torch.no_grad():                                                                                      # the zero-initialised branches as after some steps
+        for m in (head.rounds, head.cproj):
+            for p in m.parameters():
+                if not bool(p.ne(0).any()):
+                    p.normal_(0.0, 0.3)
+    net = LN.LaneNet(b, head, K=K, train_nodes=True, train_pyr=True, out_snap=QS.OUT_DEFAULT)
+    x = torch.randn(B, 39, 200, 200).half()
+    ys = np.stack([np.zeros(41), np.arange(-20.0, 20.5, 1.0)], 1)
+    maps = MST.batch_maps([MS.make_map(dict(pieces=[QT._piece("A", ys)], events=[], sample="t"), "exact")] * B)[0]
+    P = net.pyramid(x)
+    no, tk = net.tokens(x, P=P)
+    assert tk["ctxa"].shape == (B, K, 7 * 16) and torch.equal(tk["ctxa"], PY.context_at(P, tk["pos"], (4, 8))) and "snap_map" in tk and "snap_pos" not in tk and "ctxa" in LN.head_batch(tk)
+    e3 = list(net.b.pyr.e3.parameters())
+    assert all(float(g.abs().sum()) > 0 for g in torch.autograd.grad(tk["ctxa"].sum(), e3, retain_graph=True)), "the appended context reaches the 8 m encoder"
+    cut = net.tokens(x, P={k: v.detach() for k, v in P.items()})[1]
+    assert all(g is None for g in torch.autograd.grad(cut["ctxa"].sum() + cut["pos"].sum(), e3, allow_unused=True)), "on the detached pyramid (the shield) nothing reaches it"
+    net.train()
+    out = net.head(LN.head_batch(tk, maps))
+    got = torch.autograd.grad(out["types"].sum() + out["pos"].sum(), [tk["ctxa"], tk["tok"]], retain_graph=True)
+    assert all(float(g.abs().sum()) > 0 for g in got), "the head does not read the appended context"
+    net.eval()
+    with torch.no_grad():
+        out, tk = net(x, maps)
+        dl = net.delivered(tk, out)
+        sp, sd = QS.snap(out["pos"], tk["dirv"], net.pyramid(x)["centre1"], {k: QS.OUT_DEFAULT[k] for k in QS.KEYS})
+    v = tk["valid"]
+    assert float((out["pos"] - tk["pos"])[v].norm(dim=-1).max()) > 0.05 and torch.equal(dl["pos"], sp) and torch.equal(dl["dirv"], QS.chord_blend(sd, sp, out, 0.8, 0.2)), "the snap is read at the moved positions"
+    rec = LN.record_out(net.head, out, dl)
+    assert torch.equal(rec["pos"], dl["pos"]) and rec["logp"] is out["logp"]
+    plain = LN.LaneNet(b, head, K=K).eval()
+    assert torch.equal(plain.delivered(plain.tokens(x)[1], out)["pos"], out["pos"]), "without the snap: the moved positions"
+    still = LN.LaneNet(b, LN.build_head(dict(node_d=32)), K=K).eval()
+    assert LN.record_out(still.head, out, dl) is out, "a head that does not move leaves the records' output as it is"
+    dec = RO.Decode(link_thr=0.05, link_thr_long=0.05, keep_thr=2.0, none_gate=False)                           # every valid token is a node
+    refuses(lambda: net.graph(x, dec), "reads the frames' maps")
+    g = net.graph(x, dec, maps=maps)
+    assert all(np.array_equal(g[i]["nodes"]["pos"], dl["pos"][i][v[i]].numpy().astype(float)) and len(g[i]["nodes"]["pos"]) > 0 for i in range(B)), "graph() delivers the moved, snapped nodes"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "model.pt")
+        torch.save(dict(state=head.state_dict(), args=dict(args, output_snap=QS.OUT_DEFAULT, seed=0, train_nodes=1), b_state=b.state_dict(), b_args=b_args), path)
+        back, ck = LN.LaneNet.from_checkpoint(path, K=K)
+        src, source = LPR.live_source(path, ck, dict(seed=0, ident="e292_a"), K)                                 # the base B' has another node width: the file's own b_args
+        assert back.b.nodes.d == src.b.nodes.d == 32 and source["arch"] == "b_args" and back.head.move and back.head.append_levels == (4, 8) and len(back.head.rounds) == 2
+        for n_ in (back, src):
+            h = n_.graph(x, dec, maps=maps)
+            assert all(np.array_equal(h[i][k]["pos" if k == "nodes" else "src"], g[i][k]["pos" if k == "nodes" else "src"]) for i in range(B) for k in ("nodes", "links")), "model.pt loaded back gives another graph"
+    print("proposal 2 in the network (E469): the context at the tokens, the moved and snapped delivery, maps for graph(), the wider model.pt back through the predict step: ok")
+
+
 def selftest():
     torch.manual_seed(0)
     _t_targets()
@@ -836,6 +943,8 @@ def selftest():
     _t_out_snap()
     _t_thin()
     _t_amap()                                   # last: the older parts kill the mutants of the head's inputs by an assertion, before this one could crash on them
+    _t_own_paths()
+    _t_proposal2()
     print("test_lane_net selftest ok")
 
 

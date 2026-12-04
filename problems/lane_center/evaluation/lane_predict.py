@@ -65,13 +65,15 @@ def run_head(m, b, dev):
 
 def live_source(path, ck, kw, K):
     """the network of a live read-out on the CPU, frozen, eval -> (`lane_net.LaneNet`, b_source). ck = the run's checkpoint (`path`): a joint run carries its
-    trained B' as `b_state` (a complete `QGraph` state, loaded strictly into the architecture of `base_b`); a run that trained the node head (args train_nodes)
+    trained B' as `b_state` (a complete `QGraph` state, loaded strictly into the architecture of `base_b`, or of the file's `b_args` when they name a node width of their own, E469
+    `node_d`: the base B' has another); a run that trained the node head (args train_nodes)
     without one is refused (no fall-back); every other run reads `base_b`. b_source = kind, the file read (path, sha256, mtime), the architecture's run and
     `b_shas` of the state that runs"""
     own = "b_state" in ck
     assert own or not ck["args"].get("train_nodes"), f"{path}: a run that trained B''s node head (train_nodes) must carry it (b_state): no fall-back to {DU.base_b(kw)}"
-    net = LN.LaneNet.from_checkpoint(path, "cpu", K, b_run=BP.resolve(DU.base_b(kw)))[0]
-    src = dict(kind="b_state" if own else "base", file=DU.file_id(path if own else os.path.join(BP.resolve(DU.base_b(kw)), "model.pt")), arch=DU.base_b(kw),
+    wide = own and bool((ck.get("b_args") or {}).get("node_d"))
+    net = LN.LaneNet.from_checkpoint(path, "cpu", K, b_run=None if wide else BP.resolve(DU.base_b(kw)))[0]
+    src = dict(kind="b_state" if own else "base", file=DU.file_id(path if own else os.path.join(BP.resolve(DU.base_b(kw)), "model.pt")), arch="b_args" if wide else DU.base_b(kw),
                **DU.b_shas(net.b.state_dict()))
     return net, src
 
@@ -121,8 +123,9 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
             exact += same_tokens_as_cache(tk, ds, idx[n * HEAD_BS:(n + 1) * HEAD_BS])
             maps, ids = MST.batch_maps([store[t] for t in b["token"]]) if store is not None else (None, None)
             out = run_head(src.head, LN.head_batch(tk, maps), dev)
-            tn = LLD.host_tokens(src.delivered(tk, out))                  # the nodes as delivered (the output snap of the run, when it has one)
-            recs = live_records(out, dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
+            dl = src.delivered(tk, out)                                   # the nodes as delivered (the output snap of the run, when it has one)
+            tn = LLD.host_tokens(dl)
+            recs = live_records(LN.record_out(src.head, out, dl), dict(token=b["token"], row=b["row"], tokens_np=[LLD.tokens_np(tn, j) for j in range(len(b["token"]))]))
             if store is not None:                                         # every token's distribution over the frame's map pieces and the dustbin (last)
                 P = out["assign"].float().cpu().numpy()
                 for j, f in enumerate(recs):

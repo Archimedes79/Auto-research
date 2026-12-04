@@ -7,6 +7,7 @@
     python -P -m lane_center.training.train.jlive_train --name R --seed 0 --head-init random --none-weight 0.25 [--ident e292_a] [--head-seed N] --train-nodes 1 ...      (E456: no --head-run)
     python -P -m lane_center.training.train.jlive_train --name R --seed 0 --head-init random --none-weight 0.25 --train-nodes 1 --train-pyr 1 --b-init e271 --e271-from runs/e271_a_s0/model.pt
         [--pixel-weight 1.0] [--token-ramp 4000] [--pyr-shield 4000] --node-pos none --curve-weight 1.0 --steps 20000 --lr 5e-4 ...      (E457: no --head-run, no --b-run)
+        [--node-d 128] [--head-d 128 --head-ffn 256] [--ctx-append 4,8] [--xrounds 2 --xloss 0.5 --move 1] [--curve-own 1] [--assign-map 1 --assign-level link --assign-detach 1]      (E469, on top of E457)
 
 The options of the last lines (all off by default): --curve-weight W (D177): + W x the curve loss (`curves`: every link's curve between two tokens lies on
 the GT lane centre and runs in its direction; each item carries its GT centre lines); with --node-pos none B''s node loss has no position term, so the
@@ -85,6 +86,14 @@ The card's own `kill` list (levels set from a seed-0 probe on the gate rows) is 
 The evaluation's `check_b` compares every tensor of B' that stays as built with a START state, named by args b_state_from / b_state_sha256: in this mode it is the run's own file <name>/start/model.pt (b_state = B' as it starts: the E271 pyramid (random: the seeded one), the seeded node head, the rest as built; `start_file`), written once, checked at a resume.
 Limits of this mode, to be read with its log: fit's loss-spike guard reads the TOTAL loss, the ramped head terms included, so a ramp can trip it (--guard-ratio is to be set and `rollbacks_at` of status.json read, as E456); a resume draws a new batch order (`resumed_at` flags it), the resume test (test_jlive_train) is state-exact only for the same batches; a gate row rides in the row that fit logs, so the gate row of a step that fit skips (a
 non-finite loss or gradient) is lost, the next one comes 1000 steps later; --curve-ramp and --token-ramp together are refused (two ramps on the curve loss multiply).
+
+E469 (proposal 2; all off by default, the run is then E457's bit for bit; each is kept in model.pt's args, so `lane_net` rebuilds the network): --node-d W (with --b-init): B' is built with a node head and node token of width W (`b_args` node_d);
+--head-d / --head-ffn: the token head's width and feed-forward size (these, --xrounds and the rest of the head's settings need --head-init random: a head run's weights are the default head's); --ctx-append 4,8 (with --b-init): the pyramid's 4 m and 8 m maps
+sampled at every token, appended to its embedding (`jtoken` append_levels; in the shield the head reads them from the detached pyramid as the rest of its branch); --xrounds R: R exchange rounds along the connections behind the head's layers, --xloss X: + X x the
+wiring likelihood of every early read (`loss_jtoken` wire_w, inside the head's loss and so under its ramp); --move 1: every round shifts the nodes across their heading (the curve loss and the link assignment read the final positions `out["pos"]`; the labels,
+the gate and the classes stay the input positions'; --assign-map then needs --assign-level link); --curve-own 1 (with --curve-weight): a measured link that is a labelled GT pair is measured against the GT path between its two matched nodes (`curves`,
+`own_paths`; each item carries the paths of its node table, the label step makes them per pair); with --b-init, --assign-map 1 is taken with --assign-level link --assign-detach 1 only (the head's own map modules; its map encoder starts as B''s where the widths
+agree). Logged beside: `nll1_s` .. (the early reads), `move_mean` / `move_max` (m, the valid tokens, logged steps), `curve_own` (the share of the measured links with their own path).
 """
 import argparse
 import collections
@@ -102,7 +111,9 @@ from lane_center.training import bflc_paths as BP  # where code, data and runs a
 from lane_center.training.train import jtoken_train as JKT
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import context as CX
+from lane_center.net.model import jtoken as JK
 from lane_center.net.model import lane_net as LN
+from lane_center.net.model import pyramid as PY
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.loss import curves as LCV
@@ -119,11 +130,13 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
+          "node_d", "head_d", "head_ffn", "ctx_append", "xrounds", "xloss", "move", "curve_own",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
+                       node_d=None, head_d=None, head_ffn=None, ctx_append=None, xrounds=0, xloss=0.0, move=0, curve_own=0,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
@@ -151,6 +164,14 @@ class Kill(RuntimeError):
 
 def arm(train_nodes):
     return "s4" if train_nodes else "z"
+
+
+def levels(text):
+    """--ctx-append: '4,8' -> [4, 8], distinct levels (m) of `pyramid.CONTEXT`"""
+    out = [int(v) for v in text.split(",")]
+    if len(set(out)) != len(out) or not set(out) <= set(PY.CONTEXT):
+        raise argparse.ArgumentTypeError(f"{text!r}: distinct levels of {sorted(PY.CONTEXT)}")
+    return out
 
 
 def parse_args(argv=None):
@@ -200,6 +221,14 @@ def parse_args(argv=None):
     ap.add_argument("--pixel-weight", type=float, default=0.0, dest="pixel_weight", help="E457, with --b-init e271 or random: + this x stage 0's pixel loss (`loss_qgraph.pixel_loss`) on the pyramid output; 0 = off")
     ap.add_argument("--token-ramp", type=int, default=0, dest="token_ramp", help="E457, with --b-init e271 or random: the weight of all the head's losses grows linearly from 0 to 1 over the first N steps (N <= --steps); 0 = no ramp")
     ap.add_argument("--pyr-shield", type=int, default=0, dest="pyr_shield", help="E457, with --b-init e271 or random: for the first N steps the head's loss gives the pyramid no gradient (its tokens come from a second node-stage pass on the detached pyramid output); 0 = no shield")
+    ap.add_argument("--node-d", type=int, default=None, dest="node_d", help="E469, with --b-init: the width of B''s node head and node token (default 64)")
+    ap.add_argument("--head-d", type=int, default=None, dest="head_d", help="E469, with --head-init random: the token head's width (default 64)")
+    ap.add_argument("--head-ffn", type=int, default=None, dest="head_ffn", help="E469, with --head-init random: the token head's feed-forward size (default 128)")
+    ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
+    ap.add_argument("--xrounds", type=int, default=0, help="E469, with --head-init random: exchange rounds along the connections behind the head's layers (jtoken `Round`)")
+    ap.add_argument("--xloss", type=float, default=0.0, help="E469, with --xrounds: + this x the wiring likelihood of every early read")
+    ap.add_argument("--move", type=int, choices=(0, 1), default=0, help="E469, with --xrounds: 1 = every round shifts the nodes across their heading; the curve loss and the link assignment read the final positions")
+    ap.add_argument("--curve-own", type=int, choices=(0, 1), default=0, dest="curve_own", help="E469, with --curve-weight: 1 = the curve of a labelled GT link is measured against the GT path between its two matched nodes")
     a = ap.parse_args(argv)
     assert a.ctx or (a.ctx_rounds == 1 and a.road_weight == 0 and a.ctx_lr_mult == 1.0 and not a.ctx_init), "--ctx-rounds, --road-weight, --ctx-lr-mult and --ctx-init need --ctx"
     assert a.road_weight >= 0 and (a.ctx == "road" or a.road_weight == 0), f"--road-weight {a.road_weight}: not negative, and only with --ctx road"
@@ -221,8 +250,16 @@ def parse_args(argv=None):
     assert a.guard_ratio is None or a.guard_ratio > 1.0, f"--guard-ratio {a.guard_ratio}: above 1 (a roll-back at or below the best loss would fire at once)"
     assert (a.b_init == "e271") == (a.e271_from is not None), "--b-init e271 and --e271-from go together (--b-init random takes no --e271-from)"
     assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield), "--pixel-weight, --token-ramp and --pyr-shield need --b-init e271 (or random)"
-    assert not a.b_init or (a.head_init == "random" and a.train_nodes and a.train_pyr and not (a.b_run or a.b_state_from or a.assign_map or a.ctx)), \
-        f"--b-init {a.b_init} needs --head-init random --train-nodes 1 --train-pyr 1 and takes no --head-run, --b-run, --b-state-from, --assign-map or --ctx (B' is built here, its link / map heads are not trained)"
+    assert not a.b_init or (a.head_init == "random" and a.train_nodes and a.train_pyr and not (a.b_run or a.b_state_from or a.ctx)), \
+        f"--b-init {a.b_init} needs --head-init random --train-nodes 1 --train-pyr 1 and takes no --head-run, --b-run, --b-state-from or --ctx (B' is built here, its link / map heads are not trained)"
+    assert not (a.b_init and a.assign_map) or (a.assign_level == "link" and a.assign_detach), f"--b-init {a.b_init} takes --assign-map 1 with --assign-level link --assign-detach 1 only (the head's own map modules; the map sets no geometry)"
+    assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
+    assert a.head_init == "random" or not (a.head_d or a.head_ffn or a.xrounds), "--head-d, --head-ffn and --xrounds need --head-init random (a head run's weights are the default head's)"
+    assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
+    assert (a.head_d is None or (a.head_d > 0 and a.head_d % LN.ARCH["heads"] == 0)) and (a.head_ffn is None or a.head_ffn > 0), f"--head-d {a.head_d} --head-ffn {a.head_ffn}: positive, the width a multiple of the {LN.ARCH['heads']} heads"
+    assert a.xrounds >= 0 and a.xloss >= 0 and (a.xrounds or not (a.xloss or a.move)), f"--xrounds {a.xrounds} --xloss {a.xloss} --move {a.move}: not negative, and the loss and the move need --xrounds"
+    assert a.curve_weight > 0 or not a.curve_own, "--curve-own 1 needs --curve-weight > 0"
+    assert not (a.move and a.assign_map) or a.assign_level == "link", "--move 1 with --assign-map 1 needs --assign-level link (the token labels are made on the input positions)"
     assert not (a.b_init and a.curve_ramp and a.token_ramp), f"--b-init {a.b_init}: --curve-ramp and --token-ramp are two ramps on the curve loss (they multiply): give one"
     assert a.pixel_weight >= 0 and 0 <= a.token_ramp <= a.steps and 0 <= a.pyr_shield <= a.steps, f"--pixel-weight {a.pixel_weight} --token-ramp {a.token_ramp} --pyr-shield {a.pyr_shield}: not negative, the steps not above --steps {a.steps}"
     return a
@@ -320,7 +357,7 @@ def build(args, runs):
         T.seed_all(args["head_seed"])                                                           # the init is the seed's alone, as `jtoken_train.train` draws it
     elif args.get("ctx"):
         torch.manual_seed(int(args["head_seed"]) + 7919)                                        # D200: the new modules' start weights are a function of the data seed (the default path draws nothing)
-    head = LN.build_head(args)
+    head = LN.build_head(args, B_ARGS["width"])                                                 # the width: of the appended context (E469, with --b-init only: B' of B_ARGS)
     if rand:
         new = list(head.state_dict())                                                           # all of it starts here (--assign-map: the map encoder starts as B''s, below)
     else:
@@ -332,8 +369,9 @@ def build(args, runs):
     if args.get("b_init"):                                                                      # E457: B' as stage 0 builds it, its pyramid the E271 head's (E467, 'random': the pyramid keeps its seeded init)
         p = _abs(args["e271_from"]) if args["b_init"] == "e271" else None
         assert p is None or BP.file_sha256(p) == args["e271_sha256"], f"{p} changed since the run was resolved"
+        one_b = dict(B_ARGS, node_d=args["node_d"]) if args.get("node_d") else B_ARGS          # E469: B''s node head and node token wider
         T.seed_all(args["seed"])
-        b_args, b = dict(B_ARGS), LN.build_b(B_ARGS)
+        b_args, b = dict(one_b), LN.build_b(one_b)
         if p is not None:
             n_e271, want = b.pyr.load_e271(p), len(LN.load_checkpoint(p)["state"]) - 2         # (`load_e271` skips a tensor whose name or shape differs: all but the grid head's out.weight / out.bias must fit)
             assert n_e271 == want, f"{p}: {n_e271} of the {want} body tensors of the E271 head fit B''s pyramid (width {B_ARGS['width']}): another width or another head"
@@ -350,7 +388,7 @@ def build(args, runs):
         ctx.load_state_dict(ck["ctx_state"])
     joint = Joint(b, head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"), ctx=ctx)
     joint.e271_tensors = n_e271 if args.get("b_init") == "e271" else None                        # E457: the tensors that the E271 head gave the pyramid (logged)
-    if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
+    if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new) and joint.b.menc.d == joint.head.amap_enc.d:      # D172: the map encoder starts as B''s (trained in its stage 0; E469: where the widths agree), the assigner geometric
         joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())
     if args.get("b_state_from") and not args.get("b_init"):                                    # (E457: b_state_from names the run's own start file, made from this build, `start_file`)
         p = os.path.join(runs, args["b_state_from"], "model.pt")
@@ -425,12 +463,12 @@ def param_groups(joint, a):
     return groups + ([dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)] if a.train_pyr else [])
 
 
-def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, pixels=False):
+def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, pixels=False, own=False):
     """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens; b_run None, E457: B' is
-    not that one, the loader's check of the cache's frames.json stays); maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); pixels (E457): each item with its pixel-stage targets"""
+    not that one, the loader's check of the cache's frames.json stays); maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); pixels (E457): each item with its pixel-stage targets; own (E469): each item with the GT paths of its node table (the curve loss's own paths)"""
     if b_run:
         LLD.check_run_sha(LP.cache_dir("train", seed, ident, K), b_run)
-    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, pixels=pixels)[1]
+    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, pixels=pixels, own=own)[1]
 
 
 def link_assign(P, out, pos, items):
@@ -679,7 +717,8 @@ def make_loss(run, joint, args, hook):
         joint.head.rfuse.track = True                                                           # the head keeps the numbers of its last forward (`context.RoadFuse.last`), read on logged steps
     if args.get("ctx"):
         joint.ctx.fuse.track = True                                                             # E463: the map fusion keeps the sizes of its last delta (`context.MapFuse.last`), read on logged steps
-    base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork)
+    xloss, move, curve_own = args.get("xloss") or 0.0, bool(args.get("move")), bool(args.get("curve_own"))                    # E469 (module docstring): all off = the step as before
+    base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork, wire_w=xloss)
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
     b_rise = tn and w > 0                                                                       # B''s node loss is in the loss: its rise is a kill (E393 n / e: logged only)
     nodes, pyrs = joint.node_params(), joint.pyr_params()
@@ -717,7 +756,7 @@ def make_loss(run, joint, args, hook):
         if i <= FRAMES_LOGGED:
             run.log(f"step {i} frames {list(b['token'])}")
         try:
-            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all")
+            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all", own=b["own"] if curve_own else None)
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))
@@ -740,6 +779,7 @@ def make_loss(run, joint, args, hook):
                 return sum(own), loss_own
             return torch.full((), float("nan")), dict(overflow=float(len(m.rec["overflow"])))
         loss_h, info = base(Ran(m.head, out), lb)
+        pos_end = out["pos"] if move else tk["pos"]                                             # E469: the nodes after the head: what the curve loss and the link assignment measure
         loss_b, info_b, px = b_terms(no_b, Pyr, b)
         if not (math.isfinite(float(loss_h)) and math.isfinite(float(loss_b))):
             raise Kill(f"step {i}: a loss is not finite (the head's {float(loss_h)}, B''s node loss {float(loss_b)})")
@@ -752,7 +792,7 @@ def make_loss(run, joint, args, hook):
             info.update(px=float(loss_px), **{"px_" + k: v for k, v in info_px.items()})
         if curve_w > 0:                                                                         # D177: the links' curves on the GT lane centre, in float32
             with torch.autocast(device_type=out["logp"].device.type, enabled=False):
-                loss_c, info_c = LCV.curve_loss(out, tk["pos"], tk["dirv"], b["lines"])
+                loss_c, info_c = LCV.curve_loss(out, pos_end, tk["dirv"], b["lines"], **({"own": lb["own"]} if curve_own else {}))
             if not math.isfinite(float(loss_c)):
                 raise Kill(f"step {i}: the curve loss is not finite ({float(loss_c)})")
             cw = curve_weight_at(i, curve_w, ramp)
@@ -783,7 +823,7 @@ def make_loss(run, joint, args, hook):
             P = out["assign"]
             tn_ = lb["tokens_np"]
             if alevel == "link":                                                                # D177: the links' assignment (the section between two tokens)
-                loss_a, acc_a, n_lab = link_assign(P, out, tk["pos"], b["amap"])
+                loss_a, acc_a, n_lab = link_assign(P, out, pos_end, b["amap"])
             else:
                 lab = MST.assign_targets(np.stack([t["pos"] for t in tn_]), np.stack([t["valid"] for t in tn_]), b["amap"], P.shape[-1] - 1)
                 tgt, dust, wl = (torch.from_numpy(x).to(P.device) for x in lab)
@@ -826,6 +866,9 @@ def make_loss(run, joint, args, hook):
         hook.cur = dict(i=i, info=info, gb=gb, logged=logged, tokens=st["tokens"])
         if logged:                                                                              # the numeric hazards of moving tokens: the closest pair, the head's pull on the positions (set by fit's backward)
             info.update(nn_min=nn_min(tk["pos"], tk["valid"]), pos_grad_max=float("nan"))
+            if move:                                                                            # E469: how far the head moved the valid tokens (m)
+                d_ = (out["pos"] - tk["pos"]).detach().float().norm(dim=-1)[tk["valid"]]
+                info.update(move_mean=float(d_.mean()) if d_.numel() else float("nan"), move_max=float(d_.max()) if d_.numel() else float("nan"))
             if live and tk["pos"].requires_grad:
                 tk["pos"].register_hook(lambda g_: info.__setitem__("pos_grad_max", float(g_.abs().max())))
         m.rec["b"].append(float(loss_b))
@@ -884,7 +927,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.b_init:                                                                                # E457: the start state is a file of the run's own (`start_file`); its sha256 is part of the recipe the run keeps
         args["b_state_sha256"] = start_file(runs, args, start, b_args)
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight else {}),
-                     **({"rcells": True} if a.ctx == "road" else {}), **({"pixels": True} if a.pixel_weight else {}))
+                     **({"rcells": True} if a.ctx == "road" else {}), **({"own": True} if a.curve_own else {}), **({"pixels": True} if a.pixel_weight else {}))
     run = T.Run(a.name, root=runs)
     params = param_groups(joint, a)                                                             # E393 / E456: the pyramid and B''s node head at their multiples of the schedule's lr, each its own AdamW group (trainer.fit's lr_mult)
     tn = bool(a.train_nodes)
@@ -917,7 +960,17 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.guard_ratio:
         run.log(f"fit's loss-spike guard rolls back at {a.guard_ratio} x the best 100-step mean of the total loss (fit's own: 1.2)")
     if a.assign_map:
-        run.log(f"the head assigns every {'link' if a.assign_level == 'link' else 'token'} to the map's pieces (D172{', D177' if a.assign_level == 'link' else ''}): a random map of the lane GT per item, + the assignment loss (weight 1)")
+        run.log(f"the head assigns every {'link' if a.assign_level == 'link' else 'token'} to the map's pieces (D172{', D177' if a.assign_level == 'link' else ''}): a random map of the lane GT per item, + the assignment loss (weight 1)"
+                + ("; detached (D184): the assignment reads the tokens detached, its loss trains the two map modules only" if a.assign_detach else ""))
+    if a.node_d or a.head_d or a.head_ffn:
+        run.log(f"widths (E469): B''s node head and node token {a.node_d or 64}, the token head {joint.head.proj.out_features} with feed-forward {joint.head.layers[0].ffn[0].out_features} ({n_par(joint.head.parameters())} parameters)")
+    if a.ctx_append:
+        run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
+    if a.xrounds:
+        run.log(f"{a.xrounds} exchange round(s) along the connections (E469): + {a.xloss} x the wiring likelihood of every early read; "
+                + (f"every round shifts the nodes across their heading by up to {JK.MOVE} m, the curve loss and the link assignment read the final positions" if a.move else "the positions stay"))
+    if a.curve_own:
+        run.log("the curve of a labelled GT link is measured against the GT path between its two matched nodes (E469; `curve_own` in the log = the share of the measured links)")
     if a.ctx:
         run.log(f"the sketch's context (D200): ctx {a.ctx}, {a.ctx_rounds} round(s) of self-attention on the 4 m level, {n_par(joint.ctx_params())} new parameters in a group of their own (lr x {a.ctx_lr_mult}, clip {CLIP}); "
                 + (f"road loss weight {a.road_weight} on the cell graph of the road-level GT (signature {args['road_signature']})" if a.road_weight > 0 else ("the road loss is logged, not trained" if a.ctx == "road" else "no road tokens"))

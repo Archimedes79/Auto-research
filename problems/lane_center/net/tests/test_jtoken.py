@@ -1412,12 +1412,135 @@ def test_curve():
     # a padded source is not measured; no link at all: a zero loss that still has a graph
     z, iz = LCV.curve_loss(out_of({(0, 0): {1: 1.0}}, valid=torch.tensor([[False] + [True] * (K - 1)])), pos[None], dirv[None], lines)
     assert float(z) == 0.0 and iz["curve_links"] == 0.0 and z.requires_grad
-    print(f"curve: on the line ~0, 0.2 m across = 0.2, against the direction {2 * LCV.DIR_W}, far off {LCV.CAP}, the conditional mean (no pull to none), the gradient across the line only: ok")
+    # E469 own path: two parallel lanes, x = 0 and x = 1; the tokens of the link 0 -> 1 lie on x = 1. Against every lane they cost nothing; as a labelled pair whose own path is the lane
+    # x = 0 they cost the 1 m to it and are pulled there; another link of the same call is measured as before; the 0 padding of a shorter path is no point of it
+    two_lanes = [(np.concatenate([G, G + [1.0, 0.0]]), np.concatenate([TG, TG]))]
+    P1 = (pos + torch.tensor([1.0, 0.0])).requires_grad_(True)
+    long_path = np.stack([np.full(41, 7.0), np.arange(-10.0, 10.01, 0.5)], 1)                    # a second path (x = 7) longer than the first: the first is padded with (0, 0)
+    pts, tan = np.zeros((2, 41, 2), np.float32), np.zeros((2, 41, 2), np.float32)
+    pts[0, :9] = np.stack([np.zeros(9), np.arange(0.0, 4.01, 0.5)], 1)
+    pts[1], tan[0, :9], tan[1] = long_path, (0.0, 1.0), (0.0, 1.0)
+    own = [dict(pairs=np.array([[0, 1], [3, 4]]), path=np.array([0, 1]), pts=pts, tan=tan, n=np.array([9, 41]))]
+    o = out_of({(0, 0): {1: 1.0}})
+    assert LCV.curve_loss(o, P1[None], dirv[None], two_lanes)[0].item() < 1e-3
+    loss, info = LCV.curve_loss(o, P1[None], dirv[None], two_lanes, own=own)
+    assert abs(float(loss) - 1.0) < 1e-3 and info["curve_own"] == 1.0, (float(loss), info)
+    loss.backward()
+    assert float(P1.grad[0, 0]) > 0 and float(P1.grad[1, 0]) > 0, P1.grad                       # towards x = 0
+    both, info = LCV.curve_loss(out_of({(0, 0): {1: 1.0}, (0, 1): {2: 1.0}}), P1.detach()[None], dirv[None], two_lanes, own=own)
+    assert abs(float(both) - 0.5) < 1e-3 and info["curve_own"] == 0.5, (float(both), info)          # (1, 2) is no labelled pair: on a lane, cost 0
+    origin = torch.tensor([[0.0, 0.0], [0.0, 2.0], [0.0, 4.0], [0.0, 0.0], [0.0, 2.0], [0.0, -2.0]])
+    far7 = LCV.curve_loss(out_of({(0, 3): {4: 1.0}}), origin[None], dirv[None], lines, own=own)[0].item()
+    assert abs(far7 - LCV.CAP) < 1e-3, far7                                                      # its path is x = 7: capped
+    none = LCV.curve_loss(o, P1.detach()[None], dirv[None], two_lanes, own=[dict(pairs=np.zeros((0, 2), int), path=np.zeros(0, int), pts=np.zeros((0, 0, 2)), tan=np.zeros((0, 0, 2)), n=np.zeros(0, int))])
+    assert float(none[0]) < 1e-3 and none[1]["curve_own"] == 0.0, none
+    # against the direction on its own path: the travel directions count as against every lane
+    back = LCV.curve_loss(out_of({(0, 1): {0: 1.0}}), pos[None], -dirv[None], lines, own=[dict(own[0], pairs=np.array([[1, 0]]), path=np.array([0]))])[0].item()
+    assert abs(back - 2 * LCV.DIR_W) < 1e-3, back
+    print(f"curve: on the line ~0, 0.2 m across = 0.2, against the direction {2 * LCV.DIR_W}, far off {LCV.CAP}, the conditional mean (no pull to none), the gradient across the line only; a labelled pair against its own path (E469): ok")
+
+
+def _same_head(extra, d=None):
+    """a seeded champion head and a seeded head with the settings `extra` (their shared tensors equal: the new modules are built last), both past the switch, eval"""
+    heads = []
+    for k in ({}, extra):
+        torch.manual_seed(0)
+        h = JK.JTokenHead(**k).eval()
+        h.set_step(JK.SWITCH + 5)
+        heads.append(h)
+    a, b = heads
+    assert all(torch.equal(v, b.state_dict()[n]) for n, v in a.state_dict().items()), "the champion's tensors are not the same with the new modules behind them"
+    return a, b
+
+
+def _wake(module, scale=0.3):
+    """the zero-initialised layers of a new module moved off 0 (as after some optimiser steps)"""
+    with torch.no_grad():
+        for p in module.parameters():
+            if not bool(p.ne(0).any()):
+                p.normal_(0.0, scale)
+
+
+def test_exchange():
+    """E469 exchange rounds, move, appended context and widths (all off = the champion's head, `test_arch_options` / `test_champion`): a new head with them gives the champion's output bit for bit (every new branch
+    ends in a zero layer); a round on a known graph; the early reads and their loss; the move across the heading with the gate and the classes of the input positions; every new parameter gets a gradient"""
+    b = _batch(2)
+    base, new = _same_head(dict(xrounds=2, move=True, append_levels=(4, 8), append_in=21))
+    b = dict(b, ctxa=torch.randn(2, 48, 21))
+    with torch.no_grad():
+        o0, o1 = base(b), new(b)
+    assert all(torch.equal(o0[k], o1[k]) for k in o0), "new branches at their zero init change the output"
+    assert len(o1["logp_rounds"]) == 2 and torch.equal(o1["pos"], b["pos"]) and "pos" not in o0 and "logp_rounds" not in o0
+    assert JK.count_params(new) - JK.count_params(base) == 2 * (2 * (64 * 65) + (128 * 64 + 64) + 64 * 65 + 128 + 64 * 65 + 65) + 42 + 21 * 64 + 64
+    # a round by hand: W_v = W_u = identity, one link 0 -> 1 with probability 1: token 1 gets token 0's features forward, token 0 gets token 1's backward
+    r = JK.Round(4)
+    x = torch.arange(12.0).view(1, 3, 4)
+    p = torch.zeros(1, 3, 3)
+    p[0, 0, 1] = 1.0
+    seen = []
+    r.mlp.register_forward_pre_hook(lambda m, a: seen.append(a[0]))
+    with torch.no_grad():
+        r.wv.weight.copy_(torch.eye(4)), r.wu.weight.copy_(torch.eye(4)), r.wv.bias.zero_(), r.wu.bias.zero_()
+        y, shift = r(x, p)
+    want = torch.zeros(1, 3, 8)
+    want[0, 1, :4], want[0, 0, 4:] = x[0, 0], x[0, 1]
+    assert torch.equal(seen[0], want) and torch.equal(y, x) and shift is None, seen[0]
+    # the move: the shift's last bias large -> every round shifts every valid token by +MOVE across its heading (left of it); padding stays; the gate, the classes and the chords stay the input positions'; the pair features of the reads after the move are the moved positions'
+    pairs = []
+    new.wbias.register_forward_pre_hook(lambda m, a: pairs.append(a[0].detach()))
+    with torch.no_grad():
+        for rd in new.rounds:
+            rd.shift[-1].bias.fill_(20.0)
+        o2 = new(b)
+    normal = torch.stack([-b["dirv"][..., 1], b["dirv"][..., 0]], -1)
+    moved = b["pos"] + 2 * JK.MOVE * normal * b["valid"][..., None]
+    assert torch.allclose(o2["pos"], moved, atol=1e-5), (o2["pos"] - moved).abs().max()
+    assert torch.equal(o2["cand"], o0["cand"]) and torch.equal(o2["chord"], o0["chord"]) and len(pairs) == 3, len(pairs)
+    w_in = b["e"].sigmoid()
+    for k, got in enumerate(pairs):
+        at = b["pos"] + k * JK.MOVE * normal * b["valid"][..., None]
+        assert torch.allclose(got, JT.pair_geometry(at, b["dirv"], b["valid"], e=w_in)[0], atol=1e-5), f"read {k + 1} does not see the positions after {k} round(s)"
+    with torch.no_grad():
+        for rd in new.rounds:
+            rd.shift[-1].bias.zero_()
+    # the early reads: the loss adds wire_w x the likelihood of each, the same one as the final read's (also under fork='all')
+    _wake(new)
+    with torch.no_grad():
+        o3 = new(b)
+    for fork in ("any", "all"):
+        bf = dict(b, ygroup=b["y"].clone())
+        plain, i0 = LJK.jtoken_loss(o3, bf, fork=fork)
+        full, i1 = LJK.jtoken_loss(o3, bf, fork=fork, wire_w=0.5)
+        each = [LJK.jtoken_loss(dict(o3, logp=lp), bf, fork=fork)[1] for lp in o3["logp_rounds"]]
+        assert abs(float(full) - float(plain) - 0.5 * sum(e["nll_s"] + e["nll_l"] for e in each)) < 1e-5 and "nll1_s" not in i0, (float(full), float(plain), each)
+        assert all(i1[f"nll{k}_{c}"] == e[f"nll_{c}"] for k, e in enumerate(each, 1) for c in "sl"), (i1, each)
+    assert float((o3["logp_rounds"][0] - o3["logp_rounds"][1]).abs().max()) > 0 and float((o3["logp_rounds"][1] - o3["logp"]).abs().max()) > 0, "the exchange changes the next read"
+    must_fail(LJK.jtoken_loss, o0, b, wire_w=0.5)                                                   # a head without rounds has no early read
+    # a gradient on every new parameter and on every parameter of the champion, from the loss with the early reads and a loss on the final positions
+    new.train()
+    ca = b["ctxa"].clone().requires_grad_(True)
+    new.live_inputs = True
+    live = {k: (v.clone().requires_grad_(True) if v.is_floating_point() else v) for k, v in b.items()}
+    out = new(dict(live, ctxa=ca))
+    (LJK.jtoken_loss(out, b, wire_w=0.5)[0] + out["pos"].sum()).backward()
+    dead = [n for n, q in new.named_parameters() if q.grad is None or float(q.grad.abs().sum()) == 0.0]
+    assert not dead and float(ca.grad.abs().sum()) > 0 and float(live["pos"].grad.abs().sum()) > 0, dead
+    new.live_inputs = False
+    new.zero_grad()
+    ca.grad = None
+    LJK.jtoken_loss(new(dict(live, ctxa=ca)), b)[0].backward()
+    assert ca.grad is None, "the appended context follows live_inputs"
+    # the widths, from a run's args
+    wide = LN.build_head(dict(head_d=128, head_ffn=256, node_d=96, ctx_append=[4, 8], xrounds=2, move=1), width=48)
+    assert (wide.proj.in_features, wide.proj.out_features, wide.layers[0].ffn[0].out_features, wide.wq.in_features, wide.wq.out_features, wide.cproj.in_features, len(wide.rounds), wide.move) == (96, 128, 256, 128, 64, 336, 2, True)
+    assert LN.arch(dict(head_d=128, head_ffn=256)) == (128, 4, 3, 256) and not LN.build_head({}).rounds and not LN.build_head({}).append_levels
+    must_fail(JK.JTokenHead, move=True)                                                             # a move without rounds
+    print(f"exchange (E469): new branches at zero = the champion's output bit for bit; a round by hand; the move across the heading by {JK.MOVE} m a round with the input's gate and classes; the early reads' loss; a gradient on every parameter; the widths from the args: ok")
 
 
 TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
-         test_live_inputs, test_head_seed, test_champion, test_curve]
+         test_live_inputs, test_head_seed, test_champion, test_curve, test_exchange]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]
     assert all(n in {t.__name__ for t in TESTS} for n in want), want

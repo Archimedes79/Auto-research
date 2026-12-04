@@ -63,7 +63,7 @@ def assign_nll(P, tgt, dust, w):
     return (nll * w).sum() / ws, float((right.float() * (w > 0)).sum() / (w > 0).sum().clamp_min(1))
 
 
-def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"):
+def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any", wire_w=0.0):
     """the likelihood of the module docstring -> (loss, info); batch: y (B, K, K), ylong (B, K, K), yscale (B, K, K, 2), ytype (B, K). info: nll_s, nll_l, ce1,
     ce3, scale_l1 and the counts gt_links, pos_pairs (in-gate GT links), gt_outside (links with no gate), gt_class (in the gate, but `ylong` disagrees with the
     token chord: a statistic, the class of a link is the token chord's). The long scale target is the fitted yscale of the long-class links (finite where the
@@ -72,6 +72,8 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"
     tokens of the frame, as torch's weighted mean).
     fork 'any' (default): a source with several GT successors is satisfied by the sum of their probabilities, so by any one of them; 'all': by each of them,
     -log of every successor's probability, averaged (`_fork_nll`; needs batch ygroup (B, K, K)).
+    wire_w (E392, E469; 0 = nothing read): + wire_w x (nll_s + nll_l) of every early read `out["logp_rounds"]` of a head with exchange rounds, the same likelihood on the same sources
+    and targets as the final read; in info nll1_s, nll1_l, nll2_s, nll2_l.
     scale_w = 0: no scale term, `yscale` is not read"""
     assert fork in FORKS, f"fork {fork!r}: one of {FORKS}"
     dev, cand, lp, valid = out["logp"].device, out["cand"], out["logp"], out["valid"]
@@ -79,11 +81,16 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"
     # (B, 2, K, K): the in-gate GT successors of each class (the class of a pair = its token chord)
     G = y[:, None] & cand
     yt = batch["ytype"].to(dev).long()
-    nll = _source_nll(lp, G, none_weight)
-    if fork == "all":
-        nll = _fork_nll(lp, G, batch["ygroup"].to(dev), nll)
     rows = source_rows(out)
-    nll_s, nll_l = (_frame_mean(nll[:, c], rows[:, c]) for c in range(2))
+
+    def wiring(lp_):
+        """the likelihood of one read of the wiring -> (nll_s, nll_l)"""
+        nll = _source_nll(lp_, G, none_weight)
+        if fork == "all":
+            nll = _fork_nll(lp_, G, batch["ygroup"].to(dev), nll)
+        return tuple(_frame_mean(nll[:, c], rows[:, c]) for c in range(2))
+
+    nll_s, nll_l = wiring(lp)
     wt = torch.where(yt == 0, none_weight, 1.0) if none_weight != 1.0 else None
     ce1, ce3 = (_frame_mean(F.cross_entropy(t.float().flatten(0, 1), yt.flatten(), reduction="none").view_as(yt) * (1.0 if wt is None else wt), valid,
                             wt) for t in (out["types1"], out["types"]))
@@ -91,6 +98,12 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"
     info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()),
                 gt_outside=float((y & ~cand.any(1)).sum()),
                 gt_class=float((y & cand.any(1) & (yl != (out["chord"] > SHORT))).sum()))
+    if wire_w:
+        assert "logp_rounds" in out, "wire_w > 0 needs a head with exchange rounds (the output has no early read)"
+        for k, lp_k in enumerate(out["logp_rounds"], 1):
+            s_k, l_k = wiring(lp_k)
+            loss = loss + wire_w * (s_k + l_k)
+            info.update({f"nll{k}_s": float(s_k), f"nll{k}_l": float(l_k)})
     if not scale_w:
         return loss, info
     ys = batch["yscale"].to(dev).float()

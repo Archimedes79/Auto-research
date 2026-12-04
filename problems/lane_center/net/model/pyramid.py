@@ -9,7 +9,9 @@ intersection).
         road2    (B, 2, 50, 50)     logits of road (drivable area) and intersection
         feat2    (B, 144, 50, 50)   the 2 m feature map of the node grid (decoder level at 2 m + the pooled 1 m level)
         feat1    (B, w, 100, 100)   the 1 m features, feat05 (B, 32, 200, 200) the 0.5 m features (the nodes sample them at their positions)
-        feat4   (B, 144, 25, 25)   the 4 m decoder level: what the road head reads (`road.py`, D199); the lane head does not
+        feat4   (B, 144, 25, 25)   the 4 m decoder level: what the road head reads (`road.py`, D199)
+        feat8   (B, 4 w, 13, 13)   the 8 m encoder output
+    context_at(P, pos, (4, 8))     (B, K, 7 w): those two levels read at the positions pos (B, K, 2) m, for a token head with appended context (`LaneNet.tokens`)
 The body is E271's `GridHead` (same module names), so the weights of a trained E271 head load with `load_e271(path)`; the 1 m tap starts from them.
 Axes: rows = x (right), columns = y (forward), 0.5 m cells on the input, origin -50 m.
 Run the self-test: python -P -m lane_center.net.model.pyramid
@@ -19,6 +21,22 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from lane_center.net.model.head import C_IN, block
+from lane_center.net.model import qnodes as QN
+
+# the levels a token head can read beside its node token: metres -> (the output of the forward, its channels per width)
+CONTEXT = {4: ("feat4", 3), 8: ("feat8", 4)}
+
+
+def context_channels(levels, width):
+    """the channels of `context_at` for a pyramid of this width"""
+    return sum(CONTEXT[m][1] for m in levels) * width
+
+
+def context_at(P, pos, levels):
+    """the maps of the levels (metres, keys of CONTEXT) of the pyramid outputs P sampled bilinearly at pos (B, K, 2) m (differentiable in the maps and the positions; `qnodes.sample`: every map spans
+    +-50 m, as the decoder's own upsampling reads it) -> (B, K, `context_channels`), the levels in the given order"""
+    xy = pos.transpose(1, 2)[..., None]                                    # (B, 2, K, 1)
+    return torch.cat([QN.sample(P[CONTEXT[m][0]], xy)[..., 0] for m in levels], 1).transpose(1, 2)
 
 
 class PyramidHead(nn.Module):
@@ -57,7 +75,7 @@ class PyramidHead(nn.Module):
         d0 = self.d0(torch.cat([up(d1, s), s], 1))
         f05 = self.m05(torch.cat([up(d0, x), self.s05(x)], 1))
         return dict(centre1=self.centre1(d0), lines05=self.lines05(f05), road2=self.road2(d1), feat2=torch.cat([d1, F.avg_pool2d(d0, 2)], 1), feat1=d0,
-                    feat05=f05, feat4=d)
+                    feat05=f05, feat4=d, feat8=c)
 
     def load_e271(self, path):
         """the body and the six centre channels from a trained E271 head (`runs/e271_a_s<seed>/model.pt`)"""
@@ -81,7 +99,13 @@ def _selftest():
     y = m(x)
     shapes = {k: tuple(v.shape) for k, v in y.items()}
     assert shapes == dict(centre1=(2, 12, 100, 100), lines05=(2, 6, 200, 200), road2=(2, 2, 50, 50), feat2=(2, 48, 50, 50), feat1=(2, 16, 100, 100),
-                          feat05=(2, 16, 200, 200), feat4=(2, 48, 25, 25)), shapes
+                          feat05=(2, 16, 200, 200), feat4=(2, 48, 25, 25), feat8=(2, 64, 13, 13)), shapes
+    # context_at: a 4 m map equal to the x coordinate (rows = x) is read back as x, an 8 m map equal to y as y; the channels in the order of the levels
+    c4 = (-48.0 + 4.0 * torch.arange(25.0)).view(1, 1, 25, 1).expand(1, 3, 25, 25)
+    c8 = (-50.0 + 100.0 / 13 * (torch.arange(13.0) + 0.5)).view(1, 1, 1, 13).expand(1, 4, 13, 13)
+    got = context_at(dict(feat4=c4, feat8=c8), torch.tensor([[[12.0, -20.0], [-30.0, 7.0]]]), (4, 8))
+    want = torch.tensor([[[12.0] * 3 + [-20.0] * 4, [-30.0] * 3 + [7.0] * 4]])
+    assert got.shape == (1, 2, context_channels((4, 8), 1)) and torch.allclose(got, want, atol=1e-4), (got, want)
     loss = sum(v.square().mean() for v in y.values())
     loss.backward()
     dead = [n for n, p in m.named_parameters() if p.grad is None or float(p.grad.abs().sum()) == 0.0]

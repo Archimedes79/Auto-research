@@ -5,7 +5,8 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
 
 1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of before this rule parsed to
    (OLD: the champion's recipe did not move); every key of a block, set to another value, reaches the trainer's option of its name; `from_run`; the random
-   head of E456 (no head run, stage 1's cache); the one run from the E271 grid head of E457 (no head run, no B' run, the E271 head's file, the refusals).
+   head of E456 (no head run, stage 1's cache); the one run from the E271 grid head of E457 (no head run, no B' run, the E271 head's file, the refusals);
+   the arm of E469 on top of it (the widths, the appended levels, the exchange, the move, the own path, the detached link assignment) and its refusals.
 2. keys: the keys of the blocks stage1 / stage2 and of every part of stage0 are exactly the options of their parsers, without what the run gives;
    the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; tokens.enabled points stage 1 at the run's cache.
 3. recipe: the trainers take the argv of the base config for the recipe of the trained run REF (`check_start`: the same recipe is resumed) and
@@ -37,9 +38,13 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                   dict(train_nodes=0, live_inputs=0, token_nms="dir14", output_snap=None, deliver_nms=None, fork_loss="all", node_pos="lateral", assign_map=1,
                        curve_weight=0.5, assign_level="link", assign_detach=1, ctx="road", ctx_rounds=2, road_weight=0.5, ctx_lr_mult=0.5, ctx_init="p_s{seed}"),      # D200: the sketch's context
                   dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0),      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
-                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5)]}      # E457: one run from the E271 grid head
+                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5),      # E457: one run from the E271 grid head
+                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8", xrounds=3, xloss=0.25, move=1, curve_own=1)]}      # E469
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
+E469 = dict(head_init="random", none_weight=0.25, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", train_nodes=1, train_pyr=1, steps=20000, bs=8, lr=0.001, node_lr_mult=1.0, pyr_lr_mult=0.2, pixel_weight=1.0,
+            token_ramp=0, pyr_shield=0, curve_weight=1.0, guard_ratio=1.5, node_pos="none", node_d=128, head_d=128, head_ffn=256, ctx_append="4,8", xrounds=2, xloss=0.5, move=1, curve_own=1, assign_map=1, assign_level="link",
+            assign_detach=1)                                                   # the arm p2 of the card, key by key
 RUN_GIVES = ("name", "seed", "smoke")                                      # no setting of a card: the run's name and seed; the 20-step plumbing run
 STAGE0_GIVES = ("head", "resume_from")                                     # the chain of stage 0: the run's own E271 head and the part before
 
@@ -79,6 +84,8 @@ def test_argv():
             want = {k: v.format(seed=1) if isinstance(v, str) else v for k, v in other.items()}
             if "head_seed_offset" in want:
                 want["head_seed"] = 1 + want.pop("head_seed_offset")
+            if "ctx_append" in want:                                           # a list of levels in the trainer's args
+                want["ctx_append"] = [int(x) for x in want["ctx_append"].split(",")]
             assert {k: got[k] for k in want} == want, f"{stage}: {want} set in the block, the trainer reads {({k: got[k] for k in want})}"
 
 
@@ -165,6 +172,32 @@ def test_one_run():
     assert (off["b_init"], off["e271_from"], off["pixel_weight"], off["token_ramp"], off["pyr_shield"]) == (None, None, 0.0, 0, 0), off
 
 
+def test_proposal2():
+    """E469: the card's arm p2 parses to its settings (ctx_append as the list of levels); every new option off by default; a base config without the keys reads as off; the refusals"""
+    cfg = with_block(cfg_of(), "stage2", **E469)
+    got = parsed(cfg, "stage2")
+    want = dict(E469, e271_from="runs/e271_a_s1/model.pt", ctx_append=[4, 8])
+    assert {k: got[k] for k in want} == want and got["head_run"] is None and got["b_run"] is None, {k: (got[k], v) for k, v in want.items() if got[k] != v}
+    new = ("node_d", "head_d", "head_ffn", "ctx_append", "xrounds", "xloss", "move", "curve_own")
+    off = parsed(cfg_of(), "stage2")
+    assert [off[k] for k in new] == [None, None, None, None, 0, 0.0, 0, 0] and [JLT.RECIPE_DEFAULTS[k] for k in new] == [off[k] for k in new] and set(new) <= set(JLT.RECIPE), [off[k] for k in new]
+    older = {k: v for k, v in BASE["stage2"].items() if k not in new}
+    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E469 (without its keys) reads as off"
+    no = lambda text, **k: refused(lambda: parsed(with_block(cfg, "stage2", **k), "stage2"), text)  # noqa: E731
+    stage1 = lambda **k: refused(lambda: parsed(with_block(cfg_of(), "stage2", **k), "stage2"), "need")  # noqa: E731
+    for k, v in (("node_d", 128), ("ctx_append", "4,8"), ("head_d", 128), ("head_ffn", 256), ("xrounds", 2), ("move", 1), ("xloss", 0.5)):
+        stage1(**{k: v})                                                       # without b_init / a random head
+    no("with --assign-level link --assign-detach 1 only", assign_detach=0)
+    no("with --assign-level link --assign-detach 1 only", assign_level="node")
+    no("a positive multiple of 8", node_d=100)
+    no("a multiple of the 4 heads", head_d=130)
+    no("need --xrounds", xrounds=0, move=1)
+    no("need --xrounds", xrounds=0, move=0)
+    no("--curve-own 1 needs --curve-weight", curve_weight=0.0)
+    for bad in ("4,16", "8,8"):
+        refused(lambda: parsed(with_block(cfg, "stage2", ctx_append=bad), "stage2"), "2")      # argparse's own exit (code 2; its message is on stderr)
+
+
 def test_keys():
     need = {"stage1": ["--name", "x"], "stage2": ["--name", "x", "--head-run", "h", "--train-nodes", "1"]}
     for stage, parse in PARSE.items():
@@ -220,7 +253,8 @@ if __name__ == "__main__":
     test_from_run()
     test_random_head()
     test_one_run()
+    test_proposal2()
     test_keys()
     test_stage0_tokens()
-    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457; keys = options; stage 0 = the recipes of B', tokens; "
+    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457, the arm of E469; keys = options; stage 0 = the recipes of B', tokens; "
           + ("the recipe of " + REF if test_recipe() else "NO recipe check"))

@@ -20,7 +20,11 @@ Freezing: B' is frozen except its node head (`train_nodes`) and, with `train_pyr
 follows the module; the pyramid runs under no_grad unless `train_pyr`. B' runs in float32, also inside a trainer's bf16 autocast (as the token cache).
 Tokens (`live_tokens`): `lane_tokcache.select_tokens` (a stable argsort by the existence logit: an index choice, every gather keeps the graph), `tok`
 rounded to float16 as the cache stores it, the gradient passed straight through. On the GPU at batch 4 the tokens equal the cache bit for bit.
-Head: the champion's architecture `ARCH`; `build_head` reads live_inputs and the soft output layers of a run's args. Options that no longer exist
+Head: the champion's architecture `ARCH`; `build_head` reads live_inputs and the soft output layers of a run's args.
+Settings of E469 in a run's args (all off by default, the network is then the champion's): `head_d`, `head_ffn` (the head's width and feed-forward size), `node_d` (the width of B''s
+node token: B' itself is built with it from `b_args`), `ctx_append` (pyramid levels in m: `tokens` samples them at every token, the head appends them), `xrounds` / `move` (exchange rounds
+of the head that also move the nodes: `delivered` then reads the map snap at the final positions and `record_out` gives those to the records). A head with `amap` needs the frames' maps in
+`graph(maps=)`. Options that no longer exist
 (`REMOVED`: the tag that keeps their code -> option -> the value a stored run must hold) load when a run holds that value or nothing, another value is
 refused with the option's name and the tag (`check_removed`; `qgraph.from_args` does the same for B').
 Checkpoints as the trainers write them: stage 1 `state` (the head) + `args`; stage 2 adds `b_state` (the whole `QGraph` state), `b_args` and `rec`; a
@@ -35,6 +39,7 @@ from lane_center.training import bflc_paths as BP
 from lane_center.net.model import context as CX
 from lane_center.net.model import jtok as JT
 from lane_center.net.model import jtoken as JK
+from lane_center.net.model import pyramid as PY
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import lane_readout as RO
 from lane_center.net.prep import lane_tokcache as LC
@@ -72,19 +77,23 @@ def to_device(b, dev):
     return {k: (v.to(dev, non_blocking=True) if torch.is_tensor(v) else v) for k, v in b.items()}
 
 
-def build_head(args):
-    """the head of a run's args (live_inputs and the soft output layers skip_suppress (E399), close_gaps (E420), fork_gate (E423), refine_positions (E424):
-    absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer"""
+def build_head(args, width=48):
+    """the head of a run's args (live_inputs and the soft output layers skip_suppress (E399), close_gaps (E420), fork_gate (E423), refine_positions (E424), the settings of E469:
+    absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer. width = the width of B''s pyramid (read with
+    ctx_append only: the channels of the appended levels)"""
     d, heads, layers, ffn = arch(args)
+    levels = tuple(args.get("ctx_append") or ())
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
                          live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")),
-                         amap_detach=bool(args.get("assign_detach")), road_fuse=args.get("ctx") == "road")
+                         amap_detach=bool(args.get("assign_detach")), road_fuse=args.get("ctx") == "road", tok_d=args.get("node_d") or JK.TOK, append_levels=levels,
+                         append_in=PY.context_channels(levels, width), xrounds=args.get("xrounds") or 0, move=bool(args.get("move")))
 
 
 def arch(args):
-    """(d, heads, layers, ffn) = the constants ARCH; the args of a removed option at another value are refused (`check_removed`)"""
+    """(d, heads, layers, ffn) = the constants ARCH, the width and the feed-forward size as the args name them (head_d, head_ffn); the args of a removed option at another value are
+    refused (`check_removed`)"""
     check_removed(args, "the run's args")
-    return ARCH["d"], ARCH["heads"], ARCH["layers"], ARCH["ffn"]
+    return args.get("head_d") or ARCH["d"], ARCH["heads"], ARCH["layers"], args.get("head_ffn") or ARCH["ffn"]
 
 
 def load_checkpoint(path):
@@ -138,14 +147,23 @@ def live_tokens(no, K, f2_map=None):
 
 
 def head_batch(tk, maps=None):
-    """what the head reads of the live tokens `tk` (`lane_live_data.head_inputs`) and, for a head with `amap` (D172), the map tensors of the frames on the tokens'
-    device (`map_store.batch_maps`; None: no map)"""
+    """what the head reads of the live tokens `tk` (`lane_live_data.head_inputs`; with appended context also `ctxa`) and, for a head with `amap` (D172), the map tensors of the frames on
+    the tokens' device (`map_store.batch_maps`; None: no map)"""
     b = LLD.head_inputs(tk)
+    if "ctxa" in tk:                                                        # E469: the coarse pyramid features at the tokens (`LaneNet.tokens`)
+        b["ctxa"] = tk["ctxa"]
     if "rtok" in tk:                                                        # D200: the road tokens of a network with the context module: the head's block 15 reads them
         b["rtok"] = tk["rtok"]
     if maps is not None:
         b.update({k: maps[k].to(tk["pos"].device, non_blocking=True) for k in JK.AMAP_INPUTS})
     return b
+
+
+def record_out(head, out, dl):
+    """`head`'s output as the records of a read-out take it, dl = the delivered tokens (`LaneNet.delivered`): the writer takes a record's `pos` for the tokens'
+    (`lane_readout.frame_prediction`), so for a head that moves its nodes `pos` is the delivered one (the snapped one with the output snap); a head with the soft position layer keeps that
+    layer's, as always"""
+    return dict(out, pos=dl["pos"]) if head.move and head.refine is None else out
 
 
 def pair_gate(tk, K):
@@ -191,10 +209,10 @@ class LaneNet(nn.Module):
         holds the head only: name its B'"""
         ck = load_checkpoint(path)
         check_removed(ck["args"], path)
-        head = build_head(ck["args"])
-        head.load_state_dict(ck["state"])
         assert b_run or "b_state" in ck, f"{path} holds no B' (b_state): name the run folder of its B' (b_run)"
         b = load_b(b_run) if b_run else QG.from_args(ck["b_args"])
+        head = build_head(ck["args"], b.pyr.w)
+        head.load_state_dict(ck["state"])
         if "b_state" in ck:
             b.load_state_dict(ck["b_state"])
         a = ck["args"]
@@ -263,27 +281,41 @@ class LaneNet(nn.Module):
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
+            levels = getattr(self.head, "append_levels", ())
+            if levels:                                                      # E469: the coarse maps read at the tokens, which the head appends; a graph to the pyramid
+                tk = dict(tk, ctxa=PY.context_at(P, tk["pos"], levels))
             if self.out_snap is not None:                                   # read now (the map is at hand), used after the head (`delivered`)
-                sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
-                tk = dict(tk, snap_pos=sp, snap_dirv=sd)
+                if getattr(self.head, "move", False):                       # E469: the head moves the nodes: the map is kept and read at their final positions
+                    tk = dict(tk, snap_map=P["centre1"][:, :5])
+                else:
+                    sp, sd = QS.snap(tk["pos"], tk["dirv"], P["centre1"], {k: self.out_snap[k] for k in QS.KEYS})
+                    tk = dict(tk, snap_pos=sp, snap_dirv=sd)
             if road is not None:
                 tk = dict(tk, rtok=road["tok"])                             # the head's block 15 reads them (`lane_live_data.head_inputs`)
             return no, tk
 
     def delivered(self, tk, out):
-        """the tokens as the graph delivers them: with the output snap their position and direction moved onto the pixel map, the direction blended with
-        the chords of the head's short links (`qsnap.chord_blend`); else `tk` itself. The head's wiring is not touched"""
+        """the tokens as the graph delivers them: for a head that moves its nodes (E469) at its final positions `out["pos"]`; with the output snap their position and direction moved onto
+        the pixel map (a moving head: read at the final positions), the direction blended with the chords of the head's short links (`qsnap.chord_blend`); else `tk` itself. The head's
+        wiring is not touched"""
+        moved = getattr(self.head, "move", False)
         if self.out_snap is None:
-            return tk
-        dirv = QS.chord_blend(tk["snap_dirv"], tk["snap_pos"], out, self.out_snap["chord"], self.out_snap["chord_mass0"])
-        return dict(tk, pos=tk["snap_pos"], dirv=dirv)
+            return dict(tk, pos=out["pos"]) if moved else tk
+        if moved:
+            with torch.autocast(device_type=out["pos"].device.type, enabled=False):
+                sp, sd = QS.snap(out["pos"], tk["dirv"], tk["snap_map"], {k: self.out_snap[k] for k in QS.KEYS})
+        else:
+            sp, sd = tk["snap_pos"], tk["snap_dirv"]
+        dirv = QS.chord_blend(sd, sp, out, self.out_snap["chord"], self.out_snap["chord_mass0"])
+        return dict(tk, pos=sp, dirv=dirv)
 
-    def labelled(self, tk, tables, token, row, gate=True, groups=False):
+    def labelled(self, tk, tables, token, row, gate=True, groups=False, own=None):
         """the batch of `lane_ptok_data` from the tokens of `tokens` and the GT tables: the label step, which reads the tokens back to the host (a sync) and
         runs on the CPU (`lane_live_data.label_batch`, `LabelOverflow`); gate=False skips the pair gate (its geometry, its device sync and its host copy:
-        `n_reach` of the label dicts is then 0, nothing else changes); groups=True adds ygroup, the targets per GT successor (the loss `fork='all'`)"""
+        `n_reach` of the label dicts is then 0, nothing else changes); groups=True adds ygroup, the targets per GT successor (the loss `fork='all'`); own = per frame the GT paths of the
+        tables (`own_paths.frame_paths`) adds own, the path of every target pair (the curve loss's)"""
         with torch.autocast(device_type=tk["pos"].device.type, enabled=False):
-            return LLD.live_batch(tk, tables, token, row, self.K, pair_gate(tk, self.K) if gate else None, groups)
+            return LLD.live_batch(tk, tables, token, row, self.K, pair_gate(tk, self.K) if gate else None, groups, own)
 
     def live(self, x, tables, token, row, gate=True):
         """-> dict(no, batch): `tokens` followed by `labelled`"""
@@ -307,14 +339,17 @@ class LaneNet(nn.Module):
         return dict(lanes=lanes, roads=RR.decode(self.road, maps, feat, road_decode))
 
     @torch.no_grad()
-    def graph(self, x, decode=RO.D115, P=None):
+    def graph(self, x, decode=RO.D115, P=None, maps=None):
         """features -> the delivered graph of every frame (a qformat prediction) in one forward: `forward`, then the read-out (`lane_readout`: the records of
-        the head's output, the decode, the writer); the default decode is the delivered one. NOT the scored path: the evaluation decodes the dump of the predict
+        the head's output, the decode, the writer); the default decode is the delivered one; maps = the frames' map tensors, which a head with `amap` needs (they set no geometry).
+        NOT the scored path: the evaluation decodes the dump of the predict
         step, which runs B' at batch 4 and the head at batch 8 whatever the batch here (the same nodes and links; the written existence differs by up to 1e-6
         with the head's batch size). Eval mode only: a forward in train mode advances the head's step"""
         assert not self.training, "graph() is the read-out of a network in eval mode"
-        out, tk = self(x, P=P)
-        tn = LLD.host_tokens(self.delivered(tk, out))
+        assert maps is not None or not self.head.amap, "a head with amap reads the frames' maps: give maps (`map_store.batch_maps`)"
+        out, tk = self(x, maps, P=P)
+        dl = self.delivered(tk, out)
+        tn = LLD.host_tokens(dl)
         frames = [LLD.tokens_np(tn, b) for b in range(len(x))]
-        recs = RO.batch_dump(out, dict(token=[None] * len(frames), row=[-1] * len(frames), tokens_np=frames))
+        recs = RO.batch_dump(record_out(self.head, out, dl), dict(token=[None] * len(frames), row=[-1] * len(frames), tokens_np=frames))
         return [RO.graph(t, f, t["valid"], decode) for t, f in zip(frames, recs)]

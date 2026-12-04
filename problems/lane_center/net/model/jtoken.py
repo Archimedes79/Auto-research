@@ -21,7 +21,12 @@ Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAY
 With `road_fuse` (D200, off unless a run's args hold ctx 'road'; `context.RoadFuse`) the head also reads the road tokens of the 4 m grid (batch key `rtok`, (B, 625, 64),
 no GT) in one zero-initialised cross-attention layer before layer 1 (`rfuse`).
 With `amap` (D172, off unless a run's args hold `assign_map`) the head also reads the map of the frame (AMAP_INPUTS) and gives every token a distribution over
-the map's pieces and a dustbin (`assign_map`: `qassign`'s map encoder and assigner on the final features). Tests: net/tests/test_jtoken.py"""
+the map's pieces and a dustbin (`assign_map`: `qassign`'s map encoder and assigner on the final features).
+Settings of E469, all off by default (the head is then the champion's, parameter for parameter): `tok_d` = the width of the node token; `append_levels` / `append_in`: the head also reads
+the batch key `ctxa` (the pyramid's coarse features at each token's position, `LaneNet.tokens`) through a LayerNorm and a zero-initialised projection added to the token embedding;
+`xrounds` exchange rounds after the three layers (`exchange`; E392's `Round`, here behind the layers): each reads the wiring with the head's own wiring weights (the early reads,
+`out["logp_rounds"]`, whose likelihood the loss can add) and gives every token the features of its likely predecessors and successors; `move`: each round also shifts every token across
+its heading, the final positions are `out["pos"]` (the candidate gate and the short / long classes stay those of the input positions). Tests: net/tests/test_jtoken.py"""
 import math
 
 import numpy as np
@@ -76,6 +81,35 @@ def fourier(pos):
 
 def pair_mlp(n_out, hid=32):
     return nn.Sequential(nn.Linear(NG, hid), nn.GELU(), nn.Linear(hid, n_out))
+
+
+def _zero_(linear):
+    nn.init.zeros_(linear.weight)
+    nn.init.zeros_(linear.bias)
+
+
+# the largest shift of one exchange round across a token's heading (m)
+MOVE = 0.5
+
+
+class Round(nn.Module):
+    """one exchange round along the connections read before it (E392's round with its own probabilities as weights): x <- x + MLP([mf ; mb]) with mf_j = sum_i p[i, j] W_v x_i (the likely
+    predecessors) and mb_i = sum_j p[i, j] W_u x_j (the likely successors); p (B, K, K) = `link_prob` of that read, not detached. With `move` a position head reads the new features and
+    gives every token a shift MOVE x tanh. The last layer of both starts at 0: a new round changes nothing -> (x, the shift (B, K) in m or None)"""
+
+    def __init__(self, d=D, move=False):
+        super().__init__()
+        self.wv, self.wu = nn.Linear(d, d), nn.Linear(d, d)
+        self.mlp = nn.Sequential(nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, d))
+        _zero_(self.mlp[-1])
+        self.shift = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1)) if move else None
+        if move:
+            _zero_(self.shift[-1])
+
+    def forward(self, x, p):
+        v, u = self.wv(x), self.wu(x)
+        x = x + self.mlp(torch.cat([p.transpose(1, 2).to(v.dtype) @ v, p.to(u.dtype) @ u], -1))
+        return x, None if self.shift is None else MOVE * torch.tanh(self.shift(x)[..., 0].float())
 
 
 class SelfLayer(nn.Module):
@@ -229,7 +263,7 @@ class JTokenHead(nn.Module):
     """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4)"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False, road_fuse=False):
+                 amap_detach=False, road_fuse=False, tok_d=TOK, append_levels=(), append_in=0, xrounds=0, move=False):
         super().__init__()
         self.amap = bool(amap)
         # D184: the map assigns, it sets no geometry: the assignment reads the tokens detached, so its loss trains the two map modules only
@@ -244,7 +278,7 @@ class JTokenHead(nn.Module):
         self.gap = None if gap is None else dict(gap)                        # E420: the gap-closing layer (`close_gaps`)
         self.fork = None if fork is None else dict(fork)                     # E423: the fork gate (`fork_gate`)
         self.refine = None if refine is None else dict(refine)               # E424: the position layer (`refine_positions`): the output then holds `pos`
-        self.proj = nn.Linear(TOK, d)
+        self.proj = nn.Linear(tok_d, d)
         self.mlp = nn.Sequential(nn.Linear(NIN, d), nn.GELU(), nn.Linear(d, d))
         self.ln0 = nn.LayerNorm(d)
         self.layers = nn.ModuleList([SelfLayer(d, heads, ffn) for _ in range(layers)])
@@ -260,9 +294,17 @@ class JTokenHead(nn.Module):
         self._step_py = 0
         self.live_inputs = live_inputs
         # the sketch's block 15 (D200, PLAN_road_tokens.md): the lane tokens read the road tokens of the 4 m grid by one cross-attention layer before layer 1; its output
-        # projection starts at 0, so the head is the champion's until it learns otherwise. Off (None) unless a run's args hold ctx 'road'; last of the constructor: the order
+        # projection starts at 0, so the head is the champion's until it learns otherwise. Off (None) unless a run's args hold ctx 'road'; after the champion's modules: the order
         # of `parameters()` of the head's other tensors stays as it was
         self.rfuse = CX.RoadFuse(d, heads) if road_fuse else None
+        # E469, after everything else (the same rule; off: no module, no parameter): the appended context and the exchange rounds
+        self.append_levels = tuple(append_levels)                          # the pyramid levels (m) the network appends: `LaneNet.tokens` reads it
+        if self.append_levels:
+            self.cnorm, self.cproj = nn.LayerNorm(append_in), nn.Linear(append_in, d)
+            _zero_(self.cproj)
+        self.move = bool(move)
+        assert xrounds >= 0 and (xrounds or not move), f"xrounds {xrounds}, move {move}: the positions move in the exchange rounds"
+        self.rounds = nn.ModuleList([Round(d, self.move) for _ in range(xrounds)])
 
     def set_step(self, n):
         self.step.fill_(n)
@@ -302,6 +344,21 @@ class JTokenHead(nn.Module):
         zn = torch.einsum("bicd,cd->bci", q, self.none_k).float() / math.sqrt(self.dq) + self.none_b[None, :, None]
         return wiring_logp(z, zn, cand), xn
 
+    def exchange(self, x, pos, dirv, valid, g, logw, cand, e):
+        """the exchange rounds behind the self-attention layers: each reads the wiring on the current features and pair features (`read_wiring`, the head's own weights; logw = the key
+        weight of layers 2 - 3), exchanges along it (`Round`) and, with `move`, shifts the valid tokens across their heading; the pair features g are then those of the new positions
+        (e = their existence input), the gate cand and its classes stay the input positions' (the labels were made on them) -> (x, pos, g, the log-probabilities of the early reads)"""
+        early = []
+        normal = F.normalize(torch.stack([-dirv[..., 1], dirv[..., 0]], -1), dim=-1, eps=1e-6)
+        for r in self.rounds:
+            logp = self.read_wiring(x, self.wbias(g).float().permute(0, 3, 1, 2), logw, cand)[0]
+            early.append(logp)
+            x, shift = r(x, link_prob(logp, cand))
+            if shift is not None:
+                pos = pos + (shift * valid)[..., None] * normal
+                g = JT.pair_geometry(pos, dirv, valid, e=e)[0]
+        return x, pos, g, early
+
     def forward(self, batch):
         b = {k: batch[k] if self.live_inputs else _const(batch[k]) for k in INPUTS}
         valid, pos, dirv = b["valid"].bool(), b["pos"].float(), b["dirv"].float()
@@ -314,6 +371,9 @@ class JTokenHead(nn.Module):
         feat = torch.cat([pos / JT.HALF, fourier(pos), dirv, b["e"][..., None], b["e_raw"][..., None], b["flags"], b["s"][..., None], b["uout"][..., None],
                           b["uin"][..., None]], -1).float()
         x = self.ln0(self.proj(b["tok"].float()) + self.mlp(feat))
+        if self.append_levels:                                              # E469: the coarse features at the token (batch key `ctxa`, 'live' as the other inputs)
+            ca = batch["ctxa"] if self.live_inputs else _const(batch["ctxa"])
+            x = x + self.cproj(self.cnorm(ca.float()))
         if self.rfuse is not None:                                          # block 15: the road tokens (batch key `rtok`, 'live' as the other inputs)
             rt = batch["rtok"] if self.live_inputs else _const(batch["rtok"])
             x = x + self.rfuse(x, pos, dirv, rt.float())
@@ -321,6 +381,9 @@ class JTokenHead(nn.Module):
         types1, w1 = self.read_types(x)
         for layer in self.layers[1:]:
             x = layer(x, g, lw(w1 if learned else w_in), valid)
+        early = []
+        if self.rounds:                                                     # E469: from here on pos and g are the positions after the rounds (the same without `move`)
+            x, pos, g, early = self.exchange(x, pos, dirv, valid, g, lw(w1 if learned else w_in), cand, w_in)
         types3, w3 = self.read_types(x)
         wb = self.wbias(g).float().permute(0, 3, 1, 2)                              # bias^c(g_ij)
         logp, xn = self.read_wiring(x, wb, lw(w3 if learned else w_in), cand)          # the wiring layer
@@ -336,8 +399,12 @@ class JTokenHead(nn.Module):
             self.step += 1
             self._step_py += 1
         out = dict(logp=logp, cand=cand, scale=scale, types=types3, types1=types1, valid=valid, chord=chord)
+        if early:                                                           # E469
+            out["logp_rounds"] = early
         if self.amap:                                                       # D172
             out.update(self.assign_map(batch, xn, pos, dirv, valid, pt))
+        if self.move:                                                       # E469: the final positions
+            out["pos"] = pos
         if self.refine is not None:                                         # E424: the delivered node positions
             out["pos"] = refine_positions(pos, dirv, valid, logp, cand, pt[..., 0], self.refine)
         return out

@@ -110,11 +110,11 @@ class QGraph(torch.nn.Module):
 
 
 def from_args(args):
-    """the lane head of a stored run's args (`width`, `soft_nms`): the ONE place that builds it for a checkpoint (`lane_net.load_b`,
-    `lane_net.LaneNet.from_checkpoint`). Args that hold an option of REMOVED at another value are refused: that head or loss no longer exists"""
+    """the lane head of a stored run's args (`width`, `soft_nms`, `node_d`: the width of the node head and of its node token, absent = 64): the ONE place that builds it for a checkpoint
+    (`lane_net.load_b`, `lane_net.LaneNet.from_checkpoint`). Args that hold an option of REMOVED at another value are refused: that head or loss no longer exists"""
     held = {k: args[k] for k, v in REMOVED.items() if args.get(k) not in (None, v)}
     assert not held, f"the run's args hold {held}: options of the lane head that no longer exist (the tag v1 keeps them)"
-    return QGraph(width=int(args.get("width", 48)), soft_nms=args.get("soft_nms"))
+    return QGraph(width=int(args.get("width", 48)), d=int(args.get("node_d") or 64), soft_nms=args.get("soft_nms"))
 
 
 def trainable_params(model, phase):
