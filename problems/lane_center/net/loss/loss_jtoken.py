@@ -25,7 +25,8 @@ def _source_nll(lp, G, none_weight):
 
 def source_rows(out):
     """(B, 2, K) bool: the sources of a class, the valid tokens with a candidate of it (the rows of the likelihood)"""
-    return out["cand"].any(-1) & out["valid"][:, None]
+    rows = out["cand"].any(-1) & out["valid"][:, None]
+    return rows & out["pick"][:, None] if "pick" in out else rows              # the node pick: only a picked token makes links
 
 
 # what the likelihood of a source with several GT successors asks for (`jtoken_loss` fork=)

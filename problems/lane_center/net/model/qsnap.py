@@ -35,6 +35,8 @@ def chord_blend(dirv, pos, out, chord, mass0):
     the links that leave or reach i: dirv'_i = unit((1 - a_i) dirv_i + a_i unit(sum of w u over those links)), a_i = chord x m_i / (m_i + mass0)"""
     assert 0 <= chord <= 1 and mass0 > 0, (chord, mass0)
     keep = 1.0 - out["types"].float().softmax(-1)[..., 0]
+    if "pick" in out:                                                       # the node pick: a token that is not delivered bends no direction
+        keep = keep * out["pick"]
     K = keep.shape[1]
     w = out["logp"][:, 0, :, :K].float().exp() * out["cand"][:, 0] * keep[:, :, None] * keep[:, None]       # (B, K, K): i -> j, short
     u = unit(pos.float()[:, None] - pos.float()[:, :, None])                                                  # u[i, j] = unit(p_j - p_i)

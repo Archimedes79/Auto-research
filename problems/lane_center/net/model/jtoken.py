@@ -16,6 +16,9 @@ softmax, read by one Linear after layer 1 and after layer 3 (both readings get t
 Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m}, z^c_ij = q^c_i.k^c_j / sqrt(32) + bias^c(g_ij) + log(w_j + 1e-3)
 + b^c_j on the allowed pairs of `jtok.pair_geometry`, plus one learned none slot per class: p^c(.|i) = softmax over {allowed keys} + {none}. Two
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
+With `pick` (the node pick, off unless a run's args hold `node_pick`) the nodes are thinned along the lane before the wiring (`qpick.node_pick` on the key
+weights): the wiring's w_j is multiplied by k_j, the output holds `pick` = k > 0.5, and a token that is not picked is not delivered (`probs`, `lane_readout`);
+the head's own type readings (`types`, their loss) are untouched.
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
 `fork_gate`; `refine_positions` writes the delivered node positions `pos`.
 With `road_fuse` (D200, off unless a run's args hold ctx 'road'; `context.RoadFuse`) the head also reads the road tokens of the 4 m grid (batch key `rtok`, (B, 625, 64),
@@ -36,6 +39,7 @@ from lane_center.net.model import context as CX
 from lane_center.net.model import jtok as JT
 from lane_center.net.model import qassign as QA
 from lane_center.net.model import qfuse as QF
+from lane_center.net.model import qpick as QP
 
 SHORT, NG = JT.SHORT, JT.NG
 NEG = -1e4                                                                  # the fill of a masked logit
@@ -237,9 +241,10 @@ class JTokenHead(nn.Module):
     only in the features: `rfuse` changes `x` before layer 1, `sigma_head` reads `xn` after layer 3 and adds an output; no input width is shared"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False, road_fuse=False, sigma=0):
+                 amap_detach=False, road_fuse=False, sigma=0, pick=None):
         super().__init__()
         assert sigma in (0, 1, 2), sigma
+        self.pick = None if pick is None else float(pick)                    # the node pick (`qpick`): its reach in metres; no parameter
         self.amap = bool(amap)
         # D184: the map assigns, it sets no geometry: the assignment reads the tokens detached, so its loss trains the two map modules only
         self.amap_detach = bool(amap_detach)
@@ -348,8 +353,14 @@ class JTokenHead(nn.Module):
             x = layer(x, g, lw(w1 if learned else w_in), valid)
         types3, w3 = self.read_types(x)
         wb = self.wbias(g).float().permute(0, 3, 1, 2)                              # bias^c(g_ij)
-        logp, xn = self.read_wiring(x, wb, lw(w3 if learned else w_in), cand)          # the wiring layer
         pt = types3.softmax(-1)
+        w_key, picked = w3 if learned else w_in, None
+        if self.pick is not None:                                           # the node pick: a token that is switched off is a weak key and is not delivered
+            with torch.autocast(device_type=pos.device.type, enabled=False):
+                score = torch.logsumexp(types3[..., 1:], -1) - types3[..., 0] if learned else b["e"].float()      # the log odds of w_key, for the order
+                k = QP.node_pick(w_key, score, 1.0 - pt[..., 0] - pt[..., 1], pos, dirv, valid, self.pick)
+            w_key, picked = w_key * k, k.detach() > 0.5
+        logp, xn = self.read_wiring(x, wb, lw(w_key), cand)                           # the wiring layer
         if self.skip is not None:                                           # E399
             logp = skip_suppress(logp, cand, pt[..., 0], chord, self.skip)
         if self.gap is not None:                                            # E420
@@ -361,6 +372,8 @@ class JTokenHead(nn.Module):
             self.step += 1
             self._step_py += 1
         out = dict(logp=logp, cand=cand, scale=scale, types=types3, types1=types1, valid=valid, chord=chord)
+        if picked is not None:
+            out["pick"] = picked
         if self.amap:                                                       # D172
             out.update(self.assign_map(batch, xn, pos, dirv, valid, pt))
         if self.refine is not None:                                         # E424: the delivered node positions
@@ -380,6 +393,8 @@ def probs(out):
     p = link_prob(out["logp"], cand)
     pnone = (out["logp"][..., K].exp()[..., None] * cand).sum(1)
     pt = out["types"].float().softmax(-1)
+    if "pick" in out:                                                       # the node pick: a token that is not picked reads as "no node", in the decode and in every record of it
+        pt = torch.where(out["pick"][..., None], pt, F.one_hot(torch.zeros_like(out["pick"], dtype=torch.long), NTYPE).to(pt.dtype))
     return dict(p=p, pnone=pnone, pt=pt, keep=out["valid"] & (pt[..., 0] < 0.5), cand=cand.any(1), longm=out["chord"] > SHORT)
 
 

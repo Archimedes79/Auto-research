@@ -186,12 +186,28 @@ def successor_groups(tn, table, gt_id, K):
     return bits
 
 
-def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
+def pick_links(tn, table, K):
+    """the link labels of the node pick: `lane_tokcache.label_frame` of the PICKED tokens (tn: one frame's pos, dirv, e_p, valid = valid and picked) on the GT
+    table contracted over the nodes that no such token is ASSIGNED to. Without that contraction a GT node between two picked tokens is near one and held by
+    none, and the chain breaks there. The assignment on the contracted table is the one on the full table, so every contracted link starts at a token"""
+    from lane_center.net.prep.lane_tok_data import sub_table
+    near, d = LC.near_matrix(tn["pos"], tn["dirv"], tn["valid"], table["pos"], table["dirv"])
+    gt, _ = LC.assign_greedy(near, d, K)
+    held = np.zeros(len(table["pos"]), bool)
+    held[gt[gt >= 0]] = True
+    return LC.label_frame(tn, sub_table(table, held), K=K)
+
+
+def label_batch(tk, tables, token, row, K, allowed=None, groups=False, picked=None):
     """the label side of a live batch from the DETACHED tokens `tk` (numpy: `label_frame`, `densify`) and the GT tables of the frames -> (the dict `lane_ptok_data.collate` makes of the items: valid, ytype, y, ylong, yscale, gt_out, token, row, tokens_np, label;
     the label dicts of `lane_tokcache.label_frame`; the seconds of the per-frame CPU loop). `allowed` = the pair gate (B, K, K) bool of the tokens (`lane_net.pair_gate`) or None; it only feeds statistics (`ypair_gate`, `n_reach` of the label
     dicts: y, ylong, yscale, valid, ytype and the rest are the same without it). groups=True adds ygroup (B, K, K) uint8 (`successor_groups`: the targets per GT successor).
-    A frame over PMAX target pairs raises `LabelOverflow`"""
+    A frame over PMAX target pairs raises `LabelOverflow`.
+    picked (B, K) bool (the node pick, `qpick`): y, ylong and yscale are the links among the picked tokens (`pick_links`); ytype, valid
+    and the label dicts stay those of all tokens (the node labels stay dense). Not together with groups"""
+    assert picked is None or not groups, "the successor groups (fork loss 'all') are made on all tokens: not with the node pick"
     tn = host_tokens(tk)
+    pk = None if picked is None else picked.detach().cpu().numpy().astype(bool)
     items, labs, bits, t0 = [], [], [], time.perf_counter()
     for b in range(len(tables)):
         try:
@@ -200,7 +216,13 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False):
             raise LabelOverflow(token[b], e.pairs) from e
         if groups:
             bits.append(successor_groups({k: tn[k][b] for k in ("pos", "dirv", "valid")}, tables[b], lab["gt_id"], K))
-        y, _, ys = LP.densify(lab["ypair"], lab["ypair_long"], lab["ypair_scale"], K)
+        links = lab
+        if pk is not None:
+            try:
+                links = pick_links(dict({k: tn[k][b] for k in ("pos", "dirv", "e_p")}, valid=tn["valid"][b] & pk[b]), tables[b], K)
+            except LC.PairOverflow as e:
+                raise LabelOverflow(token[b], e.pairs) from e
+        y, _, ys = LP.densify(links["ypair"], links["ypair_long"], links["ypair_scale"], K)
         if groups:                                                              # the groups are a split of the target pairs, or the loss would train another target
             assert np.array_equal(bits[-1] > 0, y > 0), f"frame {token[b]}: the successor groups are not the label step's target pairs"
         tnp = tokens_np(tn, b)
@@ -219,9 +241,9 @@ def head_inputs(tk):
     return {k: tk[k] for k in GRAPH_KEYS + ("valid",)}
 
 
-def live_batch(tk, tables, token, row, K, allowed=None, groups=False):
+def live_batch(tk, tables, token, row, K, allowed=None, groups=False, picked=None):
     """the batch of `lane_ptok_data` from the live tokens `tk` of a live B': the token inputs with the graph, the labels as constants (module docstring)"""
-    lb, labs, secs = label_batch(tk, tables, token, row, K, allowed, groups)
+    lb, labs, secs = label_batch(tk, tables, token, row, K, allowed, groups, picked)
     batch = head_inputs(tk)
     batch.update({k: v.to(tk["pos"].device) if torch.is_tensor(v) else v for k, v in lb.items()})
     return dict(batch, lab=labs, label_s=secs)

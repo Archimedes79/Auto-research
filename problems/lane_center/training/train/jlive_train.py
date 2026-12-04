@@ -128,13 +128,13 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
-          "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield")
+          "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "node_pick")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
-                       b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0)
+                       b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, node_pick=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
 K = 512                     # tokens per frame, as the cache
@@ -188,6 +188,8 @@ def parse_args(argv=None):
     ap.add_argument("--pyr-lr-mult", type=float, default=1.0, dest="pyr_lr_mult", help="E393: the pyramid's lr = this x the schedule's (its own AdamW group); only with --train-pyr 1")
     ap.add_argument("--token-nms", default=None, choices=sorted(QTH.PRESETS), dest="token_nms", help="the network trains WITH the named directional close-token step in its forward (qthin.PRESETS) and keeps it")
     ap.add_argument("--output-snap", default=None, choices=sorted(QS.PRESETS), dest="output_snap", help="the model delivers its nodes moved onto the pixel map (qsnap.PRESETS); no loss reads it")
+    ap.add_argument("--node-pick", type=float, default=None, dest="node_pick", help="the node pick (qpick): reach in metres; the head thins its nodes along the lane before the wiring, the link labels, "
+                    "the link and curve losses and the delivered graph use the picked nodes only; the node labels stay dense; off = every node")
     ap.add_argument("--fork-loss", default=None, choices=("all",), dest="fork_loss", help="'all': a source with several GT successors learns each of them (loss_jtoken fork='all'); off = any one of them satisfies the loss")
     ap.add_argument("--assign-map", type=int, choices=(0, 1), default=0, dest="assign_map", help="D172: 1 = the head assigns every token to the map's pieces (jtoken amap; a random map of the lane GT per item, the loss loss_jtoken.assign_nll); kept in the model")
     ap.add_argument("--node-pos", default=None, choices=("lateral", "none"), dest="node_pos", help="D172: B''s node loss measures the position across the GT line only (loss_qgraph node_loss pos='lateral'; event nodes keep the full offset); "
@@ -773,7 +775,7 @@ def make_loss(run, joint, args, hook):
         if i <= FRAMES_LOGGED:
             run.log(f"step {i} frames {list(b['token'])}")
         try:
-            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all")
+            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all", picked=out.get("pick"))
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))

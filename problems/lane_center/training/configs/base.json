@@ -170,6 +170,7 @@
   "output_snap": "map",
   "deliver_nms": "dir14",
   "fork_loss": null,
+  "node_pick": null,
   "node_pos": "none",
   "assign_map": null,
   "curve_weight": 1.0,

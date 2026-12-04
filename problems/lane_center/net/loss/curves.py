@@ -102,6 +102,9 @@ def curve_loss(out, pos, dirv, lines, s=S, top=TOP, sigma=None):
     dev = logp.device
     ss = torch.linspace(0.0, 1.0, s, device=dev)
     p = logp[..., :K].float().exp() * cand
+    if "pick" in out:                                                       # the node pick: the curves of the delivered nodes only, from and to
+        pick = out["pick"]
+        valid, p = valid & pick, p * pick[:, None, None, :]
     common = None if sigma is None else torch.as_tensor(sigma["common"], device=dev).float()
     num, den, lat_num, extra, n_links = [], [], [], {}, 0
     for f in range(B):
