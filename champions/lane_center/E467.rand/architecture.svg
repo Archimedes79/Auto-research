@@ -1,0 +1,320 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1448 1168" width="1448" height="1168" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>lane_center: the token champion, camera + radar BEV features -&gt; lane-centre graph</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect width="1448" height="1168" fill="#ffffff"/>
+<text x="24" y="30" font-size="19" font-weight="700" fill="#0f172a">lane_center: the token champion, camera + radar BEV features -&gt; lane-centre graph</text>
+<text x="24" y="50" font-size="12" fill="#475569">Token champion trained in one run from random weights (E467.rand, D219; the two steps of D167), VAL 873 frames: topo F1 0.7597 / 0.7526 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid&#x27;s 2 m and 4 m levels.</text>
+<text x="24" y="67" font-size="12" font-weight="600" fill="#b91c1c">main path (bold): 16 stages = 7 learned, 3 fixed-differentiable, 1 frozen, 5 rule steps</text>
+<rect x="432.0" y="73.0" width="584.0" height="98.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<rect x="832.0" y="178.0" width="584.0" height="293.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<rect x="632.0" y="273.0" width="184.0" height="198.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<rect x="32.0" y="473.0" width="784.0" height="98.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<rect x="32.0" y="673.0" width="1384.0" height="193.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<rect x="32.0" y="978.0" width="784.0" height="88.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<rect x="32.0" y="173.0" width="584.0" height="98.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<rect x="432.0" y="873.0" width="584.0" height="98.0" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+<path d="M1324.0,159.0 C1324.0,178.0 1324.0,178.0 1324.0,197.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1324.0,259.0 C1324.0,278.0 1324.0,278.0 1324.0,297.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M604.0,128.0 C624.0,128.0 624.0,228.0 644.0,228.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M844.0,328.0 C824.0,328.0 824.0,228.0 804.0,228.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M644.0,228.0 C624.0,228.0 624.0,378.0 604.0,378.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M204.0,128.0 C224.0,128.0 224.0,128.0 244.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M404.0,128.0 C424.0,128.0 424.0,128.0 444.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M604.0,128.0 C624.0,128.0 624.0,128.0 644.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M804.0,128.0 C824.0,128.0 824.0,128.0 844.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1004.0,128.0 C1024.0,128.0 1024.0,128.0 1044.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1204.0,128.0 C1224.0,128.0 1224.0,128.0 1244.0,128.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1324.0,159.0 L1324.0,164.5 Q1324.0,170.0 1318.5,170.0 L1034.0,170.0 Q1024.0,170.0 1024.0,180.0 L1024.0,202.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1244.0,328.0 C1224.0,328.0 1224.0,328.0 1204.0,328.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1124.0,254.0 C1124.0,275.5 1124.0,275.5 1124.0,297.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M924.0,254.0 C924.0,275.5 924.0,275.5 924.0,297.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1044.0,328.0 C1024.0,328.0 1024.0,328.0 1004.0,328.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1124.0,359.0 C1124.0,378.0 1124.0,378.0 1124.0,397.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M844.0,328.0 C824.0,328.0 824.0,328.0 804.0,328.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M1044.0,428.0 C924.0,428.0 924.0,428.0 804.0,428.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M644.0,328.0 C624.0,328.0 624.0,378.0 604.0,378.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M644.0,428.0 C624.0,428.0 624.0,378.0 604.0,378.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M524.0,459.0 C524.0,478.0 524.0,478.0 524.0,497.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M444.0,528.0 C424.0,528.0 424.0,528.0 404.0,528.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M244.0,528.0 C224.0,528.0 224.0,528.0 204.0,528.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M644.0,528.0 C624.0,528.0 624.0,528.0 604.0,528.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M204.0,728.0 C224.0,728.0 224.0,728.0 244.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M404.0,728.0 C424.0,728.0 424.0,728.0 444.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M604.0,728.0 C624.0,728.0 624.0,728.0 644.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M804.0,728.0 C924.0,728.0 924.0,728.0 1044.0,728.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M724.0,697.0 L632.4,638.4 Q624.0,633.0 634.0,633.0 L1214.0,633.0 Q1224.0,633.0 1232.4,638.4 L1324.0,697.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M1124.0,802.0 C1124.0,780.5 1124.0,780.5 1124.0,759.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M1324.0,802.0 C1324.0,780.5 1324.0,780.5 1324.0,759.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M1324.0,697.0 C1324.0,528.0 1324.0,528.0 1324.0,359.0" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<path d="M524.0,159.0 C524.0,178.0 524.0,178.0 524.0,197.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M444.0,228.0 C424.0,228.0 424.0,228.0 404.0,228.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M244.0,228.0 C224.0,228.0 224.0,228.0 204.0,228.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M804.0,828.0 C824.0,828.0 824.0,828.0 844.0,828.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M844.0,828.0 C724.0,828.0 724.0,228.0 604.0,228.0" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<path d="M204.0,228.0 C524.0,228.0 524.0,528.0 844.0,528.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M524.0,159.0 C524.0,528.0 524.0,528.0 524.0,897.0" fill="none" stroke="#334155" stroke-width="2.6" marker-end="url(#ah)"/>
+<path d="M604.0,928.0 C924.0,928.0 924.0,328.0 1244.0,328.0" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<path d="M804.0,928.0 C824.0,928.0 824.0,928.0 844.0,928.0" fill="none" stroke="#94a3b8" stroke-width="1.4" marker-end="url(#ah)"/>
+<path d="M844.0,928.0 C724.0,928.0 724.0,928.0 604.0,928.0" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+<g><title>qthin: net/model/qthin.py::soft_nms</title><rect x="1244" y="197.0" width="160" height="62" rx="7" fill="#ffedd5" stroke="#ea580c" stroke-width="2.2" stroke-dasharray="6 3"/>
+<text x="1324.0" y="211.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Close-token step</text>
+<text x="1324.0" y="226.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">along the lane</text>
+<text x="1324.0" y="241.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(cut at e&#x27; &lt;= 0.05)</text>
+<text x="1324.0" y="255.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qthin.py</text>
+</g>
+<g><title>qsnap: net/model/qsnap.py::snap; net/model/qsnap.py::chord_blend</title><rect x="644" y="197.0" width="160" height="62" rx="7" fill="#ccfbf1" stroke="#0d9488" stroke-width="2.2"/>
+<text x="724.0" y="211.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Map snap of the</text>
+<text x="724.0" y="226.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">delivered nodes</text>
+<text x="724.0" y="241.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(no parameter)</text>
+<text x="724.0" y="255.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qsnap.py</text>
+</g>
+<g><title>in_sens: </title><rect x="44" y="97.0" width="160" height="62" rx="7" fill="#fef9c3" stroke="#ca8a04" stroke-width="2.2"/>
+<text x="124.0" y="117.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">6 cameras + radar</text>
+<text x="124.0" y="132.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(nuScenes, one frame,</text>
+<text x="124.0" y="147.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">one radar scan)</text>
+</g>
+<g><title>gcar: net/prep/foundation/gcar_features.py; net/prep/foundation/check_features.py</title><rect x="244" y="97.0" width="160" height="62" rx="7" fill="#e5e7eb" stroke="#6b7280" stroke-width="2.2"/>
+<text x="324.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">GaussianCaR BEV</text>
+<text x="324.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">features, frozen,</text>
+<text x="324.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">cached</text>
+<text x="324.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">gcar_features.py +1</text>
+</g>
+<g><title>pyr: net/model/pyramid.py::PyramidHead; net/model/head.py</title><rect x="444" y="97.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="524.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27; pixel stage</text>
+<text x="524.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">pyramid, trained</text>
+<text x="524.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(0.5 / 1 / 2 m maps)</text>
+<text x="524.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">pyramid.py +1</text>
+</g>
+<g><title>nodes: net/model/qnodes.py::NodeHead; net/model/qgraph.py::QGraph</title><rect x="644" y="97.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="724.0" y="118.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27; node head</text>
+<text x="724.0" y="133.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">one node per 2 m cell</text>
+<text x="724.0" y="147.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qnodes.py::NodeHead +1</text>
+</g>
+<g><title>mnms: net/model/qmnms.py::matrix_nms_logit</title><rect x="844" y="97.0" width="160" height="62" rx="7" fill="#ccfbf1" stroke="#0d9488" stroke-width="2.2"/>
+<text x="924.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Soft Matrix-NMS</text>
+<text x="924.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">layer on existence</text>
+<text x="924.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(R 1.75 m, sigma 0.1)</text>
+<text x="924.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qmnms.py</text>
+</g>
+<g><title>topk: net/prep/lane_tokcache.py::select_tokens; net/model/lane_net.py::live_tokens</title><rect x="1044" y="97.0" width="160" height="62" rx="7" fill="#ffedd5" stroke="#ea580c" stroke-width="2.2" stroke-dasharray="6 3"/>
+<text x="1124.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Top-K 512 tokens</text>
+<text x="1124.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">by existence</text>
+<text x="1124.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(named budget)</text>
+<text x="1124.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_tokcache.py +1</text>
+</g>
+<g><title>tok_live: net/model/lane_net.py::LaneNet; net/prep/lane_live_data.py</title><rect x="1244" y="97.0" width="160" height="62" rx="7" fill="#ccfbf1" stroke="#0d9488" stroke-width="2.2"/>
+<text x="1324.0" y="111.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Live tokens</text>
+<text x="1324.0" y="126.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">position, direction,</text>
+<text x="1324.0" y="141.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">existence, node token</text>
+<text x="1324.0" y="155.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_net.py +1</text>
+</g>
+<g><title>gate: net/model/jtok.py::pair_geometry</title><rect x="844" y="202.0" width="360" height="52" rx="7" fill="#ffedd5" stroke="#ea580c" stroke-width="2.2" stroke-dasharray="6 3"/>
+<text x="1024.0" y="218.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Allowed-pair gate (named hard step)</text>
+<text x="1024.0" y="233.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">forward chord, turn &lt;= 130 deg, chord 0.3 - 100 m</text>
+<text x="1024.0" y="247.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtok.py::pair_geometry</text>
+</g>
+<g><title>embed: net/model/jtoken.py::JTokenHead; net/model/jtoken.py::fourier</title><rect x="1244" y="297.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="1324.0" y="311.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Token embedding</text>
+<text x="1324.0" y="326.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">64-d node token +</text>
+<text x="1324.0" y="341.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Fourier pos., heading</text>
+<text x="1324.0" y="355.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::JTokenHead</text>
+</g>
+<g><title>attn: net/model/jtoken.py::SelfLayer; net/model/jtoken.py::pair_mlp</title><rect x="1044" y="297.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="1124.0" y="311.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">3 x self-attention</text>
+<text x="1124.0" y="326.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">relative-geometry bias</text>
+<text x="1124.0" y="341.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">+ soft pruning weight</text>
+<text x="1124.0" y="355.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::SelfLayer +1</text>
+</g>
+<g><title>wiring: net/model/jtoken.py::wiring_logp; net/model/jtoken.py::JTokenHead</title><rect x="844" y="297.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="924.0" y="311.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Wiring softmax</text>
+<text x="924.0" y="326.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">per source + none slot</text>
+<text x="924.0" y="341.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(short &lt;= 8 m / long)</text>
+<text x="924.0" y="355.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::wiring_logp</text>
+</g>
+<g><title>types: net/model/jtoken.py::JTokenHead.read_types</title><rect x="1044" y="397.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="1124.0" y="411.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Node-type softmax</text>
+<text x="1124.0" y="426.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">7 classes; p_none is</text>
+<text x="1124.0" y="441.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">the pruning weight</text>
+<text x="1124.0" y="455.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::read_types</text>
+</g>
+<g><title>thr_link: net/model/lane_readout.py::decode_variant; evaluation/jtoken_eval.py::D115; net/model/jtoken.py::decode</title><rect x="644" y="297.0" width="160" height="62" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="6 3"/>
+<text x="724.0" y="311.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Link read-out (named)</text>
+<text x="724.0" y="326.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">short 0.3, long 0.2,</text>
+<text x="724.0" y="341.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">none gate off</text>
+<text x="724.0" y="355.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_readout.py +2</text>
+</g>
+<g><title>thr_keep: net/model/lane_readout.py::node_e; net/model/lane_readout.py::frame_prediction; net/prep/lane_ptok_data.py::to_pred</title><rect x="644" y="397.0" width="160" height="62" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="6 3"/>
+<text x="724.0" y="418.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Node keep (named)</text>
+<text x="724.0" y="433.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">p_none &lt; 0.6</text>
+<text x="724.0" y="447.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_readout.py +2</text>
+</g>
+<g><title>graph: net/model/qformat.py; net/prep/lane_ptok_data.py::to_pred; evaluation/lane_predict.py</title><rect x="444" y="297.0" width="160" height="162" rx="7" fill="#dcfce7" stroke="#16a34a" stroke-width="2.2"/>
+<text x="524.0" y="361.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Lane graph</text>
+<text x="524.0" y="376.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">nodes, links, types</text>
+<text x="524.0" y="391.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">in the ego frame</text>
+<text x="524.0" y="405.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qformat.py +2</text>
+</g>
+<g><title>testgate: TEST_LOG.md</title><rect x="44" y="497.0" width="160" height="62" rx="7" fill="#cffafe" stroke="#0891b2" stroke-width="1.4"/>
+<text x="124.0" y="511.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">TEST gate: logged row</text>
+<text x="124.0" y="526.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">and the owner&#x27;s OK;</text>
+<text x="124.0" y="541.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">none for the champion</text>
+<text x="124.0" y="555.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">TEST_LOG.md</text>
+</g>
+<g><title>boot: evaluation/sparse_lanes/bootstrap.py; evaluation/jtoken_eval.py::paired_junction</title><rect x="244" y="497.0" width="160" height="62" rx="7" fill="#cffafe" stroke="#0891b2" stroke-width="1.4"/>
+<text x="324.0" y="511.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Paired scene</text>
+<text x="324.0" y="526.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">bootstrap, band 0.010</text>
+<text x="324.0" y="541.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">topo F1, 2 seeds</text>
+<text x="324.0" y="555.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">bootstrap.py +1</text>
+</g>
+<g><title>scorers: evaluation/jtoken_eval.py::score; evaluation/lane_dump.py::read_dump; evaluation/jtoken_eval.py::sweep; evaluation/jtoken_eval.py::choose_cell; evaluation/qgraph_eval.py; evaluation/sparse_lanes/; evaluation/lane_suite.py; evaluation/lane_task/; evaluation/jmaneuver.py; evaluation/adapter.py</title><rect x="444" y="497.0" width="160" height="62" rx="7" fill="#cffafe" stroke="#0891b2" stroke-width="1.4"/>
+<text x="524.0" y="511.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Scorer: topo F1,</text>
+<text x="524.0" y="526.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">junction F1, F1@1.0,</text>
+<text x="524.0" y="541.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">lanes found</text>
+<text x="524.0" y="555.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken_eval.py +9</text>
+</g>
+<g><title>timing: evaluation/lane_predict.py::measure_cost; evaluation/lane_cost.py; evaluation/jtoken_eval.py::timing; evaluation/jtiming.py</title><rect x="644" y="497.0" width="160" height="62" rx="7" fill="#cffafe" stroke="#0891b2" stroke-width="1.4"/>
+<text x="724.0" y="511.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Cost per run: ms,</text>
+<text x="724.0" y="526.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">peak memory,</text>
+<text x="724.0" y="541.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">parameters</text>
+<text x="724.0" y="555.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken_eval.py +1</text>
+</g>
+<g><title>gt: ../../GtGenerator/lane_gt.py</title><rect x="44" y="697.0" width="160" height="62" rx="7" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.4"/>
+<text x="124.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Lane ground truth</text>
+<text x="124.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">v13 / l6</text>
+<text x="124.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(GtGenerator)</text>
+<text x="124.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_gt.py</text>
+</g>
+<g><title>data: net/prep/lane_gt_data.py; net/prep/frames.py; net/prep/polylines.py; net/prep/qtargets.py; net/prep/qraster.py; net/prep/lane_parting.py; net/prep/lane_table.py; net/prep/lane_fork_data.py</title><rect x="244" y="697.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="324.0" y="718.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Frames, features,</text>
+<text x="324.0" y="733.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">splits and GT targets</text>
+<text x="324.0" y="747.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_gt_data.py +7</text>
+</g>
+<g><title>st0: training/train/qgraph_train.py; training/train/qgates.py; net/prep/grid_data.py; net/loss/loss_qgraph.py::qgraph_loss; net/loss/losses.py; net/model/soft_lines.py; net/prep/targets.py</title><rect x="444" y="697.0" width="160" height="62" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
+<text x="524.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Stage 0: lane head B&#x27;</text>
+<text x="524.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">phase by phase</text>
+<text x="524.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(not the champion)</text>
+<text x="524.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qgraph_train.py +6</text>
+</g>
+<g><title>cache: net/prep/lane_tokcache.py; net/prep/lane_ptok_data.py; net/prep/lane_tok_data.py; net/prep/lane_tok_data.py::sub_table</title><rect x="644" y="697.0" width="160" height="62" rx="7" fill="#e5e7eb" stroke="#6b7280" stroke-width="1.4"/>
+<text x="724.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Stored token cache</text>
+<text x="724.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(the champion reads</text>
+<text x="724.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">its frame list only)</text>
+<text x="724.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_tokcache.py +3</text>
+</g>
+<g><title>st1: training/train/jtoken_train.py</title><rect x="1044" y="697.0" width="160" height="62" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
+<text x="1124.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Stage 1: token head</text>
+<text x="1124.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">on the cache</text>
+<text x="1124.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(not the champion)</text>
+<text x="1124.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken_train.py</text>
+</g>
+<g><title>st2: training/train/jlive_train.py; net/loss/loss_qgraph.py::node_loss; net/loss/loss_qgraph.py::pixel_loss</title><rect x="1244" y="697.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="1324.0" y="711.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">One run: pyramid +</text>
+<text x="1324.0" y="726.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">node head + head from</text>
+<text x="1324.0" y="741.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">random, 20000 steps</text>
+<text x="1324.0" y="755.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jlive_train.py +2</text>
+</g>
+<g><title>trainer: training/trainer.py; ../../autoresearch/trainkit/control.py; ../../autoresearch/trainkit/probe.py; training/train/lane_train.py</title><rect x="44" y="803.0" width="360" height="50" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="224.0" y="818.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Shared trainer: checkpoint, resume, status.json,</text>
+<text x="224.0" y="833.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">probe; the stages from a run&#x27;s config</text>
+<text x="224.0" y="847.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">trainer.py +3</text>
+</g>
+<g><title>loss: net/loss/loss_jtoken.py::jtoken_loss; net/loss/curves.py::curve_loss; net/loss/loss_qgraph.py::node_loss; net/loss/loss_qgraph.py::pixel_loss</title><rect x="1044" y="802.0" width="360" height="52" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="1224.0" y="811.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Token loss (likelihood with the none slot, type CE,</text>
+<text x="1224.0" y="826.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">handles) + link curve loss + node and pixel loss of</text>
+<text x="1224.0" y="841.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27;</text>
+<text x="1224.0" y="855.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">jtoken.py::jtoken_loss</text>
+</g>
+<g><title>ref_j: net/prep/qends.py</title><rect x="444" y="1002.0" width="360" height="52" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
+<text x="624.0" y="1018.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">The ends of the junction GT of E284</text>
+<text x="624.0" y="1033.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(measured, not adopted)</text>
+<text x="624.0" y="1047.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qends.py</text>
+</g>
+<g><title>ref_b: net/model/qlinks.py; net/model/sections.py; net/loss/loss_sections.py; net/model/qassign.py; net/prep/map_sim.py</title><rect x="44" y="1002.0" width="360" height="52" rx="7" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/>
+<text x="224.0" y="1018.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">B&#x27;s link, section and assignment heads: not trained</text>
+<text x="224.0" y="1033.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">in the champion&#x27;s run</text>
+<text x="224.0" y="1047.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">qlinks.py +3</text>
+</g>
+<g><title>road: net/model/road.py::RoadHead</title><rect x="444" y="197.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="524.0" y="211.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Road head: pixel layer</text>
+<text x="524.0" y="226.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">+ spline tracker</text>
+<text x="524.0" y="241.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(reads 2 + 4 m levels)</text>
+<text x="524.0" y="255.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">road.py</text>
+</g>
+<g><title>road_ro: net/model/road_readout.py::decode</title><rect x="244" y="197.0" width="160" height="62" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="6 3"/>
+<text x="324.0" y="211.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Road read-out (named):</text>
+<text x="324.0" y="226.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">seeds, second pass,</text>
+<text x="324.0" y="241.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">join of traces</text>
+<text x="324.0" y="255.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">road_readout.py</text>
+</g>
+<g><title>road_graph: net/model/lane_net.py::LaneNet</title><rect x="44" y="197.0" width="160" height="62" rx="7" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+<text x="124.0" y="211.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Road-level graph</text>
+<text x="124.0" y="226.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">lines per direction</text>
+<text x="124.0" y="241.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">of travel</text>
+<text x="124.0" y="255.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">lane_net.py</text>
+</g>
+<g><title>road_data: net/prep/road_targets.py::RoadData; ../../GtGenerator/road_level.py</title><rect x="644" y="797.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="724.0" y="811.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Road targets from the</text>
+<text x="724.0" y="826.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">road-level GT</text>
+<text x="724.0" y="841.0" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(GtGenerator)</text>
+<text x="724.0" y="855.0" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">road_targets.py</text>
+</g>
+<g><title>road_st: training/train/road_train.py; net/loss/loss_road.py::tracker_loss</title><rect x="844" y="797.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="924.0" y="803.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Road training: pixel,</text>
+<text x="924.0" y="818.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">tracker, joint;</text>
+<text x="924.0" y="833.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">pyramid</text>
+<text x="924.0" y="848.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">frozen</text>
+<text x="924.0" y="862.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">road_train.py</text>
+</g>
+<g><title>road_ev: evaluation/road_eval.py::Measures</title><rect x="844" y="497.0" width="160" height="62" rx="7" fill="#cffafe" stroke="#0891b2" stroke-width="1.4"/>
+<text x="924.0" y="518.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Road measures: points,</text>
+<text x="924.0" y="533.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">paths, turns (VAL)</text>
+<text x="924.0" y="547.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">road_eval.py</text>
+</g>
+<g><title>ctx_mod: net/model/context.py::Context; net/model/context.py::RoadFuse</title><rect x="444" y="897.0" width="160" height="62" rx="7" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="524.0" y="903.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">4 m context + road</text>
+<text x="524.0" y="918.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">tokens</text>
+<text x="524.0" y="933.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">(E458, D200;</text>
+<text x="524.0" y="948.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">zero-init)</text>
+<text x="524.0" y="962.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">context.py</text>
+</g>
+<g><title>ctx_data: net/prep/road_cells.py; ../../GtGenerator/road_level.py</title><rect x="644" y="897.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="724.0" y="918.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Road targets as a cell</text>
+<text x="724.0" y="933.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">graph on the 4 m grid</text>
+<text x="724.0" y="947.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">road_cells.py</text>
+</g>
+<g><title>ctx_st: training/train/ctx_pretrain.py; net/loss/loss_context.py::road_cell_loss</title><rect x="844" y="897.0" width="160" height="62" rx="7" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/>
+<text x="924.0" y="918.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">Phase R: road tokens</text>
+<text x="924.0" y="933.5" font-size="12.5" font-weight="600" text-anchor="middle" fill="#0f172a">alone, pyramid frozen</text>
+<text x="924.0" y="947.5" font-size="10" text-anchor="middle" fill="#475569" font-family="Consolas, Menlo, monospace">ctx_pretrain.py</text>
+</g>
+<text x="442.0" y="88.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">B&#x27; = lane head (pyramid + node head) + soft Matrix-NMS layer: trained from random weights in the champion&#x27;s one run</text>
+<text x="842.0" y="193.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">token head JTokenHead, 0.127 M parameters (trained in the same run)</text>
+<text x="642.0" y="288.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">read-out: named hard steps on the output</text>
+<text x="42.0" y="488.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">evaluation</text>
+<text x="42.0" y="688.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">training: the champion&#x27;s one run from random weights; stage 0, token cache and stage 1 = the chain of stages, kept in the code</text>
+<text x="42.0" y="993.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">reference systems and stages that were measured and not adopted (kept, not developed)</text>
+<text x="42.0" y="188.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">road output (D199): off in the base config</text>
+<text x="442.0" y="888.0" font-size="11" font-weight="600" fill="#64748b" stroke="#f8fafc" stroke-width="4" paint-order="stroke">4 m context and road tokens (D200, E458): off in the base config</text>
+<text x="424.0" y="123.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">39 ch</text>
+<text x="824.0" y="123.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">e, pos</text>
+<text x="1024.0" y="123.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">e&#x27;</text>
+<text x="924.0" y="423.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">p_none</text>
+<text x="624.0" y="523.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">ms</text>
+<text x="924.0" y="723.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">tokens + labels</text>
+<text x="930.0" y="636.0" font-size="10" text-anchor="start" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">frame order</text>
+<text x="724.0" y="523.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">trains road head</text>
+<text x="530.0" y="531.0" font-size="10" text-anchor="start" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">4 m level</text>
+<text x="924.0" y="623.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">road tokens (cross-attention)</text>
+<text x="724.0" y="923.0" font-size="10" text-anchor="middle" fill="#334155" stroke="#ffffff" stroke-width="3" paint-order="stroke">trains</text>
+<text x="24" y="1100" font-size="11" font-weight="600" fill="#64748b">legend (bold arrow = main path or the information flow; dashed arrow = optional or no data flow through it)</text>
+<rect x="24" y="1112" width="18" height="12" rx="3" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.4"/><text x="48" y="1122" font-size="11" fill="#334155">input</text>
+<rect x="95.0" y="1112" width="18" height="12" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1.4"/><text x="119.0" y="1122" font-size="11" fill="#334155">learned network (gradient flows)</text>
+<rect x="333.4" y="1112" width="18" height="12" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.4"/><text x="357.4" y="1122" font-size="11" fill="#334155">fixed math, differentiable</text>
+<rect x="534.6" y="1112" width="18" height="12" rx="3" fill="#e5e7eb" stroke="#6b7280" stroke-width="1.4"/><text x="558.6" y="1122" font-size="11" fill="#334155">frozen / cached (no gradient)</text>
+<rect x="24" y="1130" width="18" height="12" rx="3" fill="#ffedd5" stroke="#ea580c" stroke-width="1.4" stroke-dasharray="4 2"/><text x="48" y="1140" font-size="11" fill="#334155">named hard step inside the network: a budget or a gate (gradient through the picked items, not the choice)</text>
+<rect x="721.2" y="1130" width="18" height="12" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="4 2"/><text x="745.2" y="1140" font-size="11" fill="#334155">named hard step on the output only (no gradient)</text>
+<rect x="1058.8000000000002" y="1130" width="18" height="12" rx="3" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/><text x="1082.8000000000002" y="1140" font-size="11" fill="#334155">delivered output</text>
+<rect x="24" y="1148" width="18" height="12" rx="3" fill="#f3e8ff" stroke="#7c3aed" stroke-width="1.4"/><text x="48" y="1158" font-size="11" fill="#334155">training only (data, loss, trainer)</text>
+<rect x="281.0" y="1148" width="18" height="12" rx="3" fill="#cffafe" stroke="#0891b2" stroke-width="1.4"/><text x="305.0" y="1158" font-size="11" fill="#334155">evaluation (numbers and gates, not in the delivered path)</text>
+<rect x="674.4000000000001" y="1148" width="18" height="12" rx="3" fill="#fff7ed" stroke="#a16207" stroke-width="1.4"/><text x="698.4000000000001" y="1158" font-size="11" fill="#334155">measured or kept for comparison, not in the champion</text>
+</svg>

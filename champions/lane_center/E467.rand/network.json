@@ -1,0 +1,735 @@
+{
+ "name": "E467.rand",
+ "problem": "lane_center",
+ "experiment": "E467",
+ "arm": "rand",
+ "tag": "lane_center/E467",
+ "decision": "D219",
+ "how": "verdict KEEP, review doubt",
+ "date": "2026-12-04 22:25",
+ "seeds": {
+  "0": {
+   "run": "E467.rand_s0",
+   "config": {
+    "_about": "the base config of a lane run; an experiment's arms change values of it (nested sections key by key). stage1 / stage2 are the options of the two trainers, key by key (training/train/lane_train.py: null = the trainer's own default, a text may hold {seed}); from_run = a finished run whose stage 1 the run starts from; gpu_mb = the GPU memory (MiB) a step reserves (the core's key, null = problem.json). Measured 2026-11-28 with nvidia-smi: plain stage 2 takes 4567, predict 1386; stage 1 from its log (2.28 GB reserved). An arm whose stage 2 takes more sets it, also when it is adopted: peak reserved of its log in GB x 954 + 400 (heavier heads or losses have taken 5.9 - 6.9 GB). stage2.b_init / e271_from / pixel_weight / token_ramp / pyr_shield (E457) are null: no one-run training from the E271 grid head (b_init 'e271' with e271_from, or 'random' without it (E467: no stored network): the pyramid, the node head and the token head in one stage-2 run, head_init random, train_pyr 1; pixel_weight = the pixel loss's weight, token_ramp = the steps over which the head's losses ramp in, pyr_shield = the steps in which the head's loss gives the pyramid no gradient; fit's loss-spike guard reads the total with the ramped head terms, so set guard_ratio and read rollbacks_at; a gate row of a step that fit skips is lost). stage2.head_init / ident / none_weight / node_lr_mult / curve_ramp / guard_ratio (E456) are null: the trainer's default, the head of stage 1 with its own none weight and cache, one lr for the head and the node head, a constant curve weight, fit's own loss-spike guard (1.2); head_init random trains the head from a seeded init with no stage 1",
+    "_weights_from": [
+     "import_weights",
+     "from_run",
+     "stage2.head_run",
+     "stage2.b_run",
+     "stage2.b_state_from",
+     "stage2.e271_from"
+    ],
+    "name": "E467.rand_s0",
+    "seed": 0,
+    "out_root": "{runs}",
+    "import_weights": "",
+    "from_run": "",
+    "gpu_mb": {
+     "stage0": null,
+     "tokens": null,
+     "stage1": 2600,
+     "stage2": 9700,
+     "predict": 1700
+    },
+    "stage0": {
+     "enabled": 0,
+     "e271": {
+      "phases": [
+       1
+      ],
+      "steps": [
+       4000
+      ],
+      "bs": 8,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e273": {
+      "phases": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "steps": [
+       3000,
+       6000,
+       5000,
+       2000,
+       1500,
+       2000
+      ],
+      "bs": 4,
+      "workers": 6,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e292": {
+      "phases": [
+       3,
+       4,
+       5,
+       6,
+       9
+      ],
+      "steps": [
+       3000,
+       2500,
+       1000,
+       750,
+       1000
+      ],
+      "bs": 4,
+      "workers": 6,
+      "width": 48,
+      "soft_nms_mnms": [
+       1.75,
+       0.1
+      ],
+      "gate_phases": [
+       3
+      ],
+      "gate_node_prec": 0.75,
+      "gate_node_rec": 0.5,
+      "pos": null
+     }
+    },
+    "tokens": {
+     "enabled": 0,
+     "K": 512,
+     "f2": 1,
+     "workers": 2
+    },
+    "decode": {
+     "link_thr": 0.3,
+     "link_thr_long": 0.2,
+     "keep_thr": 0.6,
+     "none_gate": false
+    },
+    "stage1": {
+     "ident": "e292_a",
+     "head_seed_offset": 2,
+     "none_weight": 0.25,
+     "steps": 12000,
+     "bs": 8,
+     "lr": 0.001,
+     "workers": 4
+    },
+    "stage2": {
+     "head_run": null,
+     "head_init": "random",
+     "ident": null,
+     "none_weight": 0.25,
+     "b_run": null,
+     "b_state_from": null,
+     "head_seed": null,
+     "train_nodes": 1,
+     "live_inputs": 1,
+     "b_weight": 1.0,
+     "train_pyr": 1,
+     "pyr_lr_mult": 1.0,
+     "node_lr_mult": 1.0,
+     "token_nms": null,
+     "output_snap": "map",
+     "deliver_nms": "dir14",
+     "fork_loss": null,
+     "node_pos": "none",
+     "assign_map": null,
+     "curve_weight": 1.0,
+     "curve_ramp": null,
+     "guard_ratio": 1.5,
+     "b_init": "random",
+     "e271_from": null,
+     "pixel_weight": 1.0,
+     "token_ramp": 0,
+     "pyr_shield": 0,
+     "assign_level": null,
+     "assign_detach": null,
+     "ctx": null,
+     "ctx_rounds": null,
+     "road_weight": null,
+     "ctx_lr_mult": null,
+     "ctx_init": null,
+     "steps": 20000,
+     "bs": 8,
+     "lr": 0.001,
+     "workers": 4
+    },
+    "phase_r": {
+     "steps": 0,
+     "bs": null,
+     "lr": null,
+     "workers": null
+    },
+    "road": {
+     "enabled": 0,
+     "base": null,
+     "levels": [
+      2.0,
+      4.0
+     ],
+     "steps": [
+      6000,
+      7000,
+      5500
+     ],
+     "bs": 16,
+     "workers": 6,
+     "width": 96,
+     "nf": 16,
+     "hidden": 192,
+     "mem": null
+    }
+   },
+   "weights": {
+    "run_dir": "{runs}/E467.rand_s0",
+    "checkpoint": "model.pt",
+    "sha256_16": "4e5b52d090b672c3"
+   },
+   "split": "val",
+   "frames": 873,
+   "scenes": 22,
+   "numbers": {
+    "graph.topo_F1": 0.759672212443159,
+    "graph.junction_F1": 0.3966523341523342,
+    "graph.F1@1.0": 0.8751137720069163,
+    "graph.lanes_found": 0.7421577250073292,
+    "graph.dup_frac": 0.021548028464288018,
+    "graph.vert100_dp": 14.931445463849348
+   },
+   "result": "problems/lane_center/experiments/E467_one_run_from_random/runs/E467.rand_s0/result.json",
+   "per_scene": {
+    "1": 0.6779014037201516,
+    "11": 0.5710068139382622,
+    "13": 0.7054197895717066,
+    "15": 0.7477610736089073,
+    "17": 0.8075011241963516,
+    "19": 0.7887161605182337,
+    "21": 0.8802482534083972,
+    "23": 0.8662786115583376,
+    "25": 0.8672739029194435,
+    "27": 0.7582344818079553,
+    "29": 0.8815717953220776,
+    "3": 0.8542064216377666,
+    "31": 0.6351427803629266,
+    "33": 0.8263576927448154,
+    "35": 0.8455344590084781,
+    "37": 0.7342311944520222,
+    "39": 0.7074180702589561,
+    "41": 0.8088387217549868,
+    "42": 0.6789088544200408,
+    "5": 0.8869664704072876,
+    "7": 0.7196116005033748,
+    "9": 0.7602572878080206
+   },
+   "cost": {
+    "median_ms": 0.006252987077459693,
+    "n": 873
+   },
+   "identity": {
+    "commit": "6ce655cfe51cfa3d1699b902a44ecd1932bb2766",
+    "config": "57afb8dbbbdc9929",
+    "checkpoint": "model.pt",
+    "checkpoint_hash": "4e5b52d090b672c3",
+    "code": "9aaf3db778de906b",
+    "engine": "763b1fbcfd6dc615"
+   },
+   "commit": "6ce655cfe51cfa3d1699b902a44ecd1932bb2766"
+  },
+  "1": {
+   "run": "E467.rand_s1",
+   "config": {
+    "_about": "the base config of a lane run; an experiment's arms change values of it (nested sections key by key). stage1 / stage2 are the options of the two trainers, key by key (training/train/lane_train.py: null = the trainer's own default, a text may hold {seed}); from_run = a finished run whose stage 1 the run starts from; gpu_mb = the GPU memory (MiB) a step reserves (the core's key, null = problem.json). Measured 2026-11-28 with nvidia-smi: plain stage 2 takes 4567, predict 1386; stage 1 from its log (2.28 GB reserved). An arm whose stage 2 takes more sets it, also when it is adopted: peak reserved of its log in GB x 954 + 400 (heavier heads or losses have taken 5.9 - 6.9 GB). stage2.b_init / e271_from / pixel_weight / token_ramp / pyr_shield (E457) are null: no one-run training from the E271 grid head (b_init 'e271' with e271_from, or 'random' without it (E467: no stored network): the pyramid, the node head and the token head in one stage-2 run, head_init random, train_pyr 1; pixel_weight = the pixel loss's weight, token_ramp = the steps over which the head's losses ramp in, pyr_shield = the steps in which the head's loss gives the pyramid no gradient; fit's loss-spike guard reads the total with the ramped head terms, so set guard_ratio and read rollbacks_at; a gate row of a step that fit skips is lost). stage2.head_init / ident / none_weight / node_lr_mult / curve_ramp / guard_ratio (E456) are null: the trainer's default, the head of stage 1 with its own none weight and cache, one lr for the head and the node head, a constant curve weight, fit's own loss-spike guard (1.2); head_init random trains the head from a seeded init with no stage 1",
+    "_weights_from": [
+     "import_weights",
+     "from_run",
+     "stage2.head_run",
+     "stage2.b_run",
+     "stage2.b_state_from",
+     "stage2.e271_from"
+    ],
+    "name": "E467.rand_s1",
+    "seed": 1,
+    "out_root": "{runs}",
+    "import_weights": "",
+    "from_run": "",
+    "gpu_mb": {
+     "stage0": null,
+     "tokens": null,
+     "stage1": 2600,
+     "stage2": 9700,
+     "predict": 1700
+    },
+    "stage0": {
+     "enabled": 0,
+     "e271": {
+      "phases": [
+       1
+      ],
+      "steps": [
+       4000
+      ],
+      "bs": 8,
+      "workers": 3,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e273": {
+      "phases": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7
+      ],
+      "steps": [
+       3000,
+       6000,
+       5000,
+       2000,
+       1500,
+       2000
+      ],
+      "bs": 4,
+      "workers": 6,
+      "width": 48,
+      "soft_nms_mnms": null,
+      "gate_phases": [],
+      "gate_node_prec": null,
+      "gate_node_rec": null,
+      "pos": null
+     },
+     "e292": {
+      "phases": [
+       3,
+       4,
+       5,
+       6,
+       9
+      ],
+      "steps": [
+       3000,
+       2500,
+       1000,
+       750,
+       1000
+      ],
+      "bs": 4,
+      "workers": 6,
+      "width": 48,
+      "soft_nms_mnms": [
+       1.75,
+       0.1
+      ],
+      "gate_phases": [
+       3
+      ],
+      "gate_node_prec": 0.75,
+      "gate_node_rec": 0.5,
+      "pos": null
+     }
+    },
+    "tokens": {
+     "enabled": 0,
+     "K": 512,
+     "f2": 1,
+     "workers": 2
+    },
+    "decode": {
+     "link_thr": 0.3,
+     "link_thr_long": 0.2,
+     "keep_thr": 0.6,
+     "none_gate": false
+    },
+    "stage1": {
+     "ident": "e292_a",
+     "head_seed_offset": 2,
+     "none_weight": 0.25,
+     "steps": 12000,
+     "bs": 8,
+     "lr": 0.001,
+     "workers": 4
+    },
+    "stage2": {
+     "head_run": null,
+     "head_init": "random",
+     "ident": null,
+     "none_weight": 0.25,
+     "b_run": null,
+     "b_state_from": null,
+     "head_seed": null,
+     "train_nodes": 1,
+     "live_inputs": 1,
+     "b_weight": 1.0,
+     "train_pyr": 1,
+     "pyr_lr_mult": 1.0,
+     "node_lr_mult": 1.0,
+     "token_nms": null,
+     "output_snap": "map",
+     "deliver_nms": "dir14",
+     "fork_loss": null,
+     "node_pos": "none",
+     "assign_map": null,
+     "curve_weight": 1.0,
+     "curve_ramp": null,
+     "guard_ratio": 1.5,
+     "b_init": "random",
+     "e271_from": null,
+     "pixel_weight": 1.0,
+     "token_ramp": 0,
+     "pyr_shield": 0,
+     "assign_level": null,
+     "assign_detach": null,
+     "ctx": null,
+     "ctx_rounds": null,
+     "road_weight": null,
+     "ctx_lr_mult": null,
+     "ctx_init": null,
+     "steps": 20000,
+     "bs": 8,
+     "lr": 0.001,
+     "workers": 4
+    },
+    "phase_r": {
+     "steps": 0,
+     "bs": null,
+     "lr": null,
+     "workers": null
+    },
+    "road": {
+     "enabled": 0,
+     "base": null,
+     "levels": [
+      2.0,
+      4.0
+     ],
+     "steps": [
+      6000,
+      7000,
+      5500
+     ],
+     "bs": 16,
+     "workers": 6,
+     "width": 96,
+     "nf": 16,
+     "hidden": 192,
+     "mem": null
+    }
+   },
+   "weights": {
+    "run_dir": "{runs}/E467.rand_s1",
+    "checkpoint": "model.pt",
+    "sha256_16": "7c8115de03be0680"
+   },
+   "split": "val",
+   "frames": 873,
+   "scenes": 22,
+   "numbers": {
+    "graph.topo_F1": 0.7525698427305618,
+    "graph.junction_F1": 0.38612323396700937,
+    "graph.F1@1.0": 0.8748176402109883,
+    "graph.lanes_found": 0.7434769862210495,
+    "graph.dup_frac": 0.018820695655864687,
+    "graph.vert100_dp": 15.408334186712668
+   },
+   "result": "problems/lane_center/experiments/E467_one_run_from_random/runs/E467.rand_s1/result.json",
+   "per_scene": {
+    "1": 0.6673051740744347,
+    "11": 0.5648493961294078,
+    "13": 0.7284232157177226,
+    "15": 0.7518933877075444,
+    "17": 0.7909457326324499,
+    "19": 0.7956679129717313,
+    "21": 0.852487224048041,
+    "23": 0.8402350501209817,
+    "25": 0.8682074403905852,
+    "27": 0.7449503577457995,
+    "29": 0.8677059124583645,
+    "3": 0.8341642153068071,
+    "31": 0.5926519012222787,
+    "33": 0.8100413859771017,
+    "35": 0.864236394261072,
+    "37": 0.7404640893483108,
+    "39": 0.6840211754955988,
+    "41": 0.7763052642957518,
+    "42": 0.6735808580021199,
+    "5": 0.8411024693649161,
+    "7": 0.7506576194895814,
+    "9": 0.7658455769288002
+   },
+   "cost": {
+    "median_ms": 0.0064689957071095705,
+    "n": 873
+   },
+   "identity": {
+    "commit": "6ce655cfe51cfa3d1699b902a44ecd1932bb2766",
+    "config": "c4cfb92d8eb34db2",
+    "checkpoint": "model.pt",
+    "checkpoint_hash": "7c8115de03be0680",
+    "code": "9aaf3db778de906b",
+    "engine": "763b1fbcfd6dc615"
+   },
+   "commit": "6ce655cfe51cfa3d1699b902a44ecd1932bb2766"
+  }
+ },
+ "review": {
+  "experiment": "E467",
+  "arm": "rand",
+  "verdict": "doubt",
+  "by": "ar-critic",
+  "date": "2026-12-04 10:33",
+  "judged": {
+   "verdict": "KEEP",
+   "gain": 0.051375630204099076,
+   "seeds": [
+    "0",
+    "1"
+   ]
+  },
+  "champion": "E441.curves",
+  "champion_facts": "cb5892357fedcc6c",
+  "runs": {
+   "E467.rand_s0": "1b85194f61c6ecbc",
+   "E467.rand_s1": "2e9bb0b3c4241e3d",
+   "E466.champ_s0": "762814e2d1465dc5",
+   "E466.champ_s1": "9689b92652ef8975"
+  },
+  "report": "review_rand.md",
+  "stale": false
+ },
+ "recipe": {
+  "name": "lane",
+  "gt_splits": null,
+  "gt_table": null,
+  "score_gt": null,
+  "seed": 0,
+  "out_root": "{runs}",
+  "import_weights": "",
+  "from_run": "",
+  "gpu_mb": {
+   "stage0": null,
+   "tokens": null,
+   "stage1": 2600,
+   "stage2": 9700,
+   "predict": 1700
+  },
+  "stage0": {
+   "enabled": 0,
+   "e271_from": null,
+   "e292_from": null,
+   "e271": {
+    "phases": [
+     1
+    ],
+    "steps": [
+     4000
+    ],
+    "bs": 8,
+    "workers": 3,
+    "width": 48,
+    "soft_nms_mnms": null,
+    "gate_phases": [],
+    "gate_node_prec": null,
+    "gate_node_rec": null,
+    "pos": null,
+    "pix_sigma": null,
+    "pix_nll_weight": null,
+    "nll_beta": null
+   },
+   "e273": {
+    "phases": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "steps": [
+     3000,
+     6000,
+     5000,
+     2000,
+     1500,
+     2000
+    ],
+    "bs": 4,
+    "workers": 6,
+    "width": 48,
+    "soft_nms_mnms": null,
+    "gate_phases": [],
+    "gate_node_prec": null,
+    "gate_node_rec": null,
+    "pos": null,
+    "pix_sigma": null,
+    "pix_nll_weight": null,
+    "nll_beta": null
+   },
+   "e292": {
+    "phases": [
+     3,
+     4,
+     5,
+     6,
+     9
+    ],
+    "steps": [
+     3000,
+     2500,
+     1000,
+     750,
+     1000
+    ],
+    "bs": 4,
+    "workers": 6,
+    "width": 48,
+    "soft_nms_mnms": [
+     1.75,
+     0.1
+    ],
+    "gate_phases": [
+     3
+    ],
+    "gate_node_prec": 0.75,
+    "gate_node_rec": 0.5,
+    "pos": null,
+    "pix_sigma": null,
+    "pix_nll_weight": null,
+    "nll_beta": null
+   },
+   "e293": {
+    "phases": [],
+    "steps": [],
+    "bs": 4,
+    "workers": 6,
+    "width": 48,
+    "soft_nms_mnms": [
+     1.75,
+     0.1
+    ],
+    "gate_phases": [
+     3
+    ],
+    "gate_node_prec": 0.75,
+    "gate_node_rec": 0.5,
+    "pos": null,
+    "pix_sigma": null,
+    "pix_nll_weight": null,
+    "nll_beta": null
+   }
+  },
+  "tokens": {
+   "enabled": 0,
+   "K": 512,
+   "f2": 1,
+   "workers": 2
+  },
+  "decode": {
+   "link_thr": 0.3,
+   "link_thr_long": 0.2,
+   "keep_thr": 0.6,
+   "none_gate": false
+  },
+  "stage1": {
+   "ident": "e292_a",
+   "head_seed_offset": 2,
+   "none_weight": 0.25,
+   "fork_loss": null,
+   "steps": 12000,
+   "bs": 8,
+   "lr": 0.001,
+   "workers": 4
+  },
+  "stage2": {
+   "head_run": null,
+   "head_init": "random",
+   "ident": null,
+   "none_weight": 0.25,
+   "b_run": null,
+   "b_state_from": null,
+   "head_seed": null,
+   "train_nodes": 1,
+   "live_inputs": 1,
+   "b_weight": 1.0,
+   "train_pyr": 1,
+   "pyr_lr_mult": 1.0,
+   "node_lr_mult": 1.0,
+   "token_nms": null,
+   "output_snap": "map",
+   "deliver_nms": "dir14",
+   "fork_loss": null,
+   "node_pos": "none",
+   "assign_map": null,
+   "curve_weight": 1.0,
+   "curve_ramp": null,
+   "guard_ratio": 1.5,
+   "b_init": "random",
+   "e271_from": null,
+   "pixel_weight": 1.0,
+   "token_ramp": 0,
+   "pyr_shield": 0,
+   "assign_level": null,
+   "assign_detach": null,
+   "tok_sigma": null,
+   "tok_sigma_pix": null,
+   "fuse": null,
+   "fuse_window": null,
+   "fuse_thr": null,
+   "fuse_rounds": null,
+   "nll": null,
+   "nll_beta": null,
+   "anchor_weight": null,
+   "ctx": null,
+   "ctx_rounds": null,
+   "road_weight": null,
+   "ctx_lr_mult": null,
+   "ctx_init": null,
+   "steps": 20000,
+   "bs": 8,
+   "lr": 0.001,
+   "workers": 4
+  },
+  "phase_r": {
+   "steps": 0,
+   "bs": null,
+   "lr": null,
+   "workers": null
+  },
+  "road": {
+   "enabled": 0,
+   "base": null,
+   "levels": [
+    2.0,
+    4.0
+   ],
+   "steps": [
+    6000,
+    7000,
+    5500
+   ],
+   "bs": 16,
+   "workers": 6,
+   "width": 96,
+   "nf": 16,
+   "hidden": 192,
+   "mem": null
+  }
+ }
+}

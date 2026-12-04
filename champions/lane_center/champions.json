@@ -1,6 +1,7 @@
 {
- "champion": "E441.curves",
+ "champion": "E467.rand",
  "comparison": [
+  "E441.curves",
   "E435.champ",
   "E396.champ",
   "E324.s"
@@ -35,6 +36,12 @@
    "role": "comparison",
    "decision": "D183",
    "date": "2026-11-30 09:14"
+  },
+  {
+   "name": "E467.rand",
+   "role": "champion",
+   "decision": "D219",
+   "date": "2026-12-04 22:25"
   }
  ]
 }
