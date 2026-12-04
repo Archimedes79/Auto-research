@@ -3,14 +3,15 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
 
     python -P -m lane_center.net.tests.test_lane_train          # CPU, seconds after the imports; part 3 reads the run root, nothing is written there
 
-1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of before this rule parsed to
-   (OLD: the champion's recipe did not move); every key of a block, set to another value, reaches the trainer's option of its name; `from_run`; the random
-   head of E456 (no head run, stage 1's cache); the one run from the E271 grid head of E457 (no head run, no B' run, the E271 head's file, the refusals).
+1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of OLD parse to (stage 2: the champion's
+   one run as its trained run recorded it, so the recipe cannot move unseen); every key of a block, set to another value, reaches the trainer's option of its
+   name; `from_run`; the random head of E456 (no head run, stage 1's cache); the one run from the E271 grid head of E457 (no head run, no B' run, the E271
+   head's file, the refusals). What starts from a head of stage 1 or from stage 0 is tested on the stage-2 block CHAIN (the champion before D219).
 2. keys: the keys of the blocks stage1 / stage2 and of every part of stage0 are exactly the options of their parsers, without what the run gives;
    the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; e293 (the sigma chain's pyramid part) is off while its
    phases are empty, resumes from e292 or, with `stage0.e292_from` (a finished B' run, a source of weights), runs alone; tokens.enabled points stage 1 at the run's cache.
-3. recipe: the trainers take the argv of the base config for the recipe of the trained run REF (`check_start`: the same recipe is resumed) and
-   refuse it with one setting changed. Skipped with a printed line where the run root does not hold REF.
+3. recipe: each trainer takes the argv of the base config for the recipe of its trained run in REF (`check_start`: the same recipe is resumed) and
+   refuses it with one setting changed. Skipped with a printed line where the run root does not hold the runs of REF.
 An adoption that changes the champion's recipe changes OLD and REF here with it."""
 import json
 import os
@@ -24,13 +25,20 @@ from lane_center.training.train import qgraph_train as QGT
 
 BASE = json.load(open(os.path.join(BP.ROOT, "training", "configs", "base.json"), encoding="utf-8"))
 PARSE = {"stage1": JKT.parse_args, "stage2": JLT.parse_args}
-REF = "E398.retrain_s0"                                                    # the champion's recipe trained from the base config (2026-11-27)
-# the argv of the run E1.a_s1 (seed 1) as lane_train built them before it passed the whole blocks
+REF = {"stage1": "E398.retrain_s0",                                         # the champion (D219) trains no stage 1: the last champion that did
+       "stage2": "E467.rand_s0"}                                            # the champion (D219): one run from random weights
+# the argv of the run E1.a_s1 (seed 1): stage 1 as lane_train built it before it passed the whole blocks; stage 2 the champion's, as the run E467.rand_s1 recorded it
 OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3", "--ident", "e292_a", "--none-weight", "0.25", "--steps", "12000",
                   "--bs", "8", "--lr", "0.001", "--workers", "4"],
-       "stage2": ["--name", "E1.a_s1/stage2", "--seed", "1", "--head-run", "E1.a_s1/stage1", "--train-nodes", "1", "--live-inputs", "1",
-                  "--steps", "3000", "--bs", "8", "--lr", "0.0001", "--workers", "4", "--output-snap", "map", "--deliver-nms", "dir14",       # D167: delivered with the two steps
-                  "--node-pos", "none", "--curve-weight", "1.0"]}                                          # D182: no node position loss, the link curve loss
+       "stage2": ["--name", "E1.a_s1/stage2", "--seed", "1", "--head-init", "random", "--ident", "e292_a", "--none-weight", "0.25", "--train-nodes", "1",
+                  "--live-inputs", "1", "--b-weight", "1.0", "--train-pyr", "1", "--pyr-lr-mult", "1.0", "--node-lr-mult", "1.0",
+                  "--output-snap", "map", "--deliver-nms", "dir14",                                       # D167: delivered with the two steps
+                  "--node-pos", "none", "--curve-weight", "1.0",                                          # D182: no node position loss, the link curve loss
+                  "--guard-ratio", "1.5", "--b-init", "random", "--pixel-weight", "1.0", "--token-ramp", "0", "--pyr-shield", "0",     # D219: B' from random weights
+                  "--steps", "20000", "--bs", "8", "--lr", "0.001", "--workers", "4"]}
+# the stage-2 block of the champion before D219 (E441.curves: a head from stage 1, the pyramid frozen): the keys that adoption changed, at their values of then
+CHAIN = dict(head_init=None, none_weight=None, node_lr_mult=None, train_pyr=0, guard_ratio=None, b_init=None, pixel_weight=None, token_ramp=None, pyr_shield=None,
+             steps=3000, lr=0.0001)
 # another value for every key of a block (stage 2 in two sets: the pyramid needs train_nodes and live_inputs at 1); a new key gets a value here
 SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, steps=7, bs=3, lr=0.5, workers=1, fork_loss="all")],
        "stage2": [dict(head_run="h_s{seed}", b_run="runs/b_s{seed}", b_state_from="c_s{seed}", head_seed=9, b_weight=0.5, train_pyr=1, pyr_lr_mult=0.1, steps=7, bs=3,
@@ -55,6 +63,10 @@ def with_block(cfg, stage, **settings):
     return dict(cfg, **{stage: dict(cfg[stage], **settings)})
 
 
+def chain_of(name="E1.a_s1", seed=1, **top):
+    return with_block(cfg_of(name, seed, **top), "stage2", **CHAIN)
+
+
 def parsed(cfg, stage):
     return vars(PARSE[stage](LT.stage_args(cfg, stage)))
 
@@ -72,13 +84,13 @@ def test_argv():
     assert LT.options({"none_weight": 0.25, "bs": 8, "lr": 1e-4, "head_run": None, "b_run": "runs/e292_a_s{seed}"}, 1) == \
         ["--none-weight", "0.25", "--bs", "8", "--lr", "0.0001", "--b-run", "runs/e292_a_s1"]
     refused(lambda: LT.options({"smoke": True}, 0), "no value of an option")                 # a flag without a value has no key form
-    cfg = cfg_of()
+    cfg, chain = cfg_of(), chain_of()                       # SET is applied to a head from stage 1 (head_run and b_run need one)
     for stage in PARSE:
         assert parsed(cfg, stage) == vars(PARSE[stage](OLD[stage])), f"{stage}: the base config is no longer the recipe of before"
         assert {k for s in SET[stage] for k in s} == set(BASE[stage]), f"{stage}: SET names other keys than the block {sorted(BASE[stage])}"
         for other in SET[stage]:
-            assert all(BASE[stage][k] != v for k, v in other.items()), f"{stage}: a value of SET is the base config's"
-            got = parsed(with_block(cfg, stage, **other), stage)
+            assert all(chain[stage][k] != v for k, v in other.items()), f"{stage}: a value of SET is the block's already"
+            got = parsed(with_block(chain, stage, **other), stage)
             want = {k: v.format(seed=1) if isinstance(v, str) else v for k, v in other.items()}
             if "head_seed_offset" in want:
                 want["head_seed"] = 1 + want.pop("head_seed_offset")
@@ -89,13 +101,13 @@ def test_from_run():
     """`from_run`: stage 2 starts from that run's stage 1, the step stage1 trains nothing; a folder outside the run root and a second name
     for the head are refused"""
     for form in (os.path.join(BP.RUNS, "E9.b_s1"), "runs/E9.b_s1"):                          # as the worker writes a card's `needs`; as a record names a run
-        got = parsed(cfg_of(from_run=form), "stage2")
+        got = parsed(chain_of(from_run=form), "stage2")
         assert got["head_run"] == "E9.b_s1/stage1" and got["name"] == "E1.a_s1/stage2", got
-    got = parsed(cfg_of(from_run="runs/E9.b_s{seed}"), "stage2")                              # a card's arm sets `runs/<run>_s{seed}` (E462): the seed of the run, not the text
+    got = parsed(chain_of(from_run="runs/E9.b_s{seed}"), "stage2")                              # a card's arm sets `runs/<run>_s{seed}` (E462): the seed of the run, not the text
     assert got["head_run"] == "E9.b_s1/stage1", got
-    assert LT.source(cfg_of(from_run="runs/E9.b_s{seed}")) == "E9.b_s1", "source() names the run with the seed filled in"
-    refused(lambda: LT.stage_args(cfg_of(from_run="/elsewhere/E9.b_s1"), "stage2"), "not a run below the run root")
-    refused(lambda: LT.stage_args(with_block(cfg_of(from_run="runs/E9.b_s1"), "stage2", head_run="h"), "stage2"), "both name the head of stage 1")
+    assert LT.source(chain_of(from_run="runs/E9.b_s{seed}")) == "E9.b_s1", "source() names the run with the seed filled in"
+    refused(lambda: LT.stage_args(chain_of(from_run="/elsewhere/E9.b_s1"), "stage2"), "not a run below the run root")
+    refused(lambda: LT.stage_args(with_block(chain_of(from_run="runs/E9.b_s1"), "stage2", head_run="h"), "stage2"), "both name the head of stage 1")
     trained = []
     keep = BP.RUNS, JKT.main
     with tempfile.TemporaryDirectory() as tmp:
@@ -103,12 +115,12 @@ def test_from_run():
             BP.RUNS, JKT.main = tmp, lambda argv: trained.append(argv)                       # (the run root of this test; no real training)
             for name, top in (("own", {}), ("other", dict(from_run=os.path.join(tmp, "E9.b_s1")))):
                 with open(os.path.join(tmp, name + ".json"), "w", encoding="utf-8") as fh:
-                    json.dump(cfg_of(**top), fh)
+                    json.dump(chain_of(**top), fh)
             refused(lambda: LT.main(["stage1", os.path.join(tmp, "other.json")]), "its stage 1 is not complete")
             os.makedirs(os.path.join(tmp, "E9.b_s1", "stage1"))
             open(os.path.join(tmp, "E9.b_s1", "stage1", ".done"), "w").close()
             assert LT.main(["stage1", os.path.join(tmp, "other.json")]) == 0 and not trained, "stage 1 was trained although from_run has one"
-            assert LT.main(["stage1", os.path.join(tmp, "own.json")]) == 0 and trained == [LT.stage_args(cfg_of(), "stage1")], trained
+            assert LT.main(["stage1", os.path.join(tmp, "own.json")]) == 0 and trained == [LT.stage_args(chain_of(), "stage1")], trained
         finally:
             BP.RUNS, JKT.main = keep
 
@@ -117,7 +129,7 @@ def test_random_head():
     """E456: stage2.head_init random: stage 2 gets no `--head-run` (the run has no stage 1), its cache is the one stage 1 reads (the stored one, the run's own with
     tokens.enabled, or the block's own), the arm of the card parses to its settings; a head run, from_run and a missing none weight are refused; the options the base
     config leaves null are the trainer's defaults (the stage-1 head as before)"""
-    cfg = with_block(cfg_of(), "stage2", **E456)
+    cfg = with_block(chain_of(), "stage2", **E456)
     argv = LT.stage_args(cfg, "stage2")
     assert "--head-run" not in argv and argv[argv.index("--head-init") + 1] == "random" and argv[argv.index("--ident") + 1] == "e292_a", argv
     got = parsed(cfg, "stage2")
@@ -129,16 +141,16 @@ def test_random_head():
     refused(lambda: parsed(with_block(cfg, "stage2", none_weight=None), "stage2"), "needs --none-weight")
     assert parsed(with_block(cfg, "stage2", guard_ratio=2.0), "stage2")["guard_ratio"] == 2.0, "the config's guard_ratio reaches the trainer's option"
     refused(lambda: parsed(with_block(cfg, "stage2", guard_ratio=1.0), "stage2"), "--guard-ratio 1.0")
-    older = {k: v for k, v in BASE["stage2"].items() if k not in ("head_init", "ident", "none_weight", "node_lr_mult", "curve_ramp", "guard_ratio")}
-    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E456 (without its keys) reads as off"
-    off = parsed(cfg_of(), "stage2")
+    older = {k: v for k, v in chain_of()["stage2"].items() if k not in ("head_init", "ident", "none_weight", "node_lr_mult", "curve_ramp", "guard_ratio")}
+    assert LT.stage_args(dict(chain_of(), stage2=older), "stage2") == LT.stage_args(chain_of(), "stage2"), "a base config of before E456 (without its keys) reads as off"
+    off = parsed(chain_of(), "stage2")
     assert (off["head_init"], off["ident"], off["none_weight"], off["node_lr_mult"], off["curve_ramp"], off["guard_ratio"]) == ("stage1", None, None, 1.0, 0, None), off
 
 
 def test_one_run():
     """E457: stage2.b_init e271: stage 2 gets no `--head-run` and no `--b-run` (the one run builds B' itself), the stored cache's ident for the frames' order, the E271 head's file with the run's seed; the card's arm parses to its settings; every incompatible combination is refused
     (from_run, a head run, a B' run, a start state, a head from stage 1, no E271 file, the E271 file or the pixel / ramp / shield options without b_init, a frozen pyramid or node head, a ramp or shield longer than the run, --curve-ramp with --token-ramp, the run's own stage 0 or token cache); off: the trainer's defaults"""
-    cfg = with_block(cfg_of(), "stage2", **E457)
+    cfg = with_block(chain_of(), "stage2", **E457)
     argv = LT.stage_args(cfg, "stage2")
     assert "--head-run" not in argv and "--b-run" not in argv and argv[argv.index("--ident") + 1] == "e292_a" and argv[argv.index("--e271-from") + 1] == "runs/e271_a_s1/model.pt", argv
     got = parsed(cfg, "stage2")
@@ -165,9 +177,9 @@ def test_one_run():
     assert "--e271-from" not in LT.stage_args(rnd, "stage2") and (parsed(rnd, "stage2")["b_init"], parsed(rnd, "stage2")["e271_from"]) == ("random", None), LT.stage_args(rnd, "stage2")
     refused(lambda: parsed(with_block(cfg, "stage2", b_init="random"), "stage2"), "go together")
     refused(lambda: LT.stage_args(dict(rnd, stage0=dict(BASE["stage0"], enabled=1)), "stage2"), "stage2.b_init random trains no stage 0")
-    older = {k: v for k, v in BASE["stage2"].items() if k not in ("b_init", "e271_from", "pixel_weight", "token_ramp", "pyr_shield")}
-    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E457 (without its keys) reads as off"
-    off = parsed(cfg_of(), "stage2")
+    older = {k: v for k, v in chain_of()["stage2"].items() if k not in ("b_init", "e271_from", "pixel_weight", "token_ramp", "pyr_shield")}
+    assert LT.stage_args(dict(chain_of(), stage2=older), "stage2") == LT.stage_args(chain_of(), "stage2"), "a base config of before E457 (without its keys) reads as off"
+    off = parsed(chain_of(), "stage2")
     assert (off["b_init"], off["e271_from"], off["pixel_weight"], off["token_ramp"], off["pyr_shield"]) == (None, None, 0.0, 0, 0), off
 
 
@@ -189,7 +201,7 @@ def test_keys():
 def test_stage0_tokens():
     """the parts of stage 0 from the base config are the recipes of the champion's B' (E271 a, E273 p, E292 a: v1 ledger), chained through the run's folders;
     tokens.enabled makes stage 1 read the run's own cache"""
-    cfg = dict(cfg_of(), stage0=dict(BASE["stage0"], enabled=1), tokens=dict(BASE["tokens"], enabled=1))
+    cfg = dict(chain_of(), stage0=dict(BASE["stage0"], enabled=1), tokens=dict(BASE["tokens"], enabled=1))
     assert [p for p in LT.STAGE0 if LT.runs_part(cfg, p)] == ["e271", "e273", "e292"], "the base config: e293 (the sigma chain's pyramid part, phases []) is skipped"
     got = {p: vars(QGT.parse_args(LT.stage0_args(cfg, p))) for p in LT.STAGE0 if LT.runs_part(cfg, p)}
     assert {k: got["e271"][k] for k in ("phases", "steps", "bs", "width", "gate_phases")} == dict(phases=[1], steps=[4000], bs=8, width=48, gate_phases=[]), got["e271"]
@@ -219,7 +231,7 @@ def test_stage0_tokens():
     for stage in ("stage0", "tokens"):                                                         # the base config: both off, the steps refuse
         with tempfile.TemporaryDirectory() as tmp:
             p = os.path.join(tmp, "c.json")
-            json.dump(cfg_of(), open(p, "w", encoding="utf-8"))
+            json.dump(chain_of(), open(p, "w", encoding="utf-8"))
             refused(lambda: LT.main([stage, p]), "enabled is 0")
 
 
@@ -227,7 +239,7 @@ def test_stage0_labels():
     """PLAN_split_spline P7: the run's labels (gt_splits, gt_table) reach the parts of stage 0 after the E271 head, which reads the old graph GT; stage0.e271_from
     names a finished E271 head that replaces the run's own first part; a run with labels of its own needs its token cache, and no longer refuses a stage 0"""
     top = dict(tokens=dict(BASE["tokens"], enabled=1))
-    cfg = dict(cfg_of(), stage0=dict(BASE["stage0"], enabled=1), **top)
+    cfg = dict(chain_of(), stage0=dict(BASE["stage0"], enabled=1), **top)
     plain = {p: LT.stage0_args(cfg, p) for p in LT.STAGE0}
     assert not any("--gt-splits" in a or "--gt-table" in a for a in plain.values()), "a run on the stored GT passes no labels to stage 0"
     assert LT.e271_from(cfg) is None and LT.e271_head(cfg) == "runs/E1.a_s1/stage0/e271/model.pt"
@@ -286,7 +298,7 @@ def test_stage0_labels():
 def test_e292_from_step():
     """stage0.e292_from takes a B' folder with a model.pt: the stored runs/e292_a_s0 / _s1 hold model.pt, log.txt, train.log and no marker (no .done, no
     status.json), and the step used to refuse them (`finished`); a folder without a model.pt is still refused; e271_from keeps `finished`"""
-    chain = dict(cfg_of(), stage0=dict(BASE["stage0"], enabled=1, e271_from="runs/head_s{seed}", e292_from="runs/bprime_s{seed}",
+    chain = dict(chain_of(), stage0=dict(BASE["stage0"], enabled=1, e271_from="runs/head_s{seed}", e292_from="runs/bprime_s{seed}",
                                        e293=dict(BASE["stage0"]["e293"], phases=[10, 3], steps=[1500, 3000], pix_sigma=1)), tokens=dict(BASE["tokens"], enabled=1))
     trained = []
     keep = BP.RUNS, QGT.main
@@ -321,18 +333,17 @@ def test_e292_from_step():
 
 
 def test_recipe():
-    run = os.path.join(BP.RUNS, REF)
-    if not os.path.isdir(run):
-        print(f"part 3 skipped: {run} is not on this machine (the recipe of the base config is not compared with a trained run)")
+    gone = [r for r in REF.values() if not os.path.isdir(os.path.join(BP.RUNS, r))]
+    if gone:
+        print(f"part 3 skipped: {gone} not on this machine (the recipe of the base config is not compared with a trained run)")
         return False
     recipe = {"stage1": lambda c: parsed(c, "stage1"),       # jtoken_train.train stores these as the run's args (it changes only a smoke run's steps)
               "stage2": lambda c: JLT.resolve(JLT.parse_args(LT.stage_args(c, "stage2")), BP.RUNS)}
     check = {"stage1": JKT.check_start, "stage2": JLT.check_start}
-    # REF was trained before D167 and D182: the delivered steps and the two losses of D182 off (no run is trained from the base config of D182 yet)
-    cfg = with_block(cfg_of(REF, 0), "stage2", output_snap=None, deliver_nms=None, node_pos=None, curve_weight=None)
     for stage, change in (("stage1", dict(none_weight=1.0)), ("stage2", dict(b_weight=0.0))):
-        check[stage](recipe[stage](cfg), os.path.join(run, stage))
-        refused(lambda: check[stage](recipe[stage](with_block(cfg, stage, **change)), os.path.join(run, stage)), "of another run")
+        cfg, run = cfg_of(REF[stage], 0), os.path.join(BP.RUNS, REF[stage], stage)
+        check[stage](recipe[stage](cfg), run)
+        refused(lambda: check[stage](recipe[stage](with_block(cfg, stage, **change)), run), "of another run")
     return True
 
 
@@ -346,4 +357,4 @@ if __name__ == "__main__":
     test_stage0_labels()
     test_e292_from_step()
     print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457; keys = options; stage 0 = the recipes of B', tokens, the labels and the E271 head of a run; "
-          + ("the recipe of " + REF if test_recipe() else "NO recipe check"))
+          + ("the recipes of " + " and ".join(REF.values()) if test_recipe() else "NO recipe check"))
