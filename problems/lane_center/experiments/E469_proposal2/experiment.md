@@ -25,7 +25,7 @@ The node size 128 is the chat's choice (it had proposed 128 for the owner's "64 
  },
  "rule": {"max_seed_spread": 0.01},
  "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.5}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}],
- "note": "Kill list, steps, batch and learning rates as E457 flat. gpu_mb 10500 is a guess until a memory probe on a free card (E457 flat reserved 9.75 GB); if batch 8 does not fit, the card changes before its first start and says so. Runs after the two E467 runs. The stored GT, as E457."
+ "note": "Kill list, steps, batch and learning rates as E457 flat. gpu_mb 10500: batch 8 fitted a 20-step probe on the free card before the first start (below). Runs after the two E467 runs. The stored GT, as E457."
 }
 ```
 
@@ -66,6 +66,9 @@ on an idle card if one can be had. A KEEP is not an adoption.
 - **Reading with the soft layers:** not like for like with E468: the soft position layer pulls a moved node towards the cell centre of its new position.
 - **4 m and 8 m context:** sampled as a uniform grid over +-50 m, as the decoder upsamples; the true cell centres of those maps lie up to about 2 m and 3.6 m away.
 - **Cost:** more host work per step (map labels, own paths), about +0.1 to +0.4 s on 0.6 s per step.
+- **GPU memory (probe of 2026-12-04 03:05, the real trainer, batch 8, 20 steps, all 512 tokens):** p2 peak 9.08 GiB allocated, 9.64 GiB reserved, 1.96 s per step; E457 `flat`'s settings
+  in the same probe 6.18 / 6.89 GiB, 1.60 s. The card has about 10.7 GiB free beside the display. The long E457 `flat` runs reserved about 2.2 GiB more than their probe, so p2 may run at
+  the card's limit in a long run: an out-of-memory failure is resumed and reported; a change of batch or settings would be a new card.
 
 ## Plan
 Detail plan for the coder (branch `lane/e469-p2`, from `lane/e467-start` ffe98a73). All options are keys of `base.json` `stage2` (null = off), passed by `lane_train` to `jlive_train`, kept in the
