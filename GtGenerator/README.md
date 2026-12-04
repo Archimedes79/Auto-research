@@ -16,8 +16,8 @@ contract line per name (what goes in, what comes back as numpy / dict / str), [`
 | kind | public names |
 |---|---|
 | where the GT is, which GT it is | `store_root`, `rig_names`, `current_signature`, `lane_signature`, `current_version`, `version_of_key`, `version_names`, `gt_key`, `GtKey` |
-| read stored GT | `load`, `missing`, `load_lane`, `lane_tokens`, `load_road`, `road_tokens`, `road_signature`, `load_parted_lane`, `parted_lane_tokens`, `parted_lane_signature`, `scene_tokens` |
-| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `generate_parted_lane`, `part_lane`, `part_score_graph`, `build_road_level`, `pixel_maps`, `load_pixel_maps`, `pixel_signature`, `sparse_map`, `load_sparse_map`, `sparse_signature`, `sparse_grid_maps`, `sparse_link_scales`, `sparse_link_curves`, `hermite_curve`, `road_pixel_maps`, `load_road_pixel_maps`, `road_pixel_signature` (the pixel maps, the sparse map and the road pixel maps are made on demand, nothing is stored) |
+| read stored GT | `load`, `missing`, `load_lane`, `lane_tokens`, `load_road`, `road_tokens`, `road_signature`, `load_parted_lane`, `parted_lane_tokens`, `parted_lane_signature`, `load_alt_intersections`, `alt_intersection_tokens`, `alt_intersection_signature`, `load_outline_lane`, `outline_lane_signature`, `scene_tokens` |
+| make GT | `GtGenerator` (the class: the generator object of a loader, and one static method per command), `generate`, `generate_bev_gt`, `generate_lane_gt`, `generate_road_gt`, `generate_parted_lane`, `generate_alt_intersections`, `alt_intersections`, `outline_lane`, `part_lane`, `part_score_graph`, `build_road_level`, `pixel_maps`, `load_pixel_maps`, `pixel_signature`, `sparse_map`, `load_sparse_map`, `sparse_signature`, `sparse_grid_maps`, `sparse_link_scales`, `sparse_link_curves`, `hermite_curve`, `road_pixel_maps`, `load_road_pixel_maps`, `road_pixel_signature` (the pixel maps, the sparse map and the road pixel maps are made on demand, nothing is stored) |
 | raw nuScenes as the GT reads it | `light_nuscenes`, `pose_matrix` |
 | definitions shared with a network and its tests | `GridSpec`, `AREAS`, `LINES`, `OBJECTS`, `DIST_MAX`, `PIXEL_LINES`, `PIXEL_EVENTS`, `SPARSE_FLAGS`, `ROAD_PIXEL_CHANNELS`, `ROAD_PIXEL_BINS`, `cell_centres`, `occlusion`, `radar_cells`, `coverage_for`, `shares_in`, `mask_for` |
 | the ground truth of the lane score | `score_graphs`, `score_signature` |
@@ -56,6 +56,7 @@ on one thread.
 | `generate-lane DATAROOT` | `generate_lane_gt` | the lane GT (`--rig lane_center`, `bev_fusion` or `all`) -> GT key |
 | `generate-road` | `generate_road_gt` | the road-level GT (a line per direction of travel, ways through crossings) of the stored lane GT (`--rig`, `--workers`) |
 | `generate-parted` | `generate_parted_lane` | from the stored lane GT: the graphs whose splits and merges lie where the branches are 0.5 m apart ("The parted lane GT") |
+| `generate-alt-intersections` | `generate_alt_intersections` | from the stored lane GT: entries, exits and intersection polygons estimated from the lane graph alone ("The alternative intersection GT"; `--version 1` for the old rules) |
 | `area-masks` | `area_masks` | only the packed masks of an existing BEV Fusion lane store |
 | `key SYSTEM` | `gt_key` | the key of what is stored (`bev_fusion`, `lane_center`); exit 1 when incomplete; `--json` |
 | `have` | `have` | is the front GT of this generator stored for these sequences (the check before a training); exit 1 when not |
@@ -78,6 +79,12 @@ on one thread.
 `generate-parted` writes, from the stored lane GT, the graphs whose splits and merges lie where the branches are 0.5 m apart (AGENTS.md section 3h) to
 `<store root>/lane_parted/<lane signature>-p<version>/`; read with `GtGenerator.load_parted_lane(token)`. Without a token list it makes every stored keyframe:
 a problem that holds frames out passes the tokens it may read (`generate_parted_lane(tokens=...)`).
+
+## The alternative intersection GT
+Intersection entries, exits and polygons that do not use the map's intersections: they come from the lane graph alone (AGENTS.md section 3i, with how far
+both forms are from the map's). `generate-alt-intersections` writes the current form (entries / exits on the guessed outline) to
+`<store root>/lane_alt_intersections/<lane signature>-x2/`, `--version 1` the old rules to `...-x1/`. Read the points with
+`GtGenerator.load_alt_intersections(token)`; read a whole lane graph in outline form with `GtGenerator.load_outline_lane(token)`. The lane GT stays as it is.
 
 ## Where the data is
 - Raw nuScenes: the views `~/data/nuscenes_full` (trainval) and `~/data/nuscenes` (mini), see [`datasets/nuscenes/`](../datasets/nuscenes/README.md). Never written to.

@@ -29,6 +29,8 @@ CASES = [
     ("score_graph", "score_graph_toy",  "score_graph_selftest:toy",             None),
     ("lane_tiers", "lane_tiers",        "lane_tiers_selftest:run",              None),
     ("lane_parting", "lane_parting_toy", "lane_parting_selftest:toy",           None),
+    ("lane_events", "lane_events_toy",  "lane_events_selftest:toy",             None),
+    ("lane_events", "lane_events_mini", "lane_events_selftest:mini",            "mini"),
     ("gt_api",     "gt_api_toy",        "gt_api_selftest:toy",                  None),
     ("generator",  "generator_toy",     "generator_selftest:toy",               None),
     ("cli",        "cli_toy",           "cli_selftest:toy",                     None),

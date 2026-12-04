@@ -12,6 +12,7 @@ command line does is what Python does (`python -m GtGenerator COMMAND --help` ha
     generate-lane DATAROOT GtGenerator.generate_lane_gt  the lane GT of one system (--rig: a rig, or all)
     generate-road          GtGenerator.generate_road_gt  the road-level GT of the stored lane GT of a system
     generate-parted        GtGenerator.generate_parted_lane  the parted lane GT (splits where the branches are 0.5 m apart) of the stored lane GT
+    generate-alt-intersections  GtGenerator.generate_alt_intersections  entries / exits / polygons estimated from the stored lane graphs alone
     area-masks             GtGenerator.area_masks        only the packed masks of an existing BEV Fusion lane store
   look at GT
     key SYSTEM             GtGenerator.gt_key            the key of what is stored (exit 1 when incomplete), --json for the dict
@@ -105,6 +106,12 @@ def _parser():
     pt.add_argument("--out", default=None, help="the ROOT of the stores (default <data root>/groundtruth, where.py): reads OUT/lane/, writes OUT/lane_parted/")
     pt.add_argument("--workers", type=int, default=1)
     pt.add_argument("--force", action="store_true", help="make the stored keyframes again")
+    ai = command("generate-alt-intersections", "generate_alt_intersections", "the alternative intersection GT (entries, exits, polygons estimated from the lane graph alone) of the stored lane GT (lane_events.generate)")
+    ai.add_argument("--rig", default="lane_center", choices=["all"] + rig_names(), help="the system (a rig) whose stored lane GT is used, or all")
+    ai.add_argument("--out", default=None, help="the ROOT of the stores (default <data root>/groundtruth, where.py): reads OUT/lane/, writes OUT/lane_alt_intersections/")
+    ai.add_argument("--workers", type=int, default=1)
+    ai.add_argument("--version", default=None, help="the form: 2 = every entry / exit on the guessed outline (default), 1 = the old rules (lane_events.VERSIONS)")
+    ai.add_argument("--force", action="store_true", help="make the stored keyframes again")
     au = command("audit-lane", "audit_lane", "audit a stored lane GT before it is released: every keyframe there, every file loads and holds what the version promises; exit 1 on a problem (store_audit.audit_lane)")
     au.add_argument("system", choices=rig_names())
     au.add_argument("--dataset", default="v1.0-trainval", help="v1.0-mini | v1.0-trainval")

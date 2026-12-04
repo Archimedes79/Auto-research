@@ -57,7 +57,7 @@ make GT
                                                -> the CAM_FRONT sample_data record; camera_track(token) -> list of them; ego_steps(t0, t1, track) -> (dt, v,
                                                omega) per camera frame; nusc (the devkit); signature() = the code, store_signature() = the store (cache names,
                                                records). As static methods of the class, the same as the names of this table: generate, generate_bev_gt,
-                                               generate_lane_gt, generate_road_gt, generate_parted_lane, gt_key; and have(set_name=None, scenes=None, ...), check_data(dataroot, ...)
+                                               generate_lane_gt, generate_road_gt, generate_parted_lane, generate_alt_intersections, gt_key; and have(set_name=None, scenes=None, ...), check_data(dataroot, ...)
                                                -> dict {ok, text, ...}. The other static methods are the command line's, not a problem's
     generate(dataroot, out=None, ...)          dict: the front GT, the lane GT of every rig and the masks of a nuScenes folder, written below the store root;
                                                resumable
@@ -72,6 +72,17 @@ make GT
                                                (or of `tokens`); resumable, no nuScenes needed
     part_lane(graph)                           (dict, counts): the parted form of a lane graph dict, made now; the input is not changed
     part_score_graph(graph)                    (dict, counts): the same for a graph of polylines "pts" with "edges" [(i, j)] (the layout of a score graph)
+    alt_intersections(graph, version="2")      dict: intersection entries / exits and polygons ESTIMATED FROM THE LANE GRAPH ALONE, an alternative to
+                                               the map's (section 3i of AGENTS.md), made now from a lane graph dict; version "1" = the old rules
+    load_alt_intersections(token, rig="lane_center", data=None, version="2")     the stored one, with "signature" (FileNotFoundError names the command)
+    alt_intersection_tokens(rig="lane_center")     set: the sample tokens with a stored alternative intersection GT
+    alt_intersection_signature(rig="lane_center")     str: "<lane signature>-x<version>", the name of that store and what a record carries
+    generate_alt_intersections(rig="lane_center", out=None, tokens=None, workers=1, force=False)     dict: stored for the lane graphs of a rig
+                                               (or of `tokens`); resumable, no nuScenes needed
+    outline_lane(graph)                        a lane graph dict -> the same graph with stop / exit, intersection areas and in_intersection taken from
+                                               the guessed outlines (version "2"); the input is not changed
+    load_outline_lane(token, rig="lane_center")     the outline form of a stored lane graph, made now, with "signature"
+    outline_lane_signature(rig="lane_center")     str: "<lane signature>-x2", what a record that carries the outline form names
     sparse_map(graph, res=2.0, marker_dist=0.0, short=8.0)     dict as `load_sparse_map`, made now from a lane graph dict of the rig lane_center (another frame or
                                                window, or a cell size that does not divide 100 m: ValueError)
     sparse_grid_maps(table, n=50, res=2.0)     dict of float32 / int32 arrays: the maps of a node head made from a table (exists, flags, offset, dirv, sstart, piece,
@@ -136,6 +147,9 @@ _PUBLIC = {
     "PIXEL_LINES": ("pixel_map", "PIXEL_LINES"), "PIXEL_EVENTS": ("pixel_map", "PIXEL_EVENTS"),
     "load_parted_lane": ("lane_parting", "load"), "parted_lane_tokens": ("lane_parting", "held"), "parted_lane_signature": ("lane_parting", "signature"),
     "part_lane": ("lane_parting", "parted"), "part_score_graph": ("lane_parting", "parted_polylines"), "generate_parted_lane": ("api", "generate_parted_lane"),
+    "alt_intersections": ("lane_events", "build"), "load_alt_intersections": ("lane_events", "load"), "alt_intersection_tokens": ("lane_events", "held"),
+    "alt_intersection_signature": ("lane_events", "signature"), "generate_alt_intersections": ("api", "generate_alt_intersections"),
+    "outline_lane": ("lane_events", "outline_lane"), "load_outline_lane": ("lane_events", "load_outline"), "outline_lane_signature": ("lane_events", "outline_signature"),
     "sparse_map": ("sparse_gt", "build"), "load_sparse_map": ("sparse_gt", "load"), "sparse_signature": ("sparse_gt", "signature"),
     "sparse_grid_maps": ("sparse_gt", "grid_maps"), "sparse_link_scales": ("sparse_gt", "link_scales"), "sparse_link_curves": ("sparse_gt", "link_curves"),
     "hermite_curve": ("sparse_gt", "hermite"), "SPARSE_FLAGS": ("sparse_gt", "SPARSE_FLAGS"),
@@ -157,7 +171,7 @@ __all__ = sorted(_PUBLIC)
 # follow an object (`gen.clean`).
 _MEMBERS = {
     "GtGenerator": ("keyframe", "training_sample", "keyframes", "scenes", "cam", "camera_track", "ego_steps", "signature", "store_signature",
-                    "generate", "generate_bev_gt", "generate_lane_gt", "generate_parted_lane", "gt_key", "have", "check_data"),
+                    "generate", "generate_bev_gt", "generate_lane_gt", "generate_parted_lane", "generate_alt_intersections", "gt_key", "have", "check_data"),
     "GtKey": ("system", "dataset", "set_name", "id", "data", "release", "out", "parts", "part", "complete", "command", "load", "lane", "mask", "as_dict"),
 }
 
