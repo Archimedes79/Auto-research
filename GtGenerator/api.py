@@ -122,6 +122,18 @@ class Interface:
         return {**done, "text": text, "ok": tokens is not None or all(d["complete"] for d in done.values())}
 
     @staticmethod
+    def generate_alt_intersections(rig="lane_center", out=None, tokens=None, workers=1, force=False, verbose=True, version=None):
+        """the alternative intersection GT (entries, exits and polygons estimated from the lane graph alone) of the stored lane graphs of a rig (rig="all":
+        both) or of `tokens`, below <root>/lane_alt_intersections, resumable (lane_events.generate) -> {rig: its dict} + text; `ok` False when, without
+        `tokens`, a stored lane graph has none"""
+        from . import lane_events
+        rigs = rig_names() if rig == "all" else [rig]
+        done = {r: lane_events.generate(r, data=out, tokens=tokens, workers=workers, force=force, verbose=verbose, version=version or lane_events.ALT_VERSION) for r in rigs}
+        text = "\n".join(f"{r}: alternative intersection GT {d['signature']}, {d['keyframes']} keyframes stored ({d['made']} made)"
+                         f"{'' if d['complete'] else ', not every stored lane graph'}: {d['out']}" for r, d in done.items())
+        return {**done, "text": text, "ok": tokens is not None or all(d["complete"] for d in done.values())}
+
+    @staticmethod
     def area_masks(out=None, borders=(0.0, 0.5), workers=1, force=False):
         """the packed area masks of an existing BEV Fusion lane store (lane_raster.build_mask_cache) -> its dict + text"""
         from . import lane_gt, lane_raster, where
@@ -343,3 +355,4 @@ class Interface:
 generate = Interface.generate
 generate_road_gt = Interface.generate_road_gt
 generate_parted_lane = Interface.generate_parted_lane
+generate_alt_intersections = Interface.generate_alt_intersections

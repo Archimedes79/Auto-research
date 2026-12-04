@@ -36,6 +36,8 @@ problem), and `python -m GtGenerator selftest --only interface` runs it over the
 | the definitions a network and its tests share with the GT | `GtGenerator.GridSpec`, `GtGenerator.AREAS`, `GtGenerator.LINES`, `GtGenerator.OBJECTS`, `GtGenerator.DIST_MAX`, `GtGenerator.cell_centres(grid)`, `GtGenerator.occlusion(gx, gy, cam_xy, footprints)`, `GtGenerator.radar_cells(gx, gy, poses)` | the grid (section 3), the layer names, the truncation of the distance layers in m, the cell centres `(gx, gy)`, bool cell masks (hidden behind a footprint; inside a radar fan) |
 | where a loss or a score counts | `GtGenerator.coverage_for(g, kind)`, `GtGenerator.shares_in(g, corners, height or group=...)`, `GtGenerator.mask_for("bev_fusion")` | section 3a: bool cells; the observed shares of a box; the static masks of a rig |
 | the lane graph with splits / merges where the lanes part | `GtGenerator.load_parted_lane(token)`, `GtGenerator.parted_lane_tokens()`, `GtGenerator.parted_lane_signature()`; made now: `GtGenerator.part_lane(g)`, `GtGenerator.part_score_graph(graph)`; the store: `GtGenerator.generate_parted_lane()` (rig-wise) | section 3h |
+| the lane graph with intersections from the lane graph alone (the OUTLINE form) | `GtGenerator.load_outline_lane(token)`, `GtGenerator.outline_lane(g)`, `GtGenerator.outline_lane_signature()` | section 3i |
+| its entry / exit points and polygons, stored (and the old form) | `GtGenerator.load_alt_intersections(token)`, `GtGenerator.alt_intersection_tokens()`, `GtGenerator.alt_intersection_signature()`; made now: `GtGenerator.alt_intersections(g)`; the store: `GtGenerator.generate_alt_intersections()` (rig-wise) | section 3i |
 | the graph the lane score reads (the grey lines) | `GtGenerator.score_graphs("~/data/nuscenes_full", tokens)`, `GtGenerator.score_signature()` | section 3g: one dict per keyframe; made from the map, not stored |
 | a camera picture with the lane graph on it | `GtGenerator.lane_camera_image(gt, sample, graph, channel, T_e2g_front)` | (H, W, 3) uint8 BGR |
 | to look | `python -m GtGenerator view OUT_DIR <token>` (stored) or `scene-0061:8` (mini, made now); `video SCENE OUT.mp4`; `lanegraph OUT.png scene-0061:8`; `report` (all checks, one PDF) | files |
@@ -223,6 +225,28 @@ the pieces that still reach them). Left as they are, and counted in `g["parting"
 than 3 m left beyond the point, a branch that also continues from another piece, a joint of a map gap. Store `<store root>/lane_parted/<signature>/<token>.pkl.gz`, signature `<lane signature>-p<version>`
 (`GtGenerator.parted_lane_signature()`); derived from the stored lane GT and not hashed: the version names it. Make it with
 `python -m GtGenerator generate-parted` or `GtGenerator.generate_parted_lane(tokens=[...])`.
+
+## 3i. The alternative intersection GT (`lane_events.py`; derived, own store)
+The lane GT's entry (`stop`) and `exit` events come from the map's intersections (section 3b): the OLD form, kept. The alternative takes everything about
+intersections from the geometry and the connections of the lane graph alone. The owner's choice of 2026-12-04: the outline form is the one used from then on.
+- Outline: where centre lines cross at 30 degrees or more; crossing points closer than 14 m are one; the polygon is the hull of 7.5 m circles around them.
+  A fixed construction, not an uncertainty region.
+- Version `2` (current): `entry` / `exit` exactly where a lane path crosses an outline. Version `1` (old): moved onto a split / merge up to 15 m away, a turning
+  split / merge counts too. `split` / `merge` / `cross` / `start` / `end` follow from the connections alone.
+- The OUTLINE LANE GRAPH (`load_outline_lane`, made now, not stored): the lane graph with `stop` / `exit` from version 2, `areas["intersection"]` = the
+  outlines and a segment inside an intersection (and then a connector) exactly where it lies in an outline. Pieces, points, links and the other events are
+  unchanged, so `sparse_map`, `pixel_maps` and the road level read it. Its node table holds about 25 % MORE nodes (VAL mean 225 instead of 180; at most 520,
+  above 512 in 3 of 873 keyframes): fewer points are suppressed than inside the map's larger intersections.
+- A stored keyframe of the point product is a dict `sample`, `frame`, `half`, `signature`, `lane_signature`, `events` [{`type`, `pos`, `dir`, `lane`}],
+  `intersections` [(n, 2) polygons]; `entry` is what the lane GT calls `stop`.
+- Against the lane GT (VAL, within 3 m and 40 degrees), precision / recall: version 2 entry 0.29 / 0.17, exit 0.41 / 0.21; version 1 entry 0.65 / 0.37,
+  exit 0.89 / 0.47; split / merge 1.00. A measure of the distance to the map's form, not of truth. A lane that passes every outline gets no point. Stable from
+  frame to frame (99.8 % within 1 m again 0.5 s later). It is not the graph the lane score reads (section 3g), which is unchanged.
+- Store `<store root>/lane_alt_intersections/<lane signature>-x<version>/<token>.pkl.gz`; not hashed, the version names it. Without a token list
+  `python -m GtGenerator generate-alt-intersections` makes every stored keyframe; a problem that holds frames out passes the tokens it may read.
+- Read speed (one keyframe, one thread, 2026-12-05, box loaded): a stored lane graph from the data drive about 10 ms, of which opening and reading the file is
+  4 - 7 ms (0.08 ms for the same file on the Linux disk of WSL), unzip and unpickle 1.1 ms. The targets made from it cost more: `pixel_maps` 33 ms (line
+  distances 17, road / intersection areas 13), `sparse_map` 18 ms; `alt_intersections` 11 ms.
 
 ## 4. Rules and recipes
 - **Signature = identity of the GT.** An edit of a hashed file (README, versions) makes every stored GT unreadable for the new code until a version row and a rebuild exist: never edit one while a job
