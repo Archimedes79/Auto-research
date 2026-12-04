@@ -159,5 +159,9 @@ this helps the lane graph is not tested, and the output is not part of the chain
 gain of the lane graph. What differs between the arms is also the training of the new layers (see above); a TIE is on `no8`'s safe side.
 
 **Follows.** Nothing is adopted and nothing merged. The next cards build on the stored pyramid (the default of `stage0.pyr`). Open for the owner: whether a second pair of seeds is worth its
-night. The agent's advice is no: the interval's width is mostly the spread between 22 scenes (its estimate, not computed), so two more seeds would narrow it little, and the reading changes only if
-the new pair came out clearly better than the first. These numbers compare with runs on `main` only after scoring again (evaluator `e731a6ff80e4`).
+night. The agent's advice is no. These numbers compare with runs on `main` only after scoring again (evaluator `e731a6ff80e4`).
+
+**What a second pair could change** (computed 2026-12-04 from the stored counts, `temp/p0_gt_2026-12-01/e461_seedpower.py`; the split rests on two seeds, so it is rough). Of the variance of a
+one-seed difference, 38 % comes from which scenes are drawn and 62 % from training noise; with two seeds pooled it is 55 % / 45 %. Four seeds narrow the interval by 12 %: at the same mean the
+lower end would be -0.0111, and even any number of seeds would leave it at -0.0103, below -0.010. The reading changes only if the mean moves: the new pair would have to average -0.0033 or better
+(the first: -0.0056), a chance of about one in four. (This replaces the agent's earlier, uncomputed statement that the width is mostly the spread between the scenes.)
