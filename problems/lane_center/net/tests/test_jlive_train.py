@@ -197,7 +197,9 @@ MUTANTS = [
     ("B' is not built wider (E469)", "one_b = dict(B_ARGS, node_d=args[\"node_d\"]) if args.get(\"node_d\") else B_ARGS", "one_b = B_ARGS"),
     ("the early reads are not in the loss (E469)", "fork=fork, wire_w=xloss)", "fork=fork)"),
     ("the curve loss and the link assignment read the input positions of a moving head (E469)", "pos_end = out[\"pos\"] if move else tk[\"pos\"]", "pos_end = tk[\"pos\"]"),
-    ("the curve loss gets no own paths (E469)", "**({\"own\": lb[\"own\"]} if curve_own else {})", "**{}"),
+    ("the curve loss gets no own paths (E469)", "b[\"lines\"], **({\"own\": lb[\"own\"]} if curve_own else {})", "b[\"lines\"]"),
+    ("the step's link assignment gets no own paths (E469)", "b[\"amap\"], **({\"own\": lb[\"own\"]} if curve_own else {})", "b[\"amap\"]"),
+    ("the link assignment ignores a labelled pair's own path (E469)", "            mid[b, at[on]] = o[\"mid\"][u[on]]", "            pass"),
     ("the own paths are not asked of the loader (E469)", "**({\"own\": True} if a.curve_own else {}), ", ""),
     ("--node-d / --ctx-append without --b-init are accepted (E469)", "    assert a.b_init or not (a.node_d or a.ctx_append),", "    assert True,"),
     ("the head's settings with a head run are accepted (E469)", "    assert a.head_init == \"random\" or not (a.head_d or a.head_ffn or a.xrounds),", "    assert True,"),
@@ -1662,6 +1664,34 @@ def e469_batch(T, tmp, w, argv):
     return LLD.collate(items)
 
 
+def link_assign_own(T):
+    """E469, the map label of a labelled link, by hand: a link from (0, 0) to (10, 0) whose GT way bulges over the map's second lane at y = 6; the chord labels it with the first
+    lane, its own path with the second"""
+    import numpy as np
+    import torch
+    from lane_center.net.prep import map_sim as MS
+    from lane_center.net.prep import map_store as MST
+    from lane_center.net.prep import qtargets as QT
+    xs = np.linspace(-5.0, 15.0, 41)
+    g = dict(pieces=[QT._piece("A", np.stack([xs, np.zeros(41)], 1)), QT._piece("B", np.stack([xs, np.full(41, 6.0)], 1))], events=[], sample="t")
+    item = MST.map_item(g, MS.make_map(g, "exact"))
+    first, second = (int(k[0]) for k in item["piece_map"])
+    logp = torch.full((1, 2, 2, 3), -30.0)
+    logp[0, 0, 0, 1] = 0.0                                                                             # token 0's short successor is token 1
+    cand = torch.zeros(1, 2, 2, 2, dtype=torch.bool)
+    cand[0, 0, 0, 1] = True
+    out = dict(logp=logp, cand=cand, valid=torch.ones(1, 2, dtype=torch.bool))
+    P = torch.full((1, 2, len(item["mp"]["ids"]) + 1), 0.01)
+    P[..., second] = 0.9                                                                               # both tokens say: the second lane
+    pos = torch.tensor([[[0.0, 0.0], [10.0, 0.0]]])
+    own = [dict(pairs=np.array([[0, 1]]), path=np.array([0]), mid=np.array([[5.0, 6.0]], np.float32))]
+    assert first != second
+    chord, along = T.link_assign(P, out, pos, [item]), T.link_assign(P, out, pos, [item], own=own)
+    assert chord[1] == 0.0 and along[1] == 1.0 and float(along[0]) < float(chord[0]) and chord[2] == along[2] == 1.0, (chord, along)
+    none = T.link_assign(P, out, pos, [item], own=[dict(pairs=np.zeros((0, 2), int), path=np.zeros(0, int), mid=np.zeros((0, 2), np.float32))])
+    assert float(none[0]) == float(chord[0]), "a link without a labelled pair keeps the chord"
+
+
 def e469(T, w, tmp):
     """E469 on top of the one run of E457 (a toy E271 head, B' of the toy's width): the refusals, the step's loss as the sum of its parts, a run through `train`, its model.pt"""
     import copy
@@ -1708,9 +1738,16 @@ def e469(T, w, tmp):
         lh = LJK.jtoken_loss(out, lbatch, none_weight=0.25, wire_w=0.5)[0]
         lb, lpx = LQG.node_loss(no, cb["targets"], pos="none")[0], LQG.pixel_loss(Pr, cb["pixels"])[0]
         lc, ic = LCV.curve_loss(out, out["pos"], tk["dirv"], cb["lines"], own=lbatch["own"])
-        la = T.link_assign(out["assign"], out, out["pos"], cb["amap"])[0]
+        la = T.link_assign(out["assign"], out, out["pos"], cb["amap"], own=lbatch["own"])[0]
+        link_assign_own(T)
         want = lh + lb + lpx + lc + la
-        loss, info = lf(joint, cb)
+        real_assign, got_own = T.link_assign, []
+        T.link_assign = lambda *x, **k: (got_own.append("own" in k), real_assign(*x, **k))[1]
+        try:
+            loss, info = lf(joint, cb)
+        finally:
+            T.link_assign = real_assign
+        assert got_own == [True], f"the step's link assignment is not given the own paths: {got_own}"
         assert abs(float(loss) - float(want)) <= 1e-5 * abs(float(want)), f"the loss {float(loss)} is not the sum of its parts {float(want)}: head {float(lh)}, node {float(lb)}, pixel {float(lpx)}, curve {float(lc)}, map {float(la)}"
         assert info.get("curve_own") == ic["curve_own"] > 0 and {"nll1_s", "nll1_l", "nll2_s", "nll2_l", "asg"} <= set(info) and 0.5 < info["move_max"] <= 1.0 + 1e-5, (info.get("curve_own"), info.get("move_max"), sorted(info))
         # a run through `train`: the loader is asked for the paths and the maps, every new tensor moves, model.pt rebuilds the network, the recipe

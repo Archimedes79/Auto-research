@@ -844,6 +844,7 @@ def _t_own_paths():
     assert np.allclose(along[:, 1], 5.0) and abs(along[:, 0].min() + 12.0) < 0.6 and abs(along[:, 0].max() + 2.0) < 0.6 and np.allclose(t, [1.0, 0.0]), (along[:, 0].min(), along[:, 0].max())
     assert np.diff(np.unique(np.round(along[:, 0], 3))).max() <= 0.55, "no gap along the path"
     branch, _ = of(1)
+    assert np.allclose(own["mid"][own["path"]], [[-7.0, 5.0], [-8.0, 6.5]], atol=0.3), ("half way from a to b, not of the lengthened path", own["mid"])
     assert abs(branch[:, 1].max() - 8.0) < 1e-5 and abs(branch[:, 0].min() + 12.0) < 0.6 and branch[:, 0].max() < -6.9, "the branch, with the 3 m before node 0"
     refuses(lambda: OP.pair_paths(fp, toy_table(np.array(pos) + 0.1, links, [False] * 5), tk, np.array([0, 2, 3, -1]), 4), "another GT or lattice")
     # a pair whose token stands for two successors takes the nearer one: token 1 between the nodes 1 and 3
@@ -859,6 +860,26 @@ def _t_own_paths():
     assert len(lb["own"]) == 2 and all(o["pairs"].tolist() == lb["y"][i].nonzero().tolist() == [[0, 1], [1, 2]] for i, o in enumerate(lb["own"])), [o["pairs"] for o in lb["own"]]
     assert "own" not in LLD.live_batch(tk_, tabs, ["a", "b"], [0, 1], K)
     print("own paths (E469): the chain over a node without a token, 3 m beyond both ends, the branch apart, the nearer of two successors; the label step's pairs: ok")
+
+
+def _moved_dump(LPR, MST, ck, tmp, x, maps_of, want):
+    """E469, the predict step's live dump of a moving head (model.pt in tmp, two frames with the features x and the map maps_of): the records hold the delivered nodes, moved and
+    snapped, not the head's own `pos`. The cache, the map store and the parity read are stand-ins"""
+    class Frames(list):
+        tokens, rows, K = ["a", "b"], [0, 1], 64
+
+    ds = Frames(dict(x=x[i], token=t, row=i) for i, t in enumerate(("a", "b")))
+    stand = [(LPR, "live_data", lambda *a: ds), (LPR, "same_tokens_as_cache", lambda tk, d, idx: [True] * len(idx)), (MST, "load", lambda split: dict(a=maps_of, b=maps_of))]
+    kept = [(m, name, getattr(m, name)) for m, name, _ in stand]
+    try:
+        for m, name, f in stand:
+            setattr(m, name, f)
+        frames = LPR.live_dump(argparse.Namespace(run="", seed=0, split="val", bs=None), ck, dict(seed=0, ident="e292_a"), ds, [0, 1], "cpu", tmp)[0]
+    finally:
+        for m, name, f in kept:
+            setattr(m, name, f)
+    for i, f in enumerate(frames):
+        assert np.allclose(f["pos"], want["pos"][i].numpy(), atol=1e-4) and np.allclose(f["tokens_np"]["pos"], want["pos"][i].numpy(), atol=1e-4), "the dump's records are not the delivered nodes"
 
 
 def _t_proposal2():
@@ -924,6 +945,7 @@ def _t_proposal2():
         for n_ in (back, src):
             h = n_.graph(x, dec, maps=maps)
             assert all(np.array_equal(h[i][k]["pos" if k == "nodes" else "src"], g[i][k]["pos" if k == "nodes" else "src"]) for i in range(B) for k in ("nodes", "links")), "model.pt loaded back gives another graph"
+        _moved_dump(LPR, MST, ck, tmp, x, maps_of=MS.make_map(dict(pieces=[QT._piece("A", ys)], events=[], sample="t"), "exact"), want=dl)
     print("proposal 2 in the network (E469): the context at the tokens, the moved and snapped delivery, maps for graph(), the wider model.pt back through the predict step: ok")
 
 

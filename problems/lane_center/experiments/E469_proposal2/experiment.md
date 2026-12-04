@@ -55,6 +55,18 @@ Only at an adoption: R4 (one wiring read, no messages) and R10 (heads keep 64 ch
 The standard rule against `flat` with the problem's guards, junction F1 and duplicates read beside, the own-lane reading (D202, both seeds), wall time and peak memory, parameters, inference ms
 on an idle card if one can be had. A KEEP is not an adoption.
 
+## What p2 is and is not (code review of 2026-12-04, before the start)
+- **Not as the drawing:** the roles are not said in one place (both type losses of the token head stay) and B''s node flags and section losses stay; the drawing removes them only "if the score
+  holds", which is a later test. The early connection reads get the wiring likelihood only, no curve.
+- **Own path:** it reaches 3 m beyond both nodes, along every way. Only labelled pairs have one: a wrong link that jumps to another turn path is still measured against the nearest lane.
+- **Map per connection:** a labelled pair gets its map label half way along its GT way (a fix after the review: at the chord's middle many long links got a wrong label or none); every other
+  link at its chord's middle, as before. The assignment is detached and no scorer reads it per connection in this card: the run does not say how good it is.
+- **Moves under the output snap:** the snap takes back most of a move across the lane (on E457 `flat`, median about a third of a 0.5 m shift is left). "The moves add nothing in the delivered graph"
+  would not show that they are useless.
+- **Reading with the soft layers:** not like for like with E468: the soft position layer pulls a moved node towards the cell centre of its new position.
+- **4 m and 8 m context:** sampled as a uniform grid over +-50 m, as the decoder upsamples; the true cell centres of those maps lie up to about 2 m and 3.6 m away.
+- **Cost:** more host work per step (map labels, own paths), about +0.1 to +0.4 s on 0.6 s per step.
+
 ## Plan
 Detail plan for the coder (branch `lane/e469-p2`, from `lane/e467-start` ffe98a73). All options are keys of `base.json` `stage2` (null = off), passed by `lane_train` to `jlive_train`, kept in the
 run's recipe and in `model.pt` so that `predict` and `evaluate` rebuild the network. **Every option off = today's behaviour bit for bit** (same parameters in the same order, same numbers).

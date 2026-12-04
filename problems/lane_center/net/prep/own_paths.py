@@ -90,7 +90,8 @@ def _chains(outs, dst, covered, a):
 def pair_paths(fp, table, tk, gt_id, K):
     """fp = `paths_of_table` of the frame, table its label table (pos, dirv), tk the frame's tokens as host arrays (pos, dirv, valid), gt_id (K,) the label step's one-to-one assignment ->
     dict(pairs (Q, 2) [i, j] int64: the target pairs of `lane_tokcache.label_frame`, path (Q,) int64: the path of each (-1: a way without length, its pair is measured as every other
-    link), pts, tan (U, L, 2) float32 padded with 0, n (U,) int64). Of several successor nodes b that a token j stands for, its pair takes the one nearest to it"""
+    link), pts, tan (U, L, 2) float32 padded with 0, n (U,) int64, mid (U, 2) float32: the point half way from a to b, where the pair's map label is read (NaN: the way a -> b has no
+    point)). Of several successor nodes b that a token j stands for, its pair takes the one nearest to it"""
     assert fp["pos"].shape == np.shape(table["pos"]) and np.allclose(fp["pos"], table["pos"]), "the paths are not of this label table's nodes (another GT or lattice)"
     near, d = LC.near_matrix(tk["pos"], tk["dirv"], tk["valid"], table["pos"], table["dirv"])
     covered = near[:K].any(0)
@@ -105,15 +106,19 @@ def pair_paths(fp, table, tk, gt_id, K):
                 if i != j and (key not in best or d[j, b] < best[key][0]):
                     best[key] = (d[j, b], (a, b))
     cut = lambda r: fp["rows"][r[0]:r[1]]  # noqa: E731
-    index, rows = {}, []
+    index, rows, mids = {}, [], []
     for _, (a, b) in best.values():
         if (a, b) not in index:
-            r = np.concatenate([cut(fp["link"][l]) for l in chain_of[(a, b)]] + [cut(fp["up"][a]), cut(fp["down"][b])])
+            way = np.concatenate([cut(fp["link"][l]) for l in chain_of[(a, b)]])      # the way a -> b alone, without the EXT m beyond its nodes
+            r = np.concatenate([way, cut(fp["up"][a]), cut(fp["down"][b])])
             index[(a, b)] = len(rows) if len(r) else -1
-            rows += [r] if len(r) else []
+            if len(r):
+                rows.append(r)
+                mids.append(way[len(way) // 2, :2] if len(way) else (np.nan, np.nan))
     n = np.array([len(r) for r in rows], np.int64)
     padded = np.zeros((len(rows), int(n.max()) if len(rows) else 0, 4), np.float32)
     for u, r in enumerate(rows):
         padded[u, : len(r)] = r
     keys = sorted(best)
-    return dict(pairs=np.array(keys, np.int64).reshape(-1, 2), path=np.array([index[best[k][1]] for k in keys], np.int64), pts=padded[..., :2], tan=padded[..., 2:], n=n)
+    return dict(pairs=np.array(keys, np.int64).reshape(-1, 2), path=np.array([index[best[k][1]] for k in keys], np.int64), pts=padded[..., :2], tan=padded[..., 2:], n=n,
+                mid=np.array(mids, np.float32).reshape(-1, 2))

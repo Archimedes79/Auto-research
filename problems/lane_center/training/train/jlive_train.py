@@ -471,10 +471,12 @@ def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=Fals
     return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, pixels=pixels, own=own)[1]
 
 
-def link_assign(P, out, pos, items):
+def link_assign(P, out, pos, items, own=None):
     """D177, --assign-level link: the assignment of every link (the section between two tokens) to the map's pieces. The links: per source and class the
     `curves.TOP` most probable successors above `curves.P_MIN` (held fixed); a link's distribution is (P_i + P_j) / 2 of its two tokens' (`assign`),
-    labelled at the midpoint of its chord on the host (`map_store.assign_targets`, the rule of the token labels) and weighted by the link's probability
+    labelled at the midpoint of its chord on the host (`map_store.assign_targets`, the rule of the token labels) and weighted by the link's probability.
+    E469, with `own` (per frame the paths of the labelled pairs, `own_paths.pair_paths`): a labelled pair is labelled half way along its GT way instead, since the chord of a long
+    link in a turn lies off its lane
     -> (`loss_jtoken.assign_nll` of the links, its accuracy, the labelled links per frame)"""
     logp, cand, valid = out["logp"], out["cand"], out["valid"]
     B, _, Kt, _ = logp.shape
@@ -487,8 +489,17 @@ def link_assign(P, out, pos, items):
     take = lambda ix: Pf.gather(1, ix[..., None].expand(-1, -1, Pf.shape[-1]))                     # noqa: E731
     Pl = 0.5 * (take(src) + take(dst))
     pd = pos.detach().float()
-    mid = 0.5 * (pd.gather(1, src[..., None].expand(-1, -1, 2)) + pd.gather(1, dst[..., None].expand(-1, -1, 2)))
-    tgt, dust, w = MST.assign_targets(mid.cpu().numpy(), keep.cpu().numpy(), items, P.shape[-1] - 1)
+    mid = (0.5 * (pd.gather(1, src[..., None].expand(-1, -1, 2)) + pd.gather(1, dst[..., None].expand(-1, -1, 2)))).cpu().numpy()
+    if own is not None:
+        s, d = src.cpu().numpy(), dst.cpu().numpy()
+        for b, o in enumerate(own):
+            path = np.full((Kt, Kt), -1)
+            path[o["pairs"][:, 0], o["pairs"][:, 1]] = o["path"]
+            at = np.flatnonzero(path[s[b], d[b]] >= 0)
+            u = path[s[b][at], d[b][at]]
+            on = np.isfinite(o["mid"][u, 0])
+            mid[b, at[on]] = o["mid"][u[on]]
+    tgt, dust, w = MST.assign_targets(mid, keep.cpu().numpy(), items, P.shape[-1] - 1)
     tgt, dust, w = (torch.from_numpy(x).to(P.device) for x in (tgt, dust, w))
     loss, acc = LJ.assign_nll(Pl, tgt, dust, w * val)
     return loss, acc, float((w > 0).sum()) / B
@@ -823,7 +834,7 @@ def make_loss(run, joint, args, hook):
             P = out["assign"]
             tn_ = lb["tokens_np"]
             if alevel == "link":                                                                # D177: the links' assignment (the section between two tokens)
-                loss_a, acc_a, n_lab = link_assign(P, out, pos_end, b["amap"])
+                loss_a, acc_a, n_lab = link_assign(P, out, pos_end, b["amap"], **({"own": lb["own"]} if curve_own else {}))
             else:
                 lab = MST.assign_targets(np.stack([t["pos"] for t in tn_]), np.stack([t["valid"] for t in tn_]), b["amap"], P.shape[-1] - 1)
                 tgt, dust, wl = (torch.from_numpy(x).to(P.device) for x in lab)
