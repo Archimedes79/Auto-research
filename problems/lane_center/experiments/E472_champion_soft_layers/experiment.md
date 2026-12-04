@@ -101,6 +101,9 @@ of then: forks found completely 0.51, false forks 10.6, own lane 0.828). Means o
   differ by a few of 174 forks and the seeds differ by as much (`rand` 0.868 / 0.816, `skipgap` 0.885 / 0.845): read as "not worse".
 - This reading does not ask for a branch node where the branch opens. The champion review (D171, in progress) finds that fork nodes are traded away on the own
   lane too: delivered branchings within 6 m of an own-lane GT fork -0.052 [-0.092, -0.006], and single frames of one seed lose an own-lane way outright.
+- The level of D202's reading is much too kind (found after the verdict, scratch, `temp/fork_nodes_2026-12-04/ego_depth.py`): it tests 3 m into each branch,
+  where a turn has hardly left the straight. On the same 174 forks, `rand` / `skipgap`: complete at 3 m 0.842 / 0.865, at 6 m 0.647 / 0.673, at 10 m 0.448 /
+  0.457, at 16 m 0.368 / 0.377. The layers are not worse at any depth.
 - The diagnostics: `temp/_session_scratch_e467_layers/` (`compare.py`, `boot472.py`, `forks472.py`; not in git).
 
 **Read.** `rand` with the layers is the highest VAL topo F1 on record, and its vertices per 100 m (13.2) are within R3's 14.3, which `rand` alone (15.2) is not.
