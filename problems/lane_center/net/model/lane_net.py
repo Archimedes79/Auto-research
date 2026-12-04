@@ -208,9 +208,9 @@ class LaneNet(nn.Module):
         architecture of the file's `b_args`; a file that carries a trained B' (`b_state`, a complete `QGraph` state) loads it strictly on top. A stage-1 file
         holds the head only: name its B'"""
         ck = load_checkpoint(path)
-        check_removed(ck["args"], path)
         assert b_run or "b_state" in ck, f"{path} holds no B' (b_state): name the run folder of its B' (b_run)"
         b = load_b(b_run) if b_run else QG.from_args(ck["b_args"])
+        check_removed(ck["args"], path)
         head = build_head(ck["args"], b.pyr.w)
         head.load_state_dict(ck["state"])
         if "b_state" in ck:

@@ -1641,6 +1641,7 @@ def e469_batch(T, tmp, w, argv):
     from lane_center.net.prep import own_paths as OP
     from lane_center.net.prep import qtargets as QT
     joint = T.build(T.resolve(T.parse_args(argv), tmp), tmp)[0]
+    assert joint.b.nodes.d == joint.head.proj.in_features == 32, f"B''s node token is {joint.b.nodes.d} wide, the head reads {joint.head.proj.in_features}"
     plant_tokens(joint)
     xs = [it["x"] for it in w["items"][2:]]
     with torch.no_grad():
@@ -1711,7 +1712,7 @@ def e469(T, w, tmp):
         want = lh + lb + lpx + lc + la
         loss, info = lf(joint, cb)
         assert abs(float(loss) - float(want)) <= 1e-5 * abs(float(want)), f"the loss {float(loss)} is not the sum of its parts {float(want)}: head {float(lh)}, node {float(lb)}, pixel {float(lpx)}, curve {float(lc)}, map {float(la)}"
-        assert info["curve_own"] == ic["curve_own"] > 0 and {"nll1_s", "nll1_l", "nll2_s", "nll2_l", "asg"} <= set(info) and 0.5 < info["move_max"] <= 1.0 + 1e-5, (info.get("curve_own"), info.get("move_max"), sorted(info))
+        assert info.get("curve_own") == ic["curve_own"] > 0 and {"nll1_s", "nll1_l", "nll2_s", "nll2_l", "asg"} <= set(info) and 0.5 < info["move_max"] <= 1.0 + 1e-5, (info.get("curve_own"), info.get("move_max"), sorted(info))
         # a run through `train`: the loader is asked for the paths and the maps, every new tensor moves, model.pt rebuilds the network, the recipe
         arm = ["--lr", "0.001", "--output-snap", "map", "--deliver-nms", "dir14"]
         calls = []
