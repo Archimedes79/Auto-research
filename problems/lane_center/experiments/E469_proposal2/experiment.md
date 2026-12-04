@@ -1,0 +1,81 @@
+# E469 proposal 2: today's best one run, wider, with context at the winners, exchange along the connections and a map class per connection
+
+The card is the json block below: `research check <problem> E469` checks it, `research start` freezes it in the snapshot. What the runs do,
+how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
+
+**Start authority:** the owner's order of 2026-12-03, about 23:50, in chat III: "Write this network completely with with a grown node size and test it", sent with the
+drawing `temp/owner_sketch_2026-12-03/proposal2.png` (the chat's "Proposal 2"). Read as: code the drawing's network, test the code, train and judge it on VAL (never TEST).
+The node size 128 is the chat's choice (it had proposed 128 for the owner's "64 is too little"). Nothing is adopted by this card.
+
+```json card
+{
+ "id": "E469",
+ "title": "proposal 2: node and token width 128, 4 m and 8 m context at the winners, two exchange rounds along the connections that move the winners, curve on the own path, map class per connection",
+ "question": "on VAL: does the one run of E457 `flat`, changed to the owner's proposal 2, beat E457 `flat`?",
+ "hypothesis": "wider tokens carry the appended context; the exchange along the first read of the connections learns part of what the soft output layers do by hand (E468: +0.026); the curve against the own path stops chains from drifting between turn paths",
+ "prediction": 0.01,
+ "kind": "compare",
+ "control": "flat",
+ "seeds": [0, 1],
+ "steps": ["stage2", "predict", "evaluate"],
+ "arms": {
+  "flat": {"from": "E457.flat", "note": "stored: today's best one run (E457), scored by the same evaluator (518b1fbe4116)"},
+  "p2": {"set": {"stage2": {"head_init": "random", "none_weight": 0.25, "b_init": "e271", "e271_from": "runs/e271_a_s{seed}/model.pt", "train_nodes": 1, "train_pyr": 1, "steps": 20000, "bs": 8, "lr": 0.001, "node_lr_mult": 1.0, "pyr_lr_mult": 0.2, "pixel_weight": 1.0, "token_ramp": 0, "pyr_shield": 0, "curve_weight": 1.0, "guard_ratio": 1.5, "node_pos": "none", "node_d": 128, "head_d": 128, "head_ffn": 256, "ctx_append": "4,8", "xrounds": 2, "xloss": 0.5, "move": 1, "curve_own": 1, "assign_map": 1, "assign_level": "link", "assign_detach": 1}, "gpu_mb": {"stage2": 10500}},
+          "note": "E457 flat's settings plus proposal 2"}
+ },
+ "rule": {"max_seed_spread": 0.01},
+ "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.5}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}],
+ "note": "Kill list, steps, batch and learning rates as E457 flat. gpu_mb 10500 is a guess until a memory probe on a free card (E457 flat reserved 9.75 GB); if batch 8 does not fit, the card changes before its first start and says so. Runs after the two E467 runs. The stored GT, as E457."
+}
+```
+
+## Why
+- The owner's design talk of 2026-12-03: context must not get lost on the way to the winners, few losses, the winners exchange information and move before they are connected,
+  each connection is assigned to its map connection; and "64 is too little" for the node size.
+- The control already is the best one-run network; the soft output layers add +0.026 on it (E468) and are the bar this design means to learn.
+
+## Prediction and what would refute it
+Topo F1 against `flat`: `p2` +0.010 (-0.020 .. +0.030). Refuted: `p2` below `flat` by more than 0.010 (the changes cost), or no gain and no better junction F1.
+Read beside it (not the judge's control): `p2` against `flat` with the soft layers (0.768, E468), and `p2` with the soft layers.
+
+## What was seen before
+- E457 `flat` 0.7417 / 0.7411; with the soft layers 0.768 (E468), junction recall 0.585 -> 0.479.
+- Exchange along early reads of the wiring (E392, tag v1, r2): +0.007 on the cached tokens of that time, inside the band. Context by cross-attention to 4 m (E463): +0.005, TIE.
+- A position head on the tokens (E395, tag v1): F1@0.5 about +0.02. A wider token head (E367 a_wide) was planned and never run. Map assignment (E443): TIE on the lanes.
+
+## Design delta
+Only at an adoption: R4 (one wiring read, no messages) and R10 (heads keep 64 channels) change; R15 holds (the map assigns, detached). Nothing changes by this card.
+
+## Validity checks (before any verdict is used)
+- Every new option at its default is bit for bit today's code (tests). The evaluator hash stays 518b1fbe4116.
+- In `train.log` / the run's args: widths 128, the appended levels, two rounds with the early losses, the position moves, the curve's own-path share of links, the map assignment per link, detached.
+- Resumes, roll-backs and kills are reported; stage-0 gates of the final B' as E457.
+
+## How the verdict is read
+The standard rule against `flat` with the problem's guards, junction F1 and duplicates read beside, the own-lane reading (D202, both seeds), wall time and peak memory, parameters, inference ms
+on an idle card if one can be had. A KEEP is not an adoption.
+
+## Plan
+Detail plan for the coder (branch `lane/e469-p2`, from `lane/e467-start` ffe98a73). All options are keys of `base.json` `stage2` (null = off), passed by `lane_train` to `jlive_train`, kept in the
+run's recipe and in `model.pt` so that `predict` and `evaluate` rebuild the network. **Every option off = today's behaviour bit for bit** (same parameters in the same order, same numbers).
+1. `node_d` (default 64): B' built with `QGraph(d=node_d)`: node head width, the token feature `tok`, and every consumer of it (head input width). Saved in `b_args`; `qgraph.from_args` reads it.
+2. `head_d` (default 64), `head_ffn` (default 128): the token head's width and feed-forward size (heads 4, layers 3, wiring key width unchanged). `lane_net.arch` reads them; mind `REMOVED` (`d`, `ffn` there are the
+   old options: new key names).
+3. `ctx_append` (default off; "4,8"): the pyramid also returns `feat8` (the 8 m encoder output); at each token's position the 4 m (`feat4`) and 8 m features are sampled bilinearly (differentiable, as `qnodes.sample`) and handed to
+   the head, which adds a LayerNorm + Linear projection (last layer zero-initialised) to the token embedding. The gradient reaches the pyramid. The delivered path (`LaneNet.graph`, predict) must carry them too.
+4. `xrounds` (default 0), `xloss` (default 0): port `Round` and `message_weights` (msg 'real' only) of E392 from `git show v1:bev_fusion_lane_center/net/model/jtoken.py` and its loss from `.../net/loss/loss_jtoken.py`. After the 3 self-attention
+   layers: read the connections (same weights as the final read), loss x `xloss` on that read; round 1 exchanges along it; read again (loss), round 2; then the final read. The soft output layers stay off.
+5. `move` (default 0): in each round a position head predicts a shift across the node's heading, 0.5 m x tanh, last layer zero-initialised; the positions move before the next read; the pair geometry features are recomputed from them, but the
+   candidate gate and the short / long classes stay those of the input positions (the labels were made on them). The head returns the final positions as `out["pos"]` (`lane_readout` already delivers them), and the curve loss uses them.
+6. `curve_own` (default 0): for the links that are ground-truth links of the labels, the curve loss measures the curve's samples against the GT path between the two matched GT nodes (its own lane), not the nearest lane going the same way;
+   all other measured links as today. The path data is made in `net/prep` (a new module or the live data), never in `qtargets.py` or another file of the evaluator hash. **If the GT store gives no clean path per GT link without touching such a
+   file, leave this item out, set nothing for it, and report why.**
+7. Map: `--b-init` must accept `--assign-map 1 --assign-level link --assign-detach 1` (today refused). The head's map encoder starts from B''s only if their widths agree (here B' is untrained anyway).
+8. Tests: spec tests for each option (off = bit-equal; on = the stated behaviour, gradients reach what they should and nothing else), mutants in `test_jlive_train` for the new options, `test_jtoken`, `test_lane_train` (`keys = options`),
+   `test_pyramid` / `test_lane_net` as needed. The evaluator hash unchanged (compare before and after).
+9. A probe on the CPU: 2 training steps on real data with the card's `p2` settings through `jlive_train` (as E467's probe, smaller batch), then `model.pt` rebuilt by `LaneNet.from_checkpoint` and the delivered graph of two VAL frames.
+Machine: trainings of other cards run all night. CPU only (`CUDA_VISIBLE_DEVICES=""`), one process at a time, 2 threads, check `free -g` shows 8 GB available before a test, **no mutant passes** (they come after the trainings); never touch another job.
+Not in this step: the card's start, `research tests --all`, the merge, anything on TEST.
+
+## Conclusion
+After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
