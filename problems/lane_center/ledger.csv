@@ -141,6 +141,8 @@ E465,E465.live8k_s0,live8k,0,ok,graph.topo_F1,0.705486,TIE,"gain -0.0082 lies in
 E465,E465.live8k_s1,live8k,1,ok,graph.topo_F1,0.703753,TIE,"gain -0.0082 lies inside the band 0.01 (interval [-0.0115, -0.0048])",cef56874da75,2026-12-02 23:08:14,2026-12-03 00:01:47,518b1fbe4116 / 5a92e34113f3,yes
 E466,E466.champ_s0,champ,0,ok,graph.topo_F1,0.702236,control,,c4c7299e5b85,2026-12-02 17:22:51,2026-12-02 17:28:25,518b1fbe4116 / 5a92e34113f3,yes
 E466,E466.champ_s1,champ,1,ok,graph.topo_F1,0.707236,control,,c4c7299e5b85,2026-12-02 17:28:57,2026-12-02 17:34:57,518b1fbe4116 / 5a92e34113f3,yes
+E467,E467.rand_s0,rand,0,ok,graph.topo_F1,0.759672,KEEP,"gain +0.0514 >= 0.01 and its interval [+0.0392, +0.0636] lies above 0",6ce655cfe51c,2026-12-04 03:10:32,2026-12-04 09:35:26,518b1fbe4116 / 5a92e34113f3,yes
+E467,E467.rand_s1,rand,1,ok,graph.topo_F1,0.75257,KEEP,"gain +0.0514 >= 0.01 and its interval [+0.0392, +0.0636] lies above 0",6ce655cfe51c,2026-12-04 03:10:32,2026-12-04 06:17:13,518b1fbe4116 / 5a92e34113f3,yes
 E468,E468.flat_s0,flat,0,ok,graph.topo_F1,0.741712,control,,5c1a30803082,2026-12-03 21:09:34,2026-12-03 21:31:09,518b1fbe4116 / 5a92e34113f3,yes
 E468,E468.flat_s1,flat,1,ok,graph.topo_F1,0.741062,control,,5c1a30803082,2026-12-03 21:09:34,2026-12-03 21:23:52,518b1fbe4116 / 5a92e34113f3,yes
 E468,E468.skipgap_s0,skipgap,0,ok,graph.topo_F1,0.767661,KEEP,"gain +0.0263 >= 0.01 and its interval [+0.0223, +0.0307] lies above 0",5c1a30803082,2026-12-03 21:09:34,2026-12-03 21:20:08,518b1fbe4116 / 5a92e34113f3,yes
