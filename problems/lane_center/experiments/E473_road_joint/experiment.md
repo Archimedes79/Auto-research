@@ -6,11 +6,9 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 **Prepared on the owner's order of 2026-12-05 in the chat "Spurmitte Experiments II" ("Yes, prepare it", to: prepare this as code and an
 experiment card without starting any training), with their later wish of the same night: "self, joint, self, joint, self".**
 
-**Start authority:** the owner's words of 2026-12-05 in the same chat, "Please work on E473", after the question whether to screen cheaply first or to
-run the revised card (about 19 GPU h). **The chat's reading:** run the card as it stands, after the checks before a start; the words name neither choice,
-and the chat said its reading before anything started. The width stays as coded (the question whether "96" also meant the node token was not answered).
-By that reading the start sets aside the stop rule of the road probe (see "What speaks against it"). The second card review advised a clear yes before
-about 19 GPU hours: the chat asked for it, and starts only on it.
+**Start authority (D224):** the owner, 2026-12-05 in the same chat, to "Start E473 after E476 has finished, once its checks pass?": "Yes, after E476";
+later that day "Please have the run running, when possible". D224 sets aside the stop rule of the road probe for this experiment only (see "What speaks
+against it"). The width stays as coded (the question whether "96" also meant the node token was not answered).
 
 ```json card
 {
@@ -24,10 +22,10 @@ about 19 GPU hours: the chat asked for it, and starts only on it.
  "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
-  "champ": {"from": "E472.rand", "note": "reference: today's champion (E467.rand's weights as scored by E472, evaluator 28e6878b464e)"},
-  "blocked": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "blocked", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1}},
+  "champ": {"from": "E472.skipgap", "note": "reference: today's champion (D222: E467.rand's weights, delivered with the two soft layers, as scored by E472, evaluator 28e6878b464e)"},
+  "blocked": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "blocked", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1, "deliver_layers": "skipgap"}},
               "note": "the champion's one run at token width 96 plus the road branch and the two joint layers, every lane-road pair blocked: the lane side has five self-attention layers instead of three, the road side stands alone"},
-  "open": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "open", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1}},
+  "open": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "open", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1, "deliver_layers": "skipgap"}},
            "note": "the same network and recipe as blocked; the joint layers see all pairs. The road queries read the lane keys and values detached; the road nodes' existence score is read detached everywhere"}
  },
  "rule": {"max_seed_spread": 0.01},
@@ -48,7 +46,11 @@ element-by-element chains, and expandable GPU segments. On the champion their pr
 and 481 ms compiled (compiled on the parted GT), 8.0 against 5.4 GiB reserved; a compiled run differs from a plain one as another seed would. This
 network takes longer: see Plan, point 11.
 
-**Ground truth: the stored labels and score GT**, with today's champion `E472.rand` as control. **The outline labels:** the chat "Experiments III"
+**Delivery:** the champion delivers with the two soft output layers `skip_suppress` and `close_gaps` (D222), so both trained arms do (`deliver_layers`
+"skipgap": written into the model's args at the export, the training runs without them) and the control is `E472.skipgap`. The layers have no parameter and
+are hand-written steps in the delivered graph: with `deliver_nms` and the map snap they are the champion's named end-to-end gap, in all three arms.
+
+**Ground truth: the stored labels and score GT**, with today's champion `E472.skipgap` as control. **The outline labels:** the chat "Experiments III"
 reads the owner's "train on the new gt" of 2026-12-05 as the outline intersection GT (D221), not the parted one (asked, not answered). E475 trained the
 champion's recipe on it: topology F1 0.759 against 0.756 (a tie), the own lane clearly worse (forks with every branch delivered 0.69 against 0.84, false
 forks a frame 0.37 against 0.15), the extra forks all inside the map's intersections (cause not shown by a run; `lane/w128` b081ebdc). E475's conclusion
@@ -64,8 +66,9 @@ trained without it. E473's numbers will therefore be against today's champion, n
 ## What is read, and what follows
 - **Lanes unchanged?** (the owner's requirement) `open` and `blocked` against `champ`: "unchanged" = pooled topo F1 with the lower end of the interval
   at or above -0.010, in both seeds, no guard broken. Below it, this form is not adopted. With 22 scenes and seeds 0.007 - 0.015 apart in recent runs, an
-  equal network can fail this in one seed: a failure in one seed only is weak evidence. `champ` differs between its seeds by 0.011 in junction F1: read
-  junctions per seed.
+  equal network can fail this in one seed: a failure in one seed only is weak evidence. `champ` (topology F1 0.7774 / 0.7762) differs between its seeds by
+  0.008 in junction F1: read junctions per seed. Its layers raised junction F1 from 0.39 to 0.46: a junction comparison holds only between runs that deliver
+  with the same layers.
 - **Prediction, per comparison:** the card's +0.003 is `open` against `champ`; `blocked` against `champ` 0. So `open` - `blocked` on the lane score, a
   paired difference beside the verdict, +0.003; this run cannot resolve a gain of that size (band 0.010). Evidence on width alone is thin: E475 `wide`
   (128 plus 4 / 8 m context) +0.0097, a TIE; E469 (those and four more changes) a TIE with worse junctions.
@@ -161,14 +164,15 @@ Take its definitions over; where this plan differs, the plan counts.
 11. **Memory and time (measured 2026-12-05 01:47):** 120 steps of arm `open`, compiled, at the real batch size, other tests running (load about 9):
     0.84 s a step (the log's `clock` lines), peak 8.09 GB allocated / 8.25 GB reserved of 12 GB, no skipped step, no label overflow. No checkpointing
     needed; the base config's stage-2 reservation (9700 MiB) covers it; one such run at a time on the GPU.
-12. **Profiled and sped up (2026-12-05 evening, arm `open`, compiled, other chats' tests running, load 15-17):** the step is bound by the host (the GPU
+12. **Profiled and sped up (2026-12-05 evening, arm `open`, compiled, tests running beside - other chats' and, as seen later, one of this chat's own that
+    was thought stopped; load 15-17):** the step is bound by the host (the GPU
     is busy 24 % of it, 6800 kernel launches a step), mostly with work that the champion's step also does (curve loss, labels, loader). One waste of
     E473's own, now removed: the road loss's `torch.cdist` in exact mode, about 30 ms of GPU a call, 2 calls a step; written out as squared differences it
     gives identical values on the GPU in about 1 ms. A/B in one run of the trainer: 0.832 -> 0.762 s a step (medians of 30 steps each, faster in all 5
     rounds). Compiling the two joint layers too gave nothing (+0.036 s, mixed signs): not done.
 
-**Before a start:** the owner's yes; a decided row for the start against the probe's rule; `research tests lane_center --all`. Code reviewed once and
-card twice on 2026-12-05 (`ar-critic`; both card reviews "revise", both taken in here). Left open by the reviews: no test fails if the road kill rule is
+**Before the start (D224):** E476's runs have ended; `research tests lane_center --all` passes; a short GPU run of both arms with the delivery layers
+(train, predict, the model read back). Code reviewed once and card twice on 2026-12-05 (`ar-critic`; both card reviews "revise", both taken in here). Left open by the reviews: no test fails if the road kill rule is
 switched off or if the loader drops the road targets; the recall of true slots among the 256 selected is not logged; the lane predict with blocked pairs
 (above) is not built.
 **Budget:** 2 arms x 2 seeds x about 4.5 h of training = about 18 GPU hours on a loaded machine, predict and evaluate on top.
