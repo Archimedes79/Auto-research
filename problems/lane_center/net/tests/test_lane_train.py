@@ -52,7 +52,7 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8", compile=1)]}      # E469: widths and context; the compiled step
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
-RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)
+RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table", "gt_intersections")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)
 STAGE0_GIVES = ("head", "resume_from")                                     # the chain of stage 0: the run's own E271 head and the part before
 
 
@@ -216,6 +216,11 @@ def test_one_run_labels():
     assert parsed(cfg_of(), "stage2")["gt_splits"] == "joint"
     refused(lambda: LT.stage_args(cfg_of(gt_splits="parting", from_run="runs/E9.b_s1"), "stage2"), "learned another GT")
     refused(lambda: LT.stage_args(dict(chain_of(gt_splits="parting")), "stage2"), "tokens.enabled")
+    # D221: the outline form of stop / exit and the intersection areas: the one run only, on the stored splits
+    assert parsed(cfg_of(gt_intersections="outline"), "stage2")["gt_intersections"] == "outline" and parsed(cfg_of(), "stage2")["gt_intersections"] == "map"
+    assert JLT.RECIPE_DEFAULTS["gt_intersections"] == "map" and "gt_intersections" in JLT.RECIPE
+    refused(lambda: LT.stage_args(chain_of(gt_intersections="outline"), "stage2"), "one run only")
+    refused(lambda: parsed(cfg_of(gt_intersections="outline", gt_splits="parting"), "stage2"), "on the stored splits")
 
 
 def test_keys():

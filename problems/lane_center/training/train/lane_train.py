@@ -95,6 +95,15 @@ def own_labels(cfg, what):
         raise SystemExit(f"{what}: the head of from_run / stage2.head_run learned another GT: leave both empty")
 
 
+def gt_intersections(cfg):
+    """D221: where stop / exit and the intersection areas of the labels come from: "map" (the stored GT, the default) or "outline" (the guessed outlines). Built
+    for the one run only (stage2.b_init), which makes its labels itself; refused for the chain of stages"""
+    s = cfg.get("gt_intersections") or "map"
+    if s != "map" and not (cfg.get("stage2") or {}).get("b_init"):
+        raise SystemExit(f"gt_intersections {s}: built for the one run only (stage2.b_init)")
+    return s
+
+
 def stage_args(cfg, stage):
     """the argv of a stage's trainer: what the run gives (module docstring), then the stage's config block (`options`)"""
     block = dict(cfg[stage])
@@ -103,6 +112,8 @@ def stage_args(cfg, stage):
         own += ["--gt-splits", gt_splits(cfg)]
     if stage == "stage2" and gt_table(cfg):
         own += ["--gt-table", gt_table(cfg)]
+    if stage == "stage2" and gt_intersections(cfg) != "map":
+        own += ["--gt-intersections", gt_intersections(cfg)]
     if stage == "stage1":
         gt_splits(cfg), gt_table(cfg)
         own += ["--head-seed", str(cfg["seed"] + int(block.pop("head_seed_offset")))]
@@ -229,6 +240,7 @@ def main(argv):
     stage, cfg = argv[0], json.load(open(argv[1], encoding="utf-8"))
     if os.path.normpath(cfg["out_root"]) != os.path.normpath(BP.RUNS):
         raise SystemExit(f"the run's out_root {cfg['out_root']} is not the problem's run root {BP.RUNS}")
+    gt_intersections(cfg)                                              # every step: the chain of stages would train on the map's labels unseen
     run_dir = os.path.join(BP.RUNS, cfg["name"])
     # the trainer's flag: a model.pt alone may be unchecked (a failed export)
     complete = lambda run, s: os.path.isfile(os.path.join(BP.RUNS, run, s, ".done"))

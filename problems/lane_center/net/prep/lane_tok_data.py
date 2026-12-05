@@ -50,8 +50,16 @@ def connector_points(g):
     return np.concatenate(out) if out else np.zeros(0, bool)
 
 
-def lane_graph(token, splits="joint"):
-    """the lane GT graph of a frame as `splits` (D188) names it: the stored lane graph, or the GT tool's parted one (D195)"""
+INTERSECTIONS = ("map", "outline")
+
+
+def lane_graph(token, splits="joint", intersections="map"):
+    """the lane GT graph of a frame: the stored lane graph, the GT tool's parted one (`splits` "parting", D188, D195), or the stored one in its outline form
+    (`intersections` "outline", D221: stop / exit, the intersection areas and in_intersection from the guessed outlines; with the stored splits only)"""
+    if intersections == "outline":
+        if splits != "joint":
+            raise LaneError("the outline form of the parted graph was never tried: intersections outline goes with splits joint")
+        return GtGenerator.load_outline_lane(token)
     return GtGenerator.load_lane(token) if splits == "joint" else GtGenerator.load_parted_lane(token)
 
 
@@ -84,7 +92,7 @@ class TokData(torch.utils.data.Dataset):
     table cache): every frame of the split, VAL still exactly data/splits.json['val'] (the predict step; the rows of TRAIN are still counted on
     graph_gt_train.pkl, `frames.Frames`)"""
 
-    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint", table=None):
+    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint", table=None, intersections="map"):
         """splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (the GT tool's parted lane graphs: `lane_graph`);
         table: "refined" gives the stored lane GT the refined table too (the parted GT has it always: `frame_table`, `lane_table`)"""
         if splits not in LPT.SPLITS:
@@ -92,6 +100,9 @@ class TokData(torch.utils.data.Dataset):
         if table not in (None, "refined"):
             raise LaneError(f"gt table {table!r}: None or 'refined'")
         self.splits, self.refined = splits, splits != "joint" or table == "refined"
+        if intersections not in INTERSECTIONS or (intersections != "map" and (splits != "joint" or table)):
+            raise LaneError(f"intersections {intersections!r}: one of {INTERSECTIONS}, outline with splits joint and no refined table")
+        self.intersections = intersections
         if split not in ("train", "val"):
             raise LaneError(f"split {split!r}: the token data are train and val")
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
@@ -105,6 +116,8 @@ class TokData(torch.utils.data.Dataset):
             if not (self.qd.missing == 0 and len(want) == 873 and self.rows == want):
                 raise LaneError(f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)")
         variant = f"_{splits}{LPT.VERSION if splits != 'joint' else ''}{LTB.VERSION}" if self.refined else ""
+        if intersections == "outline":                                      # D221: tables of their own, named by the outline form of the GT tool
+            variant = "_outline" + GtGenerator.outline_lane_signature().split("-")[-1]
         self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}{variant}", split)
         if self.dir:
             os.makedirs(self.dir, exist_ok=True)
@@ -120,7 +133,7 @@ class TokData(torch.utils.data.Dataset):
             if not np.array_equal(t["cell"], np.clip(np.floor((t["pos"] + QT.HALF) / self.res), 0, round(2 * QT.HALF / self.res) - 1)):
                 raise LaneError(f"{path} is not a table of the {self.res} m lattice")
             return t
-        t = frame_table(lane_graph(self.tokens[i], self.splits), self.res, refined=self.refined)
+        t = frame_table(lane_graph(self.tokens[i], self.splits, self.intersections), self.res, refined=self.refined)
         if path:
             _save(path, t)
         return t
