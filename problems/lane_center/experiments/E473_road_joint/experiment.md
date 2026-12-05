@@ -4,8 +4,13 @@ The card is the json block below: `research check <problem> E473` checks it, `re
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
 **Prepared on the owner's order of 2026-12-05 in the chat "Spurmitte Experiments II" ("Yes, prepare it", to: prepare this as code and an
-experiment card without starting any training), with their later wish of the same night: "self, joint, self, joint, self". Not started; the start
-is not covered by that order.**
+experiment card without starting any training), with their later wish of the same night: "self, joint, self, joint, self".**
+
+**Start authority:** the owner's words of 2026-12-05 in the same chat, "Please work on E473", after the question whether to screen cheaply first or to
+run the revised card (about 19 GPU h). **The chat's reading:** run the card as it stands, after the checks before a start; the words name neither choice,
+and the chat said its reading before anything started. The width stays as coded (the question whether "96" also meant the node token was not answered).
+By that reading the start sets aside the stop rule of the road probe (see "What speaks against it"). The second card review advised a clear yes before
+about 19 GPU hours: the chat asked for it, and starts only on it.
 
 ```json card
 {
@@ -52,19 +57,30 @@ version for everything" stands against that: training E473 on the outline labels
 "outline", the control becomes `E475.champ`, and the code of that setting is taken from `lane/w128` first (not in this branch). The road targets come
 from the road-level GT: road entries and exits follow the map's connection ways, and whether they should follow the outlines is not looked at.
 
+**Fork loss:** `fork_loss` stays off in every arm, as in the champion's training. D223 (the owner, 2026-12-05) makes "all" the standard for lane
+experiments, and the base config takes it only with a champion trained with it (E477, not started); until then no treatment arm sets it against a control
+trained without it. E473's numbers will therefore be against today's champion, not a later one.
+
 ## What is read, and what follows
 - **Lanes unchanged?** (the owner's requirement) `open` and `blocked` against `champ`: "unchanged" = pooled topo F1 with the lower end of the interval
-  at or above -0.010, in both seeds, no guard broken. Below it, this form is not adopted. `champ` differs between its seeds by 0.011 in junction F1:
-  read junctions per seed.
-- **Cross-talk:** `open` - `blocked` on the lane score, as a paired difference beside the verdict. Expected +0.003; this run cannot resolve a gain of
-  that size (band 0.010).
-- **Road graph** (`tools/diagnose/road_nodes_eval.py`, VAL 873, thresholds on TRAIN; a diagnostic, not a record; its JSON is committed beside the
-  card): `open` - `blocked` expected +0.02 in path score and +0.01 in turns found (means of the seeds); refuted if neither rises by 0.01. Beside it
-  the node counts and the distance from the road (the road measures cannot see doubled lines). The reference to reach is the pixel layer with the
-  spline tracer: F1 0.931, path 0.916, turns 0.759 (another pyramid, one seed). Not expected to be reached. If `open` reaches it, a replacement of the
-  road head is the owner's call; if `open` is no better than `blocked` for roads and lanes, the exchange is not used and the road tokens are dropped.
-- **Engaged?** the logged mean attention share of lane queries on road keys per joint layer in `open`; below 0.05 at the end, the lanes do not read the
-  road. A lane predict with the cross pairs blocked in a trained network is not built.
+  at or above -0.010, in both seeds, no guard broken. Below it, this form is not adopted. With 22 scenes and seeds 0.007 - 0.015 apart in recent runs, an
+  equal network can fail this in one seed: a failure in one seed only is weak evidence. `champ` differs between its seeds by 0.011 in junction F1: read
+  junctions per seed.
+- **Prediction, per comparison:** the card's +0.003 is `open` against `champ`; `blocked` against `champ` 0. So `open` - `blocked` on the lane score, a
+  paired difference beside the verdict, +0.003; this run cannot resolve a gain of that size (band 0.010). Evidence on width alone is thin: E475 `wide`
+  (128 plus 4 / 8 m context) +0.0097, a TIE; E469 (those and four more changes) a TIE with worse junctions.
+- **Road graph** (`tools/diagnose/road_nodes_eval.py`, VAL 873; a diagnostic, not a record; its JSON is committed beside the card). Fixed before the run:
+  the link variant `next+two` (the probe's choice on TRAIN) at the thresholds the tool takes on TRAIN for it; the other variant is reported, not judged.
+  The one number is the **path score**. The exchange helps the road graph only if `open` - `blocked` in path score is positive in both seeds, its mean is
+  larger than the larger gap between the two seeds of an arm, and the mean turns found is not lower. Expected +0.02. Beside it turns found, the node
+  counts and the distance from the road (the road measures cannot see doubled lines). The reference to reach is the pixel layer with the spline tracer:
+  F1 0.931, path 0.916, turns 0.759 (another pyramid, one seed). Not expected to be reached. If `open` reaches it, a replacement of the road head is the
+  owner's call. If the road condition is not met and the lane score of `open` is not above `blocked` by the band either, the exchange is not used and the
+  road tokens are dropped.
+- **Lane use of the road:** the logged attention shares are no measure of it (in the 120-step timing run the lane queries gave road keys 0.24 and 0.43 of
+  their weight in the two joint layers while the road link score was 0.000; they stay logged). Measured by hand instead, before the conclusion: the
+  trained `open` network predicted on VAL with the pairs across the two sets blocked in both joint layers, scored beside its own normal prediction (a
+  diagnostic, not a record; its script is not built). A drop says the lanes depend on the road tokens; no drop says they ignore them.
 - Beside: the own-lane reading of D202 (also at 10 m, E472's note), quiet milliseconds per frame against the champion's 20-21 ms, resumes and
   `rollbacks_at` of every run. The logged `rn_link_f1` / `rn_skip_f1` count only links between selected nodes: not a measure of road quality.
 
@@ -79,8 +95,9 @@ from the road-level GT: road entries and exits follow the map's connection ways,
   that is the exchange, so a road difference between the arms holds both "road reads lanes" and "road tokens trained for the lanes too". The road
   nodes' existence score is read detached: only the slot loss moves it.
 - **R1 (no hand-written step more), attacked in arm `open`:** the road nodes are the 256 slots with the largest existence score, a hard selection that
-  now sits in front of the lane output (a rule step in the lane path, an end-to-end gap to be reported with the arm). The road graph itself is
-  delivered by two thresholds (existence, link), no hand-written decode.
+  now sits in front of the lane output (a rule step in the lane path, an end-to-end gap to be reported with the arm). Because R1 counts a candidate that
+  adds a rule step as no solution, even a KEEP of `open` stays the owner's call. The 256 places are above the largest count of true slots on VAL (201 in
+  873 frames, mean 98: the card review's count). The road graph itself is delivered by two thresholds (existence, link), no hand-written decode.
 - **R3:** more parameters and about 2.75 times the node pairs in the token head; time and memory: Plan, point 11.
 - R6 (one run from random weights) holds for both arms.
 
@@ -146,9 +163,10 @@ Take its definitions over; where this plan differs, the plan counts.
     needed; the base config's stage-2 reservation (9700 MiB) covers it; one such run at a time on the GPU. Where the time goes beyond the champion's
     481 ms is not profiled yet.
 
-**Before a start:** the owner's word; `research tests lane_center --all`; a profile of the step (point 11). Code and card were reviewed on 2026-12-05
-(`ar-critic`; card: revise, taken in here). Left open by the reviews: no test fails if the road kill rule is switched off or if the loader drops the
-road targets; the recall of true slots among the 256 selected is not logged; the lane predict with blocked pairs is not built.
+**Before a start:** the owner's yes; a decided row for the start against the probe's rule; `research tests lane_center --all`; a profile of the step
+(point 11). Code reviewed once and card twice on 2026-12-05 (`ar-critic`; both card reviews "revise", both taken in here). Left open by the reviews: no
+test fails if the road kill rule is switched off or if the loader drops the road targets; the recall of true slots among the 256 selected is not logged;
+the lane predict with blocked pairs (above) is not built.
 **Budget:** 2 arms x 2 seeds x about 4.7 h of training = about 19 GPU hours, predict and evaluate on top.
 
 **What speaks against it:** the road branch alone is not shown to work. The probe of 2026-12-04 / 05 (`temp/road_tokens_probe_2026-12-04/slots2.json`,
