@@ -43,12 +43,14 @@ element-by-element chains, and expandable GPU segments. On the champion their pr
 and 481 ms compiled (compiled on the parted GT), 8.0 against 5.4 GiB reserved; a compiled run differs from a plain one as another seed would. This
 network takes longer: see Plan, point 11.
 
-**Ground truth: as written, the stored labels and score GT**, with today's champion `E472.rand` as control. **To settle before a start:** the
-chat "Experiments III" reads the owner's "train on the new gt" of 2026-12-05 as the outline intersection GT (D221), not the parted one, and trains the
-champion on it (`E475.champ`, tag `lane_center/E475`, `lane/w128`; ends about 2026-12-05 08:00; the score GT stays the stored one). If E473 is to
-train on those labels, both trained arms set `gt_intersections` "outline", the control becomes `E475.champ`, and the code of that setting is taken
-from `lane/w128` first (not yet in this branch). The road targets come from the road-level GT: road entries and exits follow the map's connection
-ways, and whether they should follow the outlines is not looked at.
+**Ground truth: the stored labels and score GT**, with today's champion `E472.rand` as control. **The outline labels:** the chat "Experiments III"
+reads the owner's "train on the new gt" of 2026-12-05 as the outline intersection GT (D221), not the parted one (asked, not answered). E475 trained the
+champion's recipe on it: topology F1 0.759 against 0.756 (a tie), the own lane clearly worse (forks with every branch delivered 0.69 against 0.84, false
+forks a frame 0.37 against 0.15), the extra forks all inside the map's intersections (cause not shown by a run; `lane/w128` b081ebdc). E475's conclusion
+does not recommend these labels as the lane training default while those forks are open, so this card stays on the stored ones. D221's "use the outline
+version for everything" stands against that: training E473 on the outline labels is the owner's word, and then both trained arms set `gt_intersections`
+"outline", the control becomes `E475.champ`, and the code of that setting is taken from `lane/w128` first (not in this branch). The road targets come
+from the road-level GT: road entries and exits follow the map's connection ways, and whether they should follow the outlines is not looked at.
 
 ## What is read, and what follows
 - **Lanes unchanged?** (the owner's requirement) `open` and `blocked` against `champ`: "unchanged" = pooled topo F1 with the lower end of the interval
