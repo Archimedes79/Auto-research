@@ -154,6 +154,9 @@ MUTANTS = [
     ("the delivered step is lost in the model", "kept = dict(args, token_nms=args[\"deliver_nms\"]) if args.get(\"deliver_nms\") else args", "kept = args"),
     ("the delivered step trains", "nms=args.get(\"token_nms\"), out_snap", "nms=args.get(\"token_nms\") or args.get(\"deliver_nms\"), out_snap"),
     ("both close-token options are accepted", "    assert not (a.token_nms and a.deliver_nms),", "    assert True,"),
+    ("the delivered layers are lost in the model (D222)", "kept = dict(kept, **layers)", "kept = kept"),
+    ("the delivered layers train (D222)", "head = LN.build_head(args)", "head = LN.build_head(dict(args, **(args.get(\"deliver_layers\") or {})))"),
+    ("the delivered layers' option reaches nothing (D222)", "deliver_layers=JK.DELIVER_LAYERS[a.deliver_layers] if a.deliver_layers else None", "deliver_layers=None"),
     ("the pyramid's lr multiplier is not passed (E393)", "dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)", "dict(params=joint.pyr_params())"),
     ("the pyramid-gradient check is skipped (E393)", "                if not (math.isfinite(n_p) and n_p > 0):\n", "                if False:\n"),
     ("the export lets the pyramid move in every arm (E393)", " and not (args.get(\"train_pyr\") and k.startswith(\"pyr.\"))]", " and not k.startswith(\"pyr.\")]"),
@@ -767,7 +770,7 @@ def runs(T, w, tmp):
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2,
               token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0},
-              deliver_nms=lambda v: {"along": 1.0}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
+              deliver_nms=lambda v: {"along": 1.0}, deliver_layers=lambda v: {"skip_suppress": {}}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
               curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link", assign_detach=lambda v: 1 - v,
               ctx=lambda v: "attn", ctx_rounds=lambda v: v + 1, road_weight=lambda v: (v or 0.0) + 1.0, ctx_lr_mult=lambda v: (v or 1.0) * 2, ctx_init=lambda v: "ci",
               ctx_init_sha256=lambda v: "0" * 64, road_signature=lambda v: "other-r9",                       # D200: the sketch's context
@@ -818,6 +821,24 @@ def runs(T, w, tmp):
     mdn = torch.load(os.path.join(tmp, "dn", "model.pt"), weights_only=False)
     assert not called and all(torch.equal(a_[k][x], mdn[k][x]) for k in ("state", "b_state") for x in a_[k]), "delivering with the step changes the training"
     assert mdn["args"]["token_nms"] == QTH.PRESETS["dir14"] and LN.LaneNet.from_checkpoint(os.path.join(tmp, "dn", "model.pt"))[0].nms == QTH.PRESETS["dir14"], "the model delivers with the step"
+    # D222: --deliver-layers writes the two soft output layers of E472 into the model's args and trains without them: the plain run's weights bit for bit, the layers never run
+    from lane_center.net.model import jtoken as JK
+    want = dict(skip_suppress=dict(sigma=0.03, hops=5, m=8, t_short=0.3, t_long=0.2, keep=0.6),
+                close_gaps=dict(sigma=0.01, sigma_lo=0.01, gamma=16.0, lo=0.03, lo_long=0.02, t_short=0.3, t_long=0.2, keep=0.6))
+    assert JK.DELIVER_LAYERS["skipgap"] == want, "not the layers that E472 measured"
+    ran, real_skip, real_gap = [], JK.skip_suppress, JK.close_gaps
+    JK.skip_suppress = lambda *a, **k: ran.append("skip") or real_skip(*a, **k)
+    JK.close_gaps = lambda *a, **k: ran.append("gap") or real_gap(*a, **k)
+    try:
+        with Built(T, [w["B"]]):
+            T.train(T.parse_args(cli(w, "dl", 1, steps=len(a_["rec"]["h"]), extra=["--deliver-layers", "skipgap"])), runs=tmp, ckpt_every=500)
+    finally:
+        JK.skip_suppress, JK.close_gaps = real_skip, real_gap
+    mdl = torch.load(os.path.join(tmp, "dl", "model.pt"), weights_only=False)
+    assert not ran and all(torch.equal(a_[k][x], mdl[k][x]) for k in ("state", "b_state") for x in a_[k]), ("delivering with the layers changes the training", ran[:3])
+    net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "dl", "model.pt"))[0]
+    assert {k: mdl["args"].get(k) for k in want} == want and (net.head.skip, net.head.gap) == (want["skip_suppress"], want["close_gaps"]), "the model does not deliver with the layers"
+    assert not any(k in a_["args"] for k in want), "the model of a plain run holds layers"
     # E437: --fork-loss all: the live labels carry the successor groups, the loss reads fork='all', two finite steps, the model's args keep the option; a
     # run without it builds no groups
     from lane_center.net.loss import loss_jtoken as LJ

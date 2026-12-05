@@ -17,7 +17,7 @@ Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m},
 + b^c_j on the allowed pairs of `jtok.pair_geometry`, plus one learned none slot per class: p^c(.|i) = softmax over {allowed keys} + {none}. Two
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
-`fork_gate`; `refine_positions` writes the delivered node positions `pos`.
+`fork_gate`; `refine_positions` writes the delivered node positions `pos`. The champion delivers with the first two (D222, `DELIVER_LAYERS`).
 With `road_fuse` (D200, off unless a run's args hold ctx 'road'; `context.RoadFuse`) the head also reads the road tokens of the 4 m grid (batch key `rtok`, (B, 625, 64),
 no GT) in one zero-initialised cross-attention layer before layer 1 (`rfuse`).
 With `amap` (D172, off unless a run's args hold `assign_map`) the head also reads the map of the frame (AMAP_INPUTS) and gives every token a distribution over
@@ -63,6 +63,9 @@ OUTPUT_LAYERS = {"soft_output": dict(
     close_gaps=dict(sigma=0.01, sigma_lo=0.01, gamma=16.0, lo=0.03, lo_long=0.02, t_short=0.3, t_long=0.2, keep=0.6),
     fork_gate=dict(sigma=0.01, sigma_rel=0.02, tau=0.05, sigma_f=0.01, t_short=0.3, t_long=0.2, keep=0.6),
     refine_positions=dict(gain=1.2, lam=0.5, sigma=0.03, t_short=0.3, keep=0.6))}
+# D222: the layers a model may DELIVER with, written into its args at the export only (`jlive_train --deliver-layers`): the training runs without them (trained
+# behind them the wiring loses, E425). 'skipgap' = the two layers of E472
+DELIVER_LAYERS = {"skipgap": {k: OUTPUT_LAYERS["soft_output"][k] for k in ("skip_suppress", "close_gaps")}}
 # B's node token, the width, the node types (0 none, 1 lane point, 2 fork, 3 merge, 4 entry, 5 exit, 6 boundary)
 TOK, D, NTYPE = 64, 64, 7
 FORK = 2

@@ -38,11 +38,11 @@ OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3",
                   "--steps", "20000", "--bs", "8", "--lr", "0.001", "--workers", "4"]}
 # the stage-2 block of the champion before D219 (E441.curves: a head from stage 1, the pyramid frozen): the keys that adoption changed, at their values of then
 CHAIN = dict(head_init=None, none_weight=None, node_lr_mult=None, train_pyr=0, guard_ratio=None, b_init=None, pixel_weight=None, token_ramp=None, pyr_shield=None,
-             steps=3000, lr=0.0001)
+             deliver_layers=None, steps=3000, lr=0.0001)                  # (deliver_layers: D222, no run before it delivers with layers)
 # another value for every key of a block (stage 2 in two sets: the pyramid needs train_nodes and live_inputs at 1); a new key gets a value here
 SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, steps=7, bs=3, lr=0.5, workers=1, fork_loss="all")],
        "stage2": [dict(head_run="h_s{seed}", b_run="runs/b_s{seed}", b_state_from="c_s{seed}", head_seed=9, b_weight=0.5, train_pyr=1, pyr_lr_mult=0.1, steps=7, bs=3,
-                       lr=0.5, workers=1),
+                       lr=0.5, workers=1, deliver_layers="skipgap"),
                   dict(train_nodes=0, live_inputs=0, token_nms="dir14", output_snap=None, deliver_nms=None, fork_loss="all", node_pos="lateral", assign_map=1,
                        curve_weight=0.5, assign_level="link", assign_detach=1, ctx="road", ctx_rounds=2, road_weight=0.5, ctx_lr_mult=0.5, ctx_init="p_s{seed}",      # D200: the sketch's context
                        tok_sigma=1, tok_sigma_pix=0, fuse=1, fuse_window=2.5, fuse_thr=0.4, fuse_rounds=2, nll=1, nll_beta=0.25,
@@ -378,6 +378,8 @@ def test_recipe():
     check = {"stage1": JKT.check_start, "stage2": JLT.check_start}
     for stage, change in (("stage1", dict(none_weight=1.0)), ("stage2", dict(b_weight=0.0))):
         cfg, run = cfg_of(REF[stage], 0), os.path.join(BP.RUNS, REF[stage], stage)
+        if stage == "stage2":          # D222: the champion delivers with soft output layers that the trained run did not write (E472 `skipgap`: E467 `rand`'s weights, the export only)
+            cfg = with_block(cfg, stage, deliver_layers=None)
         check[stage](recipe[stage](cfg), run)
         refused(lambda: check[stage](recipe[stage](with_block(cfg, stage, **change)), run), "of another run")
     return True
