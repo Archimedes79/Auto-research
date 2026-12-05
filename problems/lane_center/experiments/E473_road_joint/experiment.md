@@ -1,4 +1,4 @@
-# E473 road graph beside the lane graph with two joint attention layers: cross-talk open against blocked
+# E473 road graph beside the lane graph with two joint attention layers: against the champion, cross-talk open and blocked
 
 The card is the json block below: `research check <problem> E473` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
@@ -10,22 +10,23 @@ is not covered by that order.**
 ```json card
 {
  "id": "E473",
- "title": "road graph beside the lane graph with two joint attention layers: cross-talk open against blocked",
- "question": "on VAL: when road-level nodes and lane nodes read each other in two joint attention layers of one network trained in one run from random weights, what changes for the lane graph (and, read beside the verdict, for the road graph) against the same network with those cross pairs blocked?",
+ "title": "road graph beside the lane graph with two joint attention layers: against the champion, cross-talk open and blocked",
+ "question": "on VAL: does a network that carries a road-level graph beside the lane graph, trained in one run from random weights, keep the champion's lane score; and what do the lane graph and (read beside) the road graph gain when the two sets may read each other in the joint attention layers (open) against the same network with those pairs blocked?",
  "hypothesis": "the road graph gains: lane nodes are dense, precise and lie along the road, which the road link head lacks (it sees only the two end nodes). The lanes gain little: the road level as a link filter had no headroom (E458 G0) and a 4 m context without road labels was a tie (E463, +0.005)",
  "prediction": 0.003,
  "kind": "compare",
- "control": "blocked",
+ "control": "champ",
  "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
+  "champ": {"from": "E472.rand", "note": "reference: today's champion (E467.rand's weights as scored by E472, evaluator 28e6878b464e)"},
   "blocked": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "blocked", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1}},
-              "note": "the control: the champion's one run at token width 96 plus the road branch and the two joint layers, every lane-road pair blocked: the lane side has five self-attention layers instead of three, the road side stands alone"},
+              "note": "the champion's one run at token width 96 plus the road branch and the two joint layers, every lane-road pair blocked: the lane side has five self-attention layers instead of three, the road side stands alone"},
   "open": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "open", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1}},
-           "note": "the same network, weights and recipe; the joint layers see all pairs. The road queries read the lane keys and values detached"}
+           "note": "the same network and recipe as blocked; the joint layers see all pairs. The road queries read the lane keys and values detached; the road nodes' existence score is read detached everywhere"}
  },
  "rule": {"max_seed_spread": 0.01},
- "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.5}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}]
+ "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.5}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}, {"metric": "rn_link_f1", "after_step": 8000, "below": 0.3}]
 }
 ```
 Keys: `prediction` = the expected gain of the score over the control; `rule` may set `min_effect` (default: the problem's band),
@@ -39,11 +40,29 @@ those of the branch `lane/w128` (the chat "Spurmitte Experiments III", E469's ch
 **Speed (the owner, same message: "accelerate the training"):** both arms run with `compile` 1 (3d63cf1e of the chat "Experiments III", default off):
 torch.compile on the pyramid, the node head, the self-attention layers (here also the road branch's own; not the joint layers) and the losses'
 element-by-element chains, and expandable GPU segments. On the champion their probes of 2026-12-05 (E475's Plan) give 604 / 580 ms a step plain
-and 481 ms compiled (compiled on the parted GT), 8.0 against 5.4 GiB reserved; a compiled run differs from a plain one as another seed would. Not yet
-timed on this network (Plan, point 11).
+and 481 ms compiled (compiled on the parted GT), 8.0 against 5.4 GiB reserved; a compiled run differs from a plain one as another seed would. This
+network takes longer: see Plan, point 11.
 
-**Ground truth and champion reference: open, the owner's question** (stored GT as the champion, or the parted GT). With the parted GT both arms also
-set `gt_splits` "parting", and the champion trained on it (`E475.champ`, the chat "Experiments III") is read beside as a reference arm.
+**Ground truth: the stored lane GT** (the GT of record, D218), on which the champion reference is scored. The parted GT would need `gt_splits`
+"parting" in both trained arms and `E475.champ` (the chat "Experiments III", not run yet) as the reference: the owner's call. The road targets come
+from the road-level GT whatever `gt_splits` says. The outline intersection GT (D221, not merged, its use in training open) is not reflected here:
+road entries and exits follow the map's connection ways.
+
+## What is read, and what follows
+- **Lanes unchanged?** (the owner's requirement) `open` and `blocked` against `champ`: "unchanged" = pooled topo F1 with the lower end of the interval
+  at or above -0.010, in both seeds, no guard broken. Below it, this form is not adopted. `champ` differs between its seeds by 0.011 in junction F1:
+  read junctions per seed.
+- **Cross-talk:** `open` - `blocked` on the lane score, as a paired difference beside the verdict. Expected +0.003; this run cannot resolve a gain of
+  that size (band 0.010).
+- **Road graph** (`tools/diagnose/road_nodes_eval.py`, VAL 873, thresholds on TRAIN; a diagnostic, not a record; its JSON is committed beside the
+  card): `open` - `blocked` expected +0.02 in path score and +0.01 in turns found (means of the seeds); refuted if neither rises by 0.01. Beside it
+  the node counts and the distance from the road (the road measures cannot see doubled lines). The reference to reach is the pixel layer with the
+  spline tracer: F1 0.931, path 0.916, turns 0.759 (another pyramid, one seed). Not expected to be reached. If `open` reaches it, a replacement of the
+  road head is the owner's call; if `open` is no better than `blocked` for roads and lanes, the exchange is not used and the road tokens are dropped.
+- **Engaged?** the logged mean attention share of lane queries on road keys per joint layer in `open`; below 0.05 at the end, the lanes do not read the
+  road. A lane predict with the cross pairs blocked in a trained network is not built.
+- Beside: the own-lane reading of D202 (also at 10 m, E472's note), quiet milliseconds per frame against the champion's 20-21 ms, resumes and
+  `rollbacks_at` of every run. The logged `rn_link_f1` / `rn_skip_f1` count only links between selected nodes: not a measure of road quality.
 
 ## Design delta
 - **R10 (heads keep 64 channels), attacked by the owner's word:** token width 96. Both arms have it, so open against blocked does not test it.
@@ -51,10 +70,14 @@ set `gt_splits` "parting", and the champion trained on it (`E475.champ`, the cha
   both, with own weights per set. The lane wiring (successor softmax with the none slot, node types) stays within the lane set; the road links stay
   within the road set.
 - **R16 (the road output changes nothing of the lanes), attacked in arm `open`:** the lane nodes read road nodes. In both arms the road loss
-  reaches no lane weight, no pyramid weight and no node-head weight: the road branch reads the pyramid detached, and road queries read lane keys and
-  values detached.
-- **R1:** no new step in the lane path. The road graph is delivered by two thresholds (existence, link), no hand-written decode.
-- **R3:** more parameters and about 2.75 times the node pairs in the token head; time and memory are measured, not predicted.
+  reaches no lane weight, no pyramid weight and no node-head weight by gradient: the road branch reads the pyramid detached, and road queries read
+  lane keys and values detached. In `open` the lane loss does train the road side's tokens (cell context, embedding, road layers, joint layers):
+  that is the exchange, so a road difference between the arms holds both "road reads lanes" and "road tokens trained for the lanes too". The road
+  nodes' existence score is read detached: only the slot loss moves it.
+- **R1 (no hand-written step more), attacked in arm `open`:** the road nodes are the 256 slots with the largest existence score, a hard selection that
+  now sits in front of the lane output (a rule step in the lane path, an end-to-end gap to be reported with the arm). The road graph itself is
+  delivered by two thresholds (existence, link), no hand-written decode.
+- **R3:** more parameters and about 2.75 times the node pairs in the token head; time and memory: Plan, point 11.
 - R6 (one run from random weights) holds for both arms.
 
 ## Plan
@@ -106,7 +129,7 @@ Take its definitions over; where this plan differs, the plan counts.
    scored with `evaluation/road_eval.py`; options to block the cross pairs of joint layer 1 or 2 of a trained run (is each exchange used?).
 9. **Tests `net/tests/test_road_nodes.py`:** (a) off = today's head and network bit for bit, and the lane-side random start is the same with road
    nodes on; (b) `blocked`: the lane outputs do not move when the road nodes are changed; (c) the road loss gives no gradient to any lane parameter,
-   the pyramid or the node head, in both arms; the lane loss gives the road side no gradient in `blocked` and some in `open`; (d) slot targets and
+   the pyramid or the node head, in both arms; the lane loss gives the road side no gradient in `blocked` and some in `open`, never the slot head; (d) slot targets and
    types on a hand-built road graph; link targets against a brute force; (e) a few training steps of both arms through the trainer, the checkpoint
    read back, a predict. New files get their boxes in `training/architecture.json` (`reporter/archdraw.py`). `problem.json` is protected: the new
    test file is not added to its list by an agent (the exact edit is handed to the owner).
@@ -114,18 +137,22 @@ Take its definitions over; where this plan differs, the plan counts.
     data-loader workers; the road loss is batched on the GPU with **no per-frame Python loop that reads a value back to the host** (the probe's loss
     has such a loop: do not carry it over; `.nonzero()` on the GPU is a sync, use fixed shapes and masks). Speed levers of the trainer itself are
     the chat "Experiments III"'s: `--compile 1` is taken (see above); no second set is built here.
-11. **Memory and time (before any start):** measure the peak and the seconds per step of about 20 steps of arm `open` on a free GPU (the champion's
-    plain run reserved 9.75 GB of 12 GB; compiled it reserves less); above 11 GB reserved, recompute the joint layers' activations in the backward
-    pass (checkpointing; same results). Then set `gpu_mb`.
+11. **Memory and time (measured 2026-12-05 01:47):** 120 steps of arm `open`, compiled, at the real batch size, other tests running (load about 9):
+    0.84 s a step (the log's `clock` lines), peak 8.09 GB allocated / 8.25 GB reserved of 12 GB, no skipped step, no label overflow. No checkpointing
+    needed; the base config's stage-2 reservation (9700 MiB) covers it; one such run at a time on the GPU. Where the time goes beyond the champion's
+    481 ms is not profiled yet.
 
-**Before a start:** code review and card review (`ar-critic`), `research check`, `research tests lane_center --all`, the timing of point 11, the
-ground-truth answer.
-**Budget:** 2 arms x 2 seeds x about 3.5 - 4.5 h = about 14 - 18 GPU hours (not measured on this network).
+**Before a start:** the owner's word; `research tests lane_center --all`; a profile of the step (point 11). Code and card were reviewed on 2026-12-05
+(`ar-critic`; card: revise, taken in here). Left open by the reviews: no test fails if the road kill rule is switched off or if the loader drops the
+road targets; the recall of true slots among the 256 selected is not logged; the lane predict with blocked pairs is not built.
+**Budget:** 2 arms x 2 seeds x about 4.7 h of training = about 19 GPU hours, predict and evaluate on top.
 
 **What speaks against it:** the road branch alone is not shown to work. The probe of 2026-12-04 / 05 (`temp/road_tokens_probe_2026-12-04/slots2.json`,
 outside git; frozen older pyramid, one seed, CPU) missed its own bar: on VAL turns found 0.727 and path score 0.795, the pixel layer with the spline
-tracer 0.759 and 0.916; the loss is false paths. The lane side has two layers more than the champion in both arms, so a lane change against the
-champion mixes depth and cross-talk (read the champion's own numbers beside); one setting only; VAL has 22 scenes.
+tracer 0.759 and 0.916; the loss is false paths. Its rule, fixed before the run, was to drop road tokens if it missed (read then as road tokens on
+their own): to run them here, coupled, is a decision of the owner's, to be recorded. No lane gain beyond the band is expected. The lane side has two
+layers more than the champion in both arms, so a lane change against the champion mixes depth, width and cross-talk; one setting only; VAL has 22
+scenes.
 
 ## Conclusion
 After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
