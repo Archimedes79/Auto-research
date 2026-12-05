@@ -94,7 +94,7 @@ When code moves or is added, change the box or `not_drawn` entry in the spec, re
 | 4 m context + road tokens (E458, D200; zero-init) | learned network (gradient flows) | `net/model/context.py::Context`, `net/model/context.py::RoadFuse` | blocks 5 - 7 and 12 - 15 of the owner's sketch; stage 2 trains them; off in the base config |
 | The ends of the junction GT of E284 (measured, not adopted) | measured or kept for comparison, not in the champion | `net/prep/qends.py` | the ends of the junction GT (qends) of E284, measured and not adopted; the maneuver count of the read-out (qends.cluster) still reads them; the E284 end head and the rest of the junction thread (E285 - E363) are in the tag v1 |
 | B' node head one node per 2 m cell | learned network (gradient flows) | `net/model/qnodes.py::NodeHead`, `net/model/qgraph.py::QGraph` | per cell: existence logit, offset, direction, 8 flag logits, section-start and long-link scores, a 64-d node token; trained from random weights in the champion's one run: the loss of the token head, the link curve loss (D182) and B''s own node loss without its position term reach it |
-| Map snap of the delivered nodes (no parameter) | fixed math, differentiable | `net/model/qsnap.py::snap`, `net/model/qsnap.py::chord_blend` | in the champion since D167 (the model's args output_snap): after the wiring each node moves softly onto the pyramid's 1 m pixel map and its direction is blended with the map's and with the chords of its short links; no parameter |
+| Map snap of the delivered nodes (no parameter) | fixed math, differentiable | `net/model/qsnap.py::snap`, `net/model/qsnap.py::chord_blend` | in the champion since D167 (the model's args output_snap): after the wiring and the soft output layers each node moves softly onto the pyramid's 1 m pixel map and its direction is blended with the map's and with the chords of its short links; no parameter |
 | Link read-out (named) short 0.3, long 0.2, none gate off | named hard step on the output only (no gradient) | `net/model/lane_readout.py::decode_variant`, `evaluation/jtoken_eval.py::D115`, `net/model/jtoken.py::decode` | a link is delivered when its probability reaches the threshold of its class (short: chord <= 8 m, long: above) and both ends are kept; three of the four named thresholds |
 | Node keep (named) p_none < 0.6 | named hard step on the output only (no gradient) | `net/model/lane_readout.py::node_e`, `net/model/lane_readout.py::frame_prediction`, `net/prep/lane_ptok_data.py::to_pred` | a token becomes a node of the graph when the none probability of its own type softmax is below 0.6; the fourth named threshold |
 | Cost per run: ms, peak memory, parameters | evaluation (numbers and gates, not in the delivered path) | `evaluation/lane_predict.py::measure_cost`, `evaluation/lane_cost.py`, `evaluation/jtoken_eval.py::timing`, `evaluation/jtiming.py` | every run's predict step times the whole path at batch 1 (CUDA events, cached features), reads the peak GPU memory and counts the parameters; times compare only between quiet runs (GPU and host idle) |
@@ -104,6 +104,7 @@ When code moves or is added, change the box or `not_drawn` entry in the spec, re
 | Soft Matrix-NMS layer on existence (R 1.75 m, sigma 0.1) | fixed math, differentiable | `net/model/qmnms.py::matrix_nms_logit` | E292: the close-node suppression as a layer of the forward path, no parameters, computed in log space so the gradient is alive; replaces the hard close-node step of the earlier system |
 | Allowed-pair gate (named hard step) forward chord, turn <= 130 deg, chord 0.3 - 100 m | named hard step inside the network: a budget or a gate (gradient through the picked items, not the choice) | `net/model/jtok.py::pair_geometry` | also the source of the 13 pair features of the attention bias; the attention bias and the wiring softmax range over the allowed pairs only |
 | Wiring softmax per source + none slot (short <= 8 m / long) | learned network (gradient flows) | `net/model/jtoken.py::wiring_logp`, `net/model/jtoken.py::JTokenHead` | the wiring IS the attention of the last layer: per source and class a softmax over the allowed destinations and one learned none slot; two handle scales per pair give the connector curve |
+| Soft output layers skip links damped, gaps closed | named hard step inside the network: a budget or a gate (gradient through the picked items, not the choice) | `net/model/jtoken.py::skip_suppress`, `net/model/jtoken.py::close_gaps` | in the champion since D222 (the model's args skip_suppress and close_gaps; the training runs without them): after the wiring, a link that a path of other links already covers loses probability to the none slot, and a weak link that is the only way on from an open end is lifted towards its threshold; no parameter. The skip layer follows each node's 8 strongest links only, a named hard step (R1) |
 | Road measures: points, paths, turns (VAL) | evaluation (numbers and gates, not in the delivered path) | `evaluation/road_eval.py::Measures` | diagnostics beside the lane evaluation |
 | Road training: pixel, tracker, joint; pyramid frozen | training only (data, loss, trainer) | `training/train/road_train.py`, `net/loss/loss_road.py::tracker_loss` | block road of the config, off in the base config |
 | Phase R: road tokens alone, pyramid frozen | training only (data, loss, trainer) | `training/train/ctx_pretrain.py`, `net/loss/loss_context.py::road_cell_loss` | inside the step stage2 of the arm road; also the road loss of stage 2 |
@@ -127,7 +128,6 @@ When code moves or is added, change the box or `not_drawn` entry in the spec, re
 | B' pixel stage pyramid, trained (0.5 / 1 / 2 m maps) | B' node head one node per 2 m cell | features |
 | B' node head one node per 2 m cell | Soft Matrix-NMS layer on existence (R 1.75 m, sigma 0.1) | e, pos |
 | Soft Matrix-NMS layer on existence (R 1.75 m, sigma 0.1) | Top-K 512 tokens by existence (named budget) | e' |
-| Wiring softmax per source + none slot (short <= 8 m / long) | Link read-out (named) short 0.3, long 0.2, none gate off | p(link) |
 | Node-type softmax 7 classes; p_none is the pruning weight | Node keep (named) p_none < 0.6 | p_none |
 | Cost per run: ms, peak memory, parameters | Scorer: topo F1, junction F1, F1@1.0, lanes found | ms |
 | Stage 0: lane head B' phase by phase (not the champion) | Stored token cache (the champion reads its frame list only) | B' frozen |
@@ -142,7 +142,7 @@ When code moves or is added, change the box or `not_drawn` entry in the spec, re
 
 ## Main path from input to output
 
-main path (bold): 16 stages = 7 learned, 3 fixed-differentiable, 1 frozen, 5 rule steps.
+main path (bold): 17 stages = 7 learned, 3 fixed-differentiable, 1 frozen, 6 rule steps.
 
 | stage | class | code |
 |---|---|---|
@@ -159,9 +159,10 @@ main path (bold): 16 stages = 7 learned, 3 fixed-differentiable, 1 frozen, 5 rul
 | 3 x self-attention relative-geometry bias + soft pruning weight | learned | `net/model/jtoken.py::SelfLayer`, `net/model/jtoken.py::pair_mlp` |
 | Wiring softmax per source + none slot (short <= 8 m / long) | learned | `net/model/jtoken.py::wiring_logp`, `net/model/jtoken.py::JTokenHead` |
 | Node-type softmax 7 classes; p_none is the pruning weight | learned | `net/model/jtoken.py::JTokenHead.read_types` |
+| Node keep (named) p_none < 0.6 | rule step | `net/model/lane_readout.py::node_e`, `net/model/lane_readout.py::frame_prediction`, `net/prep/lane_ptok_data.py::to_pred` |
+| Soft output layers skip links damped, gaps closed | rule step | `net/model/jtoken.py::skip_suppress`, `net/model/jtoken.py::close_gaps` |
 | Map snap of the delivered nodes (no parameter) | fixed-differentiable | `net/model/qsnap.py::snap`, `net/model/qsnap.py::chord_blend` |
 | Link read-out (named) short 0.3, long 0.2, none gate off | rule step | `net/model/lane_readout.py::decode_variant`, `evaluation/jtoken_eval.py::D115`, `net/model/jtoken.py::decode` |
-| Node keep (named) p_none < 0.6 | rule step | `net/model/lane_readout.py::node_e`, `net/model/lane_readout.py::frame_prediction`, `net/prep/lane_ptok_data.py::to_pred` |
 
 ## Where the path is not end to end, and what could stand in for it
 
@@ -171,8 +172,9 @@ main path (bold): 16 stages = 7 learned, 3 fixed-differentiable, 1 frozen, 5 rul
 | Top-K 512 tokens by existence (named budget) | rule step | a hard index choice on the existence of B' (the named compute budget of R5): no gradient goes through the choice, the picked tokens carry the gradient to the node head and the pyramid in training | an attention cheap enough for all 2,500 cells of the node grid, or a sparser pair set that keeps the ground-truth links | K 384 is faster but loses node coverage (E383: GT node coverage 0.9878 against the written 0.99), so K 512 stays; K sets the time of the head |
 | Allowed-pair gate (named hard step) forward chord, turn <= 130 deg, chord 0.3 - 100 m | rule step | a geometric mask on the token pairs of a frame (forward along the chord, turn at most 130 degrees, chord between 0.3 and 100 m); at K = 512 the gate and the token set let 94.3 % of the GT links through (E365 manifest, VAL, B' seed 0) | no mask: the geometry bias alone over all K x K pairs | costs compute and probably precision; the mask also bounds the wiring softmax; 5.7 % of the GT links lie outside the gate or the token set |
 | Close-token step along the lane (cut at e' <= 0.05) | rule step |  |  |  |
-| Link read-out (named) short 0.3, long 0.2, none gate off | rule step | hand-tuned on TRAIN and named (R7, D115): the decode of the champion is link short 0.3, link long 0.2, node keep p_none < 0.6, none gate off | learn the thresholds with a loss that sees the graph metric (delivered lanes, junction precision) | E388: a soft-F1 surrogate loses (-0.025 / -0.028 topo F1, -0.11 junction F1 on VAL; it loses on TRAIN too), so the thresholds stay named |
 | Node keep (named) p_none < 0.6 | rule step | the same hand-tuned and named read-out (R7, D115); the existence written for a kept node is 1 - p_none shifted by keep_thr - 0.5 | a kept-node loss on the graph metric | as above: the surrogate of E388 lost, and the cell is chosen on TRAIN before the single VAL score (E375) |
+| Soft output layers skip links damped, gaps closed | rule step | the owner's decision D222: E472 on VAL, topo F1 0.756 -> 0.777, junction F1 +0.065, duplicates halved, for fewer branch nodes (junction recall 0.555 -> 0.480) and 1.4 to 1.7 ms per frame | a loss that reads the delivered graph, so that the network itself drops the covered links (E425: trained behind the layers the wiring loses) | no loss reads behind the layers; their thresholds are the read-out's (a changed threshold means changed layers); the settings were chosen on TRAIN for an earlier head |
+| Link read-out (named) short 0.3, long 0.2, none gate off | rule step | hand-tuned on TRAIN and named (R7, D115): the decode of the champion is link short 0.3, link long 0.2, node keep p_none < 0.6, none gate off | learn the thresholds with a loss that sees the graph metric (delivered lanes, junction precision) | E388: a soft-F1 surrogate loses (-0.025 / -0.028 topo F1, -0.11 junction F1 on VAL; it loses on TRAIN too), so the thresholds stay named |
 
 ## Rule steps outside the main path
 

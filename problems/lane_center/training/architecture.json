@@ -1,6 +1,6 @@
 {
  "title": "lane_center: the token champion, camera + radar BEV features -> lane-centre graph",
- "subtitle": "Token champion trained in one run from random weights (E467.rand, D219; the two steps of D167), VAL 873 frames: topo F1 0.7597 / 0.7526 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 2 m and 4 m levels.",
+ "subtitle": "Token champion trained in one run from random weights (E467.rand, D219; the two steps of D167), delivered with the soft output layers (E472.skipgap, D222), VAL 873 frames: topo F1 0.7774 / 0.7762 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 2 m and 4 m levels.",
  "root": "..",
  "kinds": {
   "input": {
@@ -89,7 +89,7 @@
     "net/model/qsnap.py::snap",
     "net/model/qsnap.py::chord_blend"
    ],
-   "note": "in the champion since D167 (the model's args output_snap): after the wiring each node moves softly onto the pyramid's 1 m pixel map and its direction is blended with the map's and with the chords of its short links; no parameter",
+   "note": "in the champion since D167 (the model's args output_snap): after the wiring and the soft output layers each node moves softly onto the pyramid's 1 m pixel map and its direction is blended with the map's and with the chords of its short links; no parameter",
    "sub": "qsnap.py"
   },
   {
@@ -236,6 +236,22 @@
    ],
    "note": "the wiring IS the attention of the last layer: per source and class a softmax over the allowed destinations and one learned none slot; two handle scales per pair give the connector curve",
    "sub": "jtoken.py::wiring_logp"
+  },
+  {
+   "id": "outlayers",
+   "label": "Soft output layers\nskip links damped,\ngaps closed",
+   "kind": "select",
+   "col": 4,
+   "row": 3,
+   "code": [
+    "net/model/jtoken.py::skip_suppress",
+    "net/model/jtoken.py::close_gaps"
+   ],
+   "note": "in the champion since D222 (the model's args skip_suppress and close_gaps; the training runs without them): after the wiring, a link that a path of other links already covers loses probability to the none slot, and a weak link that is the only way on from an open end is lifted towards its threshold; no parameter. The skip layer follows each node's 8 strongest links only, a named hard step (R1)",
+   "why": "the owner's decision D222: E472 on VAL, topo F1 0.756 -> 0.777, junction F1 +0.065, duplicates halved, for fewer branch nodes (junction recall 0.555 -> 0.480) and 1.4 to 1.7 ms per frame",
+   "replace_with": "a loss that reads the delivered graph, so that the network itself drops the covered links (E425: trained behind the layers the wiring loses)",
+   "catch": "no loss reads behind the layers; their thresholds are the read-out's (a changed threshold means changed layers); the settings were chosen on TRAIN for an earlier head",
+   "sub": "jtoken.py +1"
   },
   {
    "id": "types",
@@ -635,8 +651,18 @@
    "label": "pixel map"
   },
   {
-   "from": "wiring",
-   "to": "qsnap"
+   "from": "outlayers",
+   "to": "qsnap",
+   "via": [
+    [
+     4.0,
+     3.5
+    ],
+    [
+     4.0,
+     1.92
+    ]
+   ]
   },
   {
    "from": "qsnap",
@@ -706,13 +732,26 @@
   },
   {
    "from": "wiring",
-   "to": "thr_link",
-   "label": "p(link)"
+   "to": "outlayers"
+  },
+  {
+   "from": "outlayers",
+   "to": "thr_link"
   },
   {
    "from": "types",
    "to": "thr_keep",
-   "label": "p_none"
+   "label": "p_none",
+   "via": [
+    [
+     5.5,
+     3.98
+    ],
+    [
+     3.5,
+     3.98
+    ]
+   ]
   },
   {
    "from": "thr_link",
@@ -851,6 +890,7 @@
     "embed",
     "attn",
     "wiring",
+    "outlayers",
     "types"
    ]
   },
