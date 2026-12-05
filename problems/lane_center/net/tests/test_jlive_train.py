@@ -188,7 +188,7 @@ MUTANTS = [
     ("the splits are not passed to the loader (D188)", "**({\"splits\": a.gt_splits} if a.gt_splits != \"joint\" else {}), ", ""),
     ("the refined table is not passed to the loader (D198)", "**({\"table\": a.gt_table} if a.gt_table else {}), ", ""),
     ("the E271 pyramid is not loaded (E457)", "n_e271, want = b.pyr.load_e271(p), len(", "n_e271, want = len(LN.load_checkpoint(p)[\"state\"]) - 2, len("),
-    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(B_ARGS)", "        b_args, b = dict(B_ARGS)"),
+    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(one_b)", "        b_args, b = dict(one_b)"),
     ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
     ("the start file holds a part of the start state (E457)", "torch.save(dict(b_state=start, b_args=b_args,", "torch.save(dict(b_state={k: v for k, v in start.items() if not k.startswith(\"pyr.\")}, b_args=b_args,"),
     ("a start file of another start state is accepted at a resume (E457)", "        assert list(held) == list(start) and all(", "        assert True or list(held) == list(start) and all("),
@@ -775,7 +775,8 @@ def runs(T, w, tmp):
               tok_sigma=lambda v: 1 - v, fuse=lambda v: 1 - v, fuse_window=lambda v: v + 1.0, fuse_thr=lambda v: v + 0.1, fuse_rounds=lambda v: v + 1, nll=lambda v: 1 - v, nll_beta=lambda v: v + 0.25,
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
-              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5)       # E457
+              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,       # E457
+              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - v)      # E469, the compiled step
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
