@@ -48,7 +48,7 @@ distance in m between two valid live tokens of a frame) and pos_grad_max (the la
 preconditioned share |g_head / (sqrt(v_hat) + eps)| / (that + |g_b / (sqrt(v_hat) + eps)|) on the node head, g_b = the gradient of b_weight x B''s loss, g_head = the full gradient - g_b, v_hat = AdamW's second moment of the state) and gshare (the same with the raw gradient norms).
 Pairing: the frame tokens of the first 5 batches are logged; a resume and a roll-back of fit's guard (lr x 0.7) are logged and listed in status.json (`resumed_at`, `rollbacks_at`): the pair with the twin arm is broken from there.
 model.pt: the head in the format of `jtoken_train` (state, args with live_inputs) + b_state (the complete `QGraph` state of B' after training) + b_args (the B' run's args) + rec; `lane_net.LaneNet.from_checkpoint` rebuilds the network. It is written, read back and checked
-(the head and B' as trained, bit for bit; B' outside the node head, and in z all of B', as at the start); a failure renames fit's .done to .done.FALSE and sets status.json `state` failed. A folder that holds another recipe is refused; the same recipe is resumed. `main` needs a GPU (no smoke run: the
+(the head and B' as trained, bit for bit; B' outside the node head, and in z all of B', as at the start); with --deliver-layers (D222) its args also hold the named soft output layers (`jtoken.DELIVER_LAYERS`), which the training never runs; a failure renames fit's .done to .done.FALSE and sets status.json `state` failed. A folder that holds another recipe is refused; the same recipe is resumed. `main` needs a GPU (no smoke run: the
 50-step gate runs the real data); `train(a, runs, ckpt_every)` is the loop without that check (`ckpt_every` TEST-ONLY). Tests: net/tests/test_jlive_train.py
 
 THE SKETCH'S CONTEXT (D200, PLAN_road_tokens.md; all off by default, the network is then the champion's bit for bit): --ctx attn = blocks 5 + 6 of the owner's sketch (a self-attention
@@ -109,6 +109,7 @@ from lane_center.training import bflc_paths as BP  # where code, data and runs a
 from lane_center.training.train import jtoken_train as JKT
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import context as CX
+from lane_center.net.model import jtoken as JK
 from lane_center.net.model import lane_net as LN
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
@@ -124,13 +125,13 @@ from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
-          "token_nms", "output_snap", "deliver_nms", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
+          "token_nms", "output_snap", "deliver_nms", "deliver_layers", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
-                       token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
+                       token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
@@ -203,6 +204,7 @@ def parse_args(argv=None):
     ap.add_argument("--ctx-lr-mult", type=float, default=1.0, dest="ctx_lr_mult", help="D200: the new modules' lr = this x the schedule's (their own AdamW group and clip group)")
     ap.add_argument("--ctx-init", default=None, dest="ctx_init", help="D200: a run under runs/ whose model.pt holds the ctx_state to start the context module from (phase R, `ctx_pretrain`)")
     ap.add_argument("--deliver-nms", default=None, choices=sorted(QTH.PRESETS), dest="deliver_nms", help="the model delivers WITH the named close-token step (qthin.PRESETS); the training runs without it")
+    ap.add_argument("--deliver-layers", default=None, choices=sorted(JK.DELIVER_LAYERS), dest="deliver_layers", help="D222: the model delivers WITH the named soft output layers (jtoken.DELIVER_LAYERS), written into its args at the export; the training runs without them")
     ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits", help="D188: the GT's splits and merges at the map's joint (as stored) or where two branches are 0.5 m apart ('parting', `lane_parting.parted`): the labels and the centre lines")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table", help="D198: the refined training table (`lane_table`) for a run on the stored lane GT (the parted GT has it always)")
     ap.add_argument("--tok-sigma", type=int, choices=(0, 1), default=0, dest="tok_sigma", help="the sigma chain (PLAN_sigma_chain.md): 1 = the head gives every token a scale across its lane line (`jtoken` sigma head, 0.3 m at the start); "
@@ -297,7 +299,8 @@ def resolve(a, runs):
         assert s["args"].get("b_sha256") == b_sha, f"--b-state-from {a.b_state_from}: its base B' file (b_sha256 {str(s['args'].get('b_sha256'))[:12]}) is not --b-run {b_run} ({b_sha[:12]})"
         s_sha = BP.file_sha256(p)
     steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None,      # the settings the model keeps
-                 deliver_nms=QTH.PRESETS[a.deliver_nms] if a.deliver_nms else None)
+                 deliver_nms=QTH.PRESETS[a.deliver_nms] if a.deliver_nms else None,
+                 deliver_layers=JK.DELIVER_LAYERS[a.deliver_layers] if a.deliver_layers else None)
     if a.tok_sigma:                                                                             # the sigma chain: the head reads the pixel scale at the token when B''s pyramid has one (stored) and --tok-sigma-pix is 1
         steps["sigma_pix"] = int(bool((LN.load_checkpoint(os.path.join(_abs(b_run), "model.pt")).get("args") or {}).get("pix_sigma")) and a.tok_sigma_pix == 1)
     out = dict(dict(vars(a), **steps), ident=h.get("ident") or "e292_a",
@@ -928,6 +931,8 @@ def export(run, joint, args, b_args, start):
     same = lambda x, y: list(x) == list(y) and all(torch.equal(x[k].cpu(), y[k].cpu()) for k in x)  # noqa: E731
     try:
         kept = dict(args, token_nms=args["deliver_nms"]) if args.get("deliver_nms") else args          # delivered with the step, trained without it
+        layers = args.get("deliver_layers") or {}
+        kept = dict(kept, **layers)                                                                     # D222: delivered with the layers, trained without them
         torch.save(dict(state=joint.head.state_dict(), args=kept, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state(),
                         **(dict(ctx_state=joint.ctx.state_dict(), ctx_args=joint.ctx.args) if joint.ctx is not None else {})), p + ".tmp")
         os.replace(p + ".tmp", p)
@@ -935,6 +940,7 @@ def export(run, joint, args, b_args, start):
         b = back.b.state_dict()
         assert same(back.head.state_dict(), joint.head.state_dict()) and back.head.live_inputs == bool(args["live_inputs"]), "model.pt: the head read back is not the trained head"
         assert same(b, joint.b.state_dict()), "model.pt: B' read back is not the trained B'"
+        assert not layers or (back.head.skip, back.head.gap) == (layers["skip_suppress"], layers["close_gaps"]), "model.pt: the head read back lacks the layers it delivers with"
         assert joint.ctx is None or (back.ctx is not None and same(back.ctx.state_dict(), joint.ctx.state_dict())), "model.pt: the context module read back is not the trained one"
         moved = [k for k in b if not torch.equal(b[k].cpu(), start[k].cpu()) and not (args["train_nodes"] and k.startswith("nodes.")) and not (args.get("train_pyr") and k.startswith("pyr."))]
         assert not moved, f"model.pt: B''s tensors that must stay as at the start moved: {moved[:5]}"
@@ -978,6 +984,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
                 f"{a.pyr_shield} steps; the node gate on {GATE_N} VAL frames every {GATE_EVERY} steps; the relative kill rules are off (the card's own kill list)")
     if a.token_nms or a.deliver_nms or a.output_snap:
         run.log(f"steps on top: token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}")
+    if a.deliver_layers:
+        run.log(f"delivered with the soft output layers '{a.deliver_layers}' (D222): written into the model's args at the export, the training runs without them: {args['deliver_layers']}")
     if a.fork_loss:
         run.log(f"wiring loss at forks: '{a.fork_loss}' (every GT successor of a source counts)")
     if a.node_pos:
