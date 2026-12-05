@@ -1,0 +1,68 @@
+{
+ "experiment": "E474",
+ "problem": "lane_center",
+ "tag": "lane_center/E474",
+ "snapshot": "4c01d8c51b0794a2faa8dab1e8ee0345aebb28b2",
+ "kind": "measure",
+ "score": "graph.topo_F1",
+ "arms": {
+  "stored": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E474.stored_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7647706971572316,
+      "graph.junction_F1": 0.11739364566505114,
+      "graph.F1@1.0": 0.8728560016275781,
+      "graph.lanes_found": 0.729511010839178,
+      "graph.dup_frac": 0.021548028464288018,
+      "graph.vert100_dp": 14.931445463849348
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.010162999387830496,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E474_champion_on_parted_score/runs/E474.stored_s0/result.json"
+    },
+    "1": {
+     "run": "E474.stored_s1",
+     "numbers": {
+      "graph.topo_F1": 0.7581969611266066,
+      "graph.junction_F1": 0.11382836816362828,
+      "graph.F1@1.0": 0.8729699070111853,
+      "graph.lanes_found": 0.7359360439452646,
+      "graph.dup_frac": 0.018820695655864687,
+      "graph.vert100_dp": 15.408334186712668
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.01034099841490388,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E474_champion_on_parted_score/runs/E474.stored_s1/result.json"
+    }
+   }
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "34a2c8af5e94",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-05 01:52",
+ "verdict": "DONE"
+}
