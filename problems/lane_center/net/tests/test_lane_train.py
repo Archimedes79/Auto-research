@@ -22,6 +22,9 @@ from lane_center.training import bflc_paths as BP
 from lane_center.training.train import jlive_train as JLT
 from lane_center.training.train import jtoken_train as JKT
 from lane_center.training.train import qgraph_train as QGT
+from lane_center.net.prep import lane_tok_data as TD
+from lane_center.net.prep.errors import LaneError
+import GtGenerator
 
 BASE = json.load(open(os.path.join(BP.ROOT, "training", "configs", "base.json"), encoding="utf-8"))
 PARSE = {"stage1": JKT.parse_args, "stage2": JLT.parse_args}
@@ -221,6 +224,26 @@ def test_one_run_labels():
     assert JLT.RECIPE_DEFAULTS["gt_intersections"] == "map" and "gt_intersections" in JLT.RECIPE
     refused(lambda: LT.stage_args(chain_of(gt_intersections="outline"), "stage2"), "one run only")
     refused(lambda: parsed(cfg_of(gt_intersections="outline", gt_splits="parting"), "stage2"), "on the stored splits")
+    assert parsed(cfg_of(gt_intersections="outline_mapnodes"), "stage2")["gt_intersections"] == "outline_mapnodes"
+    refused(lambda: parsed(cfg_of(gt_intersections="outline_mapnodes", gt_splits="parting"), "stage2"), "on the stored splits")
+
+
+def test_outline_mapnodes_graph():
+    """E476: "outline_mapnodes" is the outline form's events and areas on the stored graph's pieces (so the map decides which connector points carry no node)"""
+    stored = dict(pieces=["stored pieces"], events=["map stop"], areas="map areas")
+    outline = dict(pieces=["outline pieces"], events=["outline stop"], areas="outline areas", signature="x2")
+    keep = GtGenerator.load_lane, GtGenerator.load_outline_lane
+    GtGenerator.load_lane, GtGenerator.load_outline_lane = (lambda token: stored), (lambda token: dict(outline))
+    try:
+        assert TD.lane_graph("t", "joint", "outline") == outline and TD.lane_graph("t") == stored
+        assert TD.lane_graph("t", "joint", "outline_mapnodes") == dict(outline, pieces=stored["pieces"])
+        try:
+            TD.lane_graph("t", "parting", "outline_mapnodes")
+            raise RuntimeError("accepted although it must be refused (the parted graph)")
+        except LaneError as e:
+            assert "goes with splits joint" in str(e), e
+    finally:
+        GtGenerator.load_lane, GtGenerator.load_outline_lane = keep
 
 
 def test_keys():
@@ -394,6 +417,7 @@ if __name__ == "__main__":
     test_one_run()
     test_width_context()
     test_one_run_labels()
+    test_outline_mapnodes_graph()
     test_keys()
     test_stage0_tokens()
     test_stage0_labels()

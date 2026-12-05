@@ -50,16 +50,21 @@ def connector_points(g):
     return np.concatenate(out) if out else np.zeros(0, bool)
 
 
-INTERSECTIONS = ("map", "outline")
+INTERSECTIONS = ("map", "outline", "outline_mapnodes")
 
 
 def lane_graph(token, splits="joint", intersections="map"):
     """the lane GT graph of a frame: the stored lane graph, the GT tool's parted one (`splits` "parting", D188, D195), or the stored one in its outline form
-    (`intersections` "outline", D221: stop / exit, the intersection areas and in_intersection from the guessed outlines; with the stored splits only)"""
-    if intersections == "outline":
+    (`intersections` "outline", D221: stop / exit, the intersection areas and in_intersection from the guessed outlines; with the stored splits only).
+    "outline_mapnodes" (E476): the outline form with the stored graph's pieces, so the nodes are placed (and links classed) by the map's intersections; stop /
+    exit and the areas stay the outlines'"""
+    if intersections in ("outline", "outline_mapnodes"):
         if splits != "joint":
-            raise LaneError("the outline form of the parted graph was never tried: intersections outline goes with splits joint")
-        return GtGenerator.load_outline_lane(token)
+            raise LaneError(f"the outline form of the parted graph was never tried: intersections {intersections} goes with splits joint")
+        g = GtGenerator.load_outline_lane(token)
+        if intersections == "outline_mapnodes":                         # the outline form changes nothing of a piece but its `segments`
+            g = dict(g, pieces=GtGenerator.load_lane(token)["pieces"])
+        return g
     return GtGenerator.load_lane(token) if splits == "joint" else GtGenerator.load_parted_lane(token)
 
 
@@ -101,7 +106,7 @@ class TokData(torch.utils.data.Dataset):
             raise LaneError(f"gt table {table!r}: None or 'refined'")
         self.splits, self.refined = splits, splits != "joint" or table == "refined"
         if intersections not in INTERSECTIONS or (intersections != "map" and (splits != "joint" or table)):
-            raise LaneError(f"intersections {intersections!r}: one of {INTERSECTIONS}, outline with splits joint and no refined table")
+            raise LaneError(f"intersections {intersections!r}: one of {INTERSECTIONS}, the outline ones with splits joint and no refined table")
         self.intersections = intersections
         if split not in ("train", "val"):
             raise LaneError(f"split {split!r}: the token data are train and val")
@@ -116,8 +121,8 @@ class TokData(torch.utils.data.Dataset):
             if not (self.qd.missing == 0 and len(want) == 873 and self.rows == want):
                 raise LaneError(f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)")
         variant = f"_{splits}{LPT.VERSION if splits != 'joint' else ''}{LTB.VERSION}" if self.refined else ""
-        if intersections == "outline":                                      # D221: tables of their own, named by the outline form of the GT tool
-            variant = "_outline" + GtGenerator.outline_lane_signature().split("-")[-1]
+        if intersections != "map":                                          # D221, E476: tables of their own, named by the outline form of the GT tool
+            variant = "_outline" + GtGenerator.outline_lane_signature().split("-")[-1] + ("_mapnodes" if intersections == "outline_mapnodes" else "")
         self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}{variant}", split)
         if self.dir:
             os.makedirs(self.dir, exist_ok=True)
