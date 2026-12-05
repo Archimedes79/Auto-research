@@ -184,6 +184,7 @@
   "head_d": null,
   "head_ffn": null,
   "ctx_append": null,
+  "compile": null,
   "assign_level": null,
   "assign_detach": null,
   "tok_sigma": null,

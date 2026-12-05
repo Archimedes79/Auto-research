@@ -129,14 +129,14 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
-          "node_d", "head_d", "head_ffn", "ctx_append",
+          "node_d", "head_d", "head_ffn", "ctx_append", "compile",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
-                       node_d=None, head_d=None, head_ffn=None, ctx_append=None,
+                       node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=0,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
@@ -241,6 +241,8 @@ def parse_args(argv=None):
     ap.add_argument("--head-d", type=int, default=None, dest="head_d", help="E469, with --head-init random: the token head's width (default 64)")
     ap.add_argument("--head-ffn", type=int, default=None, dest="head_ffn", help="E469, with --head-init random: the token head's feed-forward size (default 128)")
     ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
+    ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
+                    "the first step compiles for 1 - 2 minutes")
     a = ap.parse_args(argv)
     assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
     assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
@@ -967,6 +969,25 @@ def export(run, joint, args, b_args, start):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the loop
+def compile_step(joint):
+    """--compile 1 (2026-12-05): the same step with its heavy element-by-element chains fused by torch.compile. Compiled: the pyramid, the node head and the token
+    head's self-attention layers (`Module.compile`: the state dict keeps its names, so checkpoints and model.pt are as without it) and, with dynamic shapes
+    (the GT points of a batch vary), the pixel loss's coverage and vertex terms (`losses.sparse_terms`), its cell targets, its dice and focal BCE, and the curve
+    loss's Hermite samples. Not `curves.lane_terms`: its Python loop over chunks recompiles for every size. Not the head's forward: its Python step counter.
+    Measured on a champion step: GPU kernel time 418 -> 236 ms, wall 665 -> 478 ms on a loaded machine"""
+    from torch._functorch import config as functorch_config
+    from lane_center.net.loss import losses as GL
+    from lane_center.net.prep import targets as TG
+    functorch_config.donated_buffer = False      # the step reads gradients with retain_graph (the live checks, the update share): compiled graphs must keep their buffers
+    joint.b.pyr.compile()
+    joint.b.nodes.compile()
+    for layer in joint.head.layers:
+        layer.compile()
+    fused = lambda f: torch.compile(f, dynamic=True)  # noqa: E731
+    GL.sparse_terms, TG.cell_targets = fused(GL.sparse_terms), fused(TG.cell_targets)
+    LQG.dice, LQG.focal_bce, LCV.hermite = fused(LQG.dice), fused(LQG.focal_bce), fused(LCV.hermite)
+
+
 def train(a, runs=T.RUNS, ckpt_every=500):
     """the loop of the parsed arguments `a` (no GPU check: `main` has it)"""
     args = resolve(a, runs)
@@ -975,6 +996,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     start = {k: v.clone() for k, v in joint.b.state_dict().items()}
     if a.b_init:                                                                                # E457: the start state is a file of the run's own (`start_file`); its sha256 is part of the recipe the run keeps
         args["b_state_sha256"] = start_file(runs, args, start, b_args)
+    if a.compile:
+        compile_step(joint)
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
                      **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"pixels": True} if a.pixel_weight else {}))
     run = T.Run(a.name, root=runs)
@@ -1014,6 +1037,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"widths (E469): B''s node head and node token {a.node_d or 64}, the token head {joint.head.proj.out_features} with feed-forward {joint.head.layers[0].ffn[0].out_features} ({n_par(joint.head.parameters())} parameters)")
     if a.ctx_append:
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
+    if a.compile:
+        run.log("compiled (--compile 1): the pyramid, the node head, the self-attention layers and the element-by-element chains of the losses; expandable GPU segments")
     if a.guard_ratio:
         run.log(f"fit's loss-spike guard rolls back at {a.guard_ratio} x the best 100-step mean of the total loss (fit's own: 1.2)")
     if a.assign_map:
@@ -1040,6 +1065,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
 
 def main(argv=None, runs=T.RUNS):
     a = parse_args(argv)
+    if a.compile:                                                                              # before the first GPU allocation, which reads it
+        os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     assert torch.cuda.is_available(), "no GPU visible: a run of the card trains on the GPU (bf16)"
     train(a, runs)
 
