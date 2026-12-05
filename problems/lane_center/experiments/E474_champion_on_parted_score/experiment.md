@@ -32,4 +32,18 @@ None.
 No code change beyond the branch's. Two predict + evaluate runs.
 
 ## Conclusion
-After `research judge`: the numbers with split and denominator.
+Judged 2026-12-05 (`research judge lane_center E474 --write`, records commit c628929f): MEASURED. VAL (873 frames, 22 scenes), 2 seeds, TEST not used. Means of
+the seeds, the same predictions scored twice:
+
+| metric | `rand` on the stored score GT (E467) | `rand` on the parted score GT (copy p2) |
+|---|---|---|
+| topo F1 | 0.756 | 0.761 |
+| topo precision / recall | 0.803 / 0.715 | 0.812 / 0.717 |
+| junction F1 | 0.391 | 0.116 |
+| junction precision / recall | 0.303 / 0.555 | 0.089 / 0.165 |
+| F1@1.0 | 0.875 | 0.873 |
+| lanes found | 0.743 | 0.733 |
+| vertices per 100 m / duplicates | 15.2 / 0.020 | 15.2 / 0.020 |
+
+The hypothesis holds: the champion puts its junctions at the map's joint, and on the parted score GT junction F1 falls to under a third; topo F1 is about level
+(+0.005), lanes found 0.010 lower. This is the reference for E475.
