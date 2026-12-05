@@ -171,8 +171,10 @@ Take its definitions over; where this plan differs, the plan counts.
     gives identical values on the GPU in about 1 ms. A/B in one run of the trainer: 0.832 -> 0.762 s a step (medians of 30 steps each, faster in all 5
     rounds). Compiling the two joint layers too gave nothing (+0.036 s, mixed signs): not done.
 
-**Before the start (D224):** E476's runs have ended; `research tests lane_center --all` passes; a short GPU run of both arms with the delivery layers
-(train, predict, the model read back). Code reviewed once and card twice on 2026-12-05 (`ar-critic`; both card reviews "revise", both taken in here). Left open by the reviews: no test fails if the road kill rule is
+**Before the start (D224):** E476's runs have ended; `research tests lane_center --all` passes. A 4-step run of both arms with these settings on real data
+passed on 2026-12-05 on the CPU with the merged code (train, export with the layers, predict dump and its checked read, road evaluation); the compiled
+GPU step is watched in the first minutes of the run. Code reviewed once and card twice on 2026-12-05 (`ar-critic`; both card reviews "revise", both taken
+in here). Left open by the reviews: no test fails if the road kill rule is
 switched off or if the loader drops the road targets; the recall of true slots among the 256 selected is not logged; the lane predict with blocked pairs
 (above) is not built.
 **Budget:** 2 arms x 2 seeds x about 4.5 h of training = about 18 GPU hours on a loaded machine, predict and evaluate on top.
