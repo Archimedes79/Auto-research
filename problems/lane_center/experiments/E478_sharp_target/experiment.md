@@ -1,0 +1,156 @@
+# E478 does a narrower centre-line target give lane maps with separate lines, and a better graph?
+
+The card is the json block below: `research check <problem> E478` checks it, `research start` freezes it in the snapshot. What the runs do,
+how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
+
+**Start authority:** none yet. The owner ordered the card; no code is written and no run starts without the owner's word.
+
+```json card
+{
+ "id": "E478",
+ "title": "the champion's one run with a narrower centre-line target (0.5 m instead of 1 m)",
+ "question": "on VAL: does the champion's one run, trained with the centre map's target at sigma 0.5 m instead of 1 m, beat the champion in topo F1 without breaking a guard?",
+ "hypothesis": "the owner saw that the graph fails where the pixel maps fail. Today's centre-line loss (cross-entropy + soft Dice against exp(-d^2 / 2 sigma^2), sigma 1 m) asks for a flat-topped line (p near 0.9 or more out to 1 m from it), so neighbouring paths in an intersection run into one blob. At sigma 0.5 m the top is about half as wide and the maps can hold more paths apart; the node head, which reads the line probability, and the output snap, which moves nodes onto it, then get a sharper picture",
+ "prediction": 0.005,
+ "kind": "compare",
+ "control": "champ",
+ "seeds": [0, 1],
+ "steps": ["stage2", "predict", "evaluate"],
+ "arms": {
+  "champ": {"from": "E472.skipgap", "note": "the control: the champion of D222 as stored (E467 rand's networks with the soft output layers)"},
+  "sharp": {"set": {"stage2": {"centre_width": 0.5, "deliver_layers": "skipgap"}, "gpu_mb": {"stage2": 10000, "predict": 2000}},
+            "note": "the champion's one run with one change in the training: the centre map's target width. deliver_layers is the champion's delivery (D222), no part of the training"}
+ },
+ "rule": {"max_seed_spread": 0.01},
+ "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.5}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}],
+ "note": "ordered by the owner in chat on 2026-12-05. One width, no sweep: decode, thresholds and layers are the champion's. VAL was read often: a gain is a result on frames read before. No adoption without the owner"
+}
+```
+
+Card review: ar-critic, 2026-12-05, **revise** (a formula applied to the champion's map passed the mechanism bar with no training; the rule for
+adoption would have taken a TIE; today's loss asks for a flat top, not for the target; the evidence against was missing). The points are applied below.
+
+## Why
+Scratch readings on the champion's seed 0, VAL (`temp/spline_probe_2026-12-05/`, `temp/sharp_target_2026-12-05/`; no record). A lane point has a
+**separate line** when the map's probability across the lane has its own peak within 1 m, falling by 0.1 or more on both sides. The places exclude each
+other: "in intersections" leaves out the points where two lanes within 1 m head differently.
+
+| share of lane points with a separate line (22 frames) | network | today's target (1 m) | today's loss asks for | 0.5 m target | the loss at 0.5 m asks for |
+|---|---|---|---|---|---|
+| all | 0.791 | 0.936 | 0.873 | 0.972 | 0.969 |
+| open road | 0.932 | 0.998 | 0.985 | 0.998 | 0.998 |
+| in intersections | 0.668 | 0.913 | 0.801 | 0.957 | 0.959 |
+| two lanes within 1 m, heading differently | 0.178 | 0.465 | 0.211 | 0.801 | 0.729 |
+
+"Asks for" = the optimum of cross-entropy + soft Dice with one free value per cell, no network (`dice_optimum.py`; coverage, precision and budget
+terms left out). The soft Dice flattens the top: 0.75 - 1.0 m from a line today's target is 0.68 and the optimum 0.89 (with the 0.5 m target: 0.22 and
+0.08).
+
+- The delivered graph misses 51 % of the lane points without a separate line and 5 % of those with one: 77 % of its misses lie where there is none
+  (873 frames). Co-occurrence, not proof that the maps cause them.
+- GT turn ways over a junction are connected more often the more of the way is separate: all of it 0.833 (18 ways), missing on under 20 % 0.679 (184),
+  on 20 - 50 % 0.534 (472), on over half 0.516 (593).
+- The blur in intersections is there on TRAIN frames too (0.705 against 0.904 for the target, 200 frames).
+- The untrained spline tracker on the maps stays on a lane to 40 m in 71 % of the frames, on the training targets in 98 %.
+
+Against it:
+- The network is far under what today's loss asks for (0.668 against 0.801 in intersections): the target's width is not all that holds it back.
+- 48 % of the graph's misses lie where the map's value and direction are right.
+- Past 20 % missing, more of a separate line hardly changes how often a turn is connected (0.534 / 0.516), and only 202 of 1267 turn ways are under that.
+- E477's card: in 82 % of the unconnected turn ways the link is too weak; a node is missing in 17 %.
+- The token head reads no map, and the node head reads the line probability pooled to 2 m.
+
+Why not drop the soft Dice instead: at 1 m the loss would then ask for the target itself (0.913 in intersections, 0.465 at two-lane places), less than
+0.5 m with the Dice term (0.959, 0.729).
+
+## The champion's readings before the start (the control; VAL, 873 frames)
+`mapread.py` on `E467.rand`'s pyramid, which the champion holds unchanged. **p^4** = the same map raised to the 4th power, a sharpening by formula
+with no training (the 0.5 m target is the 1 m target to the 4th power).
+
+| map reading | seed 0 | seed 1 | seed 0, p^4 | seed 1, p^4 |
+|---|---|---|---|---|
+| separate line, lane points in intersections (320006): **mechanism** | 0.640 | 0.648 | 0.737 | 0.742 |
+| line seen at all (p >= 0.3 within 1 m), all lane points (869955) | 0.989 | 0.989 | 0.973 | 0.973 |
+| line cells near a lane: of the cells with p >= 0.3 that peak along x or y, the share within 1 m of a lane point | 0.857 | 0.858 | 0.885 | 0.886 |
+| separate line: all / open road / two lanes within 1 m | 0.764 / 0.903 / 0.158 | 0.772 / 0.908 / 0.208 | 0.822 / 0.922 / 0.369 | 0.827 / 0.923 / 0.403 |
+| spline tracker: on a lane at 10 m / 40 m; forks complete 10 m in | 0.899 / 0.708 / 0.287 | 0.897 / 0.713 / 0.247 | 0.893 / 0.726 / 0.201 | 0.877 / 0.707 / 0.172 |
+
+| graph reading (from E477's card) | seed 0 | seed 1 |
+|---|---|---|
+| GT turn ways over a junction connected (of 1671) | 0.463 | 0.470 |
+| GT straight ways over a junction connected (of 1621) | 0.697 | 0.707 |
+| links delivered per frame | 165.8 | 165.0 |
+
+Means of the seeds from E472's record: topo F1 0.777, topo precision / recall 0.827 / 0.733, junction F1 0.456.
+
+## Prediction and what would refute it
+VAL, `sharp` against `champ`, pooled over the seeds: topo F1 +0.005 (-0.015 .. +0.020), inside the band of 0.010. The score alone will probably not
+decide.
+
+**Mechanism** (scratch readings, no record): the share of lane points **in intersections** with a separate line. The bar is the champion's p^4 of the
+same seed: training must separate more than a formula does.
+- **Shown:** on both seeds `sharp` is at least 4 points above the champion's p^4, and both its share of lane points where a line is seen at all and its
+  share of line cells near a lane are at most 2 points under the champion's plain map.
+- **Refuted:** on a seed `sharp` is not above the champion's p^4.
+- **Anything between:** not shown.
+- Expectation: a guess only. If the network falls as far short of what the 0.5 m loss asks for as it does today (13 points), it lands 6 to 9 points
+  above p^4 (intersections: bar 0.777 on seed 0, 0.782 on seed 1).
+
+Report only, no criterion: the separate share on all points, open road and two-lane places; `sharp` raised to a power as well; turn ways and straight
+ways connected, as delivered and at equal links (E477's way of reading); own-lane forks at 3 / 6 / 10 m; the spline tracker on each run's maps (fixed
+settings).
+
+## How the verdict is read
+The standard rule against `champ` with the problem's guards. Beside it: topo and junction precision and recall, the readings above, the whole D202
+reading and the cost block.
+
+After the runs the owner is asked:
+- **KEEP:** adoption is proposed, with the mechanism reading beside it.
+- **Anything else,** a TIE with the mechanism shown included: the numbers are put to the owner, adoption is not proposed.
+
+## D223 (the every-branch fork loss)
+D223: a card does not set `fork_loss` "all" in a treatment arm against a control trained without it. So `sharp` trains with the champion's loss. If a
+champion trained with `fork_loss` "all" is adopted before the start (E477), this card is revised: that champion is the control and `sharp` takes the
+setting too.
+
+## Validity checks (before any verdict is used)
+- On the commit the runs will use, with the new option off: seed 0, the full schedule (`--steps 20000`) stopped after step 200, must repeat
+  `E467.rand_s0` bit for bit in the `stage2/log.jsonl` rows at steps 100 and 200 (times and memory left out) and in the frames of steps 1 - 5. If not,
+  the control has to be retrained and this card changes. E477 needs the same check; one run serves both when both options are off.
+- A short run with 0.5, several hundred steps of the same schedule: finite pixel loss, valid tokens (first around step 50), peak reserved memory
+  within `gpu_mb`.
+- `train.log` names the target width; the delivered model's args hold `centre_width` 0.5.
+- The map script must give the control's columns above again before it reads a treatment run.
+- A resumed run, roll-backs and kills are reported. `E467.rand_s0` was resumed at step 2500: the seeds are not paired runs.
+
+## Risks and limits
+- The peaks get lower between cell centres: a cell 0.5 - 0.71 m beside a line has the target 0.61 - 0.37 (today 0.88 - 0.78). The node head and the
+  output snap read this probability; the snap's constants were set on today's maps (the decode thresholds read no map). A TIE or a drop covers these
+  constants only.
+- Fewer target cells shift the balance of the cross-entropy. The soft Dice term stays and still flattens the top, at about half the width.
+- "Separate line" can be raised without learning anything (p^4): it counts only against that bar, and the graph decides.
+- One direction per cell stays: where two lanes cross, this change does not give the map a second direction.
+- One width is tried. A failure at 0.5 m does not speak about other widths.
+
+## Design delta
+The loss row of DESIGN.md, stage 0's pixel loss on the pyramid: the centre map's target is exp(-d^2 / 2 sigma^2) with sigma 0.5 m instead of 1 m, in
+its cross-entropy, its soft Dice term and the weight of its direction term. Unchanged: the offset term's weight (constant 1 m), the coverage term (1 m
+across, 4 m along) and the precision term (2 m), which act on the same line logit, and all other maps. No step of the inference changes; no cost in
+time per frame. R6 unchanged (one run from random weights).
+
+## Plan
+- Code, default off (not written yet): `loss_qgraph.pixel_loss` gets the width and hands it to `losses.grid_loss(sigma=)`; `jlive_train --centre-width`
+  in `RECIPE` and `RECIPE_DEFAULTS` (only with `--b-init` and `--pixel-weight`), kept in the checkpoint's args only when set; `stage2.centre_width`
+  through `lane_train`, null in `base.json`. Tests: off is bit-equal to today, 0.5 reaches the target, the recipe refusal test, a mutant. No protected
+  file. `ar-critic` reads the code.
+- Before the start: D222's export switch `stage2.deliver_layers` is on `main`; `research check lane_center E478` (it reports both keys as unknown until
+  then); the two short runs above.
+- Runs: `sharp` seeds 0 and 1, stage2 (20000 steps, batch 8), predict, evaluate: about 7 GPU hours for both together, one training at a time
+  (9.75 GB reserved).
+- Readings (scratch, sha256 prefixes): maps `temp/sharp_target_2026-12-05/mapread.py` c9866c4636a1b355, `dice_optimum.py` f565ad9f29899fbd (with
+  `temp/spline_probe_2026-12-05/` `mapfail.py` 4ba68620310f3260, `mapfail3.py` ce272daaa42cb81b, `score.py` aa5177e6a037ba03, `tracker.py`
+  495b0b6e0ccdc958, `tune.json` a1fdd230f08e6463); turn ways and links per frame `temp/fork_all_2026-12-05/mech.py` 95d60bb6a03ea4ac (with
+  `temp/fork_nodes_2026-12-04/fork_nodes.py` 7c344ad8b873573f and `temp/turn_rank_2026-12-05/rank.py` 01c8640a38e125d3).
+
+## Conclusion
+After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
