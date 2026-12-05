@@ -1,0 +1,24 @@
+{
+ "experiment": "E472",
+ "arm": "skipgap",
+ "verdict": "doubt",
+ "by": "ar-critic",
+ "date": "2026-12-05 07:23",
+ "judged": {
+  "verdict": "KEEP",
+  "gain": 0.02065559674355033,
+  "seeds": [
+   "0",
+   "1"
+  ]
+ },
+ "champion": "E467.rand",
+ "champion_facts": "c8e747f75c828deb",
+ "runs": {
+  "E472.skipgap_s0": "c824adf63a804496",
+  "E472.skipgap_s1": "84092bd8b697230e",
+  "E472.rand_s0": "2e86dbcdded9652d",
+  "E472.rand_s1": "b7901c0e3770b7bf"
+ },
+ "report": "review_skipgap.md"
+}

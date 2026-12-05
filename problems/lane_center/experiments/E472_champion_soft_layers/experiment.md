@@ -99,17 +99,25 @@ of then: forks found completely 0.51, false forks 10.6, own lane 0.828). Means o
   counts a jump link beside a path as a found fork, so it is read with the false forks.
 - Own lane, as D202 counts it (a branch is there when the delivered graph reaches it): no cost seen; every row is a little better with the layers. The fork rows
   differ by a few of 174 forks and the seeds differ by as much (`rand` 0.868 / 0.816, `skipgap` 0.885 / 0.845): read as "not worse".
-- This reading does not ask for a branch node where the branch opens. The champion review (D171, in progress) finds that fork nodes are traded away on the own
-  lane too: delivered branchings within 6 m of an own-lane GT fork -0.052 [-0.092, -0.006], and single frames of one seed lose an own-lane way outright.
+- This reading does not ask for a branch node where the branch opens. The champion review (D171, `review_skipgap.md`: doubt) finds that fork nodes are traded
+  away on the own lane too: delivered branchings within 6 m of an own-lane GT fork -0.052 [-0.092, -0.006], and single frames of one seed lose an own-lane way
+  outright.
 - The level of D202's reading is much too kind (found after the verdict, scratch, `temp/fork_nodes_2026-12-04/ego_depth.py`): it tests 3 m into each branch,
   where a turn has hardly left the straight. On the same 174 forks, `rand` / `skipgap`: complete at 3 m 0.842 / 0.865, at 6 m 0.647 / 0.673, at 10 m 0.448 /
   0.457, at 16 m 0.368 / 0.377. The layers are not worse at any depth.
+- Two limits on the line above (the review): its 3 m figures follow links to 30 m from the ego and the deeper ones to 46 m; at 46 m the 3 m figures are
+  0.897 / 0.925. "Not worse at any depth" holds for the means of the seeds: seed 1 at 10 m reads 0.448 -> 0.437, and no interval at 6 m or deeper excludes 0.
 - The diagnostics: `temp/_session_scratch_e467_layers/` (`compare.py`, `boot472.py`, `forks472.py`; not in git).
 
 **Read.** `rand` with the layers is the highest VAL topo F1 on record, and its vertices per 100 m (13.2) are within R3's 14.3, which `rand` alone (15.2) is not.
 The price is junction recall (0.555 to 0.480). The layers' settings were chosen for the former champion's heads and not re-tuned.
 
-**Not measured.** The layers' time per frame (two predicts ran side by side: not quiet; E436 measured +2.07 ms on the champion of then).
+**Time per frame** (measured after the verdict, 2026-12-05 07:12 to 07:18, idle GPU, every pass quiet; `temp/_session_scratch_e467_layers/time_layers.py`):
+the layers add 1.4 / 1.7 ms per frame (seeds 0 / 1, median of the per-frame differences) to about 21 ms; other statistics give 1.1 to 2.5 ms. The read-out
+after the network is not timed.
+
+**Champion review** (D171, 2026-12-05): `skipgap` **doubt** (`review_skipgap.md`). The gain holds on re-scoring. Open are the owner's calls on fork nodes
+against precision and on R1, and a delivery-only option that writes the two settings into the model's args (no config can produce this network today).
 
 **Follows.** Nothing is adopted; the champion stays as D219 sets it. An adoption needs the owner's word, the owner's call on the hard top-8 search inside the
-skip layer (R1), the time per frame on an idle GPU (R3) and a champion review (D171).
+skip layer (R1), the owner's acceptance of the time per frame (R3) and that delivery-only option.
