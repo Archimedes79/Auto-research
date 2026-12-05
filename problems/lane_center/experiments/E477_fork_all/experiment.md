@@ -63,10 +63,12 @@ VAL, `forkall` against `champ`, pooled over the seeds: topo F1 +0.008 (-0.010 ..
 probably not decide.
 
 **Mechanism** (scratch readings, no record): the share of GT turn ways over a junction that are connected. A jump link also counts as connected, so more
-links alone can raise it. Therefore each reading is given for three: `champ`, `forkall`, and `champ-matched` = the control's stored dumps of the same
-seed read with both link thresholds scaled by one factor until they deliver as many links per frame as `forkall` (floor 0.05; no GPU).
-- **Shown:** on both seeds `forkall` is at least 10 points above `champ` AND at least 5 points above `champ-matched`.
-- **Refuted:** on a seed `forkall` is less than 5 points above `champ`, or not above `champ-matched`.
+links alone can raise it, and by much: the control's seed 0 read at the lowest thresholds its dump holds (0.05) delivers 178.8 links per frame instead
+of 165.8 and connects 0.601 instead of 0.463. Therefore each reading is given as delivered AND **at equal links**: of `champ` and `forkall` of one seed,
+the one that delivers more links per frame is read again with both link thresholds raised by one factor until it delivers as many as the other (stored
+dumps, no GPU).
+- **Shown:** on both seeds `forkall` is at least 10 points above `champ` as delivered AND at least 5 points above it at equal links.
+- **Refuted:** on a seed `forkall` is less than 5 points above `champ` as delivered, or not above it at equal links.
 - **Anything between:** not shown. More turns than before, but less than the loss's argument predicts; no claim of the mechanism.
 
 Report only, no criterion: own-lane turn ways and own-lane forks at 3 / 6 / 10 / 16 m (131 and 174 cases; the champion's seeds differ by up to 10 points).
@@ -75,7 +77,7 @@ Report only, no criterion: own-lane turn ways and own-lane forks at 3 / 6 / 10 /
 report, as precision comes before recall (D201); it does not change the judge's verdict.
 
 ## How the verdict is read
-The standard rule against `champ` with the problem's guards. Beside it: topo and junction precision and recall, the mechanism readings above for the three,
+The standard rule against `champ` with the problem's guards. Beside it: topo and junction precision and recall, the mechanism readings above (as delivered and at equal links),
 the whole D202 reading (recall and precision at 15 and 30 m, forks with all branches, branches found, false forks per frame), the whole-picture fork
 reading, and the cost block.
 
