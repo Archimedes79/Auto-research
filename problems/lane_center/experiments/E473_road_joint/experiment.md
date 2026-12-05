@@ -160,14 +160,18 @@ Take its definitions over; where this plan differs, the plan counts.
     the chat "Experiments III"'s: `--compile 1` is taken (see above); no second set is built here.
 11. **Memory and time (measured 2026-12-05 01:47):** 120 steps of arm `open`, compiled, at the real batch size, other tests running (load about 9):
     0.84 s a step (the log's `clock` lines), peak 8.09 GB allocated / 8.25 GB reserved of 12 GB, no skipped step, no label overflow. No checkpointing
-    needed; the base config's stage-2 reservation (9700 MiB) covers it; one such run at a time on the GPU. Where the time goes beyond the champion's
-    481 ms is not profiled yet.
+    needed; the base config's stage-2 reservation (9700 MiB) covers it; one such run at a time on the GPU.
+12. **Profiled and sped up (2026-12-05 evening, arm `open`, compiled, other chats' tests running, load 15-17):** the step is bound by the host (the GPU
+    is busy 24 % of it, 6800 kernel launches a step), mostly with work that the champion's step also does (curve loss, labels, loader). One waste of
+    E473's own, now removed: the road loss's `torch.cdist` in exact mode, about 30 ms of GPU a call, 2 calls a step; written out as squared differences it
+    gives identical values on the GPU in about 1 ms. A/B in one run of the trainer: 0.832 -> 0.762 s a step (medians of 30 steps each, faster in all 5
+    rounds). Compiling the two joint layers too gave nothing (+0.036 s, mixed signs): not done.
 
-**Before a start:** the owner's yes; a decided row for the start against the probe's rule; `research tests lane_center --all`; a profile of the step
-(point 11). Code reviewed once and card twice on 2026-12-05 (`ar-critic`; both card reviews "revise", both taken in here). Left open by the reviews: no
-test fails if the road kill rule is switched off or if the loader drops the road targets; the recall of true slots among the 256 selected is not logged;
-the lane predict with blocked pairs (above) is not built.
-**Budget:** 2 arms x 2 seeds x about 4.7 h of training = about 19 GPU hours, predict and evaluate on top.
+**Before a start:** the owner's yes; a decided row for the start against the probe's rule; `research tests lane_center --all`. Code reviewed once and
+card twice on 2026-12-05 (`ar-critic`; both card reviews "revise", both taken in here). Left open by the reviews: no test fails if the road kill rule is
+switched off or if the loader drops the road targets; the recall of true slots among the 256 selected is not logged; the lane predict with blocked pairs
+(above) is not built.
+**Budget:** 2 arms x 2 seeds x about 4.5 h of training = about 18 GPU hours on a loaded machine, predict and evaluate on top.
 
 **What speaks against it:** the road branch alone is not shown to work. The probe of 2026-12-04 / 05 (`temp/road_tokens_probe_2026-12-04/slots2.json`,
 outside git; frozen older pyramid, one seed, CPU) missed its own bar: on VAL turns found 0.727 and path score 0.795, the pixel layer with the spline

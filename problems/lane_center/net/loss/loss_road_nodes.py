@@ -43,7 +43,8 @@ def linked(pairs, node):
 
 def _nearest(pos, dirv, ref_pos, ref_dir, usable):
     """for every node (pos, dirv (B, R, 2)) the nearest usable reference (B, M) that drives alike -> (its index (B, R), found within SAME m (B, R))"""
-    d = torch.cdist(pos, ref_pos, compute_mode="donot_use_mm_for_euclid_dist")
+    # the difference written out, not torch.cdist: on the GPU these are the numbers of its exact mode bit for bit at 1/40 of its time (as `net/prep/targets.py`)
+    d = (pos[:, :, None] - ref_pos[:, None]).square().sum(-1).sqrt()
     best, k = d.masked_fill(~((dirv @ ref_dir.transpose(1, 2) > ALIKE) & usable[:, None]), float("inf")).min(-1)
     return k, best <= SAME
 
