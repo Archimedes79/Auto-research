@@ -1,0 +1,125 @@
+# E477 the champion's one run with every branch of a fork in the loss (fork_loss all)
+
+The card is the json block below: `research check <problem> E477` checks it, `research start` freezes it in the snapshot. What the runs do,
+how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
+
+**Start authority:** none yet. D223 orders the card; the two runs start only on the owner's word.
+
+```json card
+{
+ "id": "E477",
+ "title": "the champion's one run with every branch of a fork in the loss (fork_loss all)",
+ "question": "on VAL: does the champion's one run, trained with a wiring loss that asks for every GT successor of a source instead of any one of them, beat the champion in topo F1 without breaking a guard?",
+ "hypothesis": "today's wiring loss is -log of the SUM of the probabilities of a source's GT successors, so one branch satisfies it and the head gives the turn next to nothing. With -log of each successor's probability, averaged, a two-way fork's loss is lowest at an even split, which puts both branches above the link thresholds (0.3 short, 0.2 long) where each has one target token of the same length class. Junction turns are then delivered more often and topo recall rises. The risk is more false links where the head is unsure between two places",
+ "prediction": 0.008,
+ "kind": "compare",
+ "control": "champ",
+ "seeds": [0, 1],
+ "steps": ["stage2", "predict", "evaluate"],
+ "arms": {
+  "champ": {"from": "E472.skipgap", "note": "the control: the champion of D222 as stored (E467 rand's networks with the soft output layers)"},
+  "forkall": {"set": {"stage1": {"fork_loss": "all"}, "stage2": {"fork_loss": "all", "deliver_layers": "skipgap"}, "gpu_mb": {"stage2": 10000, "predict": 2000}},
+              "note": "the champion's one run with one change in the training: every GT successor of a fork counts. deliver_layers is the champion's delivery (D222), no part of the training; the one run never reads stage1, which is set so that the arm's config is the recipe D223 asks for"}
+ },
+ "rule": {"max_seed_spread": 0.01},
+ "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.5}, {"metric": "curve", "after_step": 12000, "above": 0.8}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}],
+ "note": "ordered by the owner in chat on 2026-12-05 (D223: the every-branch loss shall be standard). One setting, no tuning: decode, thresholds and layers are the champion's. VAL was read often: a gain is a result on frames read before. No adoption without the owner"
+}
+```
+
+Card review: ar-critic, 2026-12-05, **revise** (the mechanism reading had no reference for "more links alone", the rule for adoption was open, the
+baselines were not the control's). The points are applied below.
+
+## Why
+- Champion's networks **without** the layers (`E472.rand`), VAL, both seeds (scratch `temp/turn_rank_2026-12-05/`, no record): 1787 of 3342 GT turn ways
+  over a junction are not connected; in 82 % of those the link is too weak (17 % no node at an end). Of the weak links the true end is among the 4 most
+  probable candidates in 70 %, and 64 % have p < 0.01. At the same forks the connected straight link has median p 0.78, the turn 0.007.
+- E437 tried the loss in stage 2 only (3000 steps at lr 1e-4 on a head trained with today's loss): TIE +0.0026; same-class two-branch forks with both
+  branches delivered 13 -> 27 %, the second branch's median mass 0.10, still under the thresholds. It has not been run from the start.
+- Reach of the loss (the card review's count, no record, not re-run; `E472.rand_s0`, VAL, 733 weak turn links): 77 % sit in a fork row with a target of
+  the branch's own (the loss acts there), 15 % have no target pair in the labels (it cannot act), 8 % sit in a single-successor row (same as today).
+  Fork rows are 1.2 % of the target (source, class) rows.
+
+## The champion's readings before the start (`E472.skipgap`, the control; VAL, 873 frames)
+| reading | seed 0 | seed 1 |
+|---|---|---|
+| GT turn ways over a junction connected (of 1671) | 0.463 | 0.470 |
+| the same on the own lane (of 131) | 0.710 | 0.611 |
+| GT straight ways over a junction connected (of 1621) | 0.697 | 0.707 |
+| links delivered per frame | 165.8 | 165.0 |
+| own-lane forks (174) with all branches, 3 m into each | 0.885 | 0.845 |
+| the same at 6 m / 10 m / 16 m | 0.667 / 0.477 / 0.368 | 0.678 / 0.437 / 0.385 |
+| D202: own-lane branches found | 0.901 | 0.881 |
+| D202: own-lane false forks per frame | 0.045 | 0.052 |
+| D202: own-lane precision / recall at 15 m | 0.933 / 0.908 | 0.936 / 0.905 |
+| D202: own-lane precision / recall at 30 m | 0.915 / 0.875 | 0.915 / 0.869 |
+| whole picture: false forks per frame | 3.42 | 3.73 |
+| whole picture: GT forks found completely | 0.355 | 0.359 |
+
+Means of the seeds from E472's record: topo precision / recall 0.827 / 0.733, junction precision / recall 0.435 / 0.480, junction F1 0.456.
+
+## Prediction and what would refute it
+VAL, `forkall` against `champ`, pooled over the seeds: topo F1 +0.008 (-0.010 .. +0.025), inside or near the band of 0.010. The score alone will
+probably not decide.
+
+**Mechanism** (scratch readings, no record): the share of GT turn ways over a junction that are connected. A jump link also counts as connected, so more
+links alone can raise it. Therefore each reading is given for three: `champ`, `forkall`, and `champ-matched` = the control's stored dumps of the same
+seed read with both link thresholds scaled by one factor until they deliver as many links per frame as `forkall` (floor 0.05; no GPU).
+- **Shown:** on both seeds `forkall` is at least 10 points above `champ` AND at least 5 points above `champ-matched`.
+- **Refuted:** on a seed `forkall` is less than 5 points above `champ`, or not above `champ-matched`.
+- **Anything between:** not shown. More turns than before, but less than the loss's argument predicts; no claim of the mechanism.
+
+Report only, no criterion: own-lane turn ways and own-lane forks at 3 / 6 / 10 / 16 m (131 and 174 cases; the champion's seeds differ by up to 10 points).
+
+**Price:** more false forks. **Flag:** own-lane false forks per frame above 0.10 on a seed (the champion's: 0.045 / 0.052). A flag goes first in the
+report, as precision comes before recall (D201); it does not change the judge's verdict.
+
+## How the verdict is read
+The standard rule against `champ` with the problem's guards. Beside it: topo and junction precision and recall, the mechanism readings above for the three,
+the whole D202 reading (recall and precision at 15 and 30 m, forks with all branches, branches found, false forks per frame), the whole-picture fork
+reading, and the cost block.
+
+D223 makes the loss the standard, so after the runs the owner is asked about adoption:
+- **Not worse** = no guard broken and the lower bound of the pooled topo F1 gain's interval above -0.010. A TIE is not a KEEP: adopting it is
+  `research adopt ... --by-hand <reason>` under a decision of the owner's.
+- Not worse, mechanism shown, no flag: adoption is proposed.
+- Not worse, mechanism not shown or refuted: the owner is told that the loss does not connect more turns than predicted (or than lower thresholds do) and
+  does no measurable harm; adoption is not proposed, and whether D223's standard stays is asked.
+- A flag, a broken guard or a drop: the numbers are put to the owner, adoption is not proposed.
+
+## Validity checks (before any verdict is used)
+- The control was trained from the branch `lane/e467-start`; the training code on `main` has changed since. Before the start, on the commit the runs will
+  use: the champion's settings with the option off, seed 0, the full schedule (`--steps 20000`) stopped after step 200, must repeat `E467.rand_s0` bit for
+  bit in the `stage2/log.jsonl` rows at steps 100 and 200 (times and memory left out) and in the frames of steps 1 - 5. If not, the control has to be
+  retrained and this card changes.
+- A short run with the option on, several hundred steps of the same schedule (valid tokens first come around step 50): no label mismatch, peak reserved
+  memory within `gpu_mb` 10000.
+- `E467.rand_s0` was resumed at step 2500 and drew a new batch order there: `forkall_s0` is not its batch-order twin. The seeds are not paired runs.
+- `train.log` says `wiring loss at forks: 'all'` and `no stored network`; the delivered model's args hold `fork_loss` all and the champion's two layer
+  settings. A resumed run (`resumed_at`), roll-backs and kills are reported.
+
+## Risks and limits
+- The curve loss takes the expected cost over a source's successors (`net/loss/curves.py`), so it can push probability back to the branch that is cheaper
+  to fit. E437 ran without it.
+- "About half each" holds for a two-way fork of one length class with one target token per branch. Shared over more tokens, or over four or more branches,
+  a branch can stay under its threshold.
+- The champion's thresholds were tuned on TRAIN for a head of today's loss. A TIE or a drop covers these thresholds only.
+
+## Design delta
+The loss row of DESIGN.md: at a source with several GT successors, the mean over the successors of -log of the probability on that successor's
+target tokens, not -log of the probability on all targets together. R6: unchanged (one run from random weights). A loss, no step of the
+inference; no cost in time per frame.
+
+## Plan
+- No code: `fork_loss` is wired through the one run (`jlive_train --fork-loss` -> `labelled(groups=True)` -> `jtoken_loss(fork="all")`),
+  tests `test_jtoken.test_fork_all`, `test_jlive_train`.
+- Before the start: D222's export switch `stage2.deliver_layers` is on `main`; `research check lane_center E477`; the two short runs above.
+- Runs: stage2 (20000 steps, batch 8), predict, evaluate, seeds 0 and 1, about 7 GPU hours, one training at a time (9.75 GB reserved).
+- Readings (scratch, sha256 prefixes): turn ways, links per frame, the matched reference and own-lane depths `temp/fork_all_2026-12-05/mech.py`
+  95d60bb6a03ea4ac (with `temp/fork_nodes_2026-12-04/fork_nodes.py` 7c344ad8b873573f and `temp/turn_rank_2026-12-05/rank.py` 01c8640a38e125d3); the
+  whole-picture forks and delivered graphs `temp/_session_scratch_e467_layers/forks472.py` 9644b1c6f8c70639 with the run list changed (uses
+  `temp/linker_check_2026-12-01/labels.py` d8d8e73774e7ae6a); D202's reading `temp/steps_explain_2026-12-01/ego_diag.py` cd41636be4873308.
+- At an adoption the base config takes `stage1` and `stage2` `fork_loss` all (D223).
+
+## Conclusion
+After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
