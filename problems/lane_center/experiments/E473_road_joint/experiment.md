@@ -19,9 +19,9 @@ is not covered by that order.**
  "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
-  "blocked": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "blocked", "road_joint": 2, "road_nodes_weight": 1.0}},
+  "blocked": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "blocked", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1}},
               "note": "the control: the champion's one run at token width 96 plus the road branch and the two joint layers, every lane-road pair blocked: the lane side has five self-attention layers instead of three, the road side stands alone"},
-  "open": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "open", "road_joint": 2, "road_nodes_weight": 1.0}},
+  "open": {"set": {"stage2": {"head_d": 96, "head_ffn": 192, "road_nodes": 1, "road_cross": "open", "road_joint": 2, "road_nodes_weight": 1.0, "compile": 1}},
            "note": "the same network, weights and recipe; the joint layers see all pairs. The road queries read the lane keys and values detached"}
  },
  "rule": {"max_seed_spread": 0.01},
@@ -36,7 +36,14 @@ or take weights from a stored run through a setting (`"{runs}/E12.a_s0"`); `"kin
 **Width (the owner, 2026-12-05: "use a feature vector of 96 instead of 64"), read as the token width of both token sets** in every attention
 layer (`head_d` 96, `head_ffn` 192, 4 heads). The node token that comes out of B''s node head stays 64 (`node_d` unchanged). The settings are
 those of the branch `lane/w128` (the chat "Spurmitte Experiments III", E469's changes ported onto main), on which this branch sits.
-**Speed (the owner, same message: "accelerate the training"):** see Plan, point 11.
+**Speed (the owner, same message: "accelerate the training"):** both arms run with `compile` 1 (3d63cf1e of the chat "Experiments III", default off):
+torch.compile on the pyramid, the node head, the self-attention layers (here also the road branch's own; not the joint layers) and the losses'
+element-by-element chains, and expandable GPU segments. On the champion their probes of 2026-12-05 (E475's Plan) give 604 / 580 ms a step plain
+and 481 ms compiled (compiled on the parted GT), 8.0 against 5.4 GiB reserved; a compiled run differs from a plain one as another seed would. Not yet
+timed on this network (Plan, point 11).
+
+**Ground truth and champion reference: open, the owner's question** (stored GT as the champion, or the parted GT). With the parted GT both arms also
+set `gt_splits` "parting", and the champion trained on it (`E475.champ`, the chat "Experiments III") is read beside as a reference arm.
 
 ## Design delta
 - **R10 (heads keep 64 channels), attacked by the owner's word:** token width 96. Both arms have it, so open against blocked does not test it.
@@ -66,7 +73,8 @@ Take its definitions over; where this plan differs, the plan counts.
    sectors), slot = (ix * 25 + iy) * 4 + sector: exist (2500), offset from the cell centre (2500, 2), heading (2500, 2), links (L, 2), road samples
    every 0.5 m (M, 4: x y hx hy), as `slot_targets` of slots2. **New: a node type per slot**, the lane types of `lane_tokcache.TYPES`, taken from the
    road graph's events (not from the slot graph): fork = end of a road with >= 2 successors; merge = start of a road with >= 2 predecessors; entry =
-   end of a road with >= 1 successor curve; exit = start of a road with >= 1 predecessor curve; boundary = a road end without successor or a road
+   end of a road with >= 1 successor connection way; exit = start of a road with >= 1 predecessor connection way (a way has more than two points: two
+   points are a meet of two roads, which is neither); boundary = a road end without successor or a road
    start without predecessor; else the plain type. Several events in a slot: the priority of `lane_tokcache.types_of` (fork > merge > entry > exit >
    boundary). `lane_live_data.LiveData(rnodes=True)` carries them, `collate` batches them (links and samples as lists).
 2. **`net/model/road_nodes.py`** (the road branch): proposal = `context.ContextAttn(288, d, rounds=1)` on [feat4, avg_pool2d(feat2, 2)], **both
@@ -102,20 +110,22 @@ Take its definitions over; where this plan differs, the plan counts.
    types on a hand-built road graph; link targets against a brute force; (e) a few training steps of both arms through the trainer, the checkpoint
    read back, a predict. New files get their boxes in `training/architecture.json` (`reporter/archdraw.py`). `problem.json` is protected: the new
    test file is not added to its list by an agent (the exact edit is handed to the owner).
-11. **Speed, without changing results (D189):** the new code must not slow a step more than its arithmetic does: road targets are made in the
-   data-loader workers; the road loss is batched on the GPU with **no per-frame Python loop that reads a value back to the host** (the probe's loss
-   has such a loop: do not carry it over; `.nonzero()` on the GPU is a sync, use fixed shapes and masks). Speed levers of the trainer itself
-   (compile, cudnn, precision, the label step) are being worked on by the chat "Experiments III" for `lane/w128`: take theirs once committed, build
-   no second set. A lever that changes results is not switched on here without the owner's word.
-10. **Memory and time (before any start):** the champion's run reserves 9.75 GB of 12 GB. Measure the peak of about 20 steps of arm `open` on a free
-    GPU; above 11 GB reserved, recompute the joint layers' activations in the backward pass (checkpointing; same results). Report seconds per step
-    and the peak, then set `gpu_mb`.
+10. **Speed, without changing results (D189):** the new code must not slow a step more than its arithmetic does: road targets are made in the
+    data-loader workers; the road loss is batched on the GPU with **no per-frame Python loop that reads a value back to the host** (the probe's loss
+    has such a loop: do not carry it over; `.nonzero()` on the GPU is a sync, use fixed shapes and masks). Speed levers of the trainer itself are
+    the chat "Experiments III"'s: `--compile 1` is taken (see above); no second set is built here.
+11. **Memory and time (before any start):** measure the peak and the seconds per step of about 20 steps of arm `open` on a free GPU (the champion's
+    plain run reserved 9.75 GB of 12 GB; compiled it reserves less); above 11 GB reserved, recompute the joint layers' activations in the backward
+    pass (checkpointing; same results). Then set `gpu_mb`.
 
-**Before a start:** code review and card review (`ar-critic`), `research check`, `research tests lane_center --all`, the timing of point 10.
-**Budget:** 2 arms x 2 seeds x about 3.5 - 4.5 h = about 14 - 18 GPU hours.
+**Before a start:** code review and card review (`ar-critic`), `research check`, `research tests lane_center --all`, the timing of point 11, the
+ground-truth answer.
+**Budget:** 2 arms x 2 seeds x about 3.5 - 4.5 h = about 14 - 18 GPU hours (not measured on this network).
 
-**What speaks against it:** the road branch alone is unproven (probe of 2026-12-04); the lane side has two layers more than the champion in both
-arms, so a lane change against the champion mixes depth and cross-talk (read the champion's own numbers beside); one setting only; VAL has 22 scenes.
+**What speaks against it:** the road branch alone is not shown to work. The probe of 2026-12-04 / 05 (`temp/road_tokens_probe_2026-12-04/slots2.json`,
+outside git; frozen older pyramid, one seed, CPU) missed its own bar: on VAL turns found 0.727 and path score 0.795, the pixel layer with the spline
+tracer 0.759 and 0.916; the loss is false paths. The lane side has two layers more than the champion in both arms, so a lane change against the
+champion mixes depth and cross-talk (read the champion's own numbers beside); one setting only; VAL has 22 scenes.
 
 ## Conclusion
 After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
