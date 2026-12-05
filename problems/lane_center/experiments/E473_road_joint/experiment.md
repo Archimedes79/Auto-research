@@ -43,10 +43,12 @@ element-by-element chains, and expandable GPU segments. On the champion their pr
 and 481 ms compiled (compiled on the parted GT), 8.0 against 5.4 GiB reserved; a compiled run differs from a plain one as another seed would. This
 network takes longer: see Plan, point 11.
 
-**Ground truth: the stored lane GT** (the GT of record, D218), on which the champion reference is scored. The parted GT would need `gt_splits`
-"parting" in both trained arms and `E475.champ` (the chat "Experiments III", not run yet) as the reference: the owner's call. The road targets come
-from the road-level GT whatever `gt_splits` says. The outline intersection GT (D221, not merged, its use in training open) is not reflected here:
-road entries and exits follow the map's connection ways.
+**Ground truth: as written, the stored labels and score GT**, with today's champion `E472.rand` as control. **To settle before a start:** the
+chat "Experiments III" reads the owner's "train on the new gt" of 2026-12-05 as the outline intersection GT (D221), not the parted one, and trains the
+champion on it (`E475.champ`, tag `lane_center/E475`, `lane/w128`; ends about 2026-12-05 08:00; the score GT stays the stored one). If E473 is to
+train on those labels, both trained arms set `gt_intersections` "outline", the control becomes `E475.champ`, and the code of that setting is taken
+from `lane/w128` first (not yet in this branch). The road targets come from the road-level GT: road entries and exits follow the map's connection
+ways, and whether they should follow the outlines is not looked at.
 
 ## What is read, and what follows
 - **Lanes unchanged?** (the owner's requirement) `open` and `blocked` against `champ`: "unchanged" = pooled topo F1 with the lower end of the interval
