@@ -11,9 +11,9 @@ travel heading in quarters of a turn: 0 = +x, 1 = +y, 2 = -x, 3 = -y, each +- 45
     off (2500, 2)       m, from the cell centre to the mean of the slot's samples
     dirv (2500, 2)      the unit mean of their headings
     type (2500,) long   `lane_tokcache.TYPES`: 0 empty, 1 plain, else from the road graph's events: at a road's END fork (two or more successors), entry (a
-                        successor curve), boundary (no successor); at its START merge (two or more predecessors), exit (a predecessor curve), boundary (no
-                        predecessor). Several events in one slot: the priority of `lane_tokcache.types_of`. Every connection of `road_graph` has its curve
-                        (two points where the two roads meet)
+                        connection way to a successor), boundary (no successor); at its START merge (two or more predecessors), exit (a connection way from a
+                        predecessor), boundary (no predecessor). Several events in one slot: the priority of `lane_tokcache.types_of`. A connection way has more
+                        than two points; two points are a meet of the two roads, which is neither an entry nor an exit
     links (L, 2) long   slot -> slot, in the order in which a line visits the slots; a connection leads from its road's last slot through its curve to the next
                         road's first
     links2 (L2, 2)      "two further": a -> c where a -> b -> c and a has no direct link to c
@@ -61,12 +61,14 @@ def _slot_of(x, h):
 
 def _event_flags(ends, succ, curves):
     """ends = per road the (first, last) slot of its samples (-1: outside or none) -> (SLOTS, 8) bool in the order of `lane_tokcache.FLAGS`: the road graph's
-    events (module docstring)"""
+    events (module docstring). A connection of two points or fewer is a MEET of the two roads (`GtGenerator.road_level`), no way across an intersection: it
+    makes neither an entry nor an exit"""
     pred = [[a for a in succ if b in succ[a]] for b in range(len(ends))]
+    way = lambda a, b: len(curves.get((a, b), ())) > 2  # noqa: E731
     flags = np.zeros((SLOTS, len(LC.FLAGS)), bool)
     for r, (first, last) in enumerate(ends):
         events = ((last, "split", len(succ[r]) >= 2), (first, "merge", len(pred[r]) >= 2),
-                  (last, "stop", any((r, b) in curves for b in succ[r])), (first, "exit", any((a, r) in curves for a in pred[r])),
+                  (last, "stop", any(way(r, b) for b in succ[r])), (first, "exit", any(way(a, r) for a in pred[r])),
                   (last, "end", not succ[r]), (first, "start", not pred[r]))
         for slot, flag, happens in events:
             if happens and slot >= 0:

@@ -1027,7 +1027,7 @@ def compile_step(joint):
     functorch_config.donated_buffer = False      # the step reads gradients with retain_graph (the live checks, the update share): compiled graphs must keep their buffers
     joint.b.pyr.compile()
     joint.b.nodes.compile()
-    for layer in joint.head.layers:
+    for layer in [*joint.head.layers, *getattr(joint.head.rnodes, "layers", ())]:          # E473: the road branch's own layers are the same module; not its joint layers
         layer.compile()
     fused = lambda f: torch.compile(f, dynamic=True)  # noqa: E731
     GL.sparse_terms, TG.cell_targets = fused(GL.sparse_terms), fused(TG.cell_targets)

@@ -52,7 +52,7 @@ def slot(ix, iy, sector):
 def fork_graph():
     """a road to the north that forks into one to the north and one to the east, cell by cell (cell ix spans [-50 + 4 ix, -46 + 4 ix) m)"""
     roads = [line((1, -22), (1, -2)), line((1, 6), (1, 26)), line((9, 2), (29, 2))]
-    return roads, {0: [1, 2], 1: [], 2: []}, {(0, 1): line((1, -2), (1, 6)), (0, 2): np.array([(1.0, -2.0), (9.0, 2.0)])}
+    return roads, {0: [1, 2], 1: [], 2: []}, {(0, 1): line((1, -2), (1, 6)), (0, 2): line((1, -2), (9, 2))}
 
 
 def refuses(fn, text):
@@ -84,11 +84,14 @@ def _t_targets():
     two = {(a, c) for a, b in links for b2, c in links if b == b2 and a != c and (a, c) not in links}
     assert {tuple(x) for x in t["links2"].tolist()} == two and (r0[-1], r1[0]) in two, "two further"
     assert t["samples"].shape[1] == 4 and np.allclose(np.linalg.norm(t["samples"][:, 2:].numpy(), axis=1), 1.0, atol=1e-5)
-    # a connection of length 0 (two roads meet in one point): no slot of its own, the roads linked directly; a road end with one successor is an entry
+    # a connection of length 0 (two roads meet in one point): no slot of its own, the roads linked directly; a meet is neither an entry nor an exit
     a, b = line((21, -30), (21, -10)), line((21, -10), (1, -10))                      # north, then west
     t = RNP.slot_targets([a, b], {0: [1], 1: []}, {(0, 1): np.array([(21.0, -10.0), (21.0, -10.0)])})
     north, west = slot(17, 10, 1), slot(17, 10, 2)
-    assert t["exist"][slot(17, 10, 0)] == 0 and [north, west] in t["links"].tolist() and int(t["type"][north]) == 4 and int(t["type"][west]) == 5, t["links"].tolist()
+    assert t["exist"][slot(17, 10, 0)] == 0 and [north, west] in t["links"].tolist() and int(t["type"][north]) == 1 and int(t["type"][west]) == 1, t["links"].tolist()
+    # the same two roads joined by a connection way (more than two points): the end of the first is an entry, the start of the second an exit
+    t = RNP.slot_targets([a, line((21, -6), (1, -6))], {0: [1], 1: []}, {(0, 1): np.array([(21.0, -10.0), (21.0, -8.0), (21.0, -6.0)])})
+    assert int(t["type"][slot(17, 10, 1)]) == 4 and int(t["type"][slot(17, 11, 2)]) == 5, t["type"].nonzero().flatten().tolist()
     # types: a merge wins over an exit; the empty graph gives empty targets
     t = RNP.slot_targets([line((1, -20), (1, -2)), line((-11, 2), (-2, 2)), line((1, 6), (1, 20))], {0: [2], 1: [2], 2: []},
                          {(0, 2): line((1, -2), (1, 6)), (1, 2): np.array([(-2.0, 2.0), (1.0, 6.0)])})
