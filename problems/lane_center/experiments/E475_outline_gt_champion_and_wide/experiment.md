@@ -68,4 +68,46 @@ Only at an adoption: R10 (the heads keep 64 channels) changes; the base config w
 - While running: `train.log` of the first champ run at steps 500 and 1000 for "gate error" (the compiled node gate).
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdict (2026-12-05, VAL 873 frames / 22 scenes, 2 seeds): `wide` is a TIE.** Topology F1 0.769 against `champ` 0.759 (+0.0097, interval +0.0052 to
++0.0142, band 0.010; seeds +0.015 / +0.004). Prediction +0.005: hit. No guard broken. The judge's warning stands: 22 scenes are too few to trust the
+interval. By the rule the two changes are not shown worth their cost: nothing changes, nothing is adopted, no D171 review (no KEEP).
+
+**Cost of `wide`:** 2.95 M trained parameters against 2.32 M (head 508 k / 127 k, node head 346 k / 99 k, pyramid 2.10 M in both), peak GPU 6.5 / 5.8 GB,
+about the same time a step (0.43 / 0.42 s, loaded machine). Inference time not measured.
+
+**Run note:** `wide_s0` crashed at step 5608 (CUDA "unknown error"; no other job on the GPU, no Windows driver event; cause unknown) and was resumed
+from its checkpoint at step 5500. A resumed run draws its batches in another order than an uninterrupted one.
+
+**Beside the verdict.** Mean of two seeds, the same score GT for all three; `rand` is E467, today's champion, trained on the stored GT (another snapshot,
+evaluator hash 518b1fbe4116 against 28e6878b464e, not compiled); decode thresholds are the champion's for all, not tuned again.
+
+| reading | `rand` | `champ` | `wide` |
+|---|---|---|---|
+| topology F1 (P / R) | 0.756 (0.803 / 0.715) | 0.759 (0.768 / 0.750) | 0.769 (0.781 / 0.756) |
+| junction F1 (P / R) | 0.391 (0.302 / 0.555) | 0.337 (0.235 / 0.602) | 0.345 (0.243 / 0.598) |
+| own lane, 30 m (D202): forks with every branch | 0.84 | 0.69 | 0.74 |
+| own lane: branches found | 0.86 | 0.80 | 0.82 |
+| own lane: false forks a frame | 0.15 | 0.37 | 0.30 |
+| own lane: precision / recall 30 m | 0.88 / 0.85 | 0.82 / 0.84 | 0.84 / 0.84 |
+| `split_eval`: score-GT forks with every branch | 0.48 | 0.53 | 0.53 |
+| `split_eval`: delivered fork points a frame (share that rejoins) | 4.4 (0.54) | 7.2 (0.70) | 6.7 (0.70) |
+| fork points a frame inside the map's intersection areas (false) | 0.93 (0.82) | 3.89 (3.65) | 3.53 (3.26) |
+| fork points a frame outside them (false) | 3.44 (2.29) | 3.27 (2.10) | 3.19 (1.98) |
+
+Inside / outside: a fork point is a delivered point with two or more successors on the 1 m graph inside the score box; inside = within a polygon of the
+stored lane graph's `areas["intersection"]`; false = no score-GT fork within 3 m. The score GT itself has 0.05 forks a frame inside and 2.48 outside.
+
+**What was learned**
+- `wide` against `champ`: no loss like E469's. On the own lane it has fewer false forks and a better precision in both seeds; its share of forks with every
+  branch spreads 0.82 / 0.66 over the seeds, so that number says nothing.
+- Training on the outline labels, with either network, is a topology-F1 tie with today's champion and clearly worse on the owner's own-lane measure (D202).
+  The additional fork points all lie inside the map's intersections; they are errors (the outline form leaves lane lines and links, hence the score GT,
+  unchanged). Width and context do not remove them.
+- Likely cause, not shown by a run: the outline form suppresses fewer nodes inside the map's larger intersections (about 25 % more nodes), where the stored
+  form has one long link across.
+
+**What follows (the owner's to decide)**
+- The champion stays E467 `rand`. The outline GT is not recommended as the lane training default while these forks are open.
+- Asked, not answered: one more champion run with the outline stop / exit flags and no nodes inside the map's intersections (two seeds, about 5 h). It
+  would show whether the nodes are the cause; it departs from "use the outline version for everything".
+- Also asked and not answered: that "new gt" means the outline GT.
