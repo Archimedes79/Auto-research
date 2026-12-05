@@ -617,6 +617,57 @@
    ],
    "note": "inside the step stage2 of the arm road; also the road loss of stage 2",
    "sub": "ctx_pretrain.py"
+  },
+  {
+   "id": "rn_mod",
+   "label": "Road nodes: proposal,\nroad layers, joint\nlayers (E473)",
+   "kind": "learned",
+   "col": 2,
+   "row": 10,
+   "code": [
+    "net/model/road_nodes.py::RoadNodes",
+    "net/model/jtoken.py::JointLayer"
+   ],
+   "note": "256 road nodes from the detached pyramid beside the lane tokens; two joint attention layers (open or blocked); link and type heads; off in the base config",
+   "sub": "road_nodes.py"
+  },
+  {
+   "id": "rn_data",
+   "label": "Road targets as slots\n(4 m cell x 4 travel\nsectors)",
+   "kind": "train",
+   "col": 3,
+   "row": 10,
+   "code": [
+    "net/prep/road_nodes.py::slot_targets",
+    "../../GtGenerator/road_level.py"
+   ],
+   "note": "existence, offset, heading, node type per slot; links, two further; road samples",
+   "sub": "road_nodes.py"
+  },
+  {
+   "id": "rn_loss",
+   "label": "Road-node loss in the\none run (reaches no\nlane weight)",
+   "kind": "train",
+   "col": 4,
+   "row": 10,
+   "code": [
+    "net/loss/loss_road_nodes.py::road_node_loss"
+   ],
+   "note": "stage2.road_nodes: added to the one run's loss with its weight; the road side is a group of its own",
+   "sub": "loss_road_nodes.py"
+  },
+  {
+   "id": "rn_ev",
+   "label": "Road graph of the road\nnodes (diagnostic)",
+   "kind": "eval",
+   "col": 5,
+   "row": 10,
+   "code": [
+    "tools/diagnose/road_nodes_eval.py::road_graph",
+    "evaluation/road_eval.py::Measures"
+   ],
+   "note": "two thresholds taken on TRAIN, no hand-written decode; VAL road measures",
+   "sub": "road_nodes_eval.py"
   }
  ],
  "edges": [
@@ -833,6 +884,33 @@
    "to": "ctx_mod",
    "label": "trains",
    "dashed": true
+  },
+  {
+   "from": "pyr",
+   "to": "rn_mod",
+   "label": "2 + 4 m, detached"
+  },
+  {
+   "from": "attn",
+   "to": "rn_mod",
+   "label": "joint layers",
+   "both": true,
+   "dashed": true
+  },
+  {
+   "from": "rn_data",
+   "to": "rn_loss"
+  },
+  {
+   "from": "rn_loss",
+   "to": "rn_mod",
+   "label": "trains",
+   "dashed": true
+  },
+  {
+   "from": "rn_loss",
+   "to": "rn_ev",
+   "dashed": true
   }
  ],
  "groups": [
@@ -905,6 +983,15 @@
     "ctx_data",
     "ctx_st"
    ]
+  },
+  {
+   "label": "road nodes beside the lane tokens (E473): off in the base config",
+   "nodes": [
+    "rn_mod",
+    "rn_data",
+    "rn_loss",
+    "rn_ev"
+   ]
   }
  ],
  "main_path": {
@@ -934,6 +1021,7 @@
   }
  ],
  "not_drawn": {
+  "net/tests/test_road_nodes.py": "test of the road nodes beside the lane tokens: targets, branch, joint layers, loss, trainer options, diagnostic (E473)",
   "net/tests/merged_source.py": "helper of the textual mutants: a model module and its losses as one text (D152)",
   "net/tests/mutant.py": "helper of the textual mutants: a mutated copy stands in for its module (in a child process or in the test's own)",
   "evaluation/gpu_gate.py": "helper: wait until the GPU has room before a GPU evaluation step (D100)",

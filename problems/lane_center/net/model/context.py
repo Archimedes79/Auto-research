@@ -81,13 +81,13 @@ class CellSelf(nn.Module):
 
 
 class ContextAttn(nn.Module):
-    """block 5: feat4 (B, c4, 25, 25) -> (B, 625, d), `rounds` self-attention rounds"""
+    """block 5: feat4 (B, c4, 25, 25) -> (B, 625, d), `rounds` self-attention rounds (also the cell context of the road nodes, `road_nodes.RoadNodes`)"""
 
-    def __init__(self, c4=144, d=D, rounds=1, heads=4):
+    def __init__(self, c4=144, d=D, rounds=1, heads=4, ffn=128):
         super().__init__()
         assert 1 <= rounds <= 2, f"rounds {rounds}: the owner asked for one round, at most two"
         self.proj, self.pos, self.ln = nn.Linear(c4, d), nn.Linear(16, d, bias=False), nn.LayerNorm(d)
-        self.rounds = nn.ModuleList([CellSelf(d, heads) for _ in range(rounds)])
+        self.rounds = nn.ModuleList([CellSelf(d, heads, ffn) for _ in range(rounds)])
         self.register_buffer("centres", cell_centres(), persistent=False)
 
     def forward(self, f4):

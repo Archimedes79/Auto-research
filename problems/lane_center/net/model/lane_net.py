@@ -17,6 +17,8 @@ read from the coarse levels of the same pyramid; it changes nothing of the lanes
     both = net.outputs(x)                                      # with a road head: dict(lanes, roads) from one pyramid pass
     batch = net.labelled(tk, tables, token, row, gate)         # the head's training batch of live tokens (`lane_live_data.live_batch`)
     net.head.parameters(), net.node_params(), net.pyr_params()  # the three groups of the optimiser and of the clip
+    # E473, a head with road nodes (args road_nodes, `road_nodes.RoadNodes`): `tokens` also proposes the road nodes from the detached pyramid (no["road_slots"],
+    # tk["rn_*"], `head_batch`), the head's output gains rn_link / rn_cand / rn_types; the road side is a group of its own (`rnode_params`, `head_params`)
 
 Freezing: B' is frozen except its node head (`train_nodes`) and, with `train_pyr`, its pyramid; B' stays in eval mode except the node head, which
 follows the module; the pyramid runs under no_grad unless `train_pyr`. B' runs in float32, also inside a trainer's bf16 autocast (as the token cache).
@@ -47,6 +49,7 @@ from lane_center.net.model import qnodes as QN
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
 from lane_center.net.model import road as RD
+from lane_center.net.model import road_nodes as RN
 from lane_center.net.model import road_readout as RR
 
 ARCH_DEFAULTS = dict(none_weight=1.0, head_seed=None, live_inputs=False)   # what a run of before these options means (the head of the first build)
@@ -79,15 +82,19 @@ def to_device(b, dev):
 
 def build_head(args, width=48):
     """the head of a run's args (live_inputs and the soft output layers skip_suppress (E399), close_gaps (E420), fork_gate (E423), refine_positions (E424):
-    absent = the default; the architecture `arch`; E469: node_d, ctx_append): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer.
-    width = the width of B''s pyramid (read with ctx_append only: the channels of the appended levels)"""
+    absent = the default; the architecture `arch`; E469: node_d, ctx_append; E473: road_nodes, road_joint, road_cross, the road branch's seed from
+    head_seed): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer.
+    width = the width of B''s pyramid (read with ctx_append and road_nodes only: the channels of the levels they read)"""
     levels = tuple(args.get("ctx_append") or ())
     d, heads, layers, ffn = arch(args)
     sigma = 0 if not args.get("tok_sigma") else (2 if args.get("sigma_pix") else 1)                  # the sigma chain: a scale per token, with the pixel scale as input when B''s pyramid has one
+    rnodes = None
+    if args.get("road_nodes"):                                              # E473: the road branch beside the lane tokens, at the head's width
+        rnodes = RN.RoadNodes(width, d, heads, ffn, joint=args.get("road_joint", 2), cross=args.get("road_cross", "open"), seed=args.get("head_seed") or 0)
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
                          live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")),
                          amap_detach=bool(args.get("assign_detach")), road_fuse=args.get("ctx") == "road", sigma=sigma,
-                         tok_d=args.get("node_d") or JK.TOK, append_levels=levels, append_in=PY.context_channels(levels, width))
+                         tok_d=args.get("node_d") or JK.TOK, append_levels=levels, append_in=PY.context_channels(levels, width), rnodes=rnodes)
 
 
 def chain_of(args):
@@ -164,6 +171,8 @@ def head_batch(tk, maps=None):
         b["ctxa"] = tk["ctxa"]
     if "rtok" in tk:                                                        # D200: the road tokens of a network with the context module: the head's block 15 reads them
         b["rtok"] = tk["rtok"]
+    if "rn_tok" in tk:                                                      # E473: the road nodes of a head with the road branch (`LaneNet.tokens`)
+        b.update({k: tk[k] for k in RN.NODE_KEYS})
     if maps is not None:
         b.update({k: maps[k].to(tk["pos"].device, non_blocking=True) for k in JK.AMAP_INPUTS})
     return b
@@ -256,9 +265,14 @@ class LaneNet(nn.Module):
         rf = getattr(self.head, "rfuse", None)
         return (list(self.ctx.parameters()) if self.ctx is not None else []) + (list(rf.parameters()) if rf is not None else [])
 
+    def rnode_params(self):
+        """E473: the road side of a head with road nodes (`road_nodes.RoadNodes.side_params`): its own optimiser group and clip group; [] without them"""
+        rn = getattr(self.head, "rnodes", None)
+        return [] if rn is None else rn.side_params()
+
     def head_params(self):
-        """the head's tensors outside the cross-attention layer (the champion's own)"""
-        own = {id(p) for p in self.ctx_params()}
+        """the head's tensors outside the cross-attention layer and outside the road side (the champion's own, and the lane halves of the joint layers)"""
+        own = {id(p) for p in self.ctx_params() + self.rnode_params()}
         return [p for p in self.head.parameters() if id(p) not in own]
 
     def _pyr(self, x):
@@ -293,6 +307,10 @@ class LaneNet(nn.Module):
             levels = getattr(self.head, "append_levels", ())
             if levels:                                                      # E469: the coarse maps read at the tokens, which the head appends; a graph to the pyramid
                 tk = dict(tk, ctxa=PY.context_at(P, tk["pos"], levels))
+            rnodes = getattr(self.head, "rnodes", None)
+            if rnodes is not None:                                          # E473: the road nodes, proposed from the DETACHED pyramid; the road loss reads the slots
+                slots, nodes = rnodes.propose(P)
+                no, tk = dict(no, road_slots=slots), dict(tk, **nodes)
             if "logb1" in P and getattr(self.head, "sigma", 0) == 2:        # the sigma chain: the logit of the pixel scale at every token, an input of the head
                 # the position is only an address: the grid gradient of the lookup would carry the scale losses into the node positions (review N3; R14: no term
                 # besides the curve loss moves a node); the map logb1 keeps its gradient

@@ -49,7 +49,8 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                        anchor_weight=0.5),                                                                    # the sigma chain (PLAN_sigma_chain.md): all off in the base config
                   dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0),      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5),      # E457: one run from the E271 grid head
-                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8", compile=1)]}      # E469: widths and context; the compiled step
+                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8", compile=1,      # E469: widths and context; the compiled step
+                       road_nodes=1, road_cross="blocked", road_joint=1, road_nodes_weight=0.5)]}                                                  # E473: road nodes
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)

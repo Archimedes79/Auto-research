@@ -5,6 +5,7 @@
         [--curve-weight 1.0] [--assign-level link] [--assign-detach 1] [--node-lr-mult 0.1] [--curve-ramp 5000] [--guard-ratio 2.0]
         [--ctx attn|road] [--ctx-rounds 1] [--road-weight 1.0] [--ctx-lr-mult 1.0] [--ctx-init <run>]
         [--tok-sigma 1 [--tok-sigma-pix 0] [--fuse 1 --fuse-window 3.0 --fuse-thr 0.3 --fuse-rounds 1] [--nll 1] [--nll-beta 0.5] [--anchor-weight 0.3]]
+        [--road-nodes 1 [--road-cross open|blocked] [--road-joint 2] [--road-nodes-weight 1.0]]          (E473, with --b-init random)
     python -P -m lane_center.training.train.jlive_train --name R --seed 0 --head-init random --none-weight 0.25 [--ident e292_a] [--head-seed N] --train-nodes 1 ...      (E456: no --head-run)
     python -P -m lane_center.training.train.jlive_train --name R --seed 0 --head-init random --none-weight 0.25 --train-nodes 1 --train-pyr 1 --b-init e271 --e271-from runs/e271_a_s0/model.pt
         [--pixel-weight 1.0] [--token-ramp 4000] [--pyr-shield 4000] --node-pos none --curve-weight 1.0 --steps 20000 --lr 5e-4 ...      (E457: no --head-run, no --b-run)
@@ -92,6 +93,13 @@ The card's own `kill` list (levels set from a seed-0 probe on the gate rows) is 
 The evaluation's `check_b` compares every tensor of B' that stays as built with a START state, named by args b_state_from / b_state_sha256: in this mode it is the run's own file <name>/start/model.pt (b_state = B' as it starts: the E271 pyramid (random: the seeded one), the seeded node head, the rest as built; `start_file`), written once, checked at a resume.
 Limits of this mode, to be read with its log: fit's loss-spike guard reads the TOTAL loss, the ramped head terms included, so a ramp can trip it (--guard-ratio is to be set and `rollbacks_at` of status.json read, as E456); a resume draws a new batch order (`resumed_at` flags it), the resume test (test_jlive_train) is state-exact only for the same batches; a gate row rides in the row that fit logs, so the gate row of a step that fit skips (a
 non-finite loss or gradient) is lost, the next one comes 1000 steps later; --curve-ramp and --token-ramp together are refused (two ramps on the curve loss multiply).
+
+E473 (road nodes beside the lane tokens; all off by default, the run is then the same bit for bit): --road-nodes 1 = the token head holds a road branch (`road_nodes.RoadNodes`: road nodes proposed from the DETACHED pyramid, three road
+self-attention layers, --road-joint 0 - 2 joint layers with the lane tokens, a link head and a type head); --road-cross blocked = the joint layers' pairs across the two sets are masked. One run from random weights only (--b-init random,
+no --ctx). Loss: + --road-nodes-weight x the road-node loss (`loss_road_nodes`) against the slot targets of the road-level GT (`LiveData(rnodes=True)`, the GT's signature pinned in the args); it reaches no weight of the lane side and a
+LabelOverflow step leaves it out with the head's terms. The road side (`LaneNet.rnode_params`: everything of the branch but the lane halves of the joint layers) is an AdamW group and a clip group of its own (CLIP). Logged: rn_<part> and
+rn_total, rn_link_f1 / rn_skip_f1, gn_road / clip_road, and per joint layer i the mean attention share that the lane queries give the road keys (rn_att_lane<i>) and the road queries the lane keys (rn_att_road<i>); 0 when blocked.
+Kill: the road loss does not fall (`road_verdict`, the rule of the context's road loss). model.pt holds the branch inside the head's state.
 """
 import argparse
 import collections
@@ -117,6 +125,7 @@ from lane_center.net.loss import curves as LCV
 from lane_center.net.loss import loss_jtoken as LJ
 from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.loss import loss_context as LRT
+from lane_center.net.loss import loss_road_nodes as LRN
 from lane_center.net.prep import map_store as MST
 from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qsnap as QS
@@ -130,6 +139,7 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append", "compile",
+          "road_nodes", "road_cross", "road_joint", "road_nodes_weight",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
@@ -137,6 +147,7 @@ RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
                        node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=0,
+                       road_nodes=0, road_cross="open", road_joint=2, road_nodes_weight=1.0,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
@@ -156,7 +167,7 @@ TOKENS_BY = 1000                                    # kill (E457): not one activ
 B_BLOW, B_BLOW_FROM = 1.5, 400                      # kill (E457): B''s node loss over the most recent WIN steps above B_BLOW x the lowest WIN-step mean of the windows that end at step B_BLOW_FROM or later
 SHARE_EVERY = 200           # s4: the update share every 200 steps (and at the last step)
 FRAMES_LOGGED = 5           # the frame tokens of the first 5 batches are logged (the pairing of the arms)
-R_BY, R_DROP, R_UP = 1500, 0.8, 1.5     # kill (D200, --road-weight > 0): the road loss over the WIN steps before step R_BY below R_DROP x its first-WIN mean (above R_UP x with --ctx-init: a pre-trained start must not blow up)
+R_BY, R_DROP, R_UP = 1500, 0.8, 1.5     # kill (D200, --road-weight > 0; E473, --road-nodes 1): the road loss over the WIN steps before step R_BY below R_DROP x its first-WIN mean (above R_UP x with --ctx-init: a pre-trained start must not blow up)
 GRAD_OUT, GRAD_INNER = 1, 50            # kill (D200): the step by which the zero-initialised output projections / every other new tensor (but the named gap) must hold a gradient
 
 
@@ -243,7 +254,14 @@ def parse_args(argv=None):
     ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
                     "the first step compiles for 1 - 2 minutes")
+    ap.add_argument("--road-nodes", type=int, choices=(0, 1), default=0, dest="road_nodes", help="E473: 1 = road nodes beside the lane tokens: the head holds a road branch (`road_nodes.RoadNodes`) trained on the road-level GT; needs --b-init random")
+    ap.add_argument("--road-cross", default="open", choices=("open", "blocked"), dest="road_cross", help="E473: the joint layers' pairs across the lane tokens and the road nodes ('blocked' = masked: each set attends within itself)")
+    ap.add_argument("--road-joint", type=int, choices=(0, 1, 2), default=2, dest="road_joint", help="E473: the joint layers: after lane layer 1 (1), also after lane layer 2 (2), none (0)")
+    ap.add_argument("--road-nodes-weight", type=float, default=1.0, dest="road_nodes_weight", help="E473: + this x the road-node loss (`loss_road_nodes`)")
     a = ap.parse_args(argv)
+    assert a.road_nodes or (a.road_cross, a.road_joint, a.road_nodes_weight) == ("open", 2, 1.0), "--road-cross, --road-joint and --road-nodes-weight need --road-nodes 1"
+    assert not a.road_nodes or (a.b_init == "random" and not a.ctx), "--road-nodes 1 needs --b-init random (the one run from random weights) and takes no --ctx"
+    assert a.road_nodes_weight > 0, f"--road-nodes-weight {a.road_nodes_weight}: > 0"
     assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
     assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
     assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
@@ -288,7 +306,7 @@ def _abs(p):
 
 
 def road_signature():
-    """the signature of the road-level GT store (`GtGenerator.road_signature`): what the road-token loss reads"""
+    """the signature of the road-level GT store (`GtGenerator.road_signature`): what the road-token loss and the road-node loss read"""
     import GtGenerator
     return GtGenerator.road_signature()
 
@@ -327,7 +345,7 @@ def resolve(a, runs):
                head_seed=a.head_seed if a.head_seed is not None else (h["seed"] if h.get("head_seed") is None else h["head_seed"]),
                b_run=b_run, head_sha256=None if a.head_init == "random" else BP.file_sha256(os.path.join(runs, a.head_run, "model.pt")), b_sha256=b_sha, b_state_sha256=s_sha,
                ctx_init_sha256=BP.file_sha256(os.path.join(runs, a.ctx_init, "model.pt")) if a.ctx_init else None,
-               road_signature=road_signature() if a.ctx == "road" else None,            # the road GT of the run, pinned: a GT change after the start is another experiment
+               road_signature=road_signature() if a.ctx == "road" or a.road_nodes else None,    # the road GT of the run, pinned: a GT change after the start is another experiment
                e271_sha256=None)
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
         out.pop("b_sha256")
@@ -357,15 +375,19 @@ class Joint(LN.LaneNet):
     def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None, ctx=None, chain=None):
         super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap, ctx=ctx, chain=chain)
         self.rec = dict(b=[], h=[], overflow=[], cov=[], nact=[])                             # a run with a token scale also records `bhit` (the share of kept tokens whose scale sits at a bound), from its first step
-        if ctx is not None and ctx.road is not None:
-            self.rec["r"] = []                                                  # D200: the road-token loss of every step done where it is in the loss, NaN on a skipped one
+        if self.road_loss():
+            self.rec["r"] = []                                                  # D200 / E473: the road loss of every step done where it is in the loss, NaN on a skipped one
+
+    def road_loss(self):
+        """has the network a road side of its own loss: D200's road tokens or E473's road nodes"""
+        return (self.ctx is not None and self.ctx.road is not None) or bool(self.rnode_params())
 
     def get_extra_state(self):
         return {k: list(v) for k, v in self.rec.items()}
 
     def set_extra_state(self, s):
         self.rec = {k: list(v) for k, v in s.items()}
-        if self.ctx is not None and self.ctx.road is not None:
+        if self.road_loss():
             self.rec.setdefault("r", [])                                        # a checkpoint of before the road loss has no r
 
 
@@ -471,8 +493,10 @@ def gate_row(joint, args, run):
 
 def param_groups(joint, a):
     """what `trainer.fit` optimises: one flat list (the head and B''s trained tensors, one lr: the champion's recipe), or the head's group and groups at a multiple of the schedule's lr (fit's per-group `lr_mult`): B''s node head with --node-lr-mult (E456),
-    the new modules of the sketch with --ctx (D200: `ctx_params`, their own group, lr x --ctx-lr-mult; the head's group then leaves them out), the pyramid with --train-pyr (E393; with a node multiple of 1 the head and the node head stay one group)"""
+    the new modules of the sketch with --ctx (D200: `ctx_params`, their own group, lr x --ctx-lr-mult; the head's group then leaves them out), the road side with --road-nodes (E473: `rnode_params`, their own group at the schedule's lr), the pyramid with --train-pyr (E393; with a node multiple of 1 the head and the node head stay one group)"""
     head = joint.head_params() if a.ctx else list(joint.head.parameters())
+    if a.road_nodes:                                                                            # E473: the road side leaves the head's group (the lane halves of the joint layers stay)
+        head = joint.head_params()
     nodes = joint.node_params()
     if a.node_lr_mult != 1.0:
         groups = [dict(params=head), dict(params=nodes, lr_mult=a.node_lr_mult)]
@@ -482,16 +506,18 @@ def param_groups(joint, a):
         return head + joint.trainable()
     if a.ctx:
         groups.append(dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult))
+    if a.road_nodes:
+        groups.append(dict(params=joint.rnode_params()))
     return groups + ([dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)] if a.train_pyr else [])
 
 
-def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False):
+def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, rnodes=False):
     """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens; b_run None, E457: B' is
     not that one, the loader's check of the cache's frames.json stays); maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); rcells (D200): each item with
-    the cell graph of its road-level GT (the road-token loss); splits (D188): where the GT's splits and merges lie (tables, lines and pixel targets); pixels (E457): each item with its pixel-stage targets"""
+    the cell graph of its road-level GT (the road-token loss); splits (D188): where the GT's splits and merges lie (tables, lines and pixel targets); pixels (E457): each item with its pixel-stage targets; rnodes (E473): each item with the slot targets of its road-level GT"""
     if b_run:
         LLD.check_run_sha(LP.cache_dir("train", seed, ident, K), b_run)
-    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels)[1]
+    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, rnodes=rnodes)[1]
 
 
 def link_assign(P, out, pos, items):
@@ -577,7 +603,7 @@ def verdict(rec, b_rise, relative=True, start=0):
 
 
 def road_verdict(rec, start_pretrained):
-    """D200: the road loss's kill rule on the record `rec["r"]` (only steps where it is in the loss; NaN on a skipped step): None or the reason. From scratch the mean over the WIN steps before
+    """D200 / E473: the road loss's kill rule on the record `rec["r"]` (only steps where it is in the loss; NaN on a skipped step): None or the reason. From scratch the mean over the WIN steps before
     step R_BY must lie below R_DROP x its mean over steps 1 - WIN; a start from phase R must only not rise above R_UP x it"""
     r = rec["r"]
     if len(r) < R_BY:
@@ -676,7 +702,8 @@ class StepHook:
         self.maps = [p for n, p in joint.head.named_parameters() if n.startswith(("amap_enc.", "amap_asg."))] if getattr(joint.head, "amap_detach", False) else []
         self.ctxs = joint.ctx_params()                                                          # D200: the sketch's new modules are a clip group of their own (none: no-op)
         self.joint, self.road_w = joint, road_w
-        apart = {id(p) for p in self.maps + self.ctxs}
+        self.rnodes = joint.rnode_params()                                                     # E473: the road side is a clip group of its own (none: no-op)
+        apart = {id(p) for p in self.maps + self.ctxs + self.rnodes}
         self.heads = [p for p in joint.head.parameters() if id(p) not in apart]
         self.own = {id(p) for p in self.heads}
         trained = {id(p) for p in self.nodes + self.pyrs}
@@ -698,6 +725,10 @@ class StepHook:
             self.run.log(f"step {cur['i']}: update share of the head's loss on B''s node head {sh['ushare']:.3f} (one step, preconditioned by AdamW's v_hat), gradient-norm share {sh['gshare']:.3f}")
         nh, nn_, np_ = (torch.nn.utils.clip_grad_norm_([p for p in ps if p.grad is not None], CLIP) for ps in (self.heads, self.nodes, self.pyrs))
         torch.nn.utils.clip_grad_norm_([p for p in self.maps if p.grad is not None], CLIP)       # D184: the map modules' own clip (none of them: no-op)
+        if self.rnodes:                                                                         # E473: the road side's own clip
+            nr = torch.nn.utils.clip_grad_norm_([p for p in self.rnodes if p.grad is not None], CLIP)
+            if cur.get("logged"):
+                info.update(gn_road=float(nr), clip_road=min(1.0, CLIP / (float(nr) + 1e-6)))
         if self.ctxs:                                                                           # D200: the new modules' gradient check, their own clip and their numbers on a logged step
             why = ctx_reach(self.joint, self.road_w, cur.get("i"))
             if why:
@@ -757,6 +788,10 @@ def make_loss(run, joint, args, hook):
     nll, nll_beta, anchor_w = bool(args.get("nll")), args.get("nll_beta", 0.5), args.get("anchor_weight") or 0.0         # the sigma chain's losses (off)
     if args.get("ctx"):
         joint.ctx.fuse.track = True                                                             # E463: the map fusion keeps the sizes of its last delta (`context.MapFuse.last`), read on logged steps
+    rn_w = args.get("road_nodes_weight") if args.get("road_nodes") else 0.0                    # E473: the road nodes' loss (0: no road nodes)
+    if rn_w:
+        for layer in joint.head.rnodes.joints:                                                  # they keep the attention shares of their last forward, read on logged steps
+            layer.track = True
     base = JKT.make_loss(run, none_weight=args["none_weight"], fork=fork)
     tn, live, w, steps = bool(args["train_nodes"]), bool(args["live_inputs"]), args["b_weight"], args["steps"]
     b_rise = tn and w > 0                                                                       # B''s node loss is in the loss: its rise is a kill (E393 n / e: logged only)
@@ -800,7 +835,7 @@ def make_loss(run, joint, args, hook):
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))
-            if road_w > 0:
+            if road_w > 0 or rn_w:
                 m.rec["r"].append(float("nan"))
             if fz is not None:
                 m.rec.setdefault("bhit", []).append(float("nan"))
@@ -861,6 +896,17 @@ def make_loss(run, joint, args, hook):
             if road_w > 0:
                 loss = loss + road_w * loss_r
                 m.rec["r"].append(float(loss_r))
+        if rn_w:                                                                                # E473: the road graph of the road nodes against the road-level GT (float32)
+            with torch.autocast(device_type=tk["pos"].device.type, enabled=False):
+                loss_rn, info_rn = LRN.road_node_loss(no["road_slots"], out, b["rnodes"])
+            if not math.isfinite(info_rn["total"]):
+                raise Kill(f"step {i}: the road-node loss is not finite ({info_rn['total']})")
+            loss = loss + rn_w * loss_rn
+            m.rec["r"].append(info_rn["total"])
+            info.update({"rn_" + k: v for k, v in info_rn.items()})
+            if i % LOG_EVERY == 0 or i == steps:                                                # 'engaged or not': what each side takes from the other
+                for j, layer in enumerate(m.head.rnodes.joints, 1):
+                    info.update({f"rn_att_{k}{j}": float(v) for k, v in layer.last.items()})
         if anchor_w > 0:                                                                        # the sigma chain: each kept token's lateral miss against its scale, the scale trained alone (the position is detached inside)
             wt = out["valid"].float() * (1.0 - out["types"].float().softmax(-1)[..., 0]).detach()
             with torch.autocast(device_type=out["logp"].device.type, enabled=False):
@@ -936,7 +982,7 @@ def make_loss(run, joint, args, hook):
         why = verdict(m.rec, b_rise, not one, token_ramp)
         if why:
             raise Kill(why)
-        why = road_verdict(m.rec, pre) if road_w > 0 else None                                  # D200
+        why = road_verdict(m.rec, pre) if road_w > 0 or rn_w else None                          # D200, E473
         if why:
             raise Kill(why)
         return loss, info
@@ -999,7 +1045,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.compile:
         compile_step(joint)
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
-                     **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"pixels": True} if a.pixel_weight else {}))
+                     **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"rnodes": True} if a.road_nodes else {}), **({"pixels": True} if a.pixel_weight else {}))
     run = T.Run(a.name, root=runs)
     params = param_groups(joint, a)                                                             # E393 / E456: the pyramid and B''s node head at their multiples of the schedule's lr, each its own AdamW group (trainer.fit's lr_mult)
     tn = bool(a.train_nodes)
@@ -1039,6 +1085,9 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
     if a.compile:
         run.log("compiled (--compile 1): the pyramid, the node head, the self-attention layers and the element-by-element chains of the losses; expandable GPU segments")
+    if a.road_nodes:
+        run.log(f"road nodes (E473): the head holds a road branch beside the lane tokens, {a.road_joint} joint layer(s), the pairs across the two sets {a.road_cross}; + {a.road_nodes_weight} x the road-node loss against the road-level GT "
+                f"(signature {args['road_signature']}); the road side ({n_par(joint.rnode_params())} parameters) is a group of its own (clip {CLIP}), the lane halves of the joint layers are the head's")
     if a.guard_ratio:
         run.log(f"fit's loss-spike guard rolls back at {a.guard_ratio} x the best 100-step mean of the total loss (fit's own: 1.2)")
     if a.assign_map:

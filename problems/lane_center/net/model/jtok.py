@@ -25,27 +25,42 @@ HALF = QT.HALF
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ pairs
+def _dot(u, v):
+    return (u * v).sum(-1)
+
+
+def _pairs(a, b):
+    """a = (pos, dirv, e) of the sources (B, N, ..), b = of the destinations (B, M, ..) -> (g (B, N, M, 13), the chord vectors, their lengths, the two headings
+    per pair): the features of `pair_geometry`"""
+    (pos_a, dirv_a, e_a), (pos_b, dirv_b, e_b) = a, b
+    ch = pos_b[:, None, :, :] - pos_a[:, :, None, :]
+    L = ch.norm(dim=-1)
+    ta = dirv_a[:, :, None, :].expand_as(ch)
+    tb = dirv_b[:, None, :, :].expand_as(ch)
+    na = torch.stack([-ta[..., 1], ta[..., 0]], -1)
+    nb = torch.stack([-tb[..., 1], tb[..., 0]], -1)
+    cross = lambda u, v: u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0]  # noqa: E731
+    cu = ch / L.clamp_min(1e-6)[..., None]
+    g = torch.stack([_dot(ta, tb), cross(ta, tb), L / 20.0, _dot(ch, ta) / 20.0, _dot(ch, na) / 20.0, _dot(ch, tb) / 20.0, _dot(ch, nb) / 20.0, _dot(cu, ta),
+                     cross(ta, cu), _dot(cu, tb), cross(tb, cu),
+                     e_a[:, :, None].expand_as(L), e_b[:, None, :].expand_as(L)], -1)
+    return g, ch, L, ta, tb
+
+
+def pair_between(a, b):
+    """the 13 features of `pair_geometry` between two sets of nodes, a = (pos, dirv, e) of N sources and b = of M destinations -> (B, N, M, 13) (no gate)"""
+    return _pairs(a, b)[0]
+
+
 def pair_geometry(pos, dirv, valid=None, e=None, min_chord=MIN_CHORD, max_chord=MAX_CHORD):
     """pos, dirv (B, N, 2) metres / unit headings, valid (B, N) bool (None = all), e (B, N) existence probability of the nodes (None = 1: GT nodes)
     -> g (B, N, N, 13), allowed (B, N, N) bool; [b, i, j] = the link i -> j. The 13 features (those of the E287 junction pair head): cos and sin of the turn,
     chord / 20, the chord in the frame of heading i and of heading j (along, across; / 20), cos and sin of the chord direction against each heading, e_i, e_j.
     allowed: both headings forward along the chord, cos(turn) >= cos(130 degrees), min_chord <= chord <= max_chord, both valid, i != j."""
     B, N = pos.shape[:2]
-    ch = pos[:, None, :, :] - pos[:, :, None, :]
-    L = ch.norm(dim=-1)
-    ta = dirv[:, :, None, :].expand_as(ch)
-    tb = dirv[:, None, :, :].expand_as(ch)
-    na = torch.stack([-ta[..., 1], ta[..., 0]], -1)
-    nb = torch.stack([-tb[..., 1], tb[..., 0]], -1)
-    dot = lambda u, v: (u * v).sum(-1)  # noqa: E731
-    cross = lambda u, v: u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0]  # noqa: E731
-    cu = ch / L.clamp_min(1e-6)[..., None]
-    cos_turn = dot(ta, tb)
     e = torch.ones_like(pos[..., 0]) if e is None else e
     valid = torch.ones_like(pos[..., 0], dtype=torch.bool) if valid is None else valid
-    g = torch.stack([cos_turn, cross(ta, tb), L / 20.0, dot(ch, ta) / 20.0, dot(ch, na) / 20.0, dot(ch, tb) / 20.0, dot(ch, nb) / 20.0, dot(cu, ta),
-                     cross(ta, cu), dot(cu, tb), cross(tb, cu),
-                     e[:, :, None].expand_as(L), e[:, None, :].expand_as(L)], -1)
+    g, ch, L, ta, tb = _pairs((pos, dirv, e), (pos, dirv, e))
     eye = torch.eye(N, dtype=torch.bool, device=pos.device)[None]
-    allowed = (cos_turn >= COS_TURN) & (L >= min_chord) & (L <= max_chord) & (dot(ch, ta) > 0) & (dot(ch, tb) > 0) & valid[:, :, None] & valid[:, None, :] & ~eye
+    allowed = (g[..., 0] >= COS_TURN) & (L >= min_chord) & (L <= max_chord) & (_dot(ch, ta) > 0) & (_dot(ch, tb) > 0) & valid[:, :, None] & valid[:, None, :] & ~eye
     return g, allowed

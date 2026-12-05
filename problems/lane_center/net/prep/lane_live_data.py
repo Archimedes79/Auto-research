@@ -12,6 +12,7 @@ The batch: the token inputs of the head (`head_inputs`: tok, pos, dirv, e, e_raw
 `lab` (the per-frame label dicts: counts) and `label_s` (seconds of the CPU loop). The pair gate only feeds the statistics `ypair_gate` / `n_reach`; it is computed by
 the caller (the preprocessing does not import the model). A frame with more target pairs than `lane_tokcache.PMAX` raises `LabelOverflow`.
 `LiveData(rcells=True)` (D200, the road-token loss): each item also carries the cell graph of its frame's road-level GT (`road_cells.cells_of_token`), `collate` adds `rcells`.
+`LiveData(rnodes=True)` (E473, the road-node loss): each item also carries the slot targets of its frame's road-level GT (`road_nodes.targets_of_token`), `collate` adds `rnodes` (`road_nodes.stack`).
 `LiveData(maps='train')` (D172, the stage-2 option --assign-map): each item also carries a random map of its lane GT and what the assignment labels need
 (`map_store.map_item`); `collate` adds maps (the head's map tensors), map_ids and amap (the labels' data).
 `LiveData(pixels=True)` (E457, the one-run trainer's --pixel-weight): each item also carries the pixel-stage targets of its lane GT (`lane_gt_data.pixel_item`: the targets `QData` makes for stage 0, dilate 2 m); `collate` adds `pixels`, the dict of
@@ -30,6 +31,7 @@ from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.prep import map_store as MST
 from lane_center.net.prep import qtargets as QT
 from lane_center.net.prep import road_cells as RC
+from lane_center.net.prep import road_nodes as RN
 
 NODE_KEYS = ("exists", "flags", "offset", "dirv", "sstart", "uout", "uin")                              # the maps `qgraph.node_loss` reads (B''s dense target)
 GRAPH_KEYS = tuple(k for k in LP.TOKEN_FIELDS if k != "valid")                                          # the token inputs of the head that carry the graph (valid is a constant)
@@ -71,7 +73,7 @@ class LiveData(torch.utils.data.Dataset):
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
-    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False):
+    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, rnodes=False):
         """rcells (D200): the road-level GT of the frame as a cell graph on the 4 m grid (`road_cells`); splits (D188): the GT's splits and merges at the map's joint
         ("joint") or at the parting point ("parting"): the tables, the centre lines and the pixel targets"""
         injected = td is not None
@@ -83,6 +85,7 @@ class LiveData(torch.utils.data.Dataset):
         assert not lines or tables, "lines (the GT centre lines of the curve loss) come with the GT tables"
         assert not pixels or tables, "pixels (the pixel-stage targets of the lane GT) come with the GT tables"
         self.td, self.split, self.seed, self.tables, self.maps, self.lines, self.rcells, self.pixels = td, split, int(seed), tables, maps, lines, bool(rcells), bool(pixels)
+        self.rnodes = bool(rnodes)
         self.rows, self.tokens = td.rows, td.tokens
         check_rows(split, self.rows)                                        # the TEST guard: VAL = data/splits.json['val'] exactly
         if cache_dir or not injected:
@@ -114,6 +117,8 @@ class LiveData(torch.utils.data.Dataset):
                 out["g05"], out["t05"] = QR.centre_points(h, box=50.0)      # the whole window (48 m, the pixel targets' box, would end lines early)
         if self.rcells:                                                     # D200: the road-level GT of the frame as a cell graph on the 4 m grid
             out["rcell"] = RC.cells_of_token(o["token"])
+        if self.rnodes:                                                     # E473: the road-level GT of the frame as slots (the road-node loss)
+            out["rnode"] = RN.targets_of_token(o["token"])
         return out
 
 
@@ -128,15 +133,17 @@ def collate(b):
         out["lines"] = [(o["g05"], o["t05"]) for o in b]
     if "rcell" in b[0]:                                                     # D200: the batched cell graphs (`road_cells.stack`)
         out["rcells"] = RC.stack([o["rcell"] for o in b])
+    if "rnode" in b[0]:                                                     # E473: the batched slot targets (`road_nodes.stack`)
+        out["rnodes"] = RN.stack([o["rnode"] for o in b])
     if "pix" in b[0]:                                                       # E457: the pixel targets, padded as `lane_gt_data.collate`
         from lane_center.net.prep import lane_gt_data as LD
         out["pixels"] = LD.collate_pixels([o["pix"] for o in b])
     return out
 
 
-def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False):
+def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, rnodes=False):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels)
+    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, rnodes=rnodes)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 

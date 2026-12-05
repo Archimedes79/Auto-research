@@ -37,6 +37,13 @@ head through a cross-attention (`stage2.ctx` "road", `road_weight`; `net/model/c
 Every new branch ends in a zero-initialised projection: the network starts as the champion. The arm `road` first trains the road tokens alone (`phase_r.steps`,
 `training/train/ctx_pretrain.py`, inside the step `stage2`). Tests: `net/tests/test_road_tokens.py`, `net/tests/test_road_cells.py`.
 
+**Road nodes beside the lane tokens (off in the base config; card E473).** In the one run from random weights (`stage2.b_init` "random") the token head can hold
+a road branch (`stage2.road_nodes`; `net/model/road_nodes.py`): 256 road nodes (slots of the 4 m grid: a cell and a travel sector) proposed from the detached
+pyramid, three self-attention layers of their own, a link head and a type head; `road_joint` joint attention layers (`jtoken.JointLayer`) let road nodes and lane
+tokens read each other (`road_cross` "open", or "blocked" = the pairs across the two sets masked); the road side reads the lane side detached. Targets
+`net/prep/road_nodes.py`, loss `net/loss/loss_road_nodes.py` (`road_nodes_weight`). The road graph of a run and what each joint layer is worth, by hand:
+`python -P -m lane_center.tools.diagnose.road_nodes_eval --run <run> [--block 1 2]`. Test: `net/tests/test_road_nodes.py`.
+
 ## Data and runs (not in git; where the machine file says)
 - `<data root>/lane_center/b123/`: the GaussianCaR features (`feats/{train,val}_{dec32,logit7}.npy`, tokens), the graph ground truth the
   headline numbers are scored against (`graph_gt_{train,val}.pkl`), poses (the scene of a frame). The features are made again by one

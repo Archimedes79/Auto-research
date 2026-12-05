@@ -27,7 +27,11 @@ with the logit of the pixel scale at the token, `SIGMA_INPUTS`) by one Linear to
 the start (zero weights, the bias is the logit), and a learned common-mode scale `bcommon`; no existing output changes.
 Settings of E469, off by default (the head is then the champion's, parameter for parameter): `tok_d` = the width of the node token; `append_levels` / `append_in`:
 the head also reads the batch key `ctxa` (the pyramid's coarse features at each token's position, `LaneNet.tokens`) through a LayerNorm and a zero-initialised
-projection added to the token embedding. Tests: net/tests/test_jtoken.py"""
+projection added to the token embedding.
+E473 (off by default, the head is then the same parameter for parameter): with `rnodes` (`road_nodes.RoadNodes`) a second token set, the road nodes (batch keys
+`road_nodes.NODE_KEYS`, from `LaneNet.tokens`), runs beside the lane tokens in layers of its own; after lane layers 1 and 2 a `JointLayer` lets the two sets read
+each other. The output gains the road graph (`rn_link`, `rn_cand`, `rn_types`); the lane outputs keep their form. Tests: net/tests/test_jtoken.py,
+net/tests/test_road_nodes.py"""
 import math
 
 import numpy as np
@@ -105,6 +109,56 @@ class SelfLayer(nn.Module):
         a = a.masked_fill(~valid[:, None, None, :], NEG).softmax(-1)
         x = x + self.o((a.to(v.dtype) @ v).transpose(1, 2).reshape(B, K, -1))
         return x + self.ffn(self.ln2(x))
+
+
+def _project(half, x):
+    """-> (q, k, v), each (B, heads, n, dh), of a `SelfLayer`'s projections on x (B, n, d)"""
+    B, n, _ = x.shape
+    return half.qkv(half.ln1(x)).view(B, n, 3, half.h, half.dh).permute(2, 0, 3, 1, 4).unbind(0)
+
+
+def _over_both(half, x, q, keys, values, g, logw, valid, blocked):
+    """`SelfLayer.forward` after its projections, for the queries of one set over the keys and values of two sets (keys, values, g, logw: one per key set);
+    valid (B, n_keys), blocked (n_keys,) bool or None = the keys that get no weight at all -> (x, the attention weights (B, heads, n, n_keys))"""
+    k, v = torch.cat(keys, 2), torch.cat(values, 2)
+    bias = torch.cat([half.bias(gi).float() for gi in g], 2).permute(0, 3, 1, 2)
+    a = (q @ k.transpose(-1, -2)).float() / math.sqrt(half.dh) + bias + torch.cat(logw, 1)[:, None, None, :]
+    a = a.masked_fill(~valid[:, None, None, :], NEG)
+    if blocked is not None:                                             # -inf, not NEG: a query whose own keys are all padding still gives the other set nothing
+        a = a.masked_fill(blocked[None, None, None, :], float("-inf"))
+    a = a.softmax(-1)
+    x = x + half.o((a.to(v.dtype) @ v).transpose(1, 2).reshape(x.shape))
+    return x + half.ffn(half.ln2(x)), a
+
+
+class JointLayer(nn.Module):
+    """E473: one attention step of TWO token sets, the lane tokens and the road nodes (`road_nodes.RoadNodes`), with weights of their own per set (`lane`,
+    `road`: each the tensors of a `SelfLayer`). The queries of a set attend over the keys and values of both sets, concatenated (lane first), with the querying
+    set's pair bias and the keys' weights; padded lane keys are masked. cross_open False: the pairs across the sets get no weight, each set attends within
+    itself. The road queries read the lane keys, values and key weights DETACHED (their geometry against the lane tokens the caller makes of detached
+    inputs): a loss behind the road features reaches nothing of the lane side. `last` (set when `track`): the mean attention share that the lane queries give
+    the road keys (`lane`, over the valid lane tokens) and that the road queries give the lane keys (`road`)"""
+
+    def __init__(self, d=D, heads=4, ffn=128, cross_open=True):
+        super().__init__()
+        self.lane, self.road = SelfLayer(d, heads, ffn), SelfLayer(d, heads, ffn)
+        self.cross_open = bool(cross_open)
+        self.track, self.last = False, None
+
+    def forward(self, x, y, g_x, g_y, logw_x, logw_y, valid_x):
+        """x (B, K, d) the lane features, y (B, R, d) the road features; g_x / g_y = the pair features of the lane / road queries against (the lane keys, the
+        road keys); logw_x (B, K), logw_y (B, R) the log key weights; valid_x (B, K) -> (x, y)"""
+        K = x.shape[1]
+        (qx, kx, vx), (qy, ky, vy) = _project(self.lane, x), _project(self.road, y)
+        valid = torch.cat([valid_x, torch.ones_like(logw_y, dtype=torch.bool)], 1)
+        road_key = torch.arange(valid.shape[1], device=valid.device) >= K
+        x, ax = _over_both(self.lane, x, qx, (kx, ky), (vx, vy), g_x, (logw_x, logw_y), valid, None if self.cross_open else road_key)
+        y, ay = _over_both(self.road, y, qy, (kx.detach(), ky), (vx.detach(), vy), g_y, (logw_x.detach(), logw_y), valid, None if self.cross_open else ~road_key)
+        if self.track:
+            with torch.no_grad():
+                n = (valid_x.sum() * ax.shape[1]).clamp_min(1)
+                self.last = dict(lane=(ax[..., K:].sum(-1) * valid_x[:, None]).sum() / n, road=ay[..., :K].sum(-1).mean())
+        return x, y
 
 
 def wiring_logp(z, zn, cand):
@@ -237,10 +291,11 @@ def refine_positions(pos, dirv, valid, logp, cand, pnone, cfg):
 class JTokenHead(nn.Module):
     """live_inputs: False = the INPUTS are cut from their graph (`_const`), True = kept (S4); road_fuse: the cross-attention onto the road tokens before layer 1
     (D200); sigma: 0 = no scale head, 1 = `sigma_head` on the last-layer feature, 2 = also on the pixel scale at the token (`SIGMA_INPUTS`). The two chains meet
-    only in the features: `rfuse` changes `x` before layer 1, `sigma_head` reads `xn` after layer 3 and adds an output; no input width is shared"""
+    only in the features: `rfuse` changes `x` before layer 1, `sigma_head` reads `xn` after layer 3 and adds an output; no input width is shared. rnodes: the
+    road branch (`road_nodes.RoadNodes`) or None"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False, road_fuse=False, sigma=0, tok_d=TOK, append_levels=(), append_in=0):
+                 amap_detach=False, road_fuse=False, sigma=0, tok_d=TOK, append_levels=(), append_in=0, rnodes=None):
         super().__init__()
         assert sigma in (0, 1, 2), sigma
         self.amap = bool(amap)
@@ -287,6 +342,8 @@ class JTokenHead(nn.Module):
             self.cnorm, self.cproj = nn.LayerNorm(append_in), nn.Linear(append_in, d)
             nn.init.zeros_(self.cproj.weight)
             nn.init.zeros_(self.cproj.bias)
+        # E473, last: the road branch, built by `lane_net.build_head` from a generator of its own; None = off: no module, no parameter
+        self.rnodes = rnodes
 
     def set_step(self, n):
         self.step.fill_(n)
@@ -356,7 +413,15 @@ class JTokenHead(nn.Module):
             x = x + self.rfuse(x, pos, dirv, rt.float())
         x = self.layers[0](x, g, lw(w_in), valid)
         types1, w1 = self.read_types(x)
-        for layer in self.layers[1:]:
+        road = None
+        if self.rnodes is not None:                                         # E473: road self-attention layer 1, in step with lane layer 1
+            rn = {k: batch[k] for k in self.rnodes.NODE_KEYS}
+            if not self.live_inputs:                                        # cached inputs are cut from their graph, as the others
+                rn = {k: _const(v) for k, v in rn.items()}
+            road = self.rnodes.start(rn, pos, dirv, w_in)
+        for i, layer in enumerate(self.layers[1:]):
+            if road is not None:                                            # E473: after lane layer i + 1: joint layer i + 1, then road layer i + 2
+                x = self.rnodes.after(i, road, x, g, lw(w1 if learned else w_in), valid)
             x = layer(x, g, lw(w1 if learned else w_in), valid)
         types3, w3 = self.read_types(x)
         wb = self.wbias(g).float().permute(0, 3, 1, 2)                              # bias^c(g_ij)
@@ -379,6 +444,8 @@ class JTokenHead(nn.Module):
             out["pos"] = refine_positions(pos, dirv, valid, logp, cand, pt[..., 0], self.refine)
         if self.sigma:                                                      # the sigma chain: a side branch, every output above is as without it
             out["btok"], out["bcommon"] = self.read_sigma(xn, pix)
+        if road is not None:                                                # E473: the road graph of the road nodes
+            out.update(self.rnodes.read(road))
         return out
 
 

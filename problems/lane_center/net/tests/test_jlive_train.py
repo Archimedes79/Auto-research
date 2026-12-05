@@ -188,7 +188,7 @@ MUTANTS = [
     ("the splits are not passed to the loader (D188)", "**({\"splits\": a.gt_splits} if a.gt_splits != \"joint\" else {}), ", ""),
     ("the refined table is not passed to the loader (D198)", "**({\"table\": a.gt_table} if a.gt_table else {}), ", ""),
     ("the E271 pyramid is not loaded (E457)", "n_e271, want = b.pyr.load_e271(p), len(", "n_e271, want = len(LN.load_checkpoint(p)[\"state\"]) - 2, len("),
-    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(B_ARGS)", "        b_args, b = dict(B_ARGS)"),
+    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(one_b)", "        b_args, b = dict(one_b)"),
     ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
     ("the start file holds a part of the start state (E457)", "torch.save(dict(b_state=start, b_args=b_args,", "torch.save(dict(b_state={k: v for k, v in start.items() if not k.startswith(\"pyr.\")}, b_args=b_args,"),
     ("a start file of another start state is accepted at a resume (E457)", "        assert list(held) == list(start) and all(", "        assert True or list(held) == list(start) and all("),
@@ -775,7 +775,9 @@ def runs(T, w, tmp):
               tok_sigma=lambda v: 1 - v, fuse=lambda v: 1 - v, fuse_window=lambda v: v + 1.0, fuse_thr=lambda v: v + 0.1, fuse_rounds=lambda v: v + 1, nll=lambda v: 1 - v, nll_beta=lambda v: v + 0.25,
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
-              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5)       # E457
+              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,       # E457
+              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8],                                    # E469
+              road_nodes=lambda v: 1 - v, road_cross=lambda v: "blocked", road_joint=lambda v: v - 1, road_nodes_weight=lambda v: v * 2)       # E473
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
@@ -1416,7 +1418,7 @@ def e456(T, w, tmp):
     hd, rf, cx, nd, py = [mk(), mk()], [mk()], [mk()], [mk()], [mk()]
     ids = lambda ps: [id(p) for p in ps]  # noqa: E731
     fj = lambda pyr: NS(head=NS(parameters=lambda: iter(hd + rf)), head_params=lambda: hd, ctx_params=lambda: cx + rf, node_params=lambda: nd, pyr_params=lambda: py, trainable=lambda: nd + (py if pyr else []))  # noqa: E731
-    pa = lambda pyr, ctx, nm=1.0: NS(train_pyr=pyr, ctx=ctx, node_lr_mult=nm, ctx_lr_mult=0.5, pyr_lr_mult=0.25)  # noqa: E731
+    pa = lambda pyr, ctx, nm=1.0: NS(train_pyr=pyr, ctx=ctx, node_lr_mult=nm, ctx_lr_mult=0.5, pyr_lr_mult=0.25, road_nodes=0)  # noqa: E731   (E473's groups: test_road_nodes)
     assert ids(T.param_groups(fj(0), pa(0, None))) == ids(hd + rf + nd), "no ctx, no pyramid: the champion's flat list"
     g = T.param_groups(fj(1), pa(1, None))
     assert [ids(x["params"]) for x in g] == [ids(hd + rf + nd), ids(py)] and [x.get("lr_mult") for x in g] == [None, 0.25], "the pyramid: its own group"
