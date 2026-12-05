@@ -11,7 +11,7 @@ self-attention layers of their own and, between them, through joint layers with 
 R = NODES = 256: the slots with the largest existence logit are the road nodes, in training too (no slot is chosen with the ground truth).
 slots = what the road loss reads: exist (B, 2500) logits, off (B, 2500, 2) m from the cell centre (within +-2.5), dirv (B, 2500, 2) unit, sel (B, R) the
 slots of the road nodes. nodes = what the head reads (NODE_KEYS): rn_tok (B, R, d), rn_pos (B, R, 2) m and rn_dirv (B, R, 2), both detached, rn_e (B, R) the
-existence logit (its sigmoid is the node's key weight).
+existence logit (its sigmoid is the node's key weight, read detached).
 Nothing of a loss behind the road features reaches a weight outside the road side: the proposal reads the pyramid detached, the road queries of a joint layer
 read the lane tokens detached. Every module here draws from a generator state of its own (seed + SEED_OFFSET) inside `fork_rng`: the random starts of the
 token head, the node head and the pyramid are those of a network without road nodes. Tests: net/tests/test_road_nodes.py"""
@@ -86,7 +86,9 @@ class RoadNodes(nn.Module):
     def start(self, nodes, pos, dirv, w):
         """nodes = the head's reading of NODE_KEYS; pos, dirv (B, K, 2), w (B, K) = the lane tokens' positions, headings and input existence -> the state of
         the road side after road layer 1"""
-        rpos, rdirv, wr = nodes["rn_pos"].float(), nodes["rn_dirv"].float(), nodes["rn_e"].float().sigmoid()
+        # the existence score weighs the node as a key and enters its pair features, DETACHED: only the slot loss moves it (it is the road graph's node score;
+        # in `open` the lane loss would else rewrite it through the attention)
+        rpos, rdirv, wr = nodes["rn_pos"].float(), nodes["rn_dirv"].float(), nodes["rn_e"].float().detach().sigmoid()
         g = JT.pair_geometry(rpos, rdirv, e=wr)[0]
         state = dict(g=g, logw=(wr + 1e-3).log(), valid=torch.ones_like(wr, dtype=torch.bool))
         if len(self.joints):

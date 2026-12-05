@@ -10,8 +10,8 @@ off        without road nodes no module and no output of theirs; with them the l
            of the network without, and with no joint layer the lane outputs are that network's bit for bit
 blocked    the lane outputs do not move when the road nodes are changed (open: they do), also in a frame without a valid lane token
 gradients  both arms: the road loss reaches every road-side tensor and no lane tensor, not the pyramid, not the node head; the lane loss reaches the lane halves
-           of the joint layers and, only when open, the road side
-trainer    a few steps of both arms through `jlive_train.train`: the groups, the logged numbers, the record of the kill rule, model.pt read back, a predict
+           of the joint layers and, only when open, the road side, never the slot head (the road nodes' scores)
+trainer   a few steps of both arms through `jlive_train.train`: the groups, the logged numbers, the record of the kill rule, model.pt read back, a predict
 graph      the road graph of the diagnostic on three nodes"""
 import json
 import math
@@ -357,6 +357,7 @@ def _t_gradients():
         assert any(_grads(pyr)) and any(_grads(nodes))
         got = sum(_grads(road))
         assert got == 0 if cross == "blocked" else got > 10, f"{cross}: the lane loss reaches {got} road-side tensors"
+        assert not any(_grads(rn.slot.parameters())), f"{cross}: the lane loss moves the road nodes' own scores (the existence logit must be read detached)"
     # the trainer's clip: the road side is a group of its own, so that a large road gradient never scales the head's step
     net.zero_grad(set_to_none=True)
     hook = JL.StepHook(TJ.NoRun(), net)
