@@ -3,7 +3,9 @@
 The card is the json block below: `research check <problem> E478` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**Start authority:** none yet. The owner ordered the card; no code is written and no run starts without the owner's word.
+**Start authority (D226 and this chat):** the owner, 2026-12-06, "Yes, E478 too" to "Should I also write E478's code and run it after E477?"; D226 records
+the owner's words of the same night in the lead chat. Covered: the default-off code, its review and tests, then the two runs after E477. The validity
+checks below hold.
 
 ```json card
 {
