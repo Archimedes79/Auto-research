@@ -155,3 +155,5 @@ E475,E475.champ_s0,champ,0,ok,graph.topo_F1,0.756877,control,,25a155566777,2026-
 E475,E475.champ_s1,champ,1,ok,graph.topo_F1,0.761072,control,,25a155566777,2026-12-05 02:22:29,2026-12-05 04:57:07,28e6878b464e / 5a92e34113f3,yes
 E475,E475.wide_s0,wide,0,ok,graph.topo_F1,0.771783,TIE,"gain +0.0097 lies inside the band 0.01 (interval [+0.0052, +0.0142])",25a155566777,2026-12-05 07:19:43,2026-12-05 12:13:32,28e6878b464e / 5a92e34113f3,yes
 E475,E475.wide_s1,wide,1,ok,graph.topo_F1,0.765504,TIE,"gain +0.0097 lies inside the band 0.01 (interval [+0.0052, +0.0142])",25a155566777,2026-12-05 07:19:43,2026-12-05 09:45:37,28e6878b464e / 5a92e34113f3,yes
+E476,E476.mapnodes_s0,mapnodes,0,ok,graph.topo_F1,0.755365,TIE,"gain -0.0047 lies inside the band 0.01 (interval [-0.0116, +0.0025])",0eb1749a23c6,2026-12-05 17:39:14,2026-12-06 01:15:07,28e6878b464e / 5a92e34113f3,yes
+E476,E476.mapnodes_s1,mapnodes,1,ok,graph.topo_F1,0.753258,TIE,"gain -0.0047 lies inside the band 0.01 (interval [-0.0116, +0.0025])",0eb1749a23c6,2026-12-05 17:39:14,2026-12-05 21:46:55,28e6878b464e / 5a92e34113f3,yes
