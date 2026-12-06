@@ -116,9 +116,11 @@ champion trained with `fork_loss` "all" is adopted before the start (E477), this
 setting too.
 
 ## Validity checks (before any verdict is used)
-- On the commit the runs will use, with the new option off: seed 0, the full schedule (`--steps 20000`) stopped after step 200, must repeat
-  `E467.rand_s0` bit for bit in the `stage2/log.jsonl` rows at steps 100 and 200 (times and memory left out) and in the frames of steps 1 - 5. If not,
-  the control has to be retrained and this card changes. E477 needs the same check; one run serves both when both options are off.
+- On the commit the runs will use, with the new option off (D227: this replaces the card's first check, a GPU run of 200 steps that had to repeat
+  `E467.rand_s0`'s log bit for bit, which cannot pass because this training does not repeat itself on the GPU, see E477's card): one training step on
+  the CPU (`temp/fork_all_2026-12-05/cpu_step.py`: batch of 8, `E467.rand_s0`'s trained weights, float32) must give bit for bit the same batch, loss,
+  logged numbers and gradients as the champion's training code 6ce655cf; and the frames of steps 1 - 5 equal `E467.rand_s0`'s. If not, the cause is
+  found before the start and this card changes. E477 needs the same check; one step serves both when both options are off and the code is the same.
 - A short run with 0.5, several hundred steps of the same schedule: finite pixel loss, valid tokens (first around step 50), peak reserved memory
   within `gpu_mb`.
 - `train.log` names the target width; the delivered model's args hold `centre_width` 0.5.
@@ -127,8 +129,9 @@ setting too.
 
 **State 2026-12-06:** the first check as written cannot pass: this training does not repeat itself bit for bit on the GPU (found with E477's check; the
 numbers are in E477's card). On the CPU, one training step with E478's code and the option off equals the champion's training code 6ce655cf bit for
-bit (batch, loss, 36 logged numbers, 175 gradients). Whether that step replaces the first check is the owner's call, asked with E477. The code is on
-branch `lane/e478` (096ec76c): `test_lane_train` passes, `test_jlive_train` and the full tests have not run, not merged.
+bit (batch, loss, 36 logged numbers, 175 gradients). The owner does not think the GPU rule makes sense (D227): the CPU step replaces the first check. The
+code is on branch `lane/e478` (rebased on main 8190c005): `test_lane_train` passes, `test_jlive_train` and the full tests are running or not run yet, not
+merged.
 
 ## Risks and limits
 - The peaks get lower between cell centres: a cell 0.5 - 0.71 m beside a line has the target 0.61 - 0.37 (today 0.88 - 0.78). The node head and the

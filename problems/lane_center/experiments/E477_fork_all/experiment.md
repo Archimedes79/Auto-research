@@ -92,9 +92,11 @@ D223 makes the loss the standard, so after the runs the owner is asked about ado
 
 ## Validity checks (before any verdict is used)
 - The control was trained from the branch `lane/e467-start`; the training code on `main` has changed since. Before the start, on the commit the runs will
-  use: the champion's settings with the option off, seed 0, the full schedule (`--steps 20000`) stopped after step 200, must repeat `E467.rand_s0` bit for
-  bit in the `stage2/log.jsonl` rows at steps 100 and 200 (times and memory left out) and in the frames of steps 1 - 5. If not, the control has to be
-  retrained and this card changes.
+  use (D227: this replaces the check of the card's first version, a GPU run of 200 steps that had to repeat `E467.rand_s0`'s log bit for bit, which cannot
+  pass because this training does not repeat itself on the GPU, see the checks run below): one training step on the CPU with the champion's settings and
+  the option off (`temp/fork_all_2026-12-05/cpu_step.py`: batch of 8, `E467.rand_s0`'s trained weights, float32) must give bit for bit the same batch,
+  loss, logged numbers and gradients as the champion's training code 6ce655cf; and the frames of steps 1 - 5 (the data order, which does repeat) equal
+  `E467.rand_s0`'s. If not, the cause is found before the start and this card changes.
 - A short run with the option on, several hundred steps of the same schedule (valid tokens first come around step 50): no label mismatch, peak reserved
   memory within `gpu_mb` 10000.
 - `E467.rand_s0` was resumed at step 2500 and drew a new batch order there: `forkall_s0` is not its batch-order twin. The seeds are not paired runs.
@@ -110,8 +112,9 @@ D223 makes the loss the standard, so after the runs the owner is asked about ado
   main 8b8801d5, E478's code and E473's branch f2fea208 gives bit for bit the same batch, loss, 36 logged numbers and 175 gradients
   (`cpu_step.py`). Not covered: bf16, the loop over steps (`trainer.py` is unchanged), later batches.
 - Option on: 600 steps, `wiring loss at forks: 'all'`, no error, peak reserved 9.46 GB: **passed**.
-- **Open:** D225 says a failed check changes this card and the owner is asked. Proposed: the CPU step replaces the first check above. Until the owner
-  answers, the runs do not start.
+- **Decided (D227):** the owner does not think the GPU rule makes sense; the CPU step replaces it (first check above, rewritten). Not covered by it: bf16,
+  the loop over steps, later batches; so the verdict reads both control seeds with the card's band, not one log. The CPU step is run again on the final
+  commit before the start.
 
 ## Risks and limits
 - The curve loss takes the expected cost over a source's successors (`net/loss/curves.py`), so it can push probability back to the branch that is cheaper
