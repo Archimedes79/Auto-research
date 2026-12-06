@@ -3,7 +3,8 @@
 The card is the json block below: `research check <problem> E477` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**Start authority:** none yet. D223 orders the card; the two runs start only on the owner's word.
+**Start authority (D225):** the owner, 2026-12-06, "E477 first" to "Which run may I start first once the GPU is free?": the two runs start once the
+validity checks below pass, after E473's runs. D223 orders the card.
 
 ```json card
 {
