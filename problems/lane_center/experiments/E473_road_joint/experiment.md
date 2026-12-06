@@ -187,4 +187,63 @@ layers more than the champion in both arms, so a lane change against the champio
 scenes.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-06 (`research judge lane_center E473 --write`, records commit cf7c0de7; snapshot cb616261e04f). Score `graph.topo_F1`, split VAL (873 frames,
+22 scenes: the judge warns that a scene bootstrap is narrow below about 30 scenes), 2 seeds, 2000 draws, band 0.010, control `champ` = E472.skipgap (0.7774 /
+0.7762). TEST not used. Code of the runs: `lane/road-joint` 899ee730 (tag lane_center/E473); run order open_s1, blocked_s1, open_s0, blocked_s0, one after
+another (9.7 GB reserved each, the card holds one at a time); **`blocked_s0` crashed once at step 8676 (CUDA "unknown error", async, loss healthy, nothing
+else on the GPU, cause unknown) and was resumed from its step-8500 checkpoint with `research resume --failed`**: its run is one trajectory only up to that
+point, and a GPU run does not repeat bit for bit anyway.
+
+**Lanes unchanged: yes (the owner's requirement).** **`blocked` TIE**: topo F1 0.7838 against 0.7768, +0.0070 [+0.0034, +0.0105] (seeds +0.0055 / +0.0085).
+**`open` TIE**: 0.7828, +0.0060 [+0.0004, +0.0115] (+0.0055 / +0.0066). No guard broken; the lower end of each interval is above -0.010 in both seeds. Open
+against blocked on the lane score: 0.0000 / -0.0019, mean -0.001 (predicted +0.003; the run cannot resolve that size).
+
+| metric (means of the seeds) | `champ` | `blocked` | `open` |
+|---|---|---|---|
+| topo F1 | 0.777 | 0.784 | 0.783 |
+| junction F1 | 0.456 | 0.472 | 0.450 |
+| F1@1.0 | 0.876 | 0.877 | 0.877 |
+| lanes found | 0.748 | 0.749 | 0.750 |
+| duplicates | 0.011 | 0.0084 | 0.0088 |
+| vertices per 100 m | 13.2 | 13.0 | 13.0 |
+| heading error (deg) | 8.05 | 7.85 | 7.93 |
+| parameters of the head (M) | 2.32 | 3.15 | 3.15 |
+| ms per frame, median, seed 0 / 1 (quiet flag) | 42 / 45 (not quiet) | 36 / 35 (quiet) | 36 / 37 (quiet) |
+
+The control's time was not read quietly: its 20 - 21 ms of E472's note stands as the quiet reading; the new network has 0.8 M parameters and the road branch
+more, so a head about 15 ms slower is likely, not measured against a quiet control. Training: 0.51 - 0.57 s a step (first 100 steps 0.76), 8.3 GB reserved
+(the earlier probe: 0.762 s, matches), about 3 h a run.
+
+**Road graph** (`tools/diagnose/road_nodes_eval.py`, VAL 873 frames, link variant `next+two`, thresholds `te` / `tl` taken on 100 TRAIN frames, none on the edge
+of the grid; the JSONs are in `road_nodes/`; a diagnostic, not a record):
+
+| run | F1 | path score | path right | path found | turns found (378) | nodes delivered / true per frame | off the road, median (m) |
+|---|---|---|---|---|---|---|---|
+| open_s0 | 0.934 | 0.822 | 0.744 | 0.918 | 0.785 | 109 / 98 | 0.36 |
+| open_s1 | 0.929 | 0.803 | 0.707 | 0.931 | 0.812 | 123 / 98 | 0.38 |
+| blocked_s0 | 0.932 | 0.807 | 0.716 | 0.924 | 0.785 | 122 / 98 | 0.37 |
+| blocked_s1 | 0.929 | 0.801 | 0.705 | 0.928 | 0.798 | 123 / 98 | 0.38 |
+
+The card's road condition (open - blocked in path score positive in both seeds, the mean larger than the larger gap between the two seeds of an arm, the mean
+turns found not lower): the differences are +0.015 / +0.002, mean +0.0085, the larger seed gap of an arm is 0.019 (open): **not met**; turns found 0.799 open
+against 0.792 blocked (not lower). The exchange does not show a gain for the road graph. Beside the reference (pixel layer with the spline tracer, F1 0.931,
+path 0.916, turns 0.759; another pyramid, one seed): F1 is reached, turns found are above it (0.785 - 0.812), the path score is not (0.80 - 0.82 against 0.916),
+so `open` does not reach it and no replacement of the road head follows. 17 - 19 % of the delivered nodes lie further than 1 m from the road (nodes beyond the
+true count: the road measures follow lines and do not see doubled ones).
+
+**Use of the exchange, measured by hand** (the same weights predicted on VAL with the pairs across the two sets blocked in both joint layers; scratch script, no
+record): `open_s0` topo F1 0.7829 -> 0.7310, `open_s1` 0.7828 -> 0.7433; junction F1 0.445 -> 0.341 / 0.456 -> 0.363; lanes found 0.752 -> 0.680 / 0.749 -> 0.691.
+The road graph with the pairs blocked: path score 0.822 -> 0.816 / 0.803 -> 0.816, turns found 0.785 -> 0.798 / 0.812 -> 0.777 (no consistent change). So the
+lanes of `open` **do read the road tokens** (a clear drop when they are cut), the road graph does not need the lane tokens; but `blocked`, trained without the
+exchange, scores the same as `open`: **the dependence is not a gain**.
+
+**What was learned.** (1) One network gives the lane graph at the champion's score (+0.006, a tie) and a road-level graph beside it with F1 0.93, turns found
+0.79 and a path score 0.81, at 3.15 M head parameters. (2) The cross-talk earns nothing: neither graph gains beyond the band, `open` is not above `blocked`.
+(3) By the card's rule (road condition not met and the lane score of `open` not above `blocked` by the band) the exchange is not used and the road tokens in
+the joint layers are dropped; the `blocked` form is the one that costs nothing in lanes and gives the same road graph, so a road graph as an additional output
+without exchange is possible. Whether to keep it is the owner's call; nothing is adopted, no champion changes.
+
+**Named gaps.** The two soft layers (`skip_suppress`, `close_gaps`), the close-node thinning `deliver_nms` and the map snap are rule steps in the delivered
+lane graph in all three arms (the E2E gap, D222). The road graph is read with the thresholds and the link variant chosen on TRAIN frames and drawn as straight
+lines between its nodes: rule steps too. Not tested (open from the card): the road kill rule, the loader's road targets, the recall of the true road slots.
+Seeds 0 and 1 only; 22 VAL scenes.
