@@ -50,7 +50,8 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                        tok_sigma=1, tok_sigma_pix=0, fuse=1, fuse_window=2.5, fuse_thr=0.4, fuse_rounds=2, nll=1, nll_beta=0.25,
                        anchor_weight=0.5),                                                                    # the sigma chain (PLAN_sigma_chain.md): all off in the base config
                   dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0),      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
-                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5)]}      # E457: one run from the E271 grid head
+                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5,        # E457: one run from the E271 grid head
+                       centre_width=0.75)]}                                                          # E478: needs the pixel loss
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)
@@ -183,6 +184,10 @@ def test_one_run():
     assert LT.stage_args(dict(chain_of(), stage2=older), "stage2") == LT.stage_args(chain_of(), "stage2"), "a base config of before E457 (without its keys) reads as off"
     off = parsed(chain_of(), "stage2")
     assert (off["b_init"], off["e271_from"], off["pixel_weight"], off["token_ramp"], off["pyr_shield"]) == (None, None, 0.0, 0, 0), off
+    # E478: stage2.centre_width, null in the base config (not passed), reaches the trainer when set; only with the pixel loss
+    assert "--centre-width" not in LT.stage_args(chain_of(), "stage2") and off["centre_width"] is None and BASE["stage2"]["centre_width"] is None
+    assert parsed(with_block(rnd, "stage2", centre_width=0.5), "stage2")["centre_width"] == 0.5
+    refused(lambda: parsed(with_block(rnd, "stage2", centre_width=0.5, pixel_weight=0.0), "stage2"), "only with --pixel-weight")
 
 
 def test_keys():

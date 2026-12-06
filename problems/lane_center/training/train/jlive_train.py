@@ -79,6 +79,7 @@ no stage 0, no token cache tensors, no stage 1. (E467, --b-init random: the same
 at the seeded init. B''s link, section, map-encoder and assignment heads stay as built and are NOT trained (the card drops them; model.pt carries them in `b_state`, which `LaneNet.from_checkpoint` needs complete). The head starts random: --head-init random is required, and --train-nodes 1,
 --train-pyr 1; no --head-run, --b-run, --b-state-from, --assign-map, --ctx. The frames are those of the stored cache of --ident (as E456): the live loader still checks that cache's frames.json, no B' sha is checked (there is no base B'). The losses are the stages' own functions (imported):
 --pixel-weight W: + W x `loss_qgraph.pixel_loss(P, ...)` (stage 0's pixel loss, pos l1) on the pyramid output of the step with the pixel targets of the frame (`LiveData(pixels=True)`: `batch['pixels']`), so the maps stay maps while the head's losses move the pyramid; 0 = off;
+(--centre-width S, E478: the pixel loss's centre map learns the soft target exp(-d^2 / 2 S^2) in place of `losses.SIGMA` = 1 m, in its cross-entropy, its Dice term and the weight of its direction term; the offset term, the coverage and precision terms and the other maps are as without it; off by default: absent from the run's args.)
 --token-ramp N: the weight of ALL the head's terms (its loss, the curve loss, the assignment loss) grows linearly from 0 to 1 over the first N steps (`curve_weight_at`, logged as `head_w`); B''s node loss and the pixel loss are at full weight from step 1; 0 = no ramp;
 --pyr-shield N: in the first N steps the head's branch (the tokens the head and the label step read) comes from a SECOND node-stage pass on the DETACHED pyramid output, while B''s node loss and the pixel loss read the attached one: the head's loss gives the pyramid exactly nothing,
 B''s own losses train it, the node head gets both; from step N + 1 on one pass (head and node loss on the same attached output); `shield` in the log is 1 while it holds; 0 = no shield. Optimiser: the head at --lr, B''s node head at --lr x --node-lr-mult, the pyramid at --lr x --pyr-lr-mult
@@ -129,13 +130,13 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
-          "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield")
+          "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
-                       b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0)
+                       b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
 K = 512                     # tokens per frame, as the cache
@@ -226,6 +227,7 @@ def parse_args(argv=None):
                     "(needs --head-init random --train-nodes 1 --train-pyr 1; no --head-run / --b-run / --b-state-from). E467: 'random' = the same one run, but the pyramid keeps its seeded init too: no stored network, no --e271-from")
     ap.add_argument("--e271-from", default=None, dest="e271_from", help="E457, with --b-init e271: the E271 grid head's model.pt (e.g. runs/e271_a_s0/model.pt) that the pyramid starts from")
     ap.add_argument("--pixel-weight", type=float, default=0.0, dest="pixel_weight", help="E457, with --b-init e271 or random: + this x stage 0's pixel loss (`loss_qgraph.pixel_loss`) on the pyramid output; 0 = off")
+    ap.add_argument("--centre-width", type=float, default=None, dest="centre_width", help="E478, with --pixel-weight: the sigma in m of the centre map's soft target in the pixel loss (its cross-entropy, Dice and direction weight); default: losses.SIGMA (1 m)")
     ap.add_argument("--token-ramp", type=int, default=0, dest="token_ramp", help="E457, with --b-init e271 or random: the weight of all the head's losses grows linearly from 0 to 1 over the first N steps (N <= --steps); 0 = no ramp")
     ap.add_argument("--pyr-shield", type=int, default=0, dest="pyr_shield", help="E457, with --b-init e271 or random: for the first N steps the head's loss gives the pyramid no gradient (its tokens come from a second node-stage pass on the detached pyramid output); 0 = no shield")
     a = ap.parse_args(argv)
@@ -260,6 +262,7 @@ def parse_args(argv=None):
     assert not (a.b_init and a.curve_ramp and a.token_ramp), f"--b-init {a.b_init}: --curve-ramp and --token-ramp are two ramps on the curve loss (they multiply): give one"
     assert a.pixel_weight >= 0 and 0 <= a.token_ramp <= a.steps and 0 <= a.pyr_shield <= a.steps, f"--pixel-weight {a.pixel_weight} --token-ramp {a.token_ramp} --pyr-shield {a.pyr_shield}: not negative, the steps not above --steps {a.steps}"
     assert not (a.b_init and a.tok_sigma), "--tok-sigma 1 with --b-init e271 was never built together (that B' has no pixel scale, the ramps and the token anchor were never joined)"
+    assert a.centre_width is None or (a.centre_width > 0 and a.pixel_weight > 0), f"--centre-width {a.centre_width}: above 0, and only with --pixel-weight (it is the pixel loss's target)"
     return a
 
 
@@ -310,6 +313,8 @@ def resolve(a, runs):
                ctx_init_sha256=BP.file_sha256(os.path.join(runs, a.ctx_init, "model.pt")) if a.ctx_init else None,
                road_signature=road_signature() if a.ctx == "road" else None,            # the road GT of the run, pinned: a GT change after the start is another experiment
                e271_sha256=None)
+    if a.centre_width is None:                                                                  # E478: a run without it keeps the args of before the option
+        out.pop("centre_width")
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
         out.pop("b_sha256")
         sp = start_path(runs, a.name)
@@ -742,6 +747,7 @@ def make_loss(run, joint, args, hook):
     b_rise = tn and w > 0                                                                       # B''s node loss is in the loss: its rise is a kill (E393 n / e: logged only)
     nodes, pyrs = joint.node_params(), joint.pyr_params()
     one, pixel_w, token_ramp, shield_n = bool(args.get("b_init")), args.get("pixel_weight") or 0.0, args.get("token_ramp") or 0, args.get("pyr_shield") or 0       # E457 (module docstring): all off = the stage-2 step as before
+    centre_w = args.get("centre_width")                                                          # E478: None = the pixel loss of before
     win, st = collections.deque(maxlen=LOG_EVERY), dict(last=None, checked=False, tokens=not one)    # win: the label numbers of the last 100 steps of the process; tokens: the head's loss has had a valid token (E457: not before)
 
     def b_terms(no_b, Pyr, b):
@@ -751,7 +757,7 @@ def make_loss(run, joint, args, hook):
         assert loss_b.dtype == torch.float32, f"B''s node loss in {loss_b.dtype}, not float32"
         if pixel_w > 0:
             with torch.autocast(device_type=Pyr["centre1"].device.type, enabled=False):
-                return loss_b, info_b, LQG.pixel_loss(Pyr, b["pixels"])
+                return loss_b, info_b, LQG.pixel_loss(Pyr, b["pixels"], centre_width=centre_w)
         return loss_b, info_b, None
 
     def loss_fn(m, b):
@@ -982,6 +988,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.b_init:
         run.log(("E457 one run from the E271 grid head" if a.b_init == "e271" else "E467 one run from a random init") + f": the pyramid, B''s node head and the head train together; + {a.pixel_weight} x the pixel loss; the head's terms ramped over the first {a.token_ramp} steps, the pyramid shielded from the head's loss for the first "
                 f"{a.pyr_shield} steps; the node gate on {GATE_N} VAL frames every {GATE_EVERY} steps; the relative kill rules are off (the card's own kill list)")
+    if a.centre_width is not None:
+        run.log(f"the pixel loss's centre-line target at sigma {a.centre_width} m (E478; without --centre-width: 1 m)")
     if a.token_nms or a.deliver_nms or a.output_snap:
         run.log(f"steps on top: token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}")
     if a.deliver_layers:

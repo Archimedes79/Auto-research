@@ -184,7 +184,11 @@ MUTANTS = [
     ("a random head with --ctx road is accepted (E456 with D200)", "    assert a.head_init == \"stage1\" or a.ctx in (None, \"attn\"),", "    assert True,"),
     ("the ctx modules are no group of their own (E456 with D200)", "        groups.append(dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult))\n", "        pass\n"),
     ("the head's group keeps the ctx tensors (E456 with D200)", "    head = joint.head_params() if a.ctx else list(joint.head.parameters())\n", "    head = list(joint.head.parameters())\n"),
-    ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\")\n", "          )\n"),
+    ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\", \"centre_width\")\n", "          \"centre_width\")\n"),
+    ("the recipe lacks centre_width (E478)", "\"pyr_shield\", \"centre_width\")\n", "\"pyr_shield\")\n"),
+    ("--centre-width does not reach the pixel loss (E478)", "centre_w = args.get(\"centre_width\")", "centre_w = None"),
+    ("--centre-width without --pixel-weight is accepted (E478)", "    assert a.centre_width is None or (", "    assert True or ("),
+    ("an unset --centre-width stays a key of the args (E478)", "        out.pop(\"centre_width\")\n", "        pass\n"),
     ("--pixel-weight / --token-ramp / --pyr-shield without --b-init are accepted (E457)", "    assert a.b_init or not (a.pixel_weight or a.token_ramp or a.pyr_shield),", "    assert True,"),
     ("--b-init with a head of stage 1 is accepted (E457)", "    assert not a.b_init or (a.head_init == \"random\" and", "    assert not a.b_init or (True and"),
     ("--tok-sigma 1 with --b-init is accepted (merge)", "    assert not (a.b_init and a.tok_sigma),", "    assert True,"),
@@ -197,7 +201,7 @@ MUTANTS = [
     ("a start file of another start state is accepted at a resume (E457)", "        assert list(held) == list(start) and all(", "        assert True or list(held) == list(start) and all("),
     ("the pixel batch is not asked of the loader (E457)", "**({\"pixels\": True} if a.pixel_weight else {}))", ")"),
     ("the pixel loss does not reach the loss (E457)", "            loss = loss + pixel_w * loss_px\n", "            pass\n"),
-    ("the pixel loss reads the detached pyramid (E457)", "LQG.pixel_loss(Pyr, b[\"pixels\"])", "LQG.pixel_loss({k: v.detach() for k, v in Pyr.items()}, b[\"pixels\"])"),
+    ("the pixel loss reads the detached pyramid (E457)", "LQG.pixel_loss(Pyr, b[\"pixels\"], centre_width=centre_w)", "LQG.pixel_loss({k: v.detach() for k, v in Pyr.items()}, b[\"pixels\"], centre_width=centre_w)"),
     ("the head's loss is not ramped (E457)", "        loss = hw * loss_h + w * loss_b if b_rise else hw * loss_h ", "        loss = loss_h + w * loss_b if b_rise else loss_h "),
     ("the head's curve loss is not ramped (E457)", "            loss = loss + hw * cw * loss_c\n", "            loss = loss + cw * loss_c\n"),
     ("the ramp is not read (E457)", "hw, shielded = curve_weight_at(i, 1.0, token_ramp),", "hw, shielded = curve_weight_at(i, 1.0, 0),"),
@@ -778,10 +782,11 @@ def runs(T, w, tmp):
               tok_sigma=lambda v: 1 - v, fuse=lambda v: 1 - v, fuse_window=lambda v: v + 1.0, fuse_thr=lambda v: v + 0.1, fuse_rounds=lambda v: v + 1, nll=lambda v: 1 - v, nll_beta=lambda v: v + 0.25,
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
-              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5)       # E457
+              b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
+              centre_width=lambda v: 0.5)                                                                                                                                              # E478
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
-        refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg[k])}), folder), "of another run")
+        refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg.get(k))}), folder), "of another run")      # (get: an unset centre_width is no key of the args)
     # a stored config of before E393's four keys resumes as their defaults; one that names removed options at their off values too (every run of before 2026-11-28); at another value it is refused by name and tag
     old = {k: v for k, v in cfg.items() if k not in T.RECIPE_DEFAULTS}
     os.makedirs(os.path.join(tmp, "oldcfg"))
@@ -1568,6 +1573,11 @@ def e457_start(T, w, tmp, e271, gh):
     assert (a1.b_init, a1.pixel_weight, a1.token_ramp, a1.pyr_shield) == ("e271", 1.0, 2, 2), "a ramp and a shield as long as the run are accepted"
     off = T.parse_args(cli(w, "x", 1))
     assert (off.b_init, off.e271_from, off.pixel_weight, off.token_ramp, off.pyr_shield) == (None, None, 0.0, 0, 0), "off by default"
+    # E478: --centre-width needs the pixel loss and a width above 0; unset, it is no key of the run's args
+    refuses(lambda: T.parse_args(plain + ["--centre-width", "0.5"]), "only with --pixel-weight")
+    refuses(lambda: T.parse_args(one(["--pixel-weight", "1", "--centre-width", "0"])), "above 0")
+    assert off.centre_width is None and "centre_width" not in T.resolve(T.parse_args(one(["--pixel-weight", "1"])), tmp), "unset: the args of before the option"
+    assert T.resolve(T.parse_args(one(["--pixel-weight", "1", "--centre-width", "0.5"])), tmp)["centre_width"] == 0.5
     # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
     p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
     got = LD.collate_pixels([p1, p2])
@@ -1641,6 +1651,34 @@ def e457_loss(T, w, tmp, e271):
             assert loss.requires_grad and abs(float(loss) - float(want)) <= 1e-6 * abs(float(want)), f"ramp {ramp} step {step}: the loss {float(loss)} is not {hw} x the head's loss {float(lh)} + B''s node loss {float(lb)} + 0.5 x the pixel loss {float(lpx)} + {hw} x the curve loss {float(lc)}"
             assert (info["head_w"] == hw if ramp else "head_w" not in info) and "shield" not in info and "px_centre" in info, (ramp, step, sorted(info))
             assert abs(info["px"] - float(lpx)) <= 1e-5 * float(lpx) and abs(info["head"] - float(lh)) <= 1e-5 * float(lh) and abs(info["b_loss"] - float(lb)) <= 1e-5 * float(lb), (info["px"], float(lpx), info["head"], float(lh))
+    # E478: --centre-width is the sigma of the centre map's soft target in the step's pixel loss; without it the loss is the one of 1 m
+    joint, lf, hook, run, args = direct_one(T, tmp, one("c", 50, ["--pixel-weight", "0.5", "--centre-width", "0.5"]))
+    Pr = copy.deepcopy(joint).pyramid(cb["x"])
+    wide, narrow = float(LQG.pixel_loss(Pr, cb["pixels"])[0]), float(LQG.pixel_loss(Pr, cb["pixels"], centre_width=0.5)[0])
+    assert float(LQG.pixel_loss(Pr, cb["pixels"], centre_width=1.0)[0]) == wide and abs(narrow - wide) > 1e-3 * wide, (wide, narrow, "1 m is the default, 0.5 m is another loss")
+    info = lf(joint, cb)[1]
+    assert abs(info["px"] - narrow) <= 1e-5 * narrow, f"--centre-width 0.5: the step's pixel loss {info['px']} is not the one at 0.5 m {narrow} (at 1 m: {wide})"
+    # a known answer that does not go through pixel_loss: the width is the sigma of the centre map's soft target (BCE, soft Dice, direction weight) and of nothing else
+    import torch.nn.functional as F
+    from lane_center.net.prep import targets as TG
+    P, px = {k: v.detach() for k, v in Pr.items()}, cb["pixels"]
+    d = TG.cell_targets(px["g05"].float(), px["t05"].float(), n=P["centre1"].shape[-1])[0]
+    want_p = float(F.binary_cross_entropy_with_logits(P["centre1"][:, 0].float(), torch.exp(-d * d / (2 * 0.5 ** 2))))
+    seen, real = [], LQG.GL.grid_loss
+
+    def spy(*a, **k):
+        res = real(*a, **k)
+        seen.append((k, res[1]))
+        return res
+    LQG.GL.grid_loss = spy
+    try:
+        LQG.pixel_loss(P, px, centre_width=0.5)
+        LQG.pixel_loss(P, px)
+    finally:
+        LQG.GL.grid_loss = real
+    (k05, i05), (k1, i1) = seen
+    assert k05.get("sigma") == 0.5 and "sigma" not in k1 and abs(i05["p"] - want_p) <= 1e-5 * want_p, (k05, k1, i05["p"], want_p, "the width is not the sigma of the soft target")
+    assert all(i05[x] != i1[x] for x in ("p", "dice", "dir")) and all(i05[x] == i1[x] for x in ("off", "cov", "prec", "bud")), (i05, i1)
     # the shield, with B''s node loss and the pixel loss at weight 0 (as test_e2e_reach): the head's terms (its loss and the curve loss) give the pyramid exactly nothing for the first N steps and something after, the node head gets them in both
     sh = 3
     joint, lf, hook, run, args = direct_one(T, tmp, one("s", 50, ["--b-weight", "0", "--pyr-shield", str(sh)]))
@@ -1855,12 +1893,14 @@ def e457_run(T, w, tmp, e271):
         T.gate_row(jg, argsg, rung)
         assert seen[-1]["ref"] == QGt.NO_REF, seen[-1]["ref"]
         with Built(T, [cb]):
-            T.train(T.parse_args(random_cli(e271, "e467_rnd", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0"])), runs=tmp, ckpt_every=2)
+            T.train(T.parse_args(random_cli(e271, "e467_rnd", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--centre-width", "0.5"])), runs=tmp, ckpt_every=2)
         mr = torch.load(os.path.join(tmp, "e467_rnd", "model.pt"), weights_only=False)
         assert mr["args"]["b_init"] == "random" and mr["args"]["e271_sha256"] is None and math.isfinite(rd("e467_rnd")[-1]["total"]), mr["args"]["b_init"]
         evaluator_accepts(mr)
         tr = open(os.path.join(tmp, "e467_rnd", "train.log"), encoding="utf-8").read()
         assert "no stored network" in tr and "E467 one run from a random init" in tr and "from the E271" not in tr, tr[:2000]
+        # E478 through `train`: the line in the log, the width in the exported args; a run without the option holds no such key
+        assert "centre-line target at sigma 0.5 m" in tr and mr["args"]["centre_width"] == 0.5 and "centre_width" not in torch.load(os.path.join(tmp, "e457_one", "model.pt"), weights_only=False)["args"], mr["args"].get("centre_width")
         # the recipe: the same resumes, each option of E457 changed is another run; a start file that holds another start state is refused
         cfg = json.load(open(os.path.join(tmp, "e457_one", "config.json")))["args"]
         T.check_start(cfg, os.path.join(tmp, "e457_one"))

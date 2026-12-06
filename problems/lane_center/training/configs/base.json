@@ -179,6 +179,7 @@
   "b_init": "random",
   "e271_from": null,
   "pixel_weight": 1.0,
+  "centre_width": null,
   "token_ramp": 0,
   "pyr_shield": 0,
   "assign_level": null,

@@ -30,17 +30,20 @@ def dice(logit, y, eps=1.0):
     return (1 - (2 * inter + eps) / (p.sum((-2, -1)) + y.sum((-2, -1)) + eps)).mean()
 
 
-def pixel_loss(P, batch, pos="l1", pix_nll=0.0, beta=0.5):
+def pixel_loss(P, batch, pos="l1", pix_nll=0.0, beta=0.5, centre_width=None):
     """the pyramid's maps against the pixel targets; pix_nll > 0 (E293, `pix_sigma`): the Laplace NLL of the centre map's lateral residual against the pixel
     scale `qfuse.scale(P['logb1'])` joins the centre loss with that weight (`losses.grid_loss`); `centre` is then the centre loss without it, the NLL, the mean
-    scale and the mean r / b are logged as `pix_nll`, `pix_b`, `pix_z`"""
+    scale and the mean r / b are logged as `pix_nll`, `pix_b`, `pix_z`. centre_width (E478): the centre map's soft target is exp(-d^2 / 2 centre_width^2)
+    (`grid_loss` sigma) instead of `losses.SIGMA`; the offset, coverage and precision terms keep their own scales (with pix_nll > 0 the NLL's pixel weight would
+    follow the soft target too)"""
     dev = P["centre1"].device
     info = {}
     scale = {}
     if pix_nll > 0:
         assert "logb1" in P, "pix_nll > 0 needs the pyramid's pixel scale logb1 (QGraph(pix_sigma=True))"
         scale = dict(b1=QF.scale(P["logb1"][:, 0].float()), beta=beta, w=dict(GL.W, nll=pix_nll))
-    l1, i1 = GL.grid_loss(P["centre1"][:, :6], dict(g05=batch["g05"].to(dev), t05=batch["t05"].to(dev), m05=batch["m05"].to(dev)), pos=pos, **scale)
+    width = {} if centre_width is None else dict(sigma=centre_width)      # E478: the sigma of the centre map's soft target; None: `losses.SIGMA`
+    l1, i1 = GL.grid_loss(P["centre1"][:, :6], dict(g05=batch["g05"].to(dev), t05=batch["t05"].to(dev), m05=batch["m05"].to(dev)), pos=pos, **scale, **width)
     info["centre"] = float(l1)
     if scale:
         info.update(centre=float(l1) - pix_nll * i1["nll"], pix_nll=i1["nll"], pix_b=i1["b1_mean"], pix_z=i1["z1"])
