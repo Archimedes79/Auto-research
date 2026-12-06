@@ -101,6 +101,18 @@ D223 makes the loss the standard, so after the runs the owner is asked about ado
 - `train.log` says `wiring loss at forks: 'all'` and `no stored network`; the delivered model's args hold `fork_loss` all and the champion's two layer
   settings. A resumed run (`resumed_at`), roll-backs and kills are reported.
 
+**Checks run on 2026-12-06** (before the start; scratch `temp/fork_all_2026-12-05/`, no record):
+- Parity as written above: **failed**. Main 8b8801d5 with the option off against `E467.rand_s0`: 41 of 53 numbers differ at step 100 and 48 of 55 at
+  step 200; the frames of steps 1 - 5 are equal. The champion's own training code 6ce655cf, run twice back to back, differs from itself in 42 of 53
+  numbers at step 100 (up to 6 %) and from `E467.rand_s0` by up to 9 %. This training does not repeat itself bit for bit on the GPU, so the check as
+  written cannot pass on any code, and a retrained control would not change that.
+- The same question on the CPU, which does repeat: one training step (batch of 8, `E467.rand_s0`'s trained weights, float32) of 6ce655cf (twice),
+  main 8b8801d5, E478's code and E473's branch f2fea208 gives bit for bit the same batch, loss, 36 logged numbers and 175 gradients
+  (`cpu_step.py`). Not covered: bf16, the loop over steps (`trainer.py` is unchanged), later batches.
+- Option on: 600 steps, `wiring loss at forks: 'all'`, no error, peak reserved 9.46 GB: **passed**.
+- **Open:** D225 says a failed check changes this card and the owner is asked. Proposed: the CPU step replaces the first check above. Until the owner
+  answers, the runs do not start.
+
 ## Risks and limits
 - The curve loss takes the expected cost over a source's successors (`net/loss/curves.py`), so it can push probability back to the branch that is cheaper
   to fit. E437 ran without it.

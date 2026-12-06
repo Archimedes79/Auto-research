@@ -125,6 +125,11 @@ setting too.
 - The map script must give the control's columns above again before it reads a treatment run.
 - A resumed run, roll-backs and kills are reported. `E467.rand_s0` was resumed at step 2500: the seeds are not paired runs.
 
+**State 2026-12-06:** the first check as written cannot pass: this training does not repeat itself bit for bit on the GPU (found with E477's check; the
+numbers are in E477's card). On the CPU, one training step with E478's code and the option off equals the champion's training code 6ce655cf bit for
+bit (batch, loss, 36 logged numbers, 175 gradients). Whether that step replaces the first check is the owner's call, asked with E477. The code is on
+branch `lane/e478` (096ec76c): `test_lane_train` passes, `test_jlive_train` and the full tests have not run, not merged.
+
 ## Risks and limits
 - The peaks get lower between cell centres: a cell 0.5 - 0.71 m beside a line has the target 0.61 - 0.37 (today 0.88 - 0.78). The node head and the
   output snap read this probability; the snap's constants were set on today's maps (the decode thresholds read no map). A TIE or a drop covers these
