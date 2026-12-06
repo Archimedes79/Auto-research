@@ -155,7 +155,7 @@ MUTANTS = [
     ("the delivered step trains", "nms=args.get(\"token_nms\"), out_snap", "nms=args.get(\"token_nms\") or args.get(\"deliver_nms\"), out_snap"),
     ("both close-token options are accepted", "    assert not (a.token_nms and a.deliver_nms),", "    assert True,"),
     ("the delivered layers are lost in the model (D222)", "kept = dict(kept, **layers)", "kept = kept"),
-    ("the delivered layers train (D222)", "head = LN.build_head(args)", "head = LN.build_head(dict(args, **(args.get(\"deliver_layers\") or {})))"),
+    ("the delivered layers train (D222)", "head = LN.build_head(args, B_ARGS[\"width\"])", "head = LN.build_head(dict(args, **(args.get(\"deliver_layers\") or {})), B_ARGS[\"width\"])"),
     ("the delivered layers' option reaches nothing (D222)", "deliver_layers=JK.DELIVER_LAYERS[a.deliver_layers] if a.deliver_layers else None", "deliver_layers=None"),
     ("the pyramid's lr multiplier is not passed (E393)", "dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)", "dict(params=joint.pyr_params())"),
     ("the pyramid-gradient check is skipped (E393)", "                if not (math.isfinite(n_p) and n_p > 0):\n", "                if False:\n"),
