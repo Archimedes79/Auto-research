@@ -93,11 +93,13 @@ on the stored GT, another snapshot and evaluator hash).
   areas), or from the outline's pixel targets and centre lines. No run tells these apart.
 
 **What follows (the owner's to decide)**
-- The champion stays E467 `rand`. With the map's node placement too, training on the outline labels does not beat it: equal topology F1 and own-lane fork
-  completeness, more false forks, lower own-lane precision. The outline GT is still not recommended as the lane training default (as E475).
+- E476 changes nothing about the champion. While it ran, D222 made E472 `skipgap` (soft output layers on E467's recipe) the champion (main 34e6a2c0);
+  `rand` here is its predecessor, without those layers, and no network of this card was read with them.
+- With the map's node placement too, training on the outline labels does not beat `rand`: equal topology F1 and own-lane fork completeness, more false
+  forks, lower own-lane precision. The outline GT is still not recommended as the lane training default (as E475).
 
 **Run notes**
-- Decode: the champion's thresholds as when E476 started, without D222's soft output layers (merged into main afterwards); the same for all arms.
+- Decode: the champion's thresholds as when E476 started, without D222's soft output layers (adopted afterwards); the same for all arms.
 - `mapnodes_s0` was stopped at step 1 (the GPU was given to another chat's tests) and resumed; at step 7910 it failed (OSError ENOMEM on a read from the
   Windows drive in a data-loader worker; the kernel logged an order-4 page allocation failure while another test with four processes ran) and was resumed
   from step 7500. `resumed_at` is [1, 7500]: it does not share `champ_s0`'s batch order. `mapnodes_s1` ran through. The two seeds read alike.
