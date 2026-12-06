@@ -1,6 +1,7 @@
 {
- "champion": "E467.rand",
+ "champion": "E472.skipgap",
  "comparison": [
+  "E467.rand",
   "E441.curves",
   "E435.champ",
   "E396.champ",
@@ -42,6 +43,12 @@
    "role": "champion",
    "decision": "D219",
    "date": "2026-12-04 22:25"
+  },
+  {
+   "name": "E472.skipgap",
+   "role": "champion",
+   "decision": "D222",
+   "date": "2026-12-06 01:37"
   }
  ]
 }

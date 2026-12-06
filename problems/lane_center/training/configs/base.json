@@ -169,7 +169,7 @@
   "token_nms": null,
   "output_snap": "map",
   "deliver_nms": "dir14",
-  "deliver_layers": null,
+  "deliver_layers": "skipgap",
   "fork_loss": null,
   "node_pos": "none",
   "assign_map": null,
