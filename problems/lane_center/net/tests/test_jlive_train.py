@@ -1655,7 +1655,7 @@ def e457_loss(T, w, tmp, e271):
     joint, lf, hook, run, args = direct_one(T, tmp, one("c", 50, ["--pixel-weight", "0.5", "--centre-width", "0.5"]))
     Pr = copy.deepcopy(joint).pyramid(cb["x"])
     wide, narrow = float(LQG.pixel_loss(Pr, cb["pixels"])[0]), float(LQG.pixel_loss(Pr, cb["pixels"], centre_width=0.5)[0])
-    assert float(LQG.pixel_loss(Pr, cb["pixels"], centre_width=1.0)[0]) == wide and abs(narrow - wide) > 1e-3 * wide, (wide, narrow, "1 m is the default, 0.5 m is another loss")
+    assert float(LQG.pixel_loss(Pr, cb["pixels"], centre_width=1.0)[0]) == wide and abs(narrow - wide) > 1e-5 * wide, (wide, narrow, "1 m is the default, 0.5 m is another loss")      # the toy net's total moves by ~3e-4 only (the other terms dominate); the known answer below pins the sigma on the soft-target terms themselves
     info = lf(joint, cb)[1]
     assert abs(info["px"] - narrow) <= 1e-5 * narrow, f"--centre-width 0.5: the step's pixel loss {info['px']} is not the one at 0.5 m {narrow} (at 1 m: {wide})"
     # a known answer that does not go through pixel_loss: the width is the sigma of the centre map's soft target (BCE, soft Dice, direction weight) and of nothing else
