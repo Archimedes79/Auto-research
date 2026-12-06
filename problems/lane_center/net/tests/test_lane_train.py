@@ -26,8 +26,9 @@ from lane_center.training.train import qgraph_train as QGT
 BASE = json.load(open(os.path.join(BP.ROOT, "training", "configs", "base.json"), encoding="utf-8"))
 PARSE = {"stage1": JKT.parse_args, "stage2": JLT.parse_args}
 REF = {"stage1": "E398.retrain_s0",                                         # the champion (D219) trains no stage 1: the last champion that did
-       "stage2": "E467.rand_s0"}                                            # the champion (D219): one run from random weights
-# the argv of the run E1.a_s1 (seed 1): stage 1 as lane_train built it before it passed the whole blocks; stage 2 the champion's, as the run E467.rand_s1 recorded it
+       "stage2": "E467.rand_s0"}                                            # the champion's trained run (D219): one run from random weights; D222 delivers it with layers
+# the argv of the run E1.a_s1 (seed 1): stage 1 as lane_train built it before it passed the whole blocks; stage 2 the champion's, as the run E467.rand_s1 recorded it,
+# and the delivery layers of D222
 OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3", "--ident", "e292_a", "--none-weight", "0.25", "--steps", "12000",
                   "--bs", "8", "--lr", "0.001", "--workers", "4"],
        "stage2": ["--name", "E1.a_s1/stage2", "--seed", "1", "--head-init", "random", "--ident", "e292_a", "--none-weight", "0.25", "--train-nodes", "1",
@@ -35,6 +36,7 @@ OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3",
                   "--output-snap", "map", "--deliver-nms", "dir14",                                       # D167: delivered with the two steps
                   "--node-pos", "none", "--curve-weight", "1.0",                                          # D182: no node position loss, the link curve loss
                   "--guard-ratio", "1.5", "--b-init", "random", "--pixel-weight", "1.0", "--token-ramp", "0", "--pyr-shield", "0",     # D219: B' from random weights
+                  "--deliver-layers", "skipgap",                                                          # D222: delivered with the two soft output layers
                   "--steps", "20000", "--bs", "8", "--lr", "0.001", "--workers", "4"]}
 # the stage-2 block of the champion before D219 (E441.curves: a head from stage 1, the pyramid frozen): the keys that adoption changed, at their values of then
 CHAIN = dict(head_init=None, none_weight=None, node_lr_mult=None, train_pyr=0, guard_ratio=None, b_init=None, pixel_weight=None, token_ramp=None, pyr_shield=None,
