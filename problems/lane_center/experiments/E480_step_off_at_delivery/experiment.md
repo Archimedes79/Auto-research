@@ -11,7 +11,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "title": "what the close-token step still buys on today's champion",
  "question": "on VAL: does E472.skipgap delivered without the directional close-token step (the same weights, args without token_nms) lose topo F1 against the same weights delivered with it, and which guard moves?",
  "hypothesis": "less than E430's +0.017 but not nothing: E430's gain came through vertices per 100 m and junction precision, and the step still removes about 30 % of the valid tokens; the soft layers overlap with it only in part (false forks 7.1 -> 3.6 a frame, E472). 'Dead weight' is not the likely outcome",
- "prediction": -0.006,
+ "prediction": -0.010,
  "kind": "compare",
  "control": "repred",
  "seeds": [0, 1],
@@ -34,7 +34,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 - **DEAD WEIGHT:** the lower end of G >= -0.003 **and** no guard broken, in particular vertices per 100 m (guard 1.0: control 13.16 + 1.0 = 14.16; DESIGN R3 caps the system at 14.3). "Drop the step" is then proposed as a part of base v2: it is taken over when the D228 rule holds on this card (the judge's verdict on `nonms` against `repred` TIE or better, INCONCLUSIVE with a positive gain counting as better, `guards_broken` empty) **and** the reading is DEAD WEIGHT (my condition, not the owner's: the drop has no gain of its own, and R3 lets the simpler system win only at equal performance); 02g and 02b are not started. If the D228 rule holds but the reading is NEEDED or IN BETWEEN, the step stays and the chain goes on; the lead reports G with its interval.
 - **IN BETWEEN:** the chain goes on; prior TIE.
 - `nonmst04` is read the same way and shows how much of a loss is only a threshold; `repred` against `champ` is the validity line; the 2 x 2 table (`randnonms` read as a table only) shows whether step and layers overlap.
-**Prediction (guesses; the old one rested on a wrong inference):** topo F1 -0.006 (range -0.020 .. +0.003); vertices per 100 m above 14.16 (the guard) with probability 0.5; junction precision down. The old argument "the one-run training halved the duplicates (0.065 -> 0.020)" compared two networks that both deliver with the step; E430 measured the step's own effect on duplicates as small (0.068 -> 0.062).
+**Prediction (guesses; the old one rested on a wrong inference):** topo F1 -0.010 (range -0.020 .. -0.004), set after the CPU probe of 2026-12-07 (`temp/bv2_02_probe/REPORT.md`, 200 TRAIN frames, in-sample, frame-level bootstrap, not the judge's: the same weights without the step lose 0.0138 [0.009, 0.018] / 0.0117 [0.007, 0.016] topo F1, vertices per 100 m 17.1 / 18.6 against 13.3, junction precision -0.26 / -0.30; the earlier guess was -0.006 with vertices above the guard at probability 0.5); vertices per 100 m above 14.16 (the guard) with probability 0.9; junction precision down; DEAD WEIGHT is not expected. The old argument "the one-run training halved the duplicates (0.065 -> 0.020)" compared two networks that both deliver with the step; E430 measured the step's own effect on duplicates as small (0.068 -> 0.062).
 
 
 
