@@ -70,8 +70,9 @@ def live_source(path, ck, kw, K):
     `b_shas` of the state that runs"""
     own = "b_state" in ck
     assert own or not ck["args"].get("train_nodes"), f"{path}: a run that trained B''s node head (train_nodes) must carry it (b_state): no fall-back to {DU.base_b(kw)}"
-    net = LN.LaneNet.from_checkpoint(path, "cpu", K, b_run=BP.resolve(DU.base_b(kw)))[0]
-    src = dict(kind="b_state" if own else "base", file=DU.file_id(path if own else os.path.join(BP.resolve(DU.base_b(kw)), "model.pt")), arch=DU.base_b(kw),
+    wide = own and bool((ck.get("b_args") or {}).get("node_d"))             # E469: the base B' has another node width: the file's own b_args say the architecture
+    net = LN.LaneNet.from_checkpoint(path, "cpu", K, b_run=None if wide else BP.resolve(DU.base_b(kw)))[0]
+    src = dict(kind="b_state" if own else "base", file=DU.file_id(path if own else os.path.join(BP.resolve(DU.base_b(kw)), "model.pt")), arch="b_args" if wide else DU.base_b(kw),
                **DU.b_shas(net.b.state_dict()))
     return net, src
 

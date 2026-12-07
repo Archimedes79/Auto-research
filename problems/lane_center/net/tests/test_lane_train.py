@@ -51,7 +51,8 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                        anchor_weight=0.5),                                                                    # the sigma chain (PLAN_sigma_chain.md): all off in the base config
                   dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0),      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5,        # E457: one run from the E271 grid head
-                       centre_width=0.75)]}                                                          # E478: needs the pixel loss
+                       centre_width=0.75),                                                          # E478: needs the pixel loss
+                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8")]}      # E469: widths and context
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)
@@ -97,6 +98,8 @@ def test_argv():
             want = {k: v.format(seed=1) if isinstance(v, str) else v for k, v in other.items()}
             if "head_seed_offset" in want:
                 want["head_seed"] = 1 + want.pop("head_seed_offset")
+            if "ctx_append" in want:                                           # a list of levels in the trainer's args
+                want["ctx_append"] = [int(x) for x in want["ctx_append"].split(",")]
             assert {k: got[k] for k in want} == want, f"{stage}: {want} set in the block, the trainer reads {({k: got[k] for k in want})}"
 
 
@@ -188,6 +191,27 @@ def test_one_run():
     assert "--centre-width" not in LT.stage_args(chain_of(), "stage2") and off["centre_width"] is None and BASE["stage2"]["centre_width"] is None
     assert parsed(with_block(rnd, "stage2", centre_width=0.5), "stage2")["centre_width"] == 0.5
     refused(lambda: parsed(with_block(rnd, "stage2", centre_width=0.5, pixel_weight=0.0), "stage2"), "only with --pixel-weight")
+
+
+def test_width_context():
+    """E469's widths and appended context on the champion's block: off by default, a base config without the keys reads as off, on they parse (ctx_append as the
+    list of levels), and the refusals: without --b-init / a random head, a width that does not fit, unknown or doubled levels"""
+    new = ("node_d", "head_d", "head_ffn", "ctx_append")
+    off = parsed(cfg_of(), "stage2")
+    assert [off[k] for k in new] == [None] * 4 and [JLT.RECIPE_DEFAULTS[k] for k in new] == [None] * 4 and set(new) <= set(JLT.RECIPE), [off[k] for k in new]
+    older = {k: v for k, v in cfg_of()["stage2"].items() if k not in new}
+    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E469 (without its keys) reads as off"
+    on = with_block(cfg_of(), "stage2", node_d=128, head_d=128, head_ffn=256, ctx_append="4,8")
+    got = parsed(on, "stage2")
+    assert [got[k] for k in new] == [128, 128, 256, [4, 8]], [got[k] for k in new]
+    for k, v in (("node_d", 128), ("ctx_append", "4,8")):
+        refused(lambda: parsed(with_block(chain_of(), "stage2", head_run="h", **{k: v}), "stage2"), "need --b-init")
+    for k, v in (("head_d", 128), ("head_ffn", 256)):
+        refused(lambda: parsed(with_block(chain_of(), "stage2", head_run="h", **{k: v}), "stage2"), "need --head-init random")
+    refused(lambda: parsed(with_block(on, "stage2", node_d=100), "stage2"), "a positive multiple of 8")
+    refused(lambda: parsed(with_block(on, "stage2", head_d=130), "stage2"), "a multiple of the 4 heads")
+    for bad in ("4,16", "8,8"):
+        refused(lambda: parsed(with_block(on, "stage2", ctx_append=bad), "stage2"), "2")          # argparse's own exit (code 2; its message is on stderr)
 
 
 def test_keys():
@@ -361,6 +385,7 @@ if __name__ == "__main__":
     test_from_run()
     test_random_head()
     test_one_run()
+    test_width_context()
     test_keys()
     test_stage0_tokens()
     test_stage0_labels()
