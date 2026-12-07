@@ -991,7 +991,13 @@ def _t_context():
     no, tk = net.tokens(x, P=P)
     assert tk["ctxa"].shape == (B, K, 7 * 16) and torch.equal(tk["ctxa"], PY.context_at(P, tk["pos"], (4, 8))) and "ctxa" in LN.head_batch(tk)
     e3 = list(net.b.pyr.e3.parameters())
-    assert all(float(g.abs().sum()) > 0 for g in torch.autograd.grad(tk["ctxa"].sum(), e3, retain_graph=True)), "the appended context reaches the 8 m encoder"
+    # the two ways of the lookup's gradient apart (through the node positions a gradient reaches the encoders whatever the lookup does): fresh leaves for the
+    # coarse maps, which no position was computed from, and the positions themselves (R14 is open here: the lookup moves a node)
+    leaf = {k: P[k].detach().requires_grad_(True) for k in ("feat4", "feat8")}
+    maps = torch.autograd.grad(net.tokens(x, P=dict(P, **leaf))[1]["ctxa"].sum(), list(leaf.values()), retain_graph=True)
+    assert all(float(g.abs().sum()) > 0 for g in maps), "the lookup keeps no gradient to the 4 m / 8 m maps"
+    moved = torch.autograd.grad(tk["ctxa"].sum(), tk["pos"], retain_graph=True)[0]
+    assert float(moved.abs().sum()) > 0, "the lookup gives the node positions no gradient"
     cut = net.tokens(x, P={k: v.detach() for k, v in P.items()})[1]
     assert all(g is None for g in torch.autograd.grad(cut["ctxa"].sum() + cut["pos"].sum(), e3, allow_unused=True)), "on the detached pyramid nothing reaches it"
     net.train()
