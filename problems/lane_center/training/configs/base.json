@@ -22,8 +22,8 @@
   "stage0": null,
   "tokens": null,
   "stage1": 2600,
-  "stage2": 9700,
-  "predict": 1700
+  "stage2": 10000,
+  "predict": 2000
  },
  "stage0": {
   "enabled": 0,
@@ -146,7 +146,7 @@
   "ident": "e292_a",
   "head_seed_offset": 2,
   "none_weight": 0.25,
-  "fork_loss": null,
+  "fork_loss": "all",
   "steps": 12000,
   "bs": 8,
   "lr": 0.001,
@@ -170,7 +170,7 @@
   "output_snap": "map",
   "deliver_nms": "dir14",
   "deliver_layers": "skipgap",
-  "fork_loss": null,
+  "fork_loss": "all",
   "node_pos": "none",
   "assign_map": null,
   "curve_weight": 1.0,

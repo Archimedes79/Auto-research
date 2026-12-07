@@ -8,7 +8,8 @@ its runs took them from stored runs through the named settings, so no run here s
 
 | role | network | experiment | snapshot tag | decision | how | date | weights |
 |---|---|---|---|---|---|---|---|
-| champion | `E472.skipgap` | [E472](../../problems/lane_center/experiments/E472_champion_soft_layers/experiment.md) | `lane_center/E472` | D222 | verdict KEEP, review doubt | 2026-12-06 01:37 | imported (`import_weights`) |
+| champion | `E477.forkall` | [E477](../../problems/lane_center/experiments/E477_fork_all/experiment.md) | `lane_center/E477` | D231 | by hand: TIE on topo F1 (+0.0056, -0.0011 .. +0.0121), no guard broken, junction F1 +0.06, the mechanism (turn ways connected) shown on both seeds, no flag; the own lane does not gain; the owner's yes (D231), the every-branch loss is the standard (D223) | 2026-12-07 08:45 | its runs trained them |
+| comparison | `E472.skipgap` | [E472](../../problems/lane_center/experiments/E472_champion_soft_layers/experiment.md) | `lane_center/E472` | D222 | verdict KEEP, review doubt | 2026-12-06 01:37 | imported (`import_weights`) |
 | comparison | `E467.rand` | [E467](../../problems/lane_center/experiments/E467_one_run_from_random/experiment.md) | `lane_center/E467` | D219 | verdict KEEP, review doubt | 2026-12-04 22:25 | its runs trained them |
 | comparison | `E441.curves` | [E441](../../problems/lane_center/experiments/E441_link_curves_on_lane/experiment.md) | `lane_center/E441` | D182 | by hand: the owner adopts despite the broken junction F1 guard (-0.0102, band 0.01); the champion review says doubt | 2026-11-30 02:01 | imported (`stage2.head_run`) |
 | comparison | `E435.champ` | [E435](../../problems/lane_center/experiments/E435_adopted_champion/experiment.md) | `lane_center/E435` | D167 | registered as champion | 2026-11-29 00:20 | imported (`import_weights`) |
@@ -21,6 +22,8 @@ Numbers of different evaluators or splits are not comparable; times only between
 
 | network | seed | split | frames | evaluator | graph.topo_F1 | graph.junction_F1 | graph.F1@1.0 | graph.lanes_found | graph.dup_frac | graph.vert100_dp | cost.ms_median | cost.ms_p90 | cost.peak_MB | cost.params_M | cost.quiet |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `E477.forkall` | 0 | val | 873 | 28e6878b464e | 0.7841 | 0.5149 | 0.879 | 0.7564 | 0.01198 | 13.68 | 26.62 | 36.82 | 94.42 | 2.323 | 0 |
+| `E477.forkall` | 1 | val | 873 | 28e6878b464e | 0.7807 | 0.524 | 0.8783 | 0.757 | 0.01131 | 13.32 | 22.07 | 29.25 | 94.42 | 2.323 | 1 |
 | `E472.skipgap` | 0 | val | 873 | 28e6878b464e | 0.7774 | 0.4602 | 0.8759 | 0.7475 | 0.01103 | 13.09 | 41.52 | 56.27 | 94.42 | 2.323 | 0 |
 | `E472.skipgap` | 1 | val | 873 | 28e6878b464e | 0.7762 | 0.4525 | 0.8757 | 0.7489 | 0.01114 | 13.23 | 45.28 | 60.22 | 94.42 | 2.323 | 0 |
 | `E467.rand` | 0 | val | 873 | 518b1fbe4116 | 0.7597 | 0.3967 | 0.8751 | 0.7422 | 0.02155 | 14.93 | 20.99 | 32.99 | 94.52 | 2.323 | 1 |

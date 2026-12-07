@@ -1,6 +1,7 @@
 {
- "champion": "E472.skipgap",
+ "champion": "E477.forkall",
  "comparison": [
+  "E472.skipgap",
   "E467.rand",
   "E441.curves",
   "E435.champ",
@@ -49,6 +50,12 @@
    "role": "champion",
    "decision": "D222",
    "date": "2026-12-06 01:37"
+  },
+  {
+   "name": "E477.forkall",
+   "role": "champion",
+   "decision": "D231",
+   "date": "2026-12-07 08:45"
   }
  ]
 }
