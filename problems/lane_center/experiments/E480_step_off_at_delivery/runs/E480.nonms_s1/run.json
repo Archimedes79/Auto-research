@@ -1,0 +1,34 @@
+{
+ "run": "E480.nonms_s1",
+ "problem": "lane_center",
+ "experiment": "E480",
+ "arm": "nonms",
+ "seed": 1,
+ "commit": "cb38b069270f022cdd2bf02aa7b101a5ace443b4",
+ "tag": "lane_center/E480",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 119.2,
+   "log": "predict.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 2000,
+   "gpu_free_mb": 11197
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 161.2,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-07 09:47:41",
+ "host": "Desktop-I511600",
+ "started": "2026-12-07 09:48:31",
+ "ended": "2026-12-07 09:53:12"
+}

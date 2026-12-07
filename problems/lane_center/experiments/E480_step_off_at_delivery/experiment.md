@@ -39,4 +39,16 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-07 (VAL, 873 frames, 22 scenes, two seeds, control `repred`; the judge warns that 22 scenes make a scene bootstrap narrow). **The step is NEEDED.**
+
+| arm | topo F1 | gain [interval] | junction F1 | vertices / 100 m | dup_frac | lanes found |
+|---|---|---|---|---|---|---|
+| `repred` (step and layers, the champion again) | 0.7824 | - | 0.519 | 13.50 | 0.012 | 0.757 |
+| `nonms` (no step) | 0.7691 | -0.0133 [-0.0171, -0.0100], seeds -0.0154 / -0.0111: CUT | 0.364 | 18.12 | 0.019 | 0.765 |
+| `nonmst04` (no step, threshold 0.4) | 0.7664 | -0.0160 [-0.0202, -0.0123]: CUT | 0.395 | 17.22 | 0.021 | 0.765 |
+| `randnonms` (no step, no layers; table only) | 0.7431 | -0.0393 [-0.0459, -0.0335] | 0.290 | 21.46 | 0.031 | 0.763 |
+
+- Validity line: `repred` equals the stored champion `champ` in every number (gain 0.0000).
+- By the card's reading (upper end of the gain below 0 and at most -0.003): NEEDED. The guards junction F1 and vertices per 100 m break without the step. A higher link threshold does not recover the loss, so it is not a threshold matter.
+- The soft layers do not replace the step: without both, the loss is three times as large.
+- What follows: the step stays in the delivery; it remains a hard rule step and an end-to-end gap. The chain of the plan goes on to E481 (the fixed step inside the forward during training).
