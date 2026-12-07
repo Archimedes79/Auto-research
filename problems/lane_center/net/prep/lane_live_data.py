@@ -71,14 +71,16 @@ class LiveData(torch.utils.data.Dataset):
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
-    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False):
+    def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
+                 intersections="map"):
         """rcells (D200): the road-level GT of the frame as a cell graph on the 4 m grid (`road_cells`); splits (D188): the GT's splits and merges at the map's joint
-        ("joint") or at the parting point ("parting"): the tables, the centre lines and the pixel targets"""
+        ("joint") or at the parting point ("parting"): the tables, the centre lines and the pixel targets; intersections (D221): "map" or "outline" (stop /
+        exit and intersection areas from the guessed outlines), for the same three"""
         injected = td is not None
         if not injected:
             from lane_center.net.prep import lane_tok_data as LT
-            td = LT.TokData(split, res=2.0, feats=True, tables=tables, splits=splits, table=table)
-        self.splits = splits
+            td = LT.TokData(split, res=2.0, feats=True, tables=tables, splits=splits, table=table, intersections=intersections)
+        self.splits, self.intersections = splits, intersections
         assert maps in (None, "train") and (maps is None or tables), f"maps {maps!r}: None, or 'train' (a random map of the lane GT per item, with the GT tables)"
         assert not lines or tables, "lines (the GT centre lines of the curve loss) come with the GT tables"
         assert not pixels or tables, "pixels (the pixel-stage targets of the lane GT) come with the GT tables"
@@ -100,9 +102,9 @@ class LiveData(torch.utils.data.Dataset):
             import GtGenerator
             g = GtGenerator.load_lane(o["token"])
             h = g
-            if self.splits != "joint" and (self.pixels or self.lines):      # D188: the targets of the moved splits, as the tables; the map stays the map
+            if (self.splits != "joint" or self.intersections != "map") and (self.pixels or self.lines):      # D188, D221: the targets as the tables; the map stays the map
                 from lane_center.net.prep import lane_tok_data as TD
-                h = TD.lane_graph(o["token"], self.splits)
+                h = TD.lane_graph(o["token"], self.splits, self.intersections)
             if self.pixels:                                                 # E457: the pixel-stage targets, as `QData` makes them (stage 0's pixel loss)
                 from lane_center.net.prep import lane_gt_data as LD
                 out["pix"] = LD.pixel_item(h)
@@ -134,9 +136,10 @@ def collate(b):
     return out
 
 
-def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False):
+def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
+           intersections="map"):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels)
+    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 

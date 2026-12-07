@@ -128,14 +128,14 @@ from lane_center.training import trainer as T
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
           "token_nms", "output_snap", "deliver_nms", "deliver_layers", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
-          "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
+          "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table", "gt_intersections",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
-                       assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
+                       assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
                        node_d=None, head_d=None, head_ffn=None, ctx_append=None,
@@ -219,6 +219,8 @@ def parse_args(argv=None):
     ap.add_argument("--deliver-layers", default=None, choices=sorted(JK.DELIVER_LAYERS), dest="deliver_layers", help="D222: the model delivers WITH the named soft output layers (jtoken.DELIVER_LAYERS), written into its args at the export; the training runs without them")
     ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits", help="D188: the GT's splits and merges at the map's joint (as stored) or where two branches are 0.5 m apart ('parting', `lane_parting.parted`): the labels and the centre lines")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table", help="D198: the refined training table (`lane_table`) for a run on the stored lane GT (the parted GT has it always)")
+    ap.add_argument("--gt-intersections", default="map", choices=("map", "outline"), dest="gt_intersections", help="D221: stop / exit and the intersection areas of the labels: the map's (the stored GT) or the "
+                    "guessed outlines' (D221): node tables, pixel targets and centre lines; with --b-init, the stored splits and no refined table")
     ap.add_argument("--tok-sigma", type=int, choices=(0, 1), default=0, dest="tok_sigma", help="the sigma chain (PLAN_sigma_chain.md): 1 = the head gives every token a scale across its lane line (`jtoken` sigma head, 0.3 m at the start); "
                     "reads the pixel scale at the token too when B''s pyramid has one (--tok-sigma-pix)")
     ap.add_argument("--tok-sigma-pix", type=int, choices=(0, 1), default=1, dest="tok_sigma_pix", help="with --tok-sigma 1: 1 = the head reads the pixel scale at the token when B''s pyramid has one (`sigma_pix`, derived from B''s args); "
@@ -246,6 +248,8 @@ def parse_args(argv=None):
     ap.add_argument("--head-ffn", type=int, default=None, dest="head_ffn", help="E469, with --head-init random: the token head's feed-forward size (default 128)")
     ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
     a = ap.parse_args(argv)
+    assert a.gt_intersections == "map" or (a.b_init and a.gt_splits == "joint" and not a.gt_table), \
+        "--gt-intersections outline is built for the one run (--b-init) on the stored splits, without --gt-table"
     assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
     assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
     assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
@@ -494,13 +498,13 @@ def param_groups(joint, a):
     return groups + ([dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)] if a.train_pyr else [])
 
 
-def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False):
+def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, intersections="map"):
     """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens; b_run None, E457: B' is
     not that one, the loader's check of the cache's frames.json stays); maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); rcells (D200): each item with
     the cell graph of its road-level GT (the road-token loss); splits (D188): where the GT's splits and merges lie (tables, lines and pixel targets); pixels (E457): each item with its pixel-stage targets"""
     if b_run:
         LLD.check_run_sha(LP.cache_dir("train", seed, ident, K), b_run)
-    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels)[1]
+    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections)[1]
 
 
 def link_assign(P, out, pos, items):
@@ -991,7 +995,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.b_init:                                                                                # E457: the start state is a file of the run's own (`start_file`); its sha256 is part of the recipe the run keeps
         args["b_state_sha256"] = start_file(runs, args, start, b_args)
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
-                     **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"pixels": True} if a.pixel_weight else {}))
+                     **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"intersections": a.gt_intersections} if a.gt_intersections != "map" else {}),
+                     **({"pixels": True} if a.pixel_weight else {}))
     run = T.Run(a.name, root=runs)
     params = param_groups(joint, a)                                                             # E393 / E456: the pyramid and B''s node head at their multiples of the schedule's lr, each its own AdamW group (trainer.fit's lr_mult)
     tn = bool(a.train_nodes)
@@ -1033,6 +1038,9 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"widths (E469): B''s node head and node token {a.node_d or 64}, the token head {joint.head.proj.out_features} with feed-forward {joint.head.layers[0].ffn[0].out_features} ({n_par(joint.head.parameters())} parameters)")
     if a.ctx_append:
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
+    if a.gt_intersections != "map":
+        import GtGenerator
+        run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}); the node gate reads the stored VAL GT")
     if a.guard_ratio:
         run.log(f"fit's loss-spike guard rolls back at {a.guard_ratio} x the best 100-step mean of the total loss (fit's own: 1.2)")
     if a.assign_map:

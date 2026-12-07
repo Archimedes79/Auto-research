@@ -6,7 +6,8 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
 1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of OLD parse to (stage 2: the champion's
    one run as its trained run recorded it, so the recipe cannot move unseen); every key of a block, set to another value, reaches the trainer's option of its
    name; `from_run`; the random head of E456 (no head run, stage 1's cache); the one run from the E271 grid head of E457 (no head run, no B' run, the E271
-   head's file, the refusals). What starts from a head of stage 1 or from stage 0 is tested on the stage-2 block CHAIN (the champion before D219).
+   head's file, the refusals); the outline labels of D221 (`gt_intersections`: the refusals, and the data side on a stubbed GT tool).
+   What starts from a head of stage 1 or from stage 0 is tested on the stage-2 block CHAIN (the champion before D219).
 2. keys: the keys of the blocks stage1 / stage2 and of every part of stage0 are exactly the options of their parsers, without what the run gives;
    the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; e293 (the sigma chain's pyramid part) is off while its
    phases are empty, resumes from e292 or, with `stage0.e292_from` (a finished B' run, a source of weights), runs alone; tokens.enabled points stage 1 at the run's cache.
@@ -16,7 +17,13 @@ An adoption that changes the champion's recipe changes OLD and REF here with it.
 import json
 import os
 import tempfile
+from types import SimpleNamespace
 
+import GtGenerator
+from lane_center.net.prep import lane_gt_data as LD
+from lane_center.net.prep import lane_live_data as LLD
+from lane_center.net.prep import lane_tok_data as TD
+from lane_center.net.prep import qraster as QR
 from lane_center.training.train import lane_train as LT
 from lane_center.training import bflc_paths as BP
 from lane_center.training.train import jlive_train as JLT
@@ -55,7 +62,7 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8")]}      # E469: widths and context
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
-RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188) and gt_table (D198)
+RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table", "gt_intersections")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188), gt_table (D198) and gt_intersections (D221)
 STAGE0_GIVES = ("head", "resume_from")                                     # the chain of stage 0: the run's own E271 head and the part before
 
 
@@ -212,6 +219,54 @@ def test_width_context():
     refused(lambda: parsed(with_block(on, "stage2", head_d=130), "stage2"), "a multiple of the 4 heads")
     for bad in ("4,16", "8,8"):
         refused(lambda: parsed(with_block(on, "stage2", ctx_append=bad), "stage2"), "2")          # argparse's own exit (code 2; its message is on stderr)
+
+
+def test_gt_intersections():
+    """D221: stage 2 takes gt_intersections "outline" for the one run only, on the stored splits and without the refined table; off in the base config, and a
+    config without the key reads as "map". The labels are then the GT tool's outline graph: the choice goes from the trainer down to the token data, whose tables
+    lie in a cache folder of their own, and the tables, the centre lines and the pixel targets are made from that graph (the GT tool and the data stubbed)"""
+    on, off = cfg_of(gt_intersections="outline"), cfg_of()
+    assert parsed(on, "stage2")["gt_intersections"] == "outline" and parsed(off, "stage2")["gt_intersections"] == "map" and BASE["gt_intersections"] is None
+    assert LT.stage_args({k: v for k, v in off.items() if k != "gt_intersections"}, "stage2") == LT.stage_args(off, "stage2"), "a config without the key reads as map"
+    assert JLT.RECIPE_DEFAULTS["gt_intersections"] == "map" and "gt_intersections" in JLT.RECIPE
+    refused(lambda: LT.stage_args(chain_of(gt_intersections="outline"), "stage2"), "one run only")
+    for more in (["--gt-splits", "parting"], ["--gt-table", "refined"]):             # the trainer's own rule (lane_train refuses both for the one run before it)
+        refused(lambda: JLT.parse_args(LT.stage_args(on, "stage2") + more), "on the stored splits")
+
+    class Reached(Exception):
+        pass
+
+    def stop(*args, **kw):
+        raise Reached(kw["intersections"])
+
+    toy = SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"])
+    keep = GtGenerator.load_lane, GtGenerator.load_outline_lane, LD.QData, LD.pixel_item, QR.centre_points, TD.frame_table, TD.TokData
+    keep_trainer = JLT.resolve, JLT.check_start, JLT.build, JLT.start_file
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            GtGenerator.load_lane, GtGenerator.load_outline_lane = (lambda token: "map graph"), (lambda token: "outline graph")
+            LD.QData, LD.pixel_item, QR.centre_points = (lambda *a, **k: toy), (lambda g: g), (lambda g, box: (g, g))
+            TD.frame_table = lambda g, res, refined: g
+            dirs = [TD.TokData("train", res=2.0, cache=tmp, feats=False, intersections=how).dir for how in ("map", "outline")]
+            suffix = "_outline" + GtGenerator.outline_lane_signature().rsplit("-", 1)[1]
+            assert [os.path.basename(os.path.dirname(d)).endswith(suffix) for d in dirs] == [False, True], dirs
+            assert [TD.TokData("train", res=2.0, cache=None, feats=False, intersections=how).table(0) for how in ("map", "outline")] == ["map graph", "outline graph"]
+            ds = LLD.LiveData.__new__(LLD.LiveData)                                  # one item without the stored caches
+            ds.__dict__.update(td=[dict(x=0, token="t", row=0)], tables=False, maps=None, lines=True, pixels=True, rcells=False, splits="joint", intersections="outline")
+            assert (ds[0]["pix"], ds[0]["g05"]) == ("outline graph", "outline graph"), "the pixel targets and the centre lines"
+            TD.TokData = stop                                                        # train -> batches -> loader -> LiveData -> the token data
+            JLT.resolve, JLT.check_start = (lambda a, runs: dict(b_run=None, ident="e292_a")), (lambda *a: None)
+            JLT.build, JLT.start_file = (lambda *a: (SimpleNamespace(b=SimpleNamespace(state_dict=dict)), None)), (lambda *a: None)
+            for cfg, want in ((on, "outline"), (off, "map")):
+                try:
+                    JLT.train(JLT.parse_args(LT.stage_args(cfg, "stage2")), runs=tmp)
+                except Reached as e:
+                    assert e.args == (want,), (e.args, want)
+                else:
+                    raise AssertionError("the trainer did not make its token data")
+        finally:
+            GtGenerator.load_lane, GtGenerator.load_outline_lane, LD.QData, LD.pixel_item, QR.centre_points, TD.frame_table, TD.TokData = keep
+            JLT.resolve, JLT.check_start, JLT.build, JLT.start_file = keep_trainer
 
 
 def test_keys():
@@ -386,9 +441,10 @@ if __name__ == "__main__":
     test_random_head()
     test_one_run()
     test_width_context()
+    test_gt_intersections()
     test_keys()
     test_stage0_tokens()
     test_stage0_labels()
     test_e292_from_step()
-    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457; keys = options; stage 0 = the recipes of B', tokens, the labels and the E271 head of a run; "
+    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457, the outline labels of D221; keys = options; stage 0 = the recipes of B', tokens, the labels and the E271 head of a run; "
           + ("the recipes of " + " and ".join(REF.values()) if test_recipe() else "NO recipe check"))
