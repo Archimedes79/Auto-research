@@ -1,18 +1,22 @@
-"""The take-over budget of base v2, computed from the files of a finished card, never by hand.
+"""The take-over of a part of base v2, computed from the files of a finished card, never by hand.
 
-A *part* is one arm that changes the base. It is judged against its control (the stored stacked base) on the card's `verdict.json`, two seeds:
+**The rule is D228's own (D230, the owner, 2026-12-07; `--rule d228`, the default).** A *part* is one arm that changes the base. It is taken over where its run is no
+worse than its card's control by the band and breaks no guard: the judge's verdict TIE or better (`--d228-on verdict`, the default; the judge's own band rule) and
+`guards_broken` empty (the judge's own guards). `--d228-on diff` reads the pooled gain against the band instead, `--d228-on lo` the pooled lower end against the band
+(stricter: a TIE whose interval reaches below the band is refused).
+
+**The budget's readings are named and optional (`--rule budget` makes them rules; in the default mode they are printed as information, never as pass or fail).**
+Against the control, two seeds, from `verdict.json`:
     B1  numbers.pooled.lo                 >= -0.010   (the pooled lower end)
     B2  numbers.pooled.diff               >= -0.003   (the pooled point)
     B3  every numbers.seeds.<s>.diff      >= -0.006
-    B4  guards_broken                     empty
+    B4  guards_broken                     empty       (a rule in both modes)
     B5  cost: quiet ms per frame <= control + 1.0 ms, training time a step <= control + 10 %   (a missing quiet number is `pending`, never `pass`)
-plus the flag lo135 = diff - 1.35 * (diff - lo): below -0.010, or B2 met by less than 0.002, asks for a third seed (the bootstrap is over 22
-scenes, the true interval is wider than the printed one).
-`--composed` judges the composed base against the champion with B1 - B4 and the composed cost bars (+ 2.0 ms, + 20 % step time).
-`--rule d228` gives only the literal D228 reading: the pooled gain not worse than the band (`--d228-on lo`: the pooled lower end not below the band)
-and no guard broken; nothing else is checked then. Every threshold is a parameter; the defaults are the values of the cards' README.
+plus the flag lo135 = diff - 1.35 * (diff - lo): below -0.010, or B2 met by less than 0.002, would ask for a third seed (the bootstrap is over 22 scenes, the true
+interval is wider than the printed one). `--composed` takes the cost bars of the composed base against the champion (+ 2.0 ms, + 20 % step time); the composed base
+is reported against `E472.skipgap` as information. Every threshold is a parameter; the defaults are the values of the cards' README.
 
-    python3 -m research py lane_center -m lane_center.tools.take_over experiments/E<n>_<slug> [more cards] [--composed] [--rule d228] [--json]
+    python3 -m research py lane_center -m lane_center.tools.take_over experiments/E<n>_<slug> [more cards] [--rule budget] [--composed] [--d228-on verdict|diff|lo] [--json]
 
 Reads only `verdict.json` of a card; for B5 also `result.json` (cost.ms_median, cost.quiet) and `run.json` + `config.json` (the stage 2 wall time and its
 step count) of the arm's runs and of the control's: an arm with `from` is looked up through the card's `experiment.md` in its experiment's folder (the
@@ -30,6 +34,8 @@ COMPOSED = dict(cost_ms=2.0, cost_step=0.20)                       # the compose
 FROM = re.compile(r"^(E\d+)\.([A-Za-z0-9_]+)$")
 MAX_HOPS = 5                                                       # a `from` arm may itself be a `from` arm of an older card
 EPS = 1e-9                                                         # a number exactly at a bar passes (float noise must not decide)
+D228_OK = ("TIE", "KEEP")                                          # the judge's verdicts that are "TIE or better"
+INFO = {"pass": "bar met", "fail": "bar missed", "pending": "pending"}   # what an information line says of a budget reading: never pass or fail
 
 
 def read_json(path):
@@ -39,6 +45,11 @@ def read_json(path):
 
 def row(key, text, status, value="", detail=""):
     return dict(check=key, text=text, status=status, value=value, detail=detail)
+
+
+def as_info(r):
+    """a budget reading shown as information: no pass or fail, only whether its bar is met"""
+    return dict(r, status="info", note=INFO[r["status"]])
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ B1 - B4, lo135
@@ -182,11 +193,17 @@ def cost_rows(arm, control, rule):
 
 # ------------------------------------------------------------------------------------------------------------------------------ one card
 def d228_rows(arm, rule, band):
-    """the literal D228: no worse than the control by the band (`diff`, or `lo` with --d228-on lo) and no guard broken"""
-    pooled = (arm.get("numbers") or {}).get("pooled") or {}
-    v = pooled.get(rule["d228_on"])
-    rows = [row("D228", f"pooled {rule['d228_on']} >= -{band:.3f} (the band)", "fail" if v is None else ("pass" if v >= -band - EPS else "fail"),
-                "-" if v is None else f"{v:+.4f}", "no numbers" if v is None else "")]
+    """D228 (1) as D230 reads it: no worse than the control by the band (the judge's verdict TIE or better; `--d228-on diff` / `lo`: the pooled gain / lower end against
+    the band) and no guard broken. -> the two rows that decide"""
+    on = rule["d228_on"]
+    if on == "verdict":
+        v = arm.get("verdict")
+        ok = v in D228_OK
+        rows = [row("D228", "judge's verdict TIE or better", "pass" if ok else "fail", str(v), "" if ok else (arm.get("reason") or ""))]
+    else:
+        x = ((arm.get("numbers") or {}).get("pooled") or {}).get(on)
+        rows = [row("D228", f"pooled {on} >= -{band:.3f} (the band)", "fail" if x is None else ("pass" if x >= -band - EPS else "fail"),
+                    "-" if x is None else f"{x:+.4f}", "no numbers" if x is None else "")]
     broken = arm.get("guards_broken")
     rows.append(row("B4", "guards_broken empty", "pass" if broken == [] else "fail", "none" if broken == [] else "unknown" if broken is None else f"{len(broken)}", "; ".join(broken or [])))
     return rows
@@ -201,40 +218,44 @@ def decision(rows):
 
 
 def judge_card(card, rule, experiments=None, composed=False, step_s=None):
-    """-> dict for one card folder (or its verdict.json): per arm the rows, lo135, decision"""
+    """-> dict for one card folder (or its verdict.json): per arm `rows` (what decides: D228 + guards, or B1 - B5 with `--rule budget`), `info` (the budget readings
+    in the default mode), lo135, the decision"""
     card = os.path.dirname(card) if card.endswith(".json") else card
     experiments = experiments or os.path.dirname(os.path.abspath(card))
     verdict = read_json(os.path.join(card, "verdict.json"))
     eid, control, seeds = verdict["experiment"], verdict.get("control"), [str(s) for s in verdict.get("seeds", [])]
     band = verdict.get("min_effect", 0.01)
+    budget = rule["rule"] == "budget"
     out = dict(experiment=eid, control=control, mode="composed" if composed else "part", rule=rule["rule"], verdict=verdict.get("verdict"), arms={})
-    cost_control = None
+    cost_control = arm_cost(card, eid, control, seeds, experiments, (step_s or {}).get(control))
     for name, arm in verdict["arms"].items():
-        if rule["rule"] == "d228":
-            rows, flag = d228_rows(arm, rule, band), None
-        else:
-            rows, flag = pooled_checks(arm, rule), lo135_flag(arm, rule)
-            if cost_control is None:
-                cost_control = arm_cost(card, eid, control, seeds, experiments, (step_s or {}).get(control))
-            rows.append(cost_rows(arm_cost(card, eid, name, seeds, experiments, (step_s or {}).get(name)), cost_control, rule))
+        checks, flag = pooled_checks(arm, rule), lo135_flag(arm, rule)
+        cost = cost_rows(arm_cost(card, eid, name, seeds, experiments, (step_s or {}).get(name)), cost_control, rule)
+        rows, info = (checks + [cost], []) if budget else (d228_rows(arm, rule, band), [as_info(r) for r in checks[:3] + [cost]])
         p = (arm.get("numbers") or {}).get("pooled") or {}
         out["arms"][name] = dict(judge=arm.get("verdict"), pooled=[p.get(k) for k in ("diff", "lo", "hi")], seeds={s: v.get("diff") for s, v in ((arm.get("numbers") or {}).get("seeds") or {}).items()},
-                                 rows=rows, lo135=flag, decision=decision(rows), third_seed=bool(flag and flag["flag"]))
+                                 rows=rows, info=info, lo135=flag, decision=decision(rows), third_seed=bool(budget and flag and flag["flag"]))
     return out
 
 
 def render(result):
     lines = [f"{result['experiment']}  control {result['control']}  mode {result['mode']}  rule {result['rule']}" + ("" if result["verdict"] == "DONE" else f"  (verdict.json says {result['verdict']})")]
+
+    def show(r):
+        status = f"INFO ({r['note']})" if r["status"] == "info" else r["status"].upper()
+        return f"    {r['check']:<4} {r['text']:<46} {r['value']:<44} {status}" + (f"  [{r['detail']}]" if r["detail"] else "")
+
     for name, a in result["arms"].items():
         d, lo, hi = a["pooled"]
         pooled = "no pooled numbers" if d is None else f"pooled {d:+.4f} [{lo:+.4f}, {hi:+.4f}]  seeds " + " ".join(f"{s}:{v:+.4f}" for s, v in a["seeds"].items())
         lines.append(f"  arm {name}  (judge: {a['judge']})  {pooled}")
-        for r in a["rows"]:
-            tail = f"  [{r['detail']}]" if r["detail"] else ""
-            lines.append(f"    {r['check']:<4} {r['text']:<46} {r['value']:<44} {r['status'].upper()}{tail}")
+        lines += [show(r) for r in a["rows"]]
+        if a["info"]:
+            lines.append("    information, not rules (the budget's readings; `--rule budget` makes them rules):")
+            lines += [show(r) for r in a["info"]]
         f = a["lo135"]
         if f is not None:
-            lines.append(f"    lo135 = {f['value']:+.4f}" + (f"   FLAG: {'; '.join(f['why'])} -> a third seed" if f["flag"] else "   no flag"))
+            lines.append(f"    lo135 = {f['value']:+.4f}" + (f"   FLAG: {'; '.join(f['why'])} -> a third seed" if f["flag"] else "   no flag") + ("" if result["rule"] == "budget" else "   (information)"))
         lines.append(f"    => {a['decision']}" + ("  + a third seed first (lo135 flag)" if a["third_seed"] and not a["decision"].startswith("REFUSED") else ""))
     return "\n".join(lines)
 
@@ -242,9 +263,11 @@ def render(result):
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cards", nargs="+", help="experiment folders (or their verdict.json)")
-    ap.add_argument("--composed", action="store_true", help=f"the composed base against the champion: cost bars {COMPOSED['cost_ms']} ms and {COMPOSED['cost_step'] * 100:.0f} %% of the step time")
-    ap.add_argument("--rule", choices=("budget", "d228"), default="budget", help="d228: only the literal D228 reading (the band and the guards)")
-    ap.add_argument("--d228-on", choices=("diff", "lo"), default="diff", help="what --rule d228 holds against the band: the pooled gain or its lower end")
+    ap.add_argument("--composed", action="store_true", help=f"the cost bars of the composed base against the champion: {COMPOSED['cost_ms']} ms and {COMPOSED['cost_step'] * 100:.0f} %% of the step time")
+    ap.add_argument("--rule", choices=("d228", "budget"), default="d228", help="d228 (default, D230): the judge's verdict TIE or better and no guard broken decide, the "
+                    "budget's readings B1 - B3, B5 and lo135 are information; budget: B1 - B5 decide")
+    ap.add_argument("--d228-on", choices=("verdict", "diff", "lo"), default="verdict", help="what --rule d228 holds against the band: the judge's verdict (default), the pooled gain "
+                    "or its lower end")
     for k, v in BUDGET.items():
         ap.add_argument("--" + k.replace("_", "-"), type=type(v), default=None, help=f"default {v}" + (f" ({COMPOSED[k]} with --composed)" if k in COMPOSED else ""))
     ap.add_argument("--experiments", help="the folder that holds the experiments a `from` arm points to (default: the card's parent)")

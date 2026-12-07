@@ -1,6 +1,7 @@
-"""Test of the take-over budget tool (`tools/take_over.py`): B1 - B5 and the third-seed flag on verdicts built here (the numbers of E461 and E476 are the
-stored ones), the `from` lookup of a control through an older card, `pending` for a cost that was not measured quiet, the composed bars, the D228 switch
-and the parameters. CPU, standard library only, a second.
+"""Test of the take-over tool (`tools/take_over.py`): the default reading of D228 / D230 (the judge's verdict TIE or better and no guard broken; the budget's readings
+are information, never pass or fail), and with `--rule budget` B1 - B5 and the third-seed flag on verdicts built here (the numbers of E461 and E476 are the stored
+ones), the `from` lookup of a control through an older card, `pending` for a cost that was not measured quiet, the composed bars and the parameters. CPU, standard
+library only, a second.
 
     python -P -m lane_center.tools.tests.test_take_over        (with the module path: README.md; not listed in problem.json: it is protected, the owner adds the line)"""
 import contextlib
@@ -11,9 +12,9 @@ import tempfile
 
 from lane_center.tools import take_over as TO
 
-RULE = dict(TO.BUDGET, rule="budget", d228_on="diff")
+RULE = dict(TO.BUDGET, rule="budget", d228_on="verdict")           # the budget as rules (--rule budget)
 COMPOSED = dict(RULE, **TO.COMPOSED)
-D228 = dict(RULE, rule="d228")
+D228 = dict(RULE, rule="d228")                                              # the default of the tool since D230
 
 
 def arm(diff, lo, hi, seeds, broken=(), verdict="TIE"):
@@ -159,18 +160,35 @@ def files():
 
 
 def d228():
+    verdict = lambda v: dict(GOOD, verdict=v)                                                # noqa: E731
+    # the default reading (D230): the judge's verdict TIE or better
+    for v, want in (("KEEP", "pass"), ("TIE", "pass"), ("CUT", "fail"), ("INCONCLUSIVE", "fail"), ("INVALID", "fail")):
+        assert status(TO.d228_rows(verdict(v), D228, 0.01))["D228"] == want, v
+    assert status(TO.d228_rows(E461, D228, 0.01)) == dict(D228="pass", B4="pass")             # E461: a TIE, its lower end reaches below the band: taken over by D228
+    assert TO.decision(TO.d228_rows(E476, D228, 0.01)) == "REFUSED (B4)"                      # E476: a TIE with a guard broken
+    assert TO.decision(TO.d228_rows(dict(GOOD, verdict="CUT", guards_broken=["g"]), D228, 0.01)) == "REFUSED (D228, B4)"
+    # the other readings of "no worse than the band": the pooled gain, the pooled lower end
     for a, lo_reading, diff_reading in ((E461, "fail", "pass"), (E476, "fail", "pass"), (GOOD, "pass", "pass")):       # E461 / E476: inside the band by the point, not by the lower end
         assert status(TO.d228_rows(a, dict(D228, d228_on="diff"), 0.01))["D228"] == diff_reading
         assert status(TO.d228_rows(a, dict(D228, d228_on="lo"), 0.01))["D228"] == lo_reading
-    assert TO.decision(TO.d228_rows(E476, D228, 0.01)) == "REFUSED (B4)"                    # E476: a guard is broken
     assert TO.decision(TO.d228_rows(E476, dict(D228, d228_on="lo"), 0.01)) == "REFUSED (D228, B4)"
     with tempfile.TemporaryDirectory() as tmp:
-        folder = card(tmp, "E600", "ctl", {"no8": E461, "m": E476, "g": GOOD})
+        folder = card(tmp, "E600", "ctl", {"no8": E461, "m": E476, "g": GOOD, "cut": dict(E461, verdict="CUT")})
         res = TO.judge_card(folder, D228)["arms"]
-        assert [res[k]["decision"] for k in ("no8", "m", "g")] == ["TAKE OVER", "REFUSED (B4)", "TAKE OVER"], {k: v["decision"] for k, v in res.items()}
-        assert all(r["lo135"] is None and {x["check"] for x in r["rows"]} == {"D228", "B4"} for r in res.values())    # nothing but the D228 reading
+        assert [res[k]["decision"] for k in ("no8", "m", "g", "cut")] == ["TAKE OVER", "REFUSED (B4)", "TAKE OVER", "REFUSED (D228)"], {k: v["decision"] for k, v in res.items()}
+        assert all({x["check"] for x in r["rows"]} == {"D228", "B4"} and not r["third_seed"] for r in res.values())            # only D228 and the guards decide
+        # the budget's readings are there as information: B1 - B3 and the cost, every line `info`, none pass or fail; the cost is pending and does not hold E461 back
+        no8 = res["no8"]
+        assert [x["check"] for x in no8["info"]] == ["B1", "B2", "B3", "B5"] and {x["status"] for x in no8["info"]} == {"info"}, no8["info"]
+        assert [x["note"] for x in no8["info"]] == ["bar missed", "bar missed", "bar missed", "pending"], no8["info"]
+        assert no8["lo135"]["flag"], no8                                                          # shown (information), but no third seed is asked in this mode
+        text = TO.render({"experiment": "E600", "control": "ctl", "mode": "part", "rule": "d228", "verdict": "DONE", "arms": {"no8": no8}})
+        assert "information, not rules" in text and "INFO (bar missed)" in text and "=> TAKE OVER" in text and "FAIL" not in text and "PASS" in text and "third seed first" not in text, text
+        assert "(information)" in text and "FLAG" in text, text
         lo = TO.judge_card(folder, dict(D228, d228_on="lo"))["arms"]
         assert lo["no8"]["decision"] == "REFUSED (D228)"
+        # --rule budget: the same card, the budget decides
+        assert TO.judge_card(folder, RULE)["arms"]["no8"]["decision"] == "REFUSED (B1, B2, B3)"
 
 
 def cli():
@@ -183,8 +201,11 @@ def cli():
     with tempfile.TemporaryDirectory() as tmp:
         folder = card(tmp, "E700", "ctl", {"no8": E461})
         with contextlib.redirect_stdout(io.StringIO()):
-            out = TO.main([folder, "--b1", "-0.02", "--b2", "-0.01", "--b3", "-0.01", "--json"])
+            out = TO.main([folder, "--rule", "budget", "--b1", "-0.02", "--b2", "-0.01", "--b3", "-0.01", "--json"])
         assert out[0]["arms"]["no8"]["rows"][0]["status"] == "pass" and out[0]["arms"]["no8"]["decision"] == "PENDING (B5)", out    # the thresholds are parameters
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = TO.main([folder])                                                               # the default: D228 / D230
+        assert out[0]["rule"] == "d228" and out[0]["arms"]["no8"]["decision"] == "TAKE OVER" and out[0]["arms"]["no8"]["info"], out
         with contextlib.redirect_stdout(io.StringIO()):
             out = TO.main([folder, "--rule", "d228", "--d228-on", "lo"])
         assert out[0]["arms"]["no8"]["decision"] == "REFUSED (D228)"
@@ -199,7 +220,8 @@ def cli():
 def main():
     for t in (checks, flag, cost, decisions, files, d228, cli):
         t()
-    print("test_take_over ok: B1 - B5, the third-seed flag, `from` lookups, pending costs, the composed bars, the D228 switch and the parameters")
+    print("test_take_over ok: the D228 / D230 default (verdict TIE or better, no guard) with the budget as information; --rule budget: B1 - B5, the third-seed flag, `from` lookups, "
+          "pending costs, the composed bars, the parameters")
 
 
 if __name__ == "__main__":
