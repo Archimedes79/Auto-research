@@ -140,4 +140,23 @@ inference; no cost in time per frame.
 - At an adoption the base config takes `stage1` and `stage2` `fork_loss` all (D223).
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdict (`research judge`, 2026-12-07 03:34, records commit 1897739e): TIE.** VAL 873 frames, 22 scenes (the judge warns: a scene bootstrap is narrow below 30
+scenes). Topo F1 against `champ` (E472.skipgap, seeds 0 / 1): pooled +0.0056 (-0.0011 .. +0.0121), seeds +0.0067 / +0.0045; the prediction (+0.008) holds. No
+guard broken; the control check passes (seed spread 0.0012). Seed 1 was resumed from its checkpoint at step 11500 after a reboot of the PC (`resumed_at`,
+new batch order from there); the seeds are not paired runs.
+- Topo precision / recall (champ -> forkall): seed 0 0.8265 / 0.7338 -> 0.8300 / 0.7430, seed 1 0.8266 / 0.7315 -> 0.8245 / 0.7413: precision unchanged, recall +0.01.
+  Junction F1 0.460 -> 0.515 and 0.453 -> 0.524 (judge's pooled guard 0.456 -> 0.519), junction precision / recall 0.446 / 0.476 -> 0.472 / 0.566 and
+  0.424 / 0.485 -> 0.486 / 0.568.
+- **Mechanism shown on both seeds** (GT turn ways over a junction that are connected, 1671 ways, `temp/fork_all_2026-12-05/mech_e477*.json`): as delivered
+  0.463 -> 0.627 (+16.4 points) and 0.470 -> 0.607 (+13.7); at equal links per frame (forkall seed 0 read at 165.79 links, champ seed 1 at 164.85 - the
+  two runs deliver the same number of links anyway) 0.609 vs 0.463 (+14.5) and 0.607 vs 0.466 (+14.2). Straight ways unchanged (0.697 -> 0.685, 0.707 -> 0.721).
+- Whole picture (1993 GT forks): forks found completely 0.355 / 0.359 -> 0.484 / 0.492; false forks per frame 3.42 / 3.73 -> 3.55 / 3.41: no price in false forks.
+  The champion's numbers of both readings reproduce the table above to the last digit.
+- Own lane (D202; report only, no criterion), 174 forks, 353 branches: **no flag** (false forks per frame 0.044 / 0.054, champion 0.045 / 0.052, limit 0.10);
+  recall / precision at 15 m 0.908 / 0.933 -> 0.919 / 0.943 and 0.905 / 0.936 -> 0.913 / 0.935, at 30 m 0.875 / 0.915 -> 0.874 / 0.932 and 0.869 / 0.915 -> 0.872 / 0.913.
+  **But the own lane does not gain:** own-lane forks with all branches found to 3 m 0.885 -> 0.816 and 0.845 -> 0.908 (the seeds go opposite ways), to 6 / 10 / 16 m
+  0.667 / 0.477 / 0.368 -> 0.477 / 0.379 / 0.310 and 0.678 / 0.437 / 0.385 -> 0.603 / 0.420 / 0.339: lower on both seeds; own-lane turn ways
+  connected 0.710 -> 0.840 and 0.611 -> 0.489 (the seeds again go opposite ways). The gain sits at the junctions of the other lanes; the own lane (D201) is flat to lower within seed noise.
+**Rule of the card:** not worse (no guard broken, lower bound -0.0011 above -0.010), mechanism shown, no flag: **adoption is proposed to the owner** (D223); a TIE
+is no KEEP, so it would be `research adopt ... --by-hand <reason>` under a decision of the owner's, and the base config would take `stage1` / `stage2`
+`fork_loss` all. The owner decides (D171); nothing is adopted, TEST not read, nothing pushed. The own-lane reading above goes with the question.
