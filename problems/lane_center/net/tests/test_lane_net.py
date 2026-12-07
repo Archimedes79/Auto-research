@@ -967,6 +967,54 @@ def _t_amap():
           "head, the wiring untouched, the geometric baseline: ok")
 
 
+def _t_context():
+    """E469 changes 1 and 2 in the network: the 4 m and 8 m maps at the tokens reach the head (a graph to the pyramid, none under the shield's detached one);
+    model.pt of a wider B' loads back, also through the predict step's `live_source`, and gives the same graph"""
+    from lane_center.evaluation import lane_predict as LPR
+    from lane_center.net.model import pyramid as PY
+    K, B = 64, 2
+    torch.manual_seed(5)
+    b_args = dict(width=16, node_d=32, soft_nms=["mnms", 1.75, 0.1])
+    b = QG.from_args(b_args)
+    with torch.no_grad():
+        b.nodes.head1.bias[0] = 3.0                                                         # tokens exist
+    args = dict(node_d=32, head_d=32, head_ffn=48, ctx_append=[4, 8], live_inputs=1)
+    head = LN.build_head(args, width=16)
+    head.set_step(JK.SWITCH)
+    assert b.nodes.d == 32 and head.proj.in_features == 32 and head.cproj.in_features == 7 * 16 and head.layers[0].ffn[0].out_features == 48
+    with torch.no_grad():                                                                   # the zero-initialised projection as after some steps
+        for p in head.cproj.parameters():
+            p.normal_(0.0, 0.3)
+    net = LN.LaneNet(b, head, K=K, train_nodes=True, train_pyr=True, out_snap=QS.OUT_DEFAULT)
+    x = torch.randn(B, 39, 200, 200).half()
+    P = net.pyramid(x)
+    no, tk = net.tokens(x, P=P)
+    assert tk["ctxa"].shape == (B, K, 7 * 16) and torch.equal(tk["ctxa"], PY.context_at(P, tk["pos"], (4, 8))) and "ctxa" in LN.head_batch(tk)
+    e3 = list(net.b.pyr.e3.parameters())
+    assert all(float(g.abs().sum()) > 0 for g in torch.autograd.grad(tk["ctxa"].sum(), e3, retain_graph=True)), "the appended context reaches the 8 m encoder"
+    cut = net.tokens(x, P={k: v.detach() for k, v in P.items()})[1]
+    assert all(g is None for g in torch.autograd.grad(cut["ctxa"].sum() + cut["pos"].sum(), e3, allow_unused=True)), "on the detached pyramid nothing reaches it"
+    net.train()
+    out = net.head(LN.head_batch(tk))
+    got = torch.autograd.grad(out["types"].sum(), [tk["ctxa"], tk["tok"]], retain_graph=True)
+    assert all(float(g.abs().sum()) > 0 for g in got), "the head does not read the appended context"
+    net.eval()
+    dec = RO.Decode(link_thr=0.05, link_thr_long=0.05, keep_thr=2.0, none_gate=False)        # every valid token is a node
+    g = net.graph(x, dec)
+    assert all(len(g[i]["nodes"]["pos"]) > 0 for i in range(B))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "model.pt")
+        torch.save(dict(state=head.state_dict(), args=dict(args, output_snap=QS.OUT_DEFAULT, seed=0, train_nodes=1), b_state=b.state_dict(), b_args=b_args), path)
+        back, ck = LN.LaneNet.from_checkpoint(path, K=K)
+        src, source = LPR.live_source(path, ck, dict(seed=0, ident="e292_a"), K)           # the base B' has another node width: the file's own b_args
+        assert back.b.nodes.d == src.b.nodes.d == 32 and source["arch"] == "b_args" and back.head.append_levels == (4, 8)
+        for n_ in (back, src):
+            h = n_.graph(x, dec)
+            assert all(np.array_equal(h[i][k]["pos" if k == "nodes" else "src"], g[i][k]["pos" if k == "nodes" else "src"]) for i in range(B) for k in ("nodes", "links")), \
+                "model.pt loaded back gives another graph"
+    print("context and widths (E469) in the network: the coarse maps at the tokens, the pyramid's gradient, the wider model.pt back through the predict step: ok")
+
+
 def selftest():
     torch.manual_seed(0)
     _t_targets()
@@ -984,6 +1032,7 @@ def selftest():
     _t_thin()
     _t_chain()
     _t_amap()                                   # last: the older parts kill the mutants of the head's inputs by an assertion, before this one could crash on them
+    _t_context()
     print("test_lane_net selftest ok")
 
 
@@ -1092,11 +1141,12 @@ MUTANTS = [
     ("N", "graph() ignores the decode it is given", "return [RO.graph(t, f, t[\"valid\"], decode) for", "return [RO.graph(t, f, t[\"valid\"]) for"),
     ("N", "graph() writes the nodes of the first frame", "frames = [LLD.tokens_np(tn, b) for b in range(len(x))]", "frames = [LLD.tokens_np(tn, 0) for b in range(len(x))]"),
     ("N", "a checkpoint's trained B' is not loaded", "        if \"b_state\" in ck:\n            b.load_state_dict(ck[\"b_state\"])\n", ""),
-    ("N", "a checkpoint of a removed option loads", "        check_removed(ck[\"args\"], path)\n        head = build_head(ck[\"args\"])", "        head = JK.JTokenHead(d=ARCH[\"d\"], heads=ARCH[\"heads\"], layers=ARCH[\"layers\"], ffn=ARCH[\"ffn\"])"),
+    ("N", "a checkpoint of a removed option loads", "        check_removed(ck[\"args\"], path)\n        head = build_head(ck[\"args\"], b.pyr.w)", "        head = JK.JTokenHead(d=ARCH[\"d\"], heads=ARCH[\"heads\"], layers=ARCH[\"layers\"], ffn=ARCH[\"ffn\"])"),
     ("N", "a loaded network stays in train mode", "chain=chain_of(a)).to(device).eval(), ck", "chain=chain_of(a)).to(device), ck"),
     ("N", "the output snap of a run is not read", "out_snap=a.get(\"output_snap\")", "out_snap=None"),
     ("N", "the close-token step of a run is not read", "nms=a.get(\"token_nms\")", "nms=None"),
     ("N", "the close-token step is skipped", "if self.nms is not None:", "if False:"),
+    ("N", "the appended context is read beside the tokens (E469)", "PY.context_at(P, tk[\"pos\"], levels)", "PY.context_at(P, tk[\"pos\"] + 1.0, levels)"),
     ("N", "delivered drops the chord blend", "dirv = QS.chord_blend(sd, sp, out, self.out_snap[\"chord\"], self.out_snap[\"chord_mass0\"])", "dirv = sd"),
     ("N", "delivered keeps the unmoved positions", "sp, sd = tk[\"snap_pos\"], tk[\"snap_dirv\"]", "sp, sd = tk[\"pos\"], tk[\"dirv\"]"),
     ("N", "the sigma chain: the snap comes before the fusion", "sp, sd = QS.snap(fz[\"pos\"], tk[\"dirv\"], tk[\"centre1\"], {k: self.out_snap[k] for k in QS.KEYS})",

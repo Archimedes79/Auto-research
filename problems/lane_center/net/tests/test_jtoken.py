@@ -1635,9 +1635,32 @@ def test_fork_data():
           f"40 stored VAL frames with {forks} forking sources: ok")
 
 
+def test_append():
+    """E469: the appended context and the node-token width, off by default (no module: the champion's parameters); on, zero-initialised: the head starts as the head
+    without it, parameter for parameter and output for output, and reads `ctxa` once the projection has moved"""
+    torch.manual_seed(3)
+    base = JK.JTokenHead(live_inputs=True).eval()
+    torch.manual_seed(3)
+    app = JK.JTokenHead(live_inputs=True, append_levels=(4, 8), append_in=21).eval()
+    added = {"cnorm.weight", "cnorm.bias", "cproj.weight", "cproj.bias"}
+    assert set(app.state_dict()) - set(base.state_dict()) == added and not set(base.state_dict()) - set(app.state_dict())
+    assert all(torch.equal(v, app.state_dict()[k]) for k, v in base.state_dict().items()), "the option moves the start of the champion's tensors"
+    b = dict(JK.synthetic_batch(2, 64, seed=1), ctxa=torch.randn(2, 64, 21, generator=torch.Generator().manual_seed(2)))
+    with torch.no_grad():
+        o, p = base(b), app(b)
+        assert torch.equal(o["logp"], p["logp"]) and torch.equal(o["types"], p["types"]), "a zero projection changes the outputs"
+        app.cproj.weight.normal_()
+        assert not torch.equal(o["logp"], app(b)["logp"]), "the head does not read ctxa"
+    assert JK.JTokenHead(tok_d=32).proj.in_features == 32 and LN.build_head({}).proj.in_features == 64
+    assert LN.arch(dict(head_d=128, head_ffn=256)) == (128, 4, 3, 256) and LN.arch({}) == (64, 4, 3, 128)
+    head = LN.build_head(dict(head_d=128, head_ffn=256, node_d=128, ctx_append=[4, 8]), width=48)
+    assert head.proj.in_features == 128 and head.cproj.in_features == 336 and head.cproj.out_features == 128 and head.layers[0].ffn[0].out_features == 256
+    print("append (E469): off = the champion's tensors, on = zero at the start and read after, the widths of the run's args: ok")
+
+
 TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
-         test_live_inputs, test_sigma_head, test_sigma_with_road_fuse, test_head_seed, test_champion, test_curve, test_fork_data]
+         test_live_inputs, test_append, test_sigma_head, test_sigma_with_road_fuse, test_head_seed, test_champion, test_curve, test_fork_data]
 if __name__ == "__main__":
     want = [n if n.startswith("test_") else "test_" + n for n in sys.argv[1:]]
     assert all(n in {t.__name__ for t in TESTS} for n in want), want

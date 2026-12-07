@@ -112,6 +112,7 @@ from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import context as CX
 from lane_center.net.model import jtoken as JK
 from lane_center.net.model import lane_net as LN
+from lane_center.net.model import pyramid as PY
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.loss import curves as LCV
@@ -130,12 +131,14 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
+          "node_d", "head_d", "head_ffn", "ctx_append",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None,
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
+                       node_d=None, head_d=None, head_ffn=None, ctx_append=None,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
@@ -165,6 +168,14 @@ class Kill(RuntimeError):
 
 def arm(train_nodes):
     return "s4" if train_nodes else "z"
+
+
+def levels(text):
+    """--ctx-append: '4,8' -> [4, 8], distinct levels (m) of `pyramid.CONTEXT`"""
+    out = [int(v) for v in text.split(",")]
+    if len(set(out)) != len(out) or not set(out) <= set(PY.CONTEXT):
+        raise argparse.ArgumentTypeError(f"{text!r}: distinct levels of {sorted(PY.CONTEXT)}")
+    return out
 
 
 def parse_args(argv=None):
@@ -230,7 +241,16 @@ def parse_args(argv=None):
     ap.add_argument("--centre-width", type=float, default=None, dest="centre_width", help="E478, with --pixel-weight: the sigma in m of the centre map's soft target in the pixel loss (its cross-entropy, Dice and direction weight); default: losses.SIGMA (1 m)")
     ap.add_argument("--token-ramp", type=int, default=0, dest="token_ramp", help="E457, with --b-init e271 or random: the weight of all the head's losses grows linearly from 0 to 1 over the first N steps (N <= --steps); 0 = no ramp")
     ap.add_argument("--pyr-shield", type=int, default=0, dest="pyr_shield", help="E457, with --b-init e271 or random: for the first N steps the head's loss gives the pyramid no gradient (its tokens come from a second node-stage pass on the detached pyramid output); 0 = no shield")
+    ap.add_argument("--node-d", type=int, default=None, dest="node_d", help="E469, with --b-init: the width of B''s node head and node token (default 64)")
+    ap.add_argument("--head-d", type=int, default=None, dest="head_d", help="E469, with --head-init random: the token head's width (default 64)")
+    ap.add_argument("--head-ffn", type=int, default=None, dest="head_ffn", help="E469, with --head-init random: the token head's feed-forward size (default 128)")
+    ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
     a = ap.parse_args(argv)
+    assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
+    assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
+    assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
+    assert (a.head_d is None or (a.head_d > 0 and a.head_d % LN.ARCH["heads"] == 0)) and (a.head_ffn is None or a.head_ffn > 0), \
+        f"--head-d {a.head_d} --head-ffn {a.head_ffn}: positive, the width a multiple of the {LN.ARCH['heads']} heads"
     assert a.ctx or (a.ctx_rounds == 1 and a.road_weight == 0 and a.ctx_lr_mult == 1.0 and not a.ctx_init), "--ctx-rounds, --road-weight, --ctx-lr-mult and --ctx-init need --ctx"
     assert a.road_weight >= 0 and (a.ctx == "road" or a.road_weight == 0), f"--road-weight {a.road_weight}: not negative, and only with --ctx road"
     assert a.ctx_lr_mult > 0, f"--ctx-lr-mult {a.ctx_lr_mult}: > 0"
@@ -315,6 +335,9 @@ def resolve(a, runs):
                e271_sha256=None)
     if a.centre_width is None:                                                                  # E478: a run without it keeps the args of before the option
         out.pop("centre_width")
+    for k in ("node_d", "head_d", "head_ffn", "ctx_append"):                                    # E469: so does a run without the widths and the appended context
+        if out[k] is None:
+            out.pop(k)
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
         out.pop("b_sha256")
         sp = start_path(runs, a.name)
@@ -363,7 +386,7 @@ def build(args, runs):
         T.seed_all(args["head_seed"])                                                           # the init is the seed's alone, as `jtoken_train.train` draws it
     elif args.get("ctx"):
         torch.manual_seed(int(args["head_seed"]) + 7919)                                        # D200: the new modules' start weights are a function of the data seed (the default path draws nothing)
-    head = LN.build_head(args)
+    head = LN.build_head(args, B_ARGS["width"])                                                 # the width: of the appended context (E469, with --b-init only: B' of B_ARGS)
     if rand:
         new = list(head.state_dict())                                                           # all of it starts here (--assign-map: the map encoder starts as B''s, below)
     else:
@@ -376,8 +399,9 @@ def build(args, runs):
     if args.get("b_init"):                                                                      # E457: B' as stage 0 builds it, its pyramid the E271 head's (E467, 'random': the pyramid keeps its seeded init)
         p = _abs(args["e271_from"]) if args["b_init"] == "e271" else None
         assert p is None or BP.file_sha256(p) == args["e271_sha256"], f"{p} changed since the run was resolved"
+        one_b = dict(B_ARGS, node_d=args["node_d"]) if args.get("node_d") else B_ARGS          # E469: B''s node head and node token wider
         T.seed_all(args["seed"])
-        b_args, b = dict(B_ARGS), LN.build_b(B_ARGS)
+        b_args, b = dict(one_b), LN.build_b(one_b)
         if p is not None:
             n_e271, want = b.pyr.load_e271(p), len(LN.load_checkpoint(p)["state"]) - 2         # (`load_e271` skips a tensor whose name or shape differs: all but the grid head's out.weight / out.bias must fit)
             assert n_e271 == want, f"{p}: {n_e271} of the {want} body tensors of the E271 head fit B''s pyramid (width {B_ARGS['width']}): another width or another head"
@@ -1005,6 +1029,10 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"the sigma chain (PLAN_sigma_chain.md): every token's scale across its lane line (head {'with' if args['sigma_pix'] else 'without'} the pixel scale as input; 0.3 m at the start)"
                 + (f", fused to the more certain neighbour (window {a.fuse_window} m, short-link probability >= {a.fuse_thr}, {a.fuse_rounds} round(s))" if a.fuse else "")
                 + (f", the curve loss as the Laplace NLL (beta {a.nll_beta})" if a.nll else "") + (f", + {a.anchor_weight} x the token anchor (beta {a.nll_beta})" if a.anchor_weight else ""))
+    if a.node_d or a.head_d or a.head_ffn:
+        run.log(f"widths (E469): B''s node head and node token {a.node_d or 64}, the token head {joint.head.proj.out_features} with feed-forward {joint.head.layers[0].ffn[0].out_features} ({n_par(joint.head.parameters())} parameters)")
+    if a.ctx_append:
+        run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
     if a.guard_ratio:
         run.log(f"fit's loss-spike guard rolls back at {a.guard_ratio} x the best 100-step mean of the total loss (fit's own: 1.2)")
     if a.assign_map:

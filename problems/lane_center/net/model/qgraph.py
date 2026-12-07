@@ -121,7 +121,8 @@ def from_args(args):
     no longer exists"""
     held = {k: args[k] for k, v in REMOVED.items() if args.get(k) not in (None, v)}
     assert not held, f"the run's args hold {held}: options of the lane head that no longer exist (the tag v1 keeps them)"
-    return QGraph(width=int(args.get("width", 48)), soft_nms=args.get("soft_nms"), pix_sigma=bool(args.get("pix_sigma")))
+    return QGraph(width=int(args.get("width", 48)), d=int(args.get("node_d") or 64), soft_nms=args.get("soft_nms"),      # node_d: the width of the node head and
+                  pix_sigma=bool(args.get("pix_sigma")))                                                     # node token (E469), absent = 64
 
 
 def trainable_params(model, phase):

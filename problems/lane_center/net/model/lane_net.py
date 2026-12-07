@@ -37,6 +37,7 @@ from lane_center.training import bflc_paths as BP
 from lane_center.net.model import context as CX
 from lane_center.net.model import jtok as JT
 from lane_center.net.model import jtoken as JK
+from lane_center.net.model import pyramid as PY
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import lane_readout as RO
 from lane_center.net.prep import lane_tokcache as LC
@@ -76,14 +77,17 @@ def to_device(b, dev):
     return {k: (v.to(dev, non_blocking=True) if torch.is_tensor(v) else v) for k, v in b.items()}
 
 
-def build_head(args):
+def build_head(args, width=48):
     """the head of a run's args (live_inputs and the soft output layers skip_suppress (E399), close_gaps (E420), fork_gate (E423), refine_positions (E424):
-    absent = the default; the architecture `arch`): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer"""
+    absent = the default; the architecture `arch`; E469: node_d, ctx_append): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer.
+    width = the width of B''s pyramid (read with ctx_append only: the channels of the appended levels)"""
+    levels = tuple(args.get("ctx_append") or ())
     d, heads, layers, ffn = arch(args)
     sigma = 0 if not args.get("tok_sigma") else (2 if args.get("sigma_pix") else 1)                  # the sigma chain: a scale per token, with the pixel scale as input when B''s pyramid has one
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
                          live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")),
-                         amap_detach=bool(args.get("assign_detach")), road_fuse=args.get("ctx") == "road", sigma=sigma)
+                         amap_detach=bool(args.get("assign_detach")), road_fuse=args.get("ctx") == "road", sigma=sigma,
+                         tok_d=args.get("node_d") or JK.TOK, append_levels=levels, append_in=PY.context_channels(levels, width))
 
 
 def chain_of(args):
@@ -94,9 +98,10 @@ def chain_of(args):
 
 
 def arch(args):
-    """(d, heads, layers, ffn) = the constants ARCH; the args of a removed option at another value are refused (`check_removed`)"""
+    """(d, heads, layers, ffn) = the constants ARCH, the width and the feed-forward size as the args name them (head_d, head_ffn, E469); the args of a removed
+    option at another value are refused (`check_removed`)"""
     check_removed(args, "the run's args")
-    return ARCH["d"], ARCH["heads"], ARCH["layers"], ARCH["ffn"]
+    return args.get("head_d") or ARCH["d"], ARCH["heads"], ARCH["layers"], args.get("head_ffn") or ARCH["ffn"]
 
 
 def load_checkpoint(path):
@@ -155,6 +160,8 @@ def head_batch(tk, maps=None):
     b = LLD.head_inputs(tk)
     if "logb_pix" in tk:
         b["logb_pix"] = tk["logb_pix"]
+    if "ctxa" in tk:                                                        # E469: the coarse pyramid features at the tokens (`LaneNet.tokens`)
+        b["ctxa"] = tk["ctxa"]
     if "rtok" in tk:                                                        # D200: the road tokens of a network with the context module: the head's block 15 reads them
         b["rtok"] = tk["rtok"]
     if maps is not None:
@@ -210,11 +217,11 @@ class LaneNet(nn.Module):
         architecture of the file's `b_args`; a file that carries a trained B' (`b_state`, a complete `QGraph` state) loads it strictly on top. A stage-1 file
         holds the head only: name its B'"""
         ck = load_checkpoint(path)
-        check_removed(ck["args"], path)
-        head = build_head(ck["args"])
-        head.load_state_dict(ck["state"])
         assert b_run or "b_state" in ck, f"{path} holds no B' (b_state): name the run folder of its B' (b_run)"
         b = load_b(b_run) if b_run else QG.from_args(ck["b_args"])
+        check_removed(ck["args"], path)
+        head = build_head(ck["args"], b.pyr.w)
+        head.load_state_dict(ck["state"])
         if "b_state" in ck:
             b.load_state_dict(ck["b_state"])
         a = ck["args"]
@@ -283,6 +290,9 @@ class LaneNet(nn.Module):
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
+            levels = getattr(self.head, "append_levels", ())
+            if levels:                                                      # E469: the coarse maps read at the tokens, which the head appends; a graph to the pyramid
+                tk = dict(tk, ctxa=PY.context_at(P, tk["pos"], levels))
             if "logb1" in P and getattr(self.head, "sigma", 0) == 2:        # the sigma chain: the logit of the pixel scale at every token, an input of the head
                 # the position is only an address: the grid gradient of the lookup would carry the scale losses into the node positions (review N3; R14: no term
                 # besides the curve loss moves a node); the map logb1 keeps its gradient

@@ -24,7 +24,10 @@ With `amap` (D172, off unless a run's args hold `assign_map`) the head also read
 the map's pieces and a dustbin (`assign_map`: `qassign`'s map encoder and assigner on the final features).
 With `sigma` (the sigma chain, PLAN_sigma_chain.md; off unless a run's args hold `tok_sigma`) a side branch reads the last-layer feature `LN(x)` (1: alone, 2:
 with the logit of the pixel scale at the token, `SIGMA_INPUTS`) by one Linear to the scale `btok` across the lane line, `qfuse.scale`: in (0.1, 4) m, 0.3 m at
-the start (zero weights, the bias is the logit), and a learned common-mode scale `bcommon`; no existing output changes. Tests: net/tests/test_jtoken.py"""
+the start (zero weights, the bias is the logit), and a learned common-mode scale `bcommon`; no existing output changes.
+Settings of E469, off by default (the head is then the champion's, parameter for parameter): `tok_d` = the width of the node token; `append_levels` / `append_in`:
+the head also reads the batch key `ctxa` (the pyramid's coarse features at each token's position, `LaneNet.tokens`) through a LayerNorm and a zero-initialised
+projection added to the token embedding. Tests: net/tests/test_jtoken.py"""
 import math
 
 import numpy as np
@@ -240,7 +243,7 @@ class JTokenHead(nn.Module):
     only in the features: `rfuse` changes `x` before layer 1, `sigma_head` reads `xn` after layer 3 and adds an output; no input width is shared"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False, road_fuse=False, sigma=0):
+                 amap_detach=False, road_fuse=False, sigma=0, tok_d=TOK, append_levels=(), append_in=0):
         super().__init__()
         assert sigma in (0, 1, 2), sigma
         self.amap = bool(amap)
@@ -256,7 +259,7 @@ class JTokenHead(nn.Module):
         self.gap = None if gap is None else dict(gap)                        # E420: the gap-closing layer (`close_gaps`)
         self.fork = None if fork is None else dict(fork)                     # E423: the fork gate (`fork_gate`)
         self.refine = None if refine is None else dict(refine)               # E424: the position layer (`refine_positions`): the output then holds `pos`
-        self.proj = nn.Linear(TOK, d)
+        self.proj = nn.Linear(tok_d, d)
         self.mlp = nn.Sequential(nn.Linear(NIN, d), nn.GELU(), nn.Linear(d, d))
         self.ln0 = nn.LayerNorm(d)
         self.layers = nn.ModuleList([SelfLayer(d, heads, ffn) for _ in range(layers)])
@@ -281,6 +284,12 @@ class JTokenHead(nn.Module):
             nn.init.zeros_(self.sigma_head.weight)
             nn.init.constant_(self.sigma_head.bias, QF.raw_of(QF.SIG_INIT))
             self.sigma_common = nn.Parameter(torch.tensor(math.log(QF.COMMON_INIT)))
+        # E469, after every other module (off: no module, no parameter, the initialisation of the rest is the old stream): the appended coarse context
+        self.append_levels = tuple(append_levels)                           # the pyramid levels (m) the network appends: `LaneNet.tokens` reads it
+        if self.append_levels:
+            self.cnorm, self.cproj = nn.LayerNorm(append_in), nn.Linear(append_in, d)
+            nn.init.zeros_(self.cproj.weight)
+            nn.init.zeros_(self.cproj.bias)
 
     def set_step(self, n):
         self.step.fill_(n)
@@ -342,6 +351,9 @@ class JTokenHead(nn.Module):
         feat = torch.cat([pos / JT.HALF, fourier(pos), dirv, b["e"][..., None], b["e_raw"][..., None], b["flags"], b["s"][..., None], b["uout"][..., None],
                           b["uin"][..., None]], -1).float()
         x = self.ln0(self.proj(b["tok"].float()) + self.mlp(feat))
+        if self.append_levels:                                              # E469: the coarse features at the token (batch key `ctxa`, 'live' as the other inputs)
+            ca = batch["ctxa"] if self.live_inputs else _const(batch["ctxa"])
+            x = x + self.cproj(self.cnorm(ca.float()))
         if self.rfuse is not None:                                          # block 15: the road tokens (batch key `rtok`, 'live' as the other inputs)
             rt = batch["rtok"] if self.live_inputs else _const(batch["rtok"])
             x = x + self.rfuse(x, pos, dirv, rt.float())

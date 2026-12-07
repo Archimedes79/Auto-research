@@ -195,7 +195,7 @@ MUTANTS = [
     ("the splits are not passed to the loader (D188)", "**({\"splits\": a.gt_splits} if a.gt_splits != \"joint\" else {}), ", ""),
     ("the refined table is not passed to the loader (D198)", "**({\"table\": a.gt_table} if a.gt_table else {}), ", ""),
     ("the E271 pyramid is not loaded (E457)", "n_e271, want = b.pyr.load_e271(p), len(", "n_e271, want = len(LN.load_checkpoint(p)[\"state\"]) - 2, len("),
-    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(B_ARGS)", "        b_args, b = dict(B_ARGS)"),
+    ("B' is not seeded as stage 0 seeds it (E457)", "        T.seed_all(args[\"seed\"])\n        b_args, b = dict(one_b)", "        b_args, b = dict(one_b)"),
     ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
     ("the start file holds a part of the start state (E457)", "torch.save(dict(b_state=start, b_args=b_args,", "torch.save(dict(b_state={k: v for k, v in start.items() if not k.startswith(\"pyr.\")}, b_args=b_args,"),
     ("a start file of another start state is accepted at a resume (E457)", "        assert list(held) == list(start) and all(", "        assert True or list(held) == list(start) and all("),
@@ -783,10 +783,11 @@ def runs(T, w, tmp):
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
               b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
-              centre_width=lambda v: 0.5)                                                                                                                                              # E478
+              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8],                                                                            # E469
+              centre_width=lambda v: 0.5)                                                                                                                                            # E478
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
-        refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg.get(k))}), folder), "of another run")      # (get: an unset centre_width is no key of the args)
+        refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg.get(k))}), folder), "of another run")      # (get: an unset centre_width, node_d, head_d, head_ffn or ctx_append is no key of the args)
     # a stored config of before E393's four keys resumes as their defaults; one that names removed options at their off values too (every run of before 2026-11-28); at another value it is refused by name and tag
     old = {k: v for k, v in cfg.items() if k not in T.RECIPE_DEFAULTS}
     os.makedirs(os.path.join(tmp, "oldcfg"))
@@ -1578,6 +1579,11 @@ def e457_start(T, w, tmp, e271, gh):
     refuses(lambda: T.parse_args(one(["--pixel-weight", "1", "--centre-width", "0"])), "above 0")
     assert off.centre_width is None and "centre_width" not in T.resolve(T.parse_args(one(["--pixel-weight", "1"])), tmp), "unset: the args of before the option"
     assert T.resolve(T.parse_args(one(["--pixel-weight", "1", "--centre-width", "0.5"])), tmp)["centre_width"] == 0.5
+    # E469: the same for the widths and the appended context: unset, no key of the run's args; set, the keys (a list of levels for the context)
+    e469 = ("node_d", "head_d", "head_ffn", "ctx_append")
+    assert not set(e469) & set(T.resolve(T.parse_args(one()), tmp)), "unset: the args of before the options"
+    got = T.resolve(T.parse_args(one(["--node-d", "32", "--head-d", "32", "--head-ffn", "40", "--ctx-append", "4,8"])), tmp)
+    assert [got[k] for k in e469] == [32, 32, 40, [4, 8]], [got.get(k) for k in e469]
     # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
     p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
     got = LD.collate_pixels([p1, p2])
