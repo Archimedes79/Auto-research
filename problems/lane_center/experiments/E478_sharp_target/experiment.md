@@ -163,4 +163,39 @@ time per frame. R6 unchanged (one run from random weights).
   `temp/fork_nodes_2026-12-04/fork_nodes.py` 7c344ad8b873573f and `temp/turn_rank_2026-12-05/rank.py` 01c8640a38e125d3).
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Verdict (`research judge`, 2026-12-07 09:58, records commit 6e74499c): TIE.** VAL 873 frames, 22 scenes (the judge warns: a scene bootstrap is narrow below 30
+scenes). Topo F1 against `champ` (E472.skipgap, seeds 0 / 1): pooled +0.0031 (-0.0016 .. +0.0078), seeds 0.7774 -> 0.7787 and 0.7762 -> 0.7811; the prediction
+(+0.005) holds. No guard broken: junction F1 0.456 -> 0.459, F1@1.0 0.876 -> 0.878, lanes found 0.748 -> 0.751, duplicates 0.0111 -> 0.0114, vert100 13.16 -> 12.67.
+`champ` was the champion when the runs started; E477.forkall was adopted afterwards (D231), so nothing here speaks about the width together with the
+every-branch loss.
+- Topo precision / recall (champ -> sharp): seed 0 0.8265 / 0.7338 -> 0.8284 / 0.7346, seed 1 0.8266 / 0.7315 -> 0.8303 / 0.7374. Junction precision / recall
+  0.446 / 0.476 -> 0.436 / 0.483 and 0.424 / 0.485 -> 0.446 / 0.473.
+- **Mechanism shown on both seeds, narrowly** (lane points in intersections with a separate line, `temp/sharp_target_2026-12-05/mapread_e478.json`): 0.781 / 0.783
+  against the bar of the champion's p^4 of 0.737 / 0.742, +4.4 / +4.1 points where 4 were asked (plain champion map: 0.640 / 0.648). Lines seen at all 0.972 / 0.974
+  against 0.989 / 0.989 (-1.7 / -1.5 points, limit 2); line cells near a lane 0.857 / 0.858 -> 0.902 / 0.898. Less than the card's guess of 6 to 9 points above p^4.
+- Report only: separate share on all points 0.845 / 0.843 (champ 0.764 / 0.772), open road 0.926 / 0.924 (0.903 / 0.908), two lanes within 1 m 0.429 / 0.407
+  (0.158 / 0.208). `sharp` raised to the 4th power separates less (intersections 0.748 / 0.749, lines seen 0.910).
+- Spline tracker, untrained, fixed settings (champ -> sharp): on a lane at 40 m 0.708 / 0.713 -> 0.738 / 0.742, about +3 points on both seeds (on the training
+  targets it reaches 98 %); at 10 m 0.899 / 0.897 -> 0.914 / 0.872 and forks complete 10 m in 0.287 / 0.247 -> 0.264 / 0.282: the seeds go opposite ways.
+- Ways over a junction, as delivered (1671 turn, 1621 straight): turn 0.463 / 0.470 -> 0.502 / 0.465, straight 0.697 / 0.707 -> 0.631 / 0.723, links per frame
+  165.8 / 165.0 -> 164.7 / 165.0. At equal links (seed 0: champ read at 164.65) turn 0.445 -> 0.502, straight 0.682 -> 0.631; seed 1 as delivered is already at
+  equal links. No consistent change: the better separated maps did not connect more turns.
+- Whole picture (1993 GT forks): forks found completely 0.355 / 0.359 -> 0.339 / 0.359; false forks per frame 3.42 / 3.73 -> 3.57 / 3.37.
+- Own lane (D202; report only), 174 forks, 353 branches: false forks per frame 0.045 / 0.052 -> 0.058 / 0.066, **up on both seeds**; recall / precision at 15 m
+  0.908 / 0.933 -> 0.914 / 0.937 and 0.905 / 0.936 -> 0.902 / 0.927, at 30 m 0.875 / 0.915 -> 0.874 / 0.923 and 0.869 / 0.915 -> 0.871 / 0.912. Own-lane forks with
+  all branches to 3 / 6 / 10 m 0.885 / 0.667 / 0.477 -> 0.787 / 0.552 / 0.408 (seed 0) and 0.845 / 0.678 / 0.437 -> 0.879 / 0.667 / 0.500 (seed 1): seed noise.
+- Cost: the same 2.32 M parameters and the same inference. The stored times (champ 41.5 / 45.3 ms, sharp 24.2 / 23.9 ms) are no comparison: only
+  `sharp` seed 0 was timed on a quiet machine.
+
+**Validity.** CPU step and frames of steps 1 - 5 as above (each seed against `E467.rand`'s same seed). No separate short run with 0.5 was made: the same points
+were read on the first several hundred steps of the two runs (finite pixel loss, up to 512 valid tokens by step 100, reserved memory at most 9.75 GB within
+`gpu_mb` 10000). `train.log` and both delivered models name 0.5. The map script gave the control's columns again. No roll-back, no kill rule hit. Seed 1 died
+at step 19392 (cuDNN `CUDNN_STATUS_EXECUTION_FAILED`) and was resumed from its checkpoint at step 19000, with a new batch order from there; the seeds are not
+paired runs.
+
+**What was learned.** A 0.5 m target holds more lanes apart than a formula on today's map does, but the graph, which the token head builds without reading a
+map, hardly moves. At this size of gain the blur of the centre map is not shown to be what limits the graph. The untrained tracker gains little at 40 m and
+nothing clear at forks; this says nothing about a trained one.
+
+**Rule of the card:** a TIE with the mechanism shown: the numbers are put to the owner, **adoption is not proposed**. The option stays in the code, default off
+(`stage2.centre_width` null in `base.json`). TEST not read, nothing pushed.
