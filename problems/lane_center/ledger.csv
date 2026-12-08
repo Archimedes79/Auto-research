@@ -159,6 +159,8 @@ E477,E477.forkall_s0,forkall,0,ok,graph.topo_F1,0.784089,TIE,"gain +0.0056 lies 
 E477,E477.forkall_s1,forkall,1,ok,graph.topo_F1,0.78071,TIE,"gain +0.0056 lies inside the band 0.01 (interval [-0.0011, +0.0121])",b5c0c6881be1,2026-12-06 19:15:33,2026-12-07 02:49:57,28e6878b464e / 5a92e34113f3,yes
 E478,E478.sharp_s0,sharp,0,ok,graph.topo_F1,0.77869,TIE,"gain +0.0031 lies inside the band 0.01 (interval [-0.0016, +0.0078])",99326c979858,2026-12-07 03:35:32,2026-12-07 09:35:49,28e6878b464e / 5a92e34113f3,yes
 E478,E478.sharp_s1,sharp,1,ok,graph.topo_F1,0.781102,TIE,"gain +0.0031 lies inside the band 0.01 (interval [-0.0016, +0.0078])",99326c979858,2026-12-07 03:35:32,2026-12-07 09:46:50,28e6878b464e / 5a92e34113f3,yes
+E479,E479.a_s0,a,0,ok,graph.topo_F1,0.801717,KEEP,"gain +0.0193 >= 0.01 and its interval [+0.0127, +0.0255] lies above 0",ab543da311b5,2026-12-07 11:31:22,2026-12-07 15:06:20,28e6878b464e / 5a92e34113f3,yes
+E479,E479.a_s1,a,1,ok,graph.topo_F1,0.801727,KEEP,"gain +0.0193 >= 0.01 and its interval [+0.0127, +0.0255] lies above 0",ab543da311b5,2026-12-07 15:07:02,2026-12-07 18:43:53,28e6878b464e / 5a92e34113f3,yes
 E480,E480.nonms_s0,nonms,0,ok,graph.topo_F1,0.768655,CUT,"loss -0.0133 beyond the band 0.01 and its interval [-0.0171, -0.0100] lies below 0",cb38b069270f,2026-12-07 09:48:31,2026-12-07 10:00:16,28e6878b464e / 5a92e34113f3,yes
 E480,E480.nonms_s1,nonms,1,ok,graph.topo_F1,0.769635,CUT,"loss -0.0133 beyond the band 0.01 and its interval [-0.0171, -0.0100] lies below 0",cb38b069270f,2026-12-07 09:48:31,2026-12-07 09:53:12,28e6878b464e / 5a92e34113f3,yes
 E480,E480.nonmst04_s0,nonmst04,0,ok,graph.topo_F1,0.765921,CUT,"loss -0.0160 beyond the band 0.01 and its interval [-0.0202, -0.0123] lies below 0",cb38b069270f,2026-12-07 09:48:31,2026-12-07 09:53:09,28e6878b464e / 5a92e34113f3,yes
@@ -167,3 +169,9 @@ E480,E480.randnonms_s0,randnonms,0,ok,graph.topo_F1,0.743493,CUT,"loss -0.0393 b
 E480,E480.randnonms_s1,randnonms,1,ok,graph.topo_F1,0.742667,CUT,"loss -0.0393 beyond the band 0.01 and its interval [-0.0459, -0.0335] lies below 0",cb38b069270f,2026-12-07 09:48:31,2026-12-07 09:58:26,28e6878b464e / 5a92e34113f3,yes
 E480,E480.repred_s0,repred,0,ok,graph.topo_F1,0.784089,control,,cb38b069270f,2026-12-07 09:48:31,2026-12-07 10:00:08,28e6878b464e / 5a92e34113f3,yes
 E480,E480.repred_s1,repred,1,ok,graph.topo_F1,0.78071,control,,cb38b069270f,2026-12-07 09:48:31,2026-12-07 09:55:40,28e6878b464e / 5a92e34113f3,yes
+E482,E482.o475champ_s0,o475champ,0,ok,graph.topo_F1,0.78487,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 15:07:50,28e6878b464e / 5a92e34113f3,yes
+E482,E482.o475champ_s1,o475champ,1,ok,graph.topo_F1,0.786651,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:34:48,28e6878b464e / 5a92e34113f3,yes
+E482,E482.o475wide_s0,o475wide,0,ok,graph.topo_F1,0.796348,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:34:53,28e6878b464e / 5a92e34113f3,yes
+E482,E482.o475wide_s1,o475wide,1,ok,graph.topo_F1,0.790637,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 15:06:21,28e6878b464e / 5a92e34113f3,yes
+E482,E482.o476mapnodes_s0,o476mapnodes,0,ok,graph.topo_F1,0.780427,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:36:53,28e6878b464e / 5a92e34113f3,yes
+E482,E482.o476mapnodes_s1,o476mapnodes,1,ok,graph.topo_F1,0.777263,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:36:53,28e6878b464e / 5a92e34113f3,yes

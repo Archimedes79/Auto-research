@@ -39,4 +39,27 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 Eager step: E467 0.55 - 0.56 s, E477 0.68 s on a loaded box; `wide` is +9 % over the champion in E475's compiled probes (525 against 481 ms), so about 0.60 - 0.74 s eager: **a run 3.3 - 4.1 h, an arm of two seeds about 7.3 h** (plan with 3.6 h a run), 20,000 steps (E467 card). 01a 7.3 h; 01m 0.4 h; 01d 7.3 h (+0.1 h predict / evaluate each); quiet cost session afterwards (champion, `a`, `d`; about 0.5 h, in card 04's plan). `compile` is out of every arm: it is a result-changing second change (E475: "later a compiled run is its own draw"); if card 04 later wants it, `champc` (the champion compiled, two seeds, about 5 h) becomes a second control. `research check` must say: keys `node_d head_d head_ffn ctx_append gt_intersections` known, the control stored with the same evaluator hash, memory slots free. Sources: E475 / E476 / E477 / E478 / E461 / E463 / E467 cards, `champions/lane_center/README.md`, `critic_review.md`, `critic_review_2.md`, `temp/h5_roundtrip_2026-12-06/out/*`.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+**Taken over into base v2 (D228 as confirmed by D230): the judge's verdict is KEEP and no guard is broken.** Pooled topo F1 **+0.0193 [+0.0127, +0.0255]** against `champ` (E477.forkall), seeds +0.0176 / +0.0210; VAL, 873 frames, 22 scenes (the judge warns that a scene bootstrap is too narrow below about 30 scenes). This is a part of the base, not a champion: the champion stays E477.forkall. The prediction (+0.004, range -0.006 .. +0.012) was missed upwards. The arm is a bundle (width 128 and the context at the tokens): the card does not say which carries the effect.
+
+| VAL, seeds 0 / 1 | `champ` (E477.forkall) | `a` (width 128 + 4/8 m context) |
+|---|---|---|
+| topo F1 | 0.7841 / 0.7807 | 0.8017 / 0.8017 |
+| topo precision, recall | 0.830, 0.743 / 0.825, 0.741 | 0.844, 0.764 / 0.843, 0.764 |
+| junction precision, recall | 0.472, 0.566 / 0.486, 0.568 | 0.520, 0.581 / 0.518, 0.594 |
+| junction F1 | 0.515 / 0.524 | 0.549 / 0.554 |
+| F1@0.5 | 0.704 / 0.705 | 0.717 / 0.709 |
+| lanes found | 0.756 / 0.757 | 0.774 / 0.769 |
+| heading error (degrees) | 8.27 / 8.25 | 7.78 / 7.98 |
+| vertices per 100 m (cap 14.3) | 13.7 / 13.3 | 13.0 / 13.1 |
+| own lane, recall / precision at 30 m | 0.874, 0.932 / 0.872, 0.913 | 0.898, 0.925 / 0.890, 0.923 |
+| own lane, forks with every branch | 0.816 / 0.908 | 0.914 / 0.897 |
+| own lane, false forks a frame | 0.044 / 0.054 | 0.045 / 0.054 |
+| split nodes within 3 m, recall / precision (`split_eval`, joint) | 0.453, 0.498 / 0.462, 0.516 | 0.472, 0.566 / 0.487, 0.570 |
+| GT forks with every branch reached (`split_eval`) | 0.595 / 0.606 | 0.646 / 0.626 |
+| parameters | 2.323 M | 2.950 M |
+
+- **Own lane (D202): no flag.** Pooled over the seeds, precision at 30 m +0.002, false forks a frame +0.001, recall at 30 m +0.021, forks with every branch +0.043 (174 forks ahead in VAL).
+- **Cost: not settled.** Seed 1 was delivered at 22.68 ms median per frame against 22.07 ms of the champion's seed 1; seed 0 reads 43.49 ms, twice seed 1 of the same code, so it is not used as a speed (the champion's seed 0 reads 26.62 ms and is marked not quiet). No side-by-side timing on an idle machine yet: the budget tool's cost line is pending. Training 0.62 - 0.64 s a step at 8.9 GB (log), reservation 10.6 GB.
+- **One run was interrupted.** `a_s1` stopped at step 4602 with a CUDA "unknown error" (nothing else of mine on the GPU) and was resumed from its step-4500 checkpoint. A new process draws a new batch order (`train.log` says so): seed 1 is not one run from scratch. Its result equals seed 0's to three digits.
+- VAL was read often; TEST was not used.
+- **Follows:** card 01d (E483, the outline form of the lane labels) runs with `a` as its control.

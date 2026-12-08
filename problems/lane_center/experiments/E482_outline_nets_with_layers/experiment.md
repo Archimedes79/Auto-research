@@ -36,4 +36,29 @@ None: it measures stored networks with today's delivery.
 main (E475.wide loads with node_d / ctx_append). Predict and evaluate, 2 seeds; own-lane reading with the tool of branch `lane/bv2-tools`.
 
 ## Conclusion
-After the runs: the table, the own-lane reading, what follows for 01d.
+**Reading, no verdict (2026-12-07; VAL, 873 frames; stored score GT; soft skip and gap layers delivered; own lane: mean of both seeds, 174 fork places).**
+
+| network (training labels) | topology F1 s0 / s1 | junction F1 s0 / s1 | lanes found | own lane, 30 m: precision / recall | forks with every branch | false forks a frame | vertices per 100 m |
+|---|---|---|---|---|---|---|---|
+| E472.skipgap (stored) | 0.7774 / 0.7762 | 0.460 / 0.452 | 0.748 / 0.749 | 0.915 / 0.872 | 0.865 | 0.048 | 13.1 / 13.2 |
+| E477.forkall, champion (stored) | 0.7841 / 0.7807 | 0.515 / 0.524 | 0.756 / 0.757 | 0.923 / 0.873 | 0.862 | 0.049 | 13.7 / 13.3 |
+| E475 `champ` (outline) | 0.7849 / 0.7867 | 0.320 / 0.343 | 0.770 / 0.772 | 0.889 / 0.846 | 0.698 | 0.091 | 14.1 / 13.7 |
+| E475 `wide` (outline) | 0.7963 / 0.7906 | 0.350 / 0.353 | 0.781 / 0.776 | 0.895 / 0.850 | 0.684 | 0.085 | 13.8 / 13.8 |
+| E476 `mapnodes` (outline stop / exit flags, map node places) | 0.7804 / 0.7773 | 0.470 / 0.466 | 0.765 / 0.766 | 0.880 / 0.867 | 0.882 | 0.093 | 14.3 / 14.4 |
+
+**What was learned**
+- With today's layers the E475 networks score above the same recipe on the stored labels (E472.skipgap): `champ` about +0.009, `wide` about +0.017 topology
+  F1 (means of two seeds; no interval, a `measure` card). They find more lanes (+0.02 to +0.03).
+- The price stays: junction F1 falls from 0.46 to 0.33 - 0.35, and on the own lane precision, recall, forks with every branch (0.87 -> 0.69) and false forks
+  (0.05 -> 0.09 a frame) are all worse. The layers do not remove E475's extra forks. The tool's flag (precision at 30 m more than 0.02 below the control) is
+  raised for all three outline-trained arms, against both references.
+- `mapnodes` keeps the own-lane forks and most of the junction F1, gains little topology F1 (+0.002) and is also flagged for precision.
+- Against the hypothesis: topology F1 is above E472.skipgap rather than near it; the worse own-lane forks hold for the E475 arms, not for `mapnodes`
+  (precision only).
+- These are E475 / E476's stored networks with their confounds (compiled steps, an earlier snapshot, one resumed seed) and without the every-branch loss.
+  Predict and evaluate of four of the six runs ran beside E479's training (the card said not beside a training): scores are not affected by that, the
+  inference times are not used.
+
+**What follows**
+- 01d (outline labels on the new base, with the every-branch loss) runs as planned. Its question for the owner is now concrete: more lanes found and a higher
+  topology F1 against worse junctions and own-lane forks. Whether the every-branch loss changes this trade is what 01d shows.

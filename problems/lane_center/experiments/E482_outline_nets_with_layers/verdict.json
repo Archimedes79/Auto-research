@@ -1,0 +1,224 @@
+{
+ "experiment": "E482",
+ "problem": "lane_center",
+ "tag": "lane_center/E482",
+ "snapshot": "4a2dda0238f01b815f99a8d3ce229e512bab1937",
+ "kind": "measure",
+ "score": "graph.topo_F1",
+ "arms": {
+  "champ": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E472.skipgap_s0",
+     "numbers": {
+      "graph.topo_F1": 0.777413866641294,
+      "graph.junction_F1": 0.4602190535234553,
+      "graph.F1@1.0": 0.8758845884771647,
+      "graph.lanes_found": 0.7475324929150786,
+      "graph.dup_frac": 0.011033926451005266,
+      "graph.vert100_dp": 13.09262045614549
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.008066999725997448,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E472_champion_soft_layers/runs/E472.skipgap_s0/result.json"
+    },
+    "1": {
+     "run": "E472.skipgap_s1",
+     "numbers": {
+      "graph.topo_F1": 0.7761698452003956,
+      "graph.junction_F1": 0.4524805738194859,
+      "graph.F1@1.0": 0.8756845748064067,
+      "graph.lanes_found": 0.748851754128799,
+      "graph.dup_frac": 0.011139948273184215,
+      "graph.vert100_dp": 13.231800314971913
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.008654955308884382,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E472_champion_soft_layers/runs/E472.skipgap_s1/result.json"
+    }
+   }
+  },
+  "forkall": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E477.forkall_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7840886057979126,
+      "graph.junction_F1": 0.514868804664723,
+      "graph.F1@1.0": 0.8790492294447526,
+      "graph.lanes_found": 0.7564252907260823,
+      "graph.dup_frac": 0.011977416677393153,
+      "graph.vert100_dp": 13.679785250707381
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006877991836518049,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E477_fork_all/runs/E477.forkall_s0/result.json"
+    },
+    "1": {
+     "run": "E477.forkall_s1",
+     "numbers": {
+      "graph.topo_F1": 0.7807101589914301,
+      "graph.junction_F1": 0.5240346729708433,
+      "graph.F1@1.0": 0.8782825816221944,
+      "graph.lanes_found": 0.7570116290432913,
+      "graph.dup_frac": 0.011314371826429736,
+      "graph.vert100_dp": 13.319089224099953
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006289000339165796,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E477_fork_all/runs/E477.forkall_s1/result.json"
+    }
+   }
+  },
+  "o475champ": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E482.o475champ_s0",
+     "numbers": {
+      "graph.topo_F1": 0.784869627088196,
+      "graph.junction_F1": 0.31950207468879666,
+      "graph.F1@1.0": 0.8865909797807211,
+      "graph.lanes_found": 0.7698622104954559,
+      "graph.dup_frac": 0.010154370691804405,
+      "graph.vert100_dp": 14.097991512252932
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006317997758742422,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E482_outline_nets_with_layers/runs/E482.o475champ_s0/result.json"
+    },
+    "1": {
+     "run": "E482.o475champ_s1",
+     "numbers": {
+      "graph.topo_F1": 0.7866514671281623,
+      "graph.junction_F1": 0.3431871574001566,
+      "graph.F1@1.0": 0.8879168931826106,
+      "graph.lanes_found": 0.7720121176585557,
+      "graph.dup_frac": 0.011306150157762858,
+      "graph.vert100_dp": 13.714682535631791
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006842001312179491,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E482_outline_nets_with_layers/runs/E482.o475champ_s1/result.json"
+    }
+   }
+  },
+  "o475wide": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E482.o475wide_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7963475130246981,
+      "graph.junction_F1": 0.3501170960187354,
+      "graph.F1@1.0": 0.8926804519671738,
+      "graph.lanes_found": 0.7811003615752956,
+      "graph.dup_frac": 0.010984541644118329,
+      "graph.vert100_dp": 13.761215187539038
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.007008999091340229,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E482_outline_nets_with_layers/runs/E482.o475wide_s0/result.json"
+    },
+    "1": {
+     "run": "E482.o475wide_s1",
+     "numbers": {
+      "graph.topo_F1": 0.790636574729914,
+      "graph.junction_F1": 0.3529296875,
+      "graph.F1@1.0": 0.8900970708709666,
+      "graph.lanes_found": 0.7755301475618098,
+      "graph.dup_frac": 0.011316484345529988,
+      "graph.vert100_dp": 13.823591333345902
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.0068309964262880385,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E482_outline_nets_with_layers/runs/E482.o475wide_s1/result.json"
+    }
+   }
+  },
+  "o476mapnodes": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E482.o476mapnodes_s0",
+     "numbers": {
+      "graph.topo_F1": 0.780427482228103,
+      "graph.junction_F1": 0.4695337412738085,
+      "graph.F1@1.0": 0.882478858616574,
+      "graph.lanes_found": 0.7647317502198768,
+      "graph.dup_frac": 0.01678841087735985,
+      "graph.vert100_dp": 14.30415926665298
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.008125000022118911,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E482_outline_nets_with_layers/runs/E482.o476mapnodes_s0/result.json"
+    },
+    "1": {
+     "run": "E482.o476mapnodes_s1",
+     "numbers": {
+      "graph.topo_F1": 0.777263294617372,
+      "graph.junction_F1": 0.46640316205533594,
+      "graph.F1@1.0": 0.8812035669840534,
+      "graph.lanes_found": 0.7655135346428222,
+      "graph.dup_frac": 0.015436754217345574,
+      "graph.vert100_dp": 14.428627465262394
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.007688999176025391,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E482_outline_nets_with_layers/runs/E482.o476mapnodes_s1/result.json"
+    }
+   }
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "34a2c8af5e94",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-07 15:14",
+ "verdict": "DONE"
+}
