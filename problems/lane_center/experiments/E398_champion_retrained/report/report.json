@@ -1,0 +1,417 @@
+{
+ "title": "Champion Retrained",
+ "subtitle": "Spurmitte (lane-centre graph from camera and radar), experiment E398, VAL, 2026-11-27",
+ "abstract": "Spurmitte builds a graph of lane centre-lines from six cameras and one radar scan, without a high-definition map. The two training stages of the champion network were run again through the research system and compared with the stored champion on the same 873 validation frames: topo F1 {{r0_topo}} / {{r1_topo}} (seed 0 / 1) against {{c0_topo}} / {{c1_topo}}, verdict {{verdict}}. Follow-up diagnostics show where quality is lost: node offsets that fall short make the lines zig-zag, redundant skip links make forks that are not there, and most missed lanes are places where the node head is unsure, above all in intersections.",
+ "teaser": {
+  "image": "media/median.png",
+  "caption": "The retrained network (seed 0, equal to the champion) on the middle frame of the scene with the median topo F1: true lanes grey, own lane yellow, delivered lines green up to 1 m off, orange up to 2 m, red beyond, true lanes missed blue, arrows for the direction of travel."
+ },
+ "sections": [
+  {
+   "id": "intro",
+   "title": "1. Introduction: purpose and status",
+   "part": "01_intro.md"
+  },
+  {
+   "id": "system",
+   "title": "2. The system: architecture and description",
+   "part": "02_system.md",
+   "svg": "../../../../training/architecture.svg",
+   "svg_caption": "The champion's architecture, drawn from the code (training/architecture.json)."
+  },
+  {
+   "id": "gt",
+   "title": "3. Required ground truth",
+   "part": "03_gt.md"
+  },
+  {
+   "id": "exp",
+   "title": "4. Experiments done, very short",
+   "part": "04_experiments.md"
+  },
+  {
+   "id": "quant",
+   "title": "5. Quantitative results",
+   "part": "05_quant.md"
+  },
+  {
+   "id": "qual",
+   "title": "6. Qualitative results: good cases and issues",
+   "part": "06_qual.md"
+  },
+  {
+   "id": "winners",
+   "title": "7. The winning systems",
+   "part": "07_winners.md"
+  },
+  {
+   "id": "outlook",
+   "title": "8. Conclusion and next steps",
+   "part": "08_outlook.md"
+  },
+  {
+   "id": "repeat",
+   "title": "A. How to repeat the result",
+   "part": "A1_repeat.md"
+  }
+ ],
+ "values": {
+  "c0_topo": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.topo_F1",
+   "fmt": "{:.4f}"
+  },
+  "c0_junc": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.junction_F1",
+   "fmt": "{:.4f}"
+  },
+  "c0_juncp": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.junction_P",
+   "fmt": "{:.4f}"
+  },
+  "c0_juncr": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.junction_R",
+   "fmt": "{:.4f}"
+  },
+  "c0_f05": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.F1@0.5",
+   "fmt": "{:.4f}"
+  },
+  "c0_f1": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.F1@1.0",
+   "fmt": "{:.4f}"
+  },
+  "c0_found": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.lanes_found",
+   "fmt": "{:.4f}"
+  },
+  "c0_false": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.false_len_frac",
+   "fmt": "{:.4f}"
+  },
+  "c0_dup": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.dup_frac",
+   "fmt": "{:.4f}"
+  },
+  "c0_vert": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s0/result.json",
+   "key": "numbers.graph.vert100_dp",
+   "fmt": "{:.2f}"
+  },
+  "r0_topo": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.topo_F1",
+   "fmt": "{:.4f}"
+  },
+  "r0_junc": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.junction_F1",
+   "fmt": "{:.4f}"
+  },
+  "r0_juncp": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.junction_P",
+   "fmt": "{:.4f}"
+  },
+  "r0_juncr": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.junction_R",
+   "fmt": "{:.4f}"
+  },
+  "r0_f05": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.F1@0.5",
+   "fmt": "{:.4f}"
+  },
+  "r0_f1": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.F1@1.0",
+   "fmt": "{:.4f}"
+  },
+  "r0_found": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.lanes_found",
+   "fmt": "{:.4f}"
+  },
+  "r0_false": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.false_len_frac",
+   "fmt": "{:.4f}"
+  },
+  "r0_dup": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.dup_frac",
+   "fmt": "{:.4f}"
+  },
+  "r0_vert": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "numbers.graph.vert100_dp",
+   "fmt": "{:.2f}"
+  },
+  "sec_stage1_0": {
+   "file": "../runs/E398.retrain_s0/run.json",
+   "key": "steps.stage1.seconds",
+   "fmt": "{:.0f}"
+  },
+  "sec_stage2_0": {
+   "file": "../runs/E398.retrain_s0/run.json",
+   "key": "steps.stage2.seconds",
+   "fmt": "{:.0f}"
+  },
+  "sec_predict_0": {
+   "file": "../runs/E398.retrain_s0/run.json",
+   "key": "steps.predict.seconds",
+   "fmt": "{:.0f}"
+  },
+  "sec_evaluate_0": {
+   "file": "../runs/E398.retrain_s0/run.json",
+   "key": "steps.evaluate.seconds",
+   "fmt": "{:.0f}"
+  },
+  "s0_diff": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.seeds.0.diff",
+   "fmt": "{:+.4f}"
+  },
+  "s0_lo": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.seeds.0.lo",
+   "fmt": "{:+.4f}"
+  },
+  "s0_hi": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.seeds.0.hi",
+   "fmt": "{:+.4f}"
+  },
+  "c1_topo": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.topo_F1",
+   "fmt": "{:.4f}"
+  },
+  "c1_junc": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.junction_F1",
+   "fmt": "{:.4f}"
+  },
+  "c1_juncp": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.junction_P",
+   "fmt": "{:.4f}"
+  },
+  "c1_juncr": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.junction_R",
+   "fmt": "{:.4f}"
+  },
+  "c1_f05": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.F1@0.5",
+   "fmt": "{:.4f}"
+  },
+  "c1_f1": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.F1@1.0",
+   "fmt": "{:.4f}"
+  },
+  "c1_found": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.lanes_found",
+   "fmt": "{:.4f}"
+  },
+  "c1_false": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.false_len_frac",
+   "fmt": "{:.4f}"
+  },
+  "c1_dup": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.dup_frac",
+   "fmt": "{:.4f}"
+  },
+  "c1_vert": {
+   "file": "../../E396_champion_measured/runs/E396.champ_s1/result.json",
+   "key": "numbers.graph.vert100_dp",
+   "fmt": "{:.2f}"
+  },
+  "r1_topo": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.topo_F1",
+   "fmt": "{:.4f}"
+  },
+  "r1_junc": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.junction_F1",
+   "fmt": "{:.4f}"
+  },
+  "r1_juncp": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.junction_P",
+   "fmt": "{:.4f}"
+  },
+  "r1_juncr": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.junction_R",
+   "fmt": "{:.4f}"
+  },
+  "r1_f05": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.F1@0.5",
+   "fmt": "{:.4f}"
+  },
+  "r1_f1": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.F1@1.0",
+   "fmt": "{:.4f}"
+  },
+  "r1_found": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.lanes_found",
+   "fmt": "{:.4f}"
+  },
+  "r1_false": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.false_len_frac",
+   "fmt": "{:.4f}"
+  },
+  "r1_dup": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.dup_frac",
+   "fmt": "{:.4f}"
+  },
+  "r1_vert": {
+   "file": "../runs/E398.retrain_s1/result.json",
+   "key": "numbers.graph.vert100_dp",
+   "fmt": "{:.2f}"
+  },
+  "sec_stage1_1": {
+   "file": "../runs/E398.retrain_s1/run.json",
+   "key": "steps.stage1.seconds",
+   "fmt": "{:.0f}"
+  },
+  "sec_stage2_1": {
+   "file": "../runs/E398.retrain_s1/run.json",
+   "key": "steps.stage2.seconds",
+   "fmt": "{:.0f}"
+  },
+  "sec_predict_1": {
+   "file": "../runs/E398.retrain_s1/run.json",
+   "key": "steps.predict.seconds",
+   "fmt": "{:.0f}"
+  },
+  "sec_evaluate_1": {
+   "file": "../runs/E398.retrain_s1/run.json",
+   "key": "steps.evaluate.seconds",
+   "fmt": "{:.0f}"
+  },
+  "s1_diff": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.seeds.1.diff",
+   "fmt": "{:+.4f}"
+  },
+  "s1_lo": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.seeds.1.lo",
+   "fmt": "{:+.4f}"
+  },
+  "s1_hi": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.seeds.1.hi",
+   "fmt": "{:+.4f}"
+  },
+  "pooled_diff": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.pooled.diff",
+   "fmt": "{:+.4f}"
+  },
+  "pooled_lo": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.pooled.lo",
+   "fmt": "{:+.4f}"
+  },
+  "pooled_hi": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.numbers.pooled.hi",
+   "fmt": "{:+.4f}"
+  },
+  "verdict": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.verdict"
+  },
+  "verdict_reason": {
+   "file": "../verdict.json",
+   "key": "arms.retrain.reason"
+  },
+  "verdict_short": "the training repeats the champion: seed 0 bit for bit, seed 1 (resumed after a GPU crash) within -0.0009 topo F1",
+  "first0": "4.5516",
+  "first1": "4.3306",
+  "s100_0": "3.1413",
+  "s100_1": "3.0942",
+  "best_scene": "23",
+  "best_frame": "20",
+  "best_topo": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "per_scene.23",
+   "fmt": "{:.4f}"
+  },
+  "median_scene": "19",
+  "median_frame": "20",
+  "median_topo": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "per_scene.19",
+   "fmt": "{:.4f}"
+  },
+  "worst_scene": "11",
+  "worst_frame": "19",
+  "worst_topo": {
+   "file": "../runs/E398.retrain_s0/result.json",
+   "key": "per_scene.11",
+   "fmt": "{:.4f}"
+  },
+  "n_scenes": "22",
+  "d_logged0": "120 of 120",
+  "d_logged1": "120 of 120",
+  "d_w1_0": "81 of 81",
+  "d_w1_1": "81 of 81",
+  "d_steps2_0": "all 30",
+  "d_steps2_1": "up to step 1600 (crash at 1684)",
+  "d_w2_0": "81 of 81",
+  "d_w2_1": "1 of 81 (resumed)",
+  "d_wb_0": "192 of 192",
+  "d_wb_1": "154 of 192 (resumed)",
+  "d_val0": "46 of 46",
+  "d_val1": "1 of 46 (resumed)",
+  "d_wall": "Seed 0 took 50 minutes from the start to the scored result; seed 1, started 25 minutes later, 59 minutes with the failed attempt and the resume.",
+  "d_timing": "Not measured in this run: the timing tool refused (2023 MiB of GPU memory in use against its limit of 2000 MiB), and another chat's training was running. On record: 16.2 ms per frame from cached features (quiet machine, before the move to this system).",
+  "d_timing_issue": "the time per frame could not be measured: the tool refuses from 2,000 MiB of GPU memory in use, which a desktop with a browser already reaches"
+ },
+ "sources": [
+  "../experiment.md",
+  "../verdict.json",
+  "../runs/*/result.json",
+  "../runs/*/run.json",
+  "../../E396_champion_measured/experiment.md",
+  "../../E396_champion_measured/runs/*/result.json",
+  "../../E397_keep_threshold_05/experiment.md",
+  "../../E397_keep_threshold_05/verdict.json",
+  "../../../PROBLEM.md",
+  "../../../DESIGN.md",
+  "../../../HANDOVER.md",
+  "../../../training/architecture.md"
+ ],
+ "draw": [],
+ "utilities": [
+  {
+   "path": "pictures.py",
+   "usage": "python pictures.py",
+   "what": "draws the report's lane pictures from the stored predictions into media/"
+  }
+ ]
+}

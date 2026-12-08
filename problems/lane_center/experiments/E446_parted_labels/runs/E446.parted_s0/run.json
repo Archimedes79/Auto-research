@@ -1,0 +1,39 @@
+{
+ "run": "E446.parted_s0",
+ "problem": "lane_center",
+ "experiment": "E446",
+ "arm": "parted",
+ "seed": 0,
+ "commit": "82d656b0331ed92117c0039c69fe91aee3ab6867",
+ "tag": "lane_center/E446",
+ "steps": {
+  "tokens": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 389.4,
+   "log": "tokens.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060"
+  },
+  "stage1": {
+   "status": "stopped",
+   "why": "stop requested while it waited for GPU slots or for GPU memory"
+  },
+  "stage2": {
+   "status": "pending"
+  },
+  "predict": {
+   "status": "pending"
+  },
+  "evaluate": {
+   "status": "pending"
+  }
+ },
+ "status": "stopped",
+ "created": "2026-12-01 05:36:01",
+ "host": "Desktop-I511600",
+ "started": "2026-12-01 05:36:42",
+ "ended": "2026-12-01 06:07:25"
+}
