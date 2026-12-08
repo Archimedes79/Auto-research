@@ -41,8 +41,9 @@ About 3.6 h a run (E479's 0.60 - 0.62 s a step), two seeds one after the other, 
 **The outline labels do not enter base v2.** Topo F1 ties, but junctions get much worse, so the D228 rule refuses the arm.
 
 *Written again on 2026-12-08 from the saved outputs of `research judge`, `tools/take_over`, `tools/own_lane` and `split_eval`: the first
-text, `verdict.json` and the run records were lost with the repository that night. They are not regenerated, because the snapshot tag
-`lane_center/E483` was lost too (`research judge` refuses). The run folders `E483.d_s0` / `_s1` are on D:.*
+text and `verdict.json` were lost with the repository that night. The verdict is not regenerated, because the snapshot tag `lane_center/E483`
+was lost too (`research judge` refuses). The run records in `runs/` are the original files, committed from the run root on D:, where the run
+folders `E483.d_s0` / `_s1` are.*
 
 VAL, 873 frames, seeds 0 / 1; control = E479 `a`.
 

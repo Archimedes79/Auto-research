@@ -11,13 +11,14 @@ base (E483: topo F1 ties, junction F1 0.370 / 0.357, own-lane forks worse).
 **The repository was deleted on 2026-12-08 about 04:13 and restored the same day** (a command of another project's agent: in Git Bash a
 glob beside a stray folder `C:` became `C:/`, the root of the drive). Restored from GitHub (main of 12-07), a bundle of 12-07 08:55 (the
 other branches and tags) and a run's code snapshot (D232, the E479 / E482 results, the E483 card).
-- **Not restored:** `verdict.json`, run records and ledger rows of E483; the snapshot tags `lane_center/E479`, `E482`, `E483`, `E484`
-  (`research judge` refuses those experiments); `temp/` work after 12-07 08:55 and the source of that day's report; `.private_patterns`.
+- **Not restored:** `verdict.json` and ledger rows of E483 (its run records are committed again, from the run root on D:); the snapshot tags
+  `lane_center/E479`, `E482`, `E483` (`research judge` refuses those experiments; E484 was started again under a new tag); `temp/` work after
+  12-07 08:55 and the source of that day's report; `.private_patterns`.
 - Every chat's notes: `D:\Auto-research\archive\repo_loss_2026-12-08\notes\`. Keep `runs/lane_center/_code/` from any clean-up.
 
 **Next.**
-1. E484 (outline labels without stop / exit nodes inside intersections; is that where the extra forks come from?): both runs failed after
-   the loss. Its code and card are saved in the notes (chat III); not on main.
+1. E484 (outline labels without stop / exit nodes inside intersections; is that where the extra forks come from?): the first start was cut
+   off by the loss; started again on 2026-12-08 and training. Code and card are on branch `lane/e484`, not on main.
 2. The lane tracer probe (a Catmull-Rom tracer; branch `lane/tracer`, being rebuilt, never trained).
 3. E481 (the fixed step in `forward`; card on main): not started, one seed, about 3.7 GPU h.
 4. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (headroom study of 12-07; its
