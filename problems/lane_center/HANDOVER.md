@@ -24,9 +24,14 @@ other branches and tags) and a run's code snapshot (D232, the E479 / E482 result
 4. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (headroom study of 12-07; its
    scripts are lost). Stay bottom-up: road-graph joining tied (E473), and OpenStreetMap as a link filter gains nothing.
 
-**Open with the owner.** Whether base v2 becomes champion; a push (`main` is ahead of GitHub: recreate `.private_patterns` first, without
-it `push-check` does not look for private text); `problem.json` "tests" additions (`lane_center.tools.tests.test_take_over`,
-`lane_center.tools.tests.test_own_lane`; `lane_center.net.tests.test_road_nodes` when `lane/road-joint` is merged).
+**Open with the owner.** Whether base v2 becomes champion; a push (`main`, the open lane branches and the newest tags are ahead of
+GitHub; `.private_patterns` is lost, so `push-check` does not look for private text); `problem.json` "tests" additions
+(`lane_center.tools.tests.test_take_over`, `lane_center.tools.tests.test_own_lane`; `lane_center.net.tests.test_road_nodes` when the
+road-node code of tag `archive/lane/road-joint` comes back).
+
+**Git.** Every finished experiment's records are on `main` (E461 - E476 came over from side branches on 2026-12-08). Open branches:
+`lane/e484`, `lane/tracer`. Retired ones are tags `archive/lane/<name>` (`autoresearch/REFERENCE.md`, "Git refs"). A bundle of all refs
+is in `D:\Auto-research\archive\git_backup_2026-12-08\`: `git clone <bundle> <folder>` restores code and records from it.
 
 **Know.**
 - VAL has 22 scenes: the judge warns that a scene bootstrap below about 30 scenes is narrow.

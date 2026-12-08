@@ -109,6 +109,22 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
 - **The core stays in shape**: no line over 140 characters, the imports one way and nothing unused (`research/selftest/units.py`).
 - **TEST and protected files**: `README.md`, hard rules 1 and 2, and their limits.
 
+## Git refs
+| ref | holds | made and ended by |
+|---|---|---|
+| `main` | the only long-lived branch: the code in use and the records of every finished experiment | `research commit`, merges |
+| `lane/<topic>` | open work only, one chat and one work tree each | the chat that works on it |
+| `<prefix>/E<n>` (tag) | the code of an experiment's runs; `judge` and `resume` need it | `research start`; never moved or deleted |
+| `autogt/<version>` (tag) | a version of the ground truth (`GtGenerator/README.md`) | the GT tool's rules |
+| `archive/<name>` (tag) | a retired branch or an old state | whoever retires it |
+
+A branch ends when its work does. First its experiment records come to `main`, winner or not (`git checkout <branch> -- <experiment
+folder>`, then `research index <problem>`); code that is not used stays behind. A merged branch is deleted; any other is tagged
+(`git tag -a archive/<branch> <branch>`) and then deleted. `git switch -c <branch> archive/<branch>` brings it back.
+
+Off this machine: a push (the owner's word) sends `main`, the new tags and the open `lane/*` branches. A copy on a second disk is a
+bundle of all refs (`git bundle create <file> --all`); `git clone <file> <folder>` restores it.
+
 ## Machine file (`~/.research/machine.json`, not in git)
 ```json
 {"data": "<data root>", "runs": "<runs root>", "python": {"gcar": "<interpreter>"}, "gpu_slots": 2}
