@@ -175,3 +175,5 @@ E482,E482.o475wide_s0,o475wide,0,ok,graph.topo_F1,0.796348,MEASURED,,4a2dda0238f
 E482,E482.o475wide_s1,o475wide,1,ok,graph.topo_F1,0.790637,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 15:06:21,28e6878b464e / 5a92e34113f3,yes
 E482,E482.o476mapnodes_s0,o476mapnodes,0,ok,graph.topo_F1,0.780427,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:36:53,28e6878b464e / 5a92e34113f3,yes
 E482,E482.o476mapnodes_s1,o476mapnodes,1,ok,graph.topo_F1,0.777263,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:36:53,28e6878b464e / 5a92e34113f3,yes
+E484,E484.noinside_s0,noinside,0,ok,graph.topo_F1,0.797101,TIE,"gain -0.0079 lies inside the band 0.01 (interval [-0.0147, -0.0019])",0f39705cef1d,2026-12-08 08:28:22,2026-12-08 20:27:49,28e6878b464e / 5a92e34113f3,yes
+E484,E484.noinside_s1,noinside,1,ok,graph.topo_F1,0.790626,TIE,"gain -0.0079 lies inside the band 0.01 (interval [-0.0147, -0.0019])",0f39705cef1d,2026-12-08 08:28:22,2026-12-08 16:37:06,28e6878b464e / 5a92e34113f3,yes
