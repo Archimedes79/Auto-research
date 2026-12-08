@@ -4,6 +4,7 @@ the output are refused, a stop and a resume), the data set and the evaluation on
 `lane_train road`. CPU, about a minute, no data, nothing outside a temporary folder.
     python -P -m lane_center.net.tests.test_road
 """
+import errno
 import json
 import os
 import pickle
@@ -311,10 +312,37 @@ def test_entry():
     assert RTR.parse(LT.road_args(cfg, "runs/x/model.pt", "/step")).control_dir == "/step" and got.control_dir is None
 
 
+def test_read_again():
+    """a ground truth read that fails with ENOMEM is made again (WSL's file share of a Windows drive); any other error, and ENOMEM every time, still ends it"""
+    def failing(code, times):
+        calls = []
+
+        def load(token):
+            calls.append(token)
+            if len(calls) <= times:
+                raise OSError(code, os.strerror(code))
+            return "read"
+        return load, calls
+    real, RT.time.sleep = RT.time.sleep, lambda seconds: None
+    try:
+        load, calls = failing(errno.ENOMEM, 2)
+        assert RT.stored(load, "t") == "read" and len(calls) == 3, calls
+        for code, times, expected in ((errno.ENOMEM, RT.READ_TRIES, RT.READ_TRIES), (errno.ENOENT, 1, 1)):
+            load, calls = failing(code, times)
+            try:
+                RT.stored(load, "t")
+            except OSError as e:
+                assert e.errno == code and len(calls) == expected, (e, calls)
+            else:
+                raise AssertionError("the error must come through")
+    finally:
+        RT.time.sleep = real
+
+
 def main():
     for module in (PY, RD, RT, RR):
         module._selftest()
-    for t in (test_losses, test_network, test_training, test_data_and_evaluation, test_measures, test_entry):
+    for t in (test_losses, test_network, test_training, test_data_and_evaluation, test_measures, test_entry, test_read_again):
         t()
         print(t.__name__, "ok", flush=True)
     print("test_road ok")

@@ -10,6 +10,9 @@ the GT tool (`GtGenerator.road_pixel_maps`, section 3f of its AGENTS.md); the pa
 
 Frame and axes: the lane frame of the lane graph (x right, y forward), 1 m cells, as the pyramid. Self-test: python -P -m lane_center.net.prep.road_targets
 """
+import errno
+import time
+
 import numpy as np
 import torch
 
@@ -23,6 +26,7 @@ POINTS, DECISIONS = 112, 8                                    # points of a trai
 PATHS = 24                                                    # paths per frame in training
 GRAPHS = ("road", "lane")                                     # what a head can learn: the road level (D199), or the lane pieces (the lane tracer)
 JOINED = 0.3                                                  # m: two lane pieces whose end and start are this close touch
+READ_TRIES = 8                                                # reads of one ground truth file before ENOMEM ends the run (`stored`)
 
 
 def heading(x):
@@ -71,10 +75,24 @@ def lane_graph(gt):
     return dict(roads=roads, conn=np.array(conn, int).reshape(-1, 2), curves=curves)
 
 
+def stored(load, token):
+    """`load(token)`, read again after a short wait when the read fails with ENOMEM. Under WSL a read from a Windows drive needs 64 KB of kernel memory in one
+    piece, which a fragmented kernel does not always have at once (the kernel log: "page allocation failure: order:4"); without this a data worker's one failed
+    read ends the training"""
+    for k in range(1, READ_TRIES + 1):
+        try:
+            return load(token)
+        except OSError as e:
+            if e.errno != errno.ENOMEM or k == READ_TRIES:
+                raise
+            print(f"ground truth of {token}: out of memory on the read, try {k + 1} of {READ_TRIES}", flush=True)
+            time.sleep(k)
+
+
 def truth_graph(token, graph="road"):
     """the graph a head learns of a keyframe, as `road_graph` returns it: "road" the road level (`GtGenerator.load_road`), "lane" the lane pieces (`lane_graph`)"""
     assert graph in GRAPHS, f"graph {graph!r}: one of {GRAPHS}"
-    return road_graph(GtGenerator.load_road(token) if graph == "road" else lane_graph(GtGenerator.load_lane(token)))
+    return road_graph(stored(GtGenerator.load_road, token) if graph == "road" else lane_graph(stored(GtGenerator.load_lane, token)))
 
 
 def signature(graph="road"):
