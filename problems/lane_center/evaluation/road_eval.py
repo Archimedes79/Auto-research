@@ -1,9 +1,11 @@
 """The measures of the road-level output (D199) against the GT tool's road level, VAL by default. Diagnostics beside the lane evaluation: nothing here is on
-the scored path of the lanes (`adapter.EVALUATOR_FILES`), and the lanes are not touched.
+the scored path of the lanes (`adapter.EVALUATOR_FILES`), and the lanes are not touched. A head trained on the lane graph (`road_train --graph lane`, the lane
+tracer) is measured the same way against the lane pieces; these measures are not the problem's score.
 
     python -P -m lane_center.evaluation.road_eval --model <model.pt with a road head> [--split val] [--every 1] [--out <folder>]
-    -> <out>/road_<split>.json (measures, time), road_<split>.pkl (the delivered road graphs by token)
+    -> <out>/road_<split>.json (measures, car, time), road_<split>.pkl (the delivered road graphs by token)
 
+CAR: the recall side alone (points_covered, path_found, turns_found, turns) on the part of the true graph the car can drive from where it is (`car_part`).
 MEASURES (a graph: a node every 0.5 m, directed edges):
   points_right / points_covered / f1   nodes within 2 m of the other graph's, driving within 30 deg
   wrong_way                            of the predicted nodes near a true one, the share whose near true nodes all drive against them
@@ -65,6 +67,23 @@ def matrix(g):
     return csr_matrix((w, (e[:, 0], e[:, 1])), shape=(n, n))
 
 
+def car_part(g, near=2.0):
+    """the part of a true graph the car can drive from where it is: the nodes with a directed way from a node within `near` m of the car that drives within 45 deg
+    of forward (those included), and the edges between them -> dict(pts, edges)"""
+    n = len(g["pts"])
+    empty = dict(pts=np.zeros((0, 2)), edges=np.zeros((0, 2), int))
+    if n < 2 or not len(g["edges"]):
+        return empty
+    ahead = RR.directions(g["pts"], g["edges"])[:, 1] > np.cos(np.radians(45))
+    start = np.nonzero((np.linalg.norm(g["pts"], axis=1) < near) & ahead)[0]
+    if not len(start):
+        return empty
+    keep = np.isfinite(dijkstra(matrix(g), directed=True, indices=start)).any(0)
+    new = np.cumsum(keep) - 1
+    e = g["edges"][keep[g["edges"][:, 0]] & keep[g["edges"][:, 1]]]
+    return dict(pts=g["pts"][keep], edges=new[e])
+
+
 def turn_pairs(g, angle=60.0):
     """the turning movements of a true graph: places 20 - 45 m apart along it whose headings differ by `angle` or more, with a fork or a merge between
     them; one per (first such node, last such node, direction of arrival) -> [(node, node, length)]"""
@@ -77,7 +96,8 @@ def turn_pairs(g, angle=60.0):
     A, before = dijkstra(matrix(g), directed=True, indices=control, limit=45.0, return_predecessors=True)
     seen, out = set(), []
     for a, i in enumerate(control):
-        ok = control[(A[a, control] >= 20.0) & (d[control] @ d[i] < np.cos(np.radians(angle)))]
+        along = A[a, control]                                              # inf where there is no way: such a pair is no turning movement
+        ok = control[np.isfinite(along) & (along >= 20.0) & (d[control] @ d[i] < np.cos(np.radians(angle)))]
         for j in ok[np.argsort(A[a, ok])]:
             k, on = j, []
             while k >= 0 and k != i:
@@ -147,11 +167,13 @@ class Measures:
         self.c = dict(p_ok=0, p=0, r_ok=0, r=0, wrong=0, near=0, ps=0.0, pn=0, rs=0.0, rn=0, turn_ok=0, turns=0)
         self.lat, self.kinks = [], []
 
-    def add(self, pred, true):
+    def add(self, pred, true, recall_only=False):
+        """one frame; recall_only: what of `true` the prediction holds, nothing about what of the prediction is right (for a part of the truth, `car_part`)"""
         c = self.c
         self.kinks.append(turn_changes(pred.get("lines", [])))
         dp, dt = RR.directions(pred["pts"], pred["edges"]), RR.directions(true["pts"], true["edges"])
-        for x, dx, y, dy, ok, n in ((pred, dp, true, dt, "p_ok", "p"), (true, dt, pred, dp, "r_ok", "r")):
+        sides = ((pred, dp, true, dt, "p_ok", "p"), (true, dt, pred, dp, "r_ok", "r"))
+        for x, dx, y, dy, ok, n in sides[1:] if recall_only else sides:
             c[n] += len(x["pts"])
             if not len(x["pts"]) or not len(y["pts"]):
                 continue
@@ -173,9 +195,10 @@ class Measures:
         s, n = path_score(true, pred)
         c["rs"] += s
         c["rn"] += n
-        s, n = path_score(pred, true)
-        c["ps"] += s
-        c["pn"] += n
+        if not recall_only:
+            s, n = path_score(pred, true)
+            c["ps"] += s
+            c["pn"] += n
         turns = turn_pairs(true)
         c["turns"] += len(turns)
         if turns and len(pred["pts"]) > 1:
@@ -198,15 +221,15 @@ class Measures:
                     kinks_above_8deg=float((kinks > 8).mean()) if len(kinks) else None)
 
 
-def evaluate(net, split="val", every=1, bs=8, workers=4, decode=RR.DECODE):
-    """-> (the result dict, {token: road graph}) of every `every`-th frame of the split"""
-    import GtGenerator
-
+def evaluate(net, split="val", every=1, bs=8, workers=4, decode=None, graph="road"):
+    """-> (the result dict, {token: delivered graph}) of every `every`-th frame of the split, against the truth `graph` (`road_targets.truth_graph`); decode:
+    None the graph's own (`road_readout.DECODE` / `LANE_DECODE`)"""
+    decode = decode or (RR.DECODE if graph == "road" else RR.LANE_DECODE)
     dev = next(net.parameters()).device
     data = RT.RoadData(split, truth=False)
     pick = list(range(0, len(data), every))
     loader = torch.utils.data.DataLoader(torch.utils.data.Subset(data, pick), bs, num_workers=workers)
-    measures, graphs = Measures(), {}
+    measures, car, graphs = Measures(), Measures(), {}
     for batch in loader:
         with torch.no_grad():
             maps, feat = net.road(net.pyramid(batch["x"].float()))
@@ -214,21 +237,25 @@ def evaluate(net, split="val", every=1, bs=8, workers=4, decode=RR.DECODE):
         for i, g in zip(batch["i"].tolist(), out):
             token = data.tokens[i]
             graphs[token] = g
-            roads, _, curves = RT.road_graph(GtGenerator.load_road(token))
-            measures.add(g, graph_of(roads, curves))
-    result = dict(split=split, frames=len(pick), measures=measures.result(), road_signature=GtGenerator.road_signature(), decode=decode,
-                  road=net.road.args, params_road_M=sum(p.numel() for p in net.road.parameters()) / 1e6)
+            roads, _, curves = RT.truth_graph(token, graph)
+            true = graph_of(roads, curves)
+            measures.add(g, true)
+            car.add(g, car_part(true), recall_only=True)
+    c = car.result()
+    result = dict(split=split, graph=graph, frames=len(pick), measures=measures.result(),
+                  car={k: c[k] for k in ("points_covered", "path_found", "turns_found", "turns")},
+                  road_signature=RT.signature(graph), decode=decode, road=net.road.args, params_road_M=sum(p.numel() for p in net.road.parameters()) / 1e6)
     if dev.type == "cuda":
-        result["time"] = timing(net, data, pick[:TIMED])
+        result["time"] = timing(net, data, pick[:TIMED], decode)
     return result, graphs
 
 
-def timing(net, data, idx):
+def timing(net, data, idx, decode):
     """one frame per forward, the features on the GPU before the clock: ms of the lanes alone (`LaneNet.graph`) and of both outputs (`LaneNet.outputs`); not
     the quiet protocol of the record (`lane_predict.measure_cost`): a look at what the second output costs"""
     xs = [data[i]["x"][None].float().cuda() for i in idx]
     out = {}
-    for name, call in (("lanes_ms_median", net.graph), ("both_ms_median", net.outputs)):
+    for name, call in (("lanes_ms_median", net.graph), ("both_ms_median", lambda x: net.outputs(x, road_decode=decode))):
         for x in xs[:5]:
             call(x)
         ms = []
@@ -253,7 +280,8 @@ def main(argv):
     path = BP.resolve(a.model)
     net = LN.LaneNet.from_checkpoint(path, "cuda" if torch.cuda.is_available() else "cpu")[0]
     assert net.road is not None, f"{path} holds no road head"
-    result, graphs = evaluate(net, a.split, a.every, workers=a.workers)
+    graph = (LN.load_checkpoint(path).get("road_train") or {}).get("graph") or "road"       # what its head was trained on
+    result, graphs = evaluate(net, a.split, a.every, workers=a.workers, graph=graph)
     result["model"] = dict(path=a.model, sha256=BP.file_sha256(path))
     out = BP.resolve(a.out) if a.out else os.path.dirname(path)
     os.makedirs(out, exist_ok=True)

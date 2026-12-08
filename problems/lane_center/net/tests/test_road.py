@@ -91,7 +91,7 @@ def test_network():
 class _Frames(torch.utils.data.Dataset):
     """made-up frames in the shape of `road_targets.RoadData`: random features, the road level of a straight road with a fork"""
 
-    def __init__(self, split, paths=RT.PATHS, truth=True):
+    def __init__(self, split, paths=RT.PATHS, truth=True, graph="road", ego=0.0):
         self.paths = paths
 
     def __len__(self):
@@ -200,8 +200,32 @@ def test_data_and_evaluation():
         assert result["frames"] == 2 and result["road_signature"] == GtGenerator.road_signature() and "f1" in result["measures"], result
         with open(os.path.join(out, "road_val.pkl"), "rb") as f:
             assert sorted(pickle.load(f)) == ["%032d" % i for i in (0, 2)]
+        assert result["graph"] == "road" and result["decode"]["car"] is False and result["car"]["turns"] >= 1, result
+        _lane_evaluation(model, roads, curves)
     finally:
         LTD.TokData, GtGenerator.load_road = real
+
+
+def _lane_evaluation(model, roads, curves):
+    """a checkpoint whose head was trained on the lane graph is measured against the lane pieces, with the lane decode"""
+    ids = ["p%d" % k for k in range(len(roads))]
+    pieces = [dict(id=ids[k], pts=r, succ=[ids[b] for a, b in curves if a == k]) for k, r in enumerate(roads)]
+    assert RT.lane_graph(dict(pieces=pieces))["conn"].tolist() == [[0, 1], [0, 2]]
+    ck = LN.load_checkpoint(model)
+    ck["road_train"] = dict(ck["road_train"], graph="lane")
+    stored, out = os.path.join(_TMP, "lane", "model.pt"), os.path.join(_TMP, "lane_eval")
+    os.makedirs(os.path.dirname(stored), exist_ok=True)
+    torch.save(ck, stored)
+    real = GtGenerator.load_lane, GtGenerator.lane_signature
+    GtGenerator.load_lane, GtGenerator.lane_signature = lambda token: dict(pieces=pieces), lambda rig="lane_center": "made-up"
+    try:
+        assert RE.main(["--model", stored, "--split", "val", "--every", "2", "--out", out, "--workers", "0"]) == 0
+    finally:
+        GtGenerator.load_lane, GtGenerator.lane_signature = real
+    with open(os.path.join(out, "road_val.json"), encoding="utf-8") as f:
+        result = json.load(f)
+    assert result["graph"] == "lane" and result["road_signature"] == "made-up" and result["decode"] == RR.LANE_DECODE, result
+    assert set(result["car"]) == {"points_covered", "path_found", "turns_found", "turns"} and result["car"]["turns"] >= 1, result
 
 
 def test_losses():
@@ -257,6 +281,15 @@ def test_measures():
     m.add(back, true)
     assert m.result()["f1"] == 0.0 and m.result()["wrong_way"] == 1.0, m.result()
     assert RE.turn_changes([np.stack([np.zeros(30), np.arange(30.0)], 1)]).max() < 1e-6
+    # no way, no turning movement: a westward fork and a northbound road that are not connected (the pair of them was counted)
+    west, north = np.arange(41) * 0.5, np.arange(100) * 0.5
+    pts = np.concatenate([np.stack([-20 - west, np.zeros(41)], 1), np.stack([-20 - west[1:], 0.05 * west[1:]], 1), np.stack([np.full(100, 10.0), north - 25], 1)])
+    edges = [(k, k + 1) for k in range(40)] + [(0, 41)] + [(k, k + 1) for k in range(41, 80)] + [(k, k + 1) for k in range(81, 180)]
+    assert RE.turn_pairs(dict(pts=pts, edges=np.array(edges))) == []
+    # the car's part: what can be driven from under the car, nothing behind a fork it cannot go back to
+    part = RE.car_part(true)
+    assert len(part["pts"]) and part["pts"][:, 1].min() > -2.5 and part["pts"][:, 0].max() > 40, (part["pts"].min(0), part["pts"].max(0))
+    assert not len(RE.car_part(dict(true, pts=true["pts"] + (20.0, 0.0)))["pts"]), "no lane under the car"
 
 
 def test_entry():
@@ -267,6 +300,9 @@ def test_entry():
     got = RTR.parse(LT.road_args(cfg, cfg["road"]["base"]))
     assert (got.name, got.seed, got.base, got.out) == ("E1.a_s1/road", 1, "runs/E441.curves_s0/model.pt", "runs/E1.a_s1/model.pt"), got
     assert got.levels == base["road"]["levels"] and got.steps == base["road"]["steps"] and got.mem is None
+    assert (got.graph, got.ego) == ("road", 0.0), "null in the config: the road head of before"
+    lane = RTR.parse(LT.road_args(dict(cfg, road=dict(cfg["road"], graph="lane", ego=0.15)), cfg["road"]["base"]))
+    assert (lane.graph, lane.ego) == ("lane", 0.15), lane
     path = os.path.join(_TMP, "cfg.json")
     for stage, change, text in (("road", dict(enabled=0), "road.enabled"), ("road", dict(base=None), "road.base"), ("stage2", {}, "road.base with stage 2")):
         with open(path, "w", encoding="utf-8") as f:

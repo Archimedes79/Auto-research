@@ -231,6 +231,8 @@
   "width": 96,
   "nf": 16,
   "hidden": 192,
-  "mem": null
+  "mem": null,
+  "graph": null,
+  "ego": null
  }
 }

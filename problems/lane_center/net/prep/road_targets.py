@@ -4,7 +4,8 @@ the GT tool (`GtGenerator.road_pixel_maps`, section 3f of its AGENTS.md); the pa
 
     maps = targets(roads, curves)                            # (CHANNELS, 100, 100) float32: ON, off x, off y, ONE_WAY, BINS directions, ENTRY, FORK
     paths = sample_paths(roads, succ, curves, count, rng)    # count training paths with the decisions at their forks
-    roads, succ, curves = road_graph(gt)                     # from the dict of `GtGenerator.load_road`
+    roads, succ, curves = road_graph(gt)                     # from the dict of `GtGenerator.load_road`, or of `lane_graph`
+    roads, succ, curves = truth_graph(token, "lane")         # the graph a head learns of a keyframe: "road" or "lane" (the lane tracer)
     data = RoadData("train")                                 # items: x (the frame's features), maps, paths, row
 
 Frame and axes: the lane frame of the lane graph (x right, y forward), 1 m cells, as the pyramid. Self-test: python -P -m lane_center.net.prep.road_targets
@@ -20,6 +21,8 @@ CHANNELS = len(GtGenerator.ROAD_PIXEL_CHANNELS)               # on, offset (2), 
 ON_T, OFF_T, ONE_T, DIR_T, ENTRY_T, FORK_T = 0, slice(1, 3), 3, slice(4, 4 + BINS), 4 + BINS, 5 + BINS
 POINTS, DECISIONS = 112, 8                                    # points of a training path (1 m), forks per path
 PATHS = 24                                                    # paths per frame in training
+GRAPHS = ("road", "lane")                                     # what a head can learn: the road level (D199), or the lane pieces (the lane tracer)
+JOINED = 0.3                                                  # m: two lane pieces whose end and start are this close touch
 
 
 def heading(x):
@@ -52,6 +55,46 @@ def road_graph(gt):
     return roads, succ, curves
 
 
+def lane_graph(gt):
+    """the lane pieces of a keyframe (`GtGenerator.load_lane`: a new piece only at a split or a merge) in the form of the road level, dict(roads, conn, curves), a
+    connection per successor. Pieces that touch get a way of ONE point, the next piece's start (no line of its own: two equal points would paint an east direction
+    into the pixel targets); a gap above JOINED m gets a straight way from the end to the start"""
+    pieces = [p for p in gt["pieces"] if len(p["pts"]) >= 2]
+    index = {p["id"]: k for k, p in enumerate(pieces)}
+    roads = [np.asarray(p["pts"], float) for p in pieces]
+    conn, curves = [], []
+    for a, p in enumerate(pieces):
+        for b in (index[s] for s in p["succ"] if s in index and index[s] != a):
+            gap = float(np.linalg.norm(roads[b][0] - roads[a][-1]))
+            conn.append((a, b))
+            curves.append(roads[b][:1] if gap <= JOINED else np.linspace(roads[a][-1], roads[b][0], int(gap / 0.5) + 2))
+    return dict(roads=roads, conn=np.array(conn, int).reshape(-1, 2), curves=curves)
+
+
+def truth_graph(token, graph="road"):
+    """the graph a head learns of a keyframe, as `road_graph` returns it: "road" the road level (`GtGenerator.load_road`), "lane" the lane pieces (`lane_graph`)"""
+    assert graph in GRAPHS, f"graph {graph!r}: one of {GRAPHS}"
+    return road_graph(GtGenerator.load_road(token) if graph == "road" else lane_graph(GtGenerator.load_lane(token)))
+
+
+def signature(graph="road"):
+    """the key of the ground truth store behind `truth_graph`, what a record carries"""
+    assert graph in GRAPHS, f"graph {graph!r}: one of {GRAPHS}"
+    return GtGenerator.road_signature() if graph == "road" else GtGenerator.lane_signature()
+
+
+def car_start(roads, near=2.0):
+    """the way under the car (the origin, driving +y): (way, arclength of its point nearest to the car) of the way that passes closest within `near` m and drives
+    within 45 deg of forward there; None where there is none"""
+    best = None
+    for k, r in enumerate(roads):
+        d = np.where(heading(r)[:, 1] > np.cos(np.radians(45)), np.linalg.norm(r, axis=1), np.inf)
+        j = int(np.argmin(d))
+        if d[j] < near and (best is None or d[j] < best[0]):
+            best = (d[j], k, float(arclength(r)[j]))
+    return None if best is None else best[1:]
+
+
 def targets(roads, curves):
     """the 1 m pixel targets (CHANNELS, 100, 100) of a road graph as `road_graph` makes it, made by the GT tool (`GtGenerator.road_pixel_maps`; section 3f of its AGENTS.md has
     the rules of every channel): on a road line (within 1.5 m), the offset to it, one way only, the directions present (16 soft bins), entry and fork heat"""
@@ -80,10 +123,11 @@ def turn_classes(a, options, roads, curves):
     return out
 
 
-def sample_paths(roads, succ, curves, count, rng, need=52.0):
+def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0):
     """`count` paths through the road graph, from a random place (more often at a road's start and just before a fork): pts (count, POINTS, 2) every 1 m,
     n (count,) the points of each, s0 (count,) where the trace begins on it, end (count,) the way truly ends there, dpos / davail / dpick (count, DECISIONS):
-    the forks along it (arclength, which of left / straight / right exist, the one taken), ok (count,) a usable path. A road comes once per path"""
+    the forks along it (arclength, which of left / straight / right exist, the one taken), ok (count,) a usable path. A road comes once per path. `ego`: the
+    share of the paths that begin under the car instead (`car_start`; 0: none, and no further number is drawn)"""
     out = dict(pts=np.zeros((count, POINTS, 2), np.float32), n=np.full(count, 2, np.int64), s0=np.zeros(count, np.float32), end=np.zeros(count, bool),
                dpos=np.full((count, DECISIONS), 1e6, np.float32), davail=np.zeros((count, DECISIONS, 3), np.float32),
                dpick=np.ones((count, DECISIONS), np.int64), ok=np.zeros(count, bool))
@@ -93,6 +137,7 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0):
     forky = np.array([len(succ[a]) > 1 for a in range(len(roads))])
     p = lens + 20.0 * forky + 1e-3
     p = p / p.sum()
+    car = car_start(roads) if ego > 0 else None
     for i in range(count):
         a = int(rng.choice(len(roads), p=p))
         u = rng.random()
@@ -102,6 +147,8 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0):
             s0 = max(lens[a] - rng.uniform(0, 14), 0.0)                    # just before a fork
         else:
             s0 = rng.uniform(0, max(lens[a] - 1.0, 0.0))
+        if ego > 0 and rng.random() < ego and car is not None:
+            a, s0 = car
         x, cur, dec, seen = roads[a], a, [], {a}
         while arclength(x)[-1] < s0 + need and succ[cur]:
             options = succ[cur]
@@ -138,13 +185,14 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0):
 
 class RoadData(torch.utils.data.Dataset):
     """the frames of a split ("train", "val": the frames of the lane token data, data/splits.json): x the frame's features as the lane head reads them, maps =
-    `targets`, the arrays of `sample_paths` (paths=0: none), row. The ground truth is the GT tool's stored road level (`GtGenerator.load_road`)"""
+    `targets`, the arrays of `sample_paths` (paths=0: none), row. The ground truth is `truth_graph(token, graph)`; `ego` as in `sample_paths`"""
 
-    def __init__(self, split, paths=PATHS, truth=True):
+    def __init__(self, split, paths=PATHS, truth=True, graph="road", ego=0.0):
         from lane_center.net.prep import lane_tok_data as LT
 
+        assert graph in GRAPHS, f"graph {graph!r}: one of {GRAPHS}"
         self.td = LT.TokData(split, res=2.0, cache=None, feats=True, tables=False)
-        self.split, self.paths, self.truth = split, paths, truth
+        self.split, self.paths, self.truth, self.graph, self.ego = split, paths, truth, graph, ego
 
     def __len__(self):
         return len(self.td)
@@ -154,16 +202,14 @@ class RoadData(torch.utils.data.Dataset):
         return self.td.tokens
 
     def __getitem__(self, i):
-        import GtGenerator
-
         item = self.td[i]
         out = dict(x=item["x"], row=item["row"], i=i)
         if self.truth:
-            roads, succ, curves = road_graph(GtGenerator.load_road(item["token"]))
+            roads, succ, curves = truth_graph(item["token"], self.graph)
             out["maps"] = torch.from_numpy(targets(roads, curves))
             if self.paths:                                      # drawn from torch's generator: a loader's seed (and worker) gives the same paths again
                 rng = np.random.default_rng(int(torch.randint(2**62, (1,))))
-                out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, self.paths, rng).items()})
+                out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, self.paths, rng, ego=self.ego).items()})
         return out
 
 
@@ -185,6 +231,19 @@ def _selftest():
     forked = p["dpos"][:, 0] < 1e5
     assert forked.sum() > 20 and (p["davail"][forked, 0] == [0, 1, 1]).all() and set(p["dpick"][forked, 0]) == {1, 2}
     assert sample_paths([], {}, {}, 3, np.random.default_rng(0))["ok"].sum() == 0
+    # the lane form: touching pieces get a one-point way, a gap a straight one, a successor outside the frame none
+    a = dict(id="a", pts=line((0, -20), (0, 0)), succ=["b", "c", "gone"])
+    b = dict(id="b", pts=line((0, 0), (0, 20)), succ=[])
+    c = dict(id="c", pts=line((2, 1), (20, 1)), succ=[])
+    g = lane_graph(dict(pieces=[a, b, c]))
+    assert g["conn"].tolist() == [[0, 1], [0, 2]] and len(g["curves"][0]) == 1 and len(g["curves"][1]) >= 3, g
+    assert targets(*road_graph(lane_graph(dict(pieces=[a, b])))[::2])[DIR_T][0].max() == 0, "pieces that touch paint no direction of their own"
+    lr, ls, lc = road_graph(g)
+    way, s = car_start(lr)
+    assert way == 0 and abs(s - 20.0) < 1e-6 and car_start([lr[2]]) is None, (way, s)
+    p = sample_paths(lr, ls, lc, 50, np.random.default_rng(0), ego=1.0)
+    starts = np.array([[np.interp(p["s0"][i], arclength(x), x[:, d]) for d in (0, 1)] for i, x in enumerate(p["pts"][k, : p["n"][k]] for k in range(50))])
+    assert np.abs(starts).max() < 0.6, ("every path begins under the car (a resampled corner is cut by a few tenths)", np.abs(starts).max())
     print("road_targets selftest ok")
 
 

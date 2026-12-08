@@ -3,10 +3,12 @@
     graphs = decode(head, maps, feat)                 # one dict per frame: pts (n, 2) m, a node every 0.5 m, edges (e, 2) directed, lines [control points]
     graphs = decode(head, maps, feat, DECODE)
 
-STEPS (the named rule steps of the road output, DESIGN.md R1): SEEDS at the maxima of the entry heat above `seed`; each seed traced step by step while the
-tracker says it goes on above `on`, a branch opened above `branch` at most every `cool` steps; with `cover`, a SECOND PASS traces from road cells no trace
-covers (walked back against their direction to where they start); the traces JOINED into one graph, a trace that runs onto an earlier one within `radius`
-merging into it (branches share their points up to the fork). Each trace is a Catmull-Rom spline through its control points.
+STEPS (the named rule steps of the road output, DESIGN.md R1): SEEDS at the maxima of the entry heat above `seed` (with `car`, first one under the car where
+the maps show a line there); each seed traced step by step while the tracker says it goes on above `on`, a branch opened above `branch` at most every `cool`
+steps; with `cover`, a SECOND PASS traces from road cells no trace covers within `covered` m (walked back against their direction to where they start); the
+traces JOINED into one graph, a trace that runs onto an earlier one within `radius` merging into it (branches share their points up to the fork), with `loop`
+also a trace that comes back onto its own way. Each trace is a Catmull-Rom spline through its control points. DECODE is for the road level, LANE_DECODE for a
+head trained on the lane graph.
 Self-test: python -P -m lane_center.net.model.road_readout
 """
 import numpy as np
@@ -18,13 +20,34 @@ from lane_center.net.prep import road_targets as RT
 
 # the decode: named thresholds and radii, chosen on TRAIN (every 80th frame, one value after the other, f1 + path_f + turns_found of road_eval) for the road
 # head trained on the champion E441.curves_s0 with the road GT r2 (2026-12-01)
-DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64)
+DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64, covered=2.5, loop=False, car=False)
+# the lane graph: neighbouring lanes are about 3 m apart, so a trace covers less around it; lanes can run in circles; the car's own lane comes first.
+# NOT tuned yet (to be chosen on TRAIN once a head is trained on it)
+LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True)
 NODE = 0.5                                            # m between the nodes of the delivered graph
 SAME = np.cos(np.radians(40))
+OWN_BACK = 20                                         # nodes (10 m): a trace that comes onto its own way this far back closes there
+AHEAD = [RD.BINS // 4 + k for k in range(-2, 3)]      # the direction bins within 45 deg of straight ahead (+y)
+
+
+def place(m, i, j, only=None):
+    """a seed from the cell (i, j) of one frame's maps (OUT, 100, 100), numpy: its centre moved onto the line, the strongest travel direction (of the bins
+    `only`) -> (x, y, heading)"""
+    x, y = i + 0.5 - RT.HALF, j + 0.5 - RT.HALF
+    if m[RD.ON, i, j] > -1.0:
+        off = np.clip(m[RD.OFF, i, j], -1.5, 1.5)
+        x, y = x + off[0], y + off[1]
+    around = 1 / (1 + np.exp(-m[RD.DIR, max(i - 1, 0) : i + 2, max(j - 1, 0) : j + 2])).mean((1, 2))
+    w = 0.6 / (1 + np.exp(-m[RD.DIR, i, j])) + 0.4 * around
+    b = int(np.argmax(w if only is None else np.where(np.isin(np.arange(RD.BINS), only), w, -1.0)))
+    near = [(b - 1) % RD.BINS, b, (b + 1) % RD.BINS]
+    a = (b + (w[near[2]] - w[near[0]]) / max(w[near].sum(), 1e-6)) / RD.BINS * 2 * np.pi
+    return x, y, float(a)
 
 
 def seeds(maps, d=DECODE):
-    """road entries of the pixel layer, per frame [(x, y, heading)]: the maxima of the entry heat, moved onto the line, the strongest travel direction"""
+    """road entries of the pixel layer, per frame [(x, y, heading)]: the maxima of the entry heat, moved onto the line, the strongest travel direction; with
+    `car`, before them one under the car heading forward, where one of the four cells around it shows a line"""
     heat = maps[:, RD.ENTRY : RD.ENTRY + 1].sigmoid()
     peak = (heat == torch.nn.functional.max_pool2d(heat, 5, 1, 2)) & (heat > d["seed"])
     m, h, peak = maps.cpu().numpy(), heat[:, 0].cpu().numpy(), peak[:, 0].cpu().numpy()
@@ -32,18 +55,12 @@ def seeds(maps, d=DECODE):
     for f in range(len(m)):
         ij = np.argwhere(peak[f])
         ij = ij[np.argsort(-h[f][ij[:, 0], ij[:, 1]])][: d["seeds"]]
-        found = []
-        for i, j in ij:
-            x, y = i + 0.5 - RT.HALF, j + 0.5 - RT.HALF
-            if m[f, RD.ON, i, j] > -1.0:
-                off = np.clip(m[f, 1:3, i, j], -1.5, 1.5)
-                x, y = x + off[0], y + off[1]
-            around = 1 / (1 + np.exp(-m[f, RD.DIR, max(i - 1, 0) : i + 2, max(j - 1, 0) : j + 2])).mean((1, 2))
-            w = 0.6 / (1 + np.exp(-m[f, RD.DIR, i, j])) + 0.4 * around
-            b = int(np.argmax(w))
-            near = [(b - 1) % RD.BINS, b, (b + 1) % RD.BINS]
-            a = (b + (w[near[2]] - w[near[0]]) / max(w[near].sum(), 1e-6)) / RD.BINS * 2 * np.pi
-            found.append((x, y, float(a)))
+        found = [place(m[f], i, j) for i, j in ij]
+        if d["car"]:
+            mid = int(RT.HALF)
+            i, j = max(((i, j) for i in (mid - 1, mid) for j in (mid - 1, mid)), key=lambda c: m[f, RD.ON, c[0], c[1]])
+            if m[f, RD.ON, i, j] > 0:
+                found.insert(0, place(m[f], i, j, only=AHEAD))
         out.append(found)
     return out
 
@@ -131,9 +148,22 @@ def directions(pts, edges):
     return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
 
 
-def join(traces, radius=DECODE["radius"]):
+def own_return(x, radius):
+    """x (n, 2) the nodes of one trace -> (first node that lies on the trace's own way OWN_BACK or more nodes back, heading the same, the node it lies on) or
+    None"""
+    if len(x) <= OWN_BACK:
+        return None
+    h = RT.heading(x)
+    for m, js in enumerate(cKDTree(x).query_ball_point(x, radius)):
+        js = [j for j in js if j <= m - OWN_BACK and h[j] @ h[m] > 0.85]
+        if js:
+            return m, min(js, key=lambda j: np.linalg.norm(x[j] - x[m]))
+    return None
+
+
+def join(traces, radius=DECODE["radius"], loop=False):
     """the traces of one frame -> one graph dict(pts, edges, lines): a trace that runs onto an accepted one shares its nodes (a merge), branches share the
-    part before; a loose piece under 5 m is left out"""
+    part before; a loose piece under 5 m is left out. loop: a trace that comes back onto its own way ends there with an edge onto it (a circle closes)"""
     pts, edges, n, lines = [], [], 0, []
     P_, H_ = np.zeros((0, 2)), np.zeros((0, 2))
     node_of_fork = {}
@@ -170,6 +200,9 @@ def join(traces, radius=DECODE["radius"]):
         if len(inner) < 2:
             continue
         inner = RT.resample(inner, NODE)
+        back = own_return(inner, radius) if loop else None
+        if back is not None:                                       # what follows is the way it has already gone: cut, and no merge of its end
+            inner, dst = inner[: back[0]], None
         first = n
         pts.append(inner)
         edges += [(first + k, first + k + 1) for k in range(len(inner) - 1)]
@@ -178,6 +211,8 @@ def join(traces, radius=DECODE["radius"]):
             edges.append((src, first))
         if dst is not None:
             edges.append((n - 1, dst))
+        if back is not None:
+            edges.append((n - 1, first + back[1]))
         P_ = np.concatenate([P_, inner])
         H_ = np.concatenate([H_, RT.heading(inner)])
         for k in range(lead, end):
@@ -186,9 +221,9 @@ def join(traces, radius=DECODE["radius"]):
     return dict(pts=P_.astype(np.float32), edges=np.array(edges, np.int32).reshape(-1, 2), lines=lines)
 
 
-def cover_seeds(maps, graph, step=1.2, shortest=6.0):
-    """the second pass: a road cell with a travel direction that no trace covers is walked back against the direction to where it starts, to the window edge
-    or onto a trace -> seeds there. maps (OUT, 100, 100) of one frame, graph: the first pass joined"""
+def cover_seeds(maps, graph, step=1.2, shortest=6.0, radius=DECODE["covered"]):
+    """the second pass: a road cell with a travel direction that no trace covers within `radius` m is walked back against the direction to where it starts, to
+    the window edge or onto a trace -> seeds there. maps (OUT, 100, 100) of one frame, graph: the first pass joined"""
     m = maps.cpu().numpy()
     on = 1 / (1 + np.exp(-m[RD.ON]))
     bins = 1 / (1 + np.exp(-m[RD.DIR]))
@@ -199,7 +234,7 @@ def cover_seeds(maps, graph, step=1.2, shortest=6.0):
     heads = directions(graph["pts"], graph["edges"]) if len(graph["pts"]) else None
 
     def covered(x, u):
-        return have is not None and any(heads[q] @ u > SAME for q in have.query_ball_point(x, 2.5))
+        return have is not None and any(heads[q] @ u > SAME for q in have.query_ball_point(x, radius))
     peak = (bins > 0.5) & (bins >= np.roll(bins, 1, 0)) & (bins >= np.roll(bins, -1, 0)) & (on[None] > 0.5)
     k, i, j = np.nonzero(peak)
     order = np.argsort(-(bins[k, i, j] * on[i, j]))
@@ -244,7 +279,7 @@ def decode(head, maps, feat, d=DECODE):
     assert sorted(d) == sorted(DECODE), f"decode {sorted(d)}: {sorted(DECODE)}"
     first = run_tracker(head, maps, feat, seeds(maps, d), d)
     if d["cover"]:
-        more = [cover_seeds(maps[f], join(t, d["radius"]), ) for f, t in enumerate(first)]
+        more = [cover_seeds(maps[f], join(t, d["radius"], d["loop"]), radius=d["covered"]) for f, t in enumerate(first)]
         if any(more):
             for f, second in enumerate(run_tracker(head, maps, feat, more, d)):
                 n = len(first[f])
@@ -252,7 +287,7 @@ def decode(head, maps, feat, d=DECODE):
                     t["parent"] = None if t["parent"] is None else t["parent"] + n
                     t["rank"] += 1000
                 first[f] += second
-    return [join(t, d["radius"]) for t in first]
+    return [join(t, d["radius"], d["loop"]) for t in first]
 
 
 def _selftest():
@@ -278,6 +313,17 @@ def _selftest():
     head = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=8).eval()
     out = decode(head, m[None], torch.zeros(1, 16, 100, 100))
     assert len(out) == 1 and set(out[0]) == {"pts", "edges", "lines"}
+    # the car's seed: the same road runs under the car; no entry heat, so it is the only seed, and only when asked for
+    assert seeds(m[None]) == [[]] and sorted(LANE_DECODE) == sorted(DECODE)
+    (x, y, a), = seeds(m[None], LANE_DECODE)[0]
+    assert abs(x) < 1e-3 and abs(y) <= 0.5 and abs(a - np.pi / 2) < 0.05, (x, y, a)
+    assert len(decode(head, m[None], torch.zeros(1, 16, 100, 100), LANE_DECODE)) == 1
+    # a circle of 50 m traced for 1.3 rounds closes on itself instead of being laid down twice
+    angle = np.arange(0, 1.3 * 2 * np.pi, RD.STEP / 8.0)
+    round_ = trace(list(8.0 * np.stack([np.cos(angle), np.sin(angle)], 1)))
+    open_, closed = join([round_]), join([round_], loop=True)
+    assert len(open_["pts"]) > 120 and len(closed["pts"]) < 110 and len(closed["edges"]) == len(closed["pts"]), (len(open_["pts"]), len(closed["pts"]))
+    assert np.bincount(closed["edges"][:, 0], minlength=len(closed["pts"])).min() == 1, "every node of the circle leads on"
     print("road_readout selftest ok")
 
 
