@@ -46,9 +46,11 @@ head are probably too low; they were not measured again.
 
 ## Before the training
 
-- **Can 3 m splines draw the lane graph?** Yes. Ideal traces measured against the truth gave f1 1.000, path_f 0.997, turns found 1.000 (all
-  lanes), and on the car's part ways found 0.993, turns 0.990. Measured with the first build; not repeated. The maps and the tracker are the
-  limit, not the spline.
+- **Can 3 m splines draw the lane graph?** Yes. Ideal traces (the true lanes with control points 3 m apart, forks as branches) through this
+  branch's join, against the truth, all 873 VAL frames: f1 0.998, path_f 0.993, turns found 1.000 of 7200; car's part: ways found 0.963,
+  turns 0.999. The ways missing on the car's part come from the 135 m limit of a trace (`steps` 45): with three times the limit they are
+  0.998 (every 8th frame), while no closing of circles or a merge radius of 0.5 m changes nothing. `steps` is one of the values to tune.
+  Seeds and the second pass are not part of this check. The maps and the tracker are the limit, not the spline.
 - **The champion's bar** (E477.forkall seed 0, all 873 VAL frames, measured with the code of this branch): f1 0.931 (right 0.952, covered
   0.910), path_f 0.859, turns found 0.655 of 7200, lateral 0.23 m, kinks 0.095; car's part: covered 0.926, ways found 0.801, turns 0.545
   of 717.
@@ -77,4 +79,5 @@ are not the problem's topo F1.
   against those.
 - The training and the evaluation have run once on real data on the CPU (2 steps per phase, batches of 2, 5 VAL frames), without an error.
   That says nothing about quality.
-- Not repeated yet: the ideal traces.
+- The ideal traces were made again with a new script (the first build's is lost): about the same on all lanes, lower on the car's part
+  (see above).
