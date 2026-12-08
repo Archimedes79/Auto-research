@@ -37,4 +37,31 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 About 3.6 h a run (E479's 0.60 - 0.62 s a step), two seeds one after the other, about 7.3 h.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, the own lane, what follows.
+
+**The outline labels do not enter base v2.** Topo F1 ties, but junctions get much worse, so the D228 rule refuses the arm.
+
+*Written again on 2026-12-08 from the saved outputs of `research judge`, `tools/take_over`, `tools/own_lane` and `split_eval`: the first
+text, `verdict.json` and the run records were lost with the repository that night. They are not regenerated, because the snapshot tag
+`lane_center/E483` was lost too (`research judge` refuses). The run folders `E483.d_s0` / `_s1` are on D:.*
+
+VAL, 873 frames, seeds 0 / 1; control = E479 `a`.
+
+| reading | control | outline labels |
+|---|---|---|
+| topo F1 | 0.8017 / 0.8017 | 0.8015 / 0.7930 |
+| junction F1 | 0.549 / 0.554 | 0.370 / 0.357 |
+| lanes found | 0.774 / 0.769 | 0.788 / 0.778 |
+
+- **Judge:** TIE (band 0.01): pooled gain -0.0045, interval -0.0140 .. +0.0062, seeds -0.0002 / -0.0088.
+- **Take-over (D228):** REFUSED. Guard broken: junction F1 worse by 0.1877 (allowed 0.01). Flag, as information: the one-sided lower bound
+  -0.0173 is below -0.010, which would ask for a third seed.
+- **Other means:** F1@1 m 0.894 (+0.007), lanes found 0.783 (+0.012), duplicate share 0.011 (+0.002), vertices per 100 m 13.758 (+0.713,
+  cap 14.3). 2.950 M parameters, as the control.
+- **Own lane (D202), 873 frames with a start, control -> arm:** start found 0.993 -> 0.991; recall at 15 m 0.921 -> 0.905, precision
+  0.939 -> 0.926; recall at 30 m 0.894 -> 0.863, precision 0.924 -> 0.900 (**flag**); forks with every branch 0.905 -> 0.675 (174 forks);
+  branches found 0.916 -> 0.806 (353 branches); false forks a frame 0.049 -> 0.100 (**flag**).
+- **Splits within 3 m:** precision 0.566 / 0.570 -> 0.325 / 0.307, recall 0.472 / 0.487 -> 0.278 / 0.243 (2212 in the score GT).
+- **Run notes:** `d` seed 0 was stopped at step 13,100 for a disk compaction and resumed. No quiet timing.
+
+**What follows:** the hypothesis holds (a tie in topo F1, junctions and the own lane worse). The next question is whether the stop / exit
+nodes inside intersections cause the extra forks (E484).
