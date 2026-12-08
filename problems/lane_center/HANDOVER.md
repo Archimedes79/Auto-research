@@ -17,9 +17,12 @@ intersections come from the stop / exit nodes there; without them they are at th
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). Stay
    bottom-up: road-graph joining tied (E473), OpenStreetMap as a link filter gains nothing.
 
-**Open with the owner.** Whether base v2 becomes champion; a push (local `main`, branches and tags are ahead of GitHub;
-`.private_patterns` is lost, so `push-check` does not look for private text); `problem.json` "tests" additions
-(`lane_center.tools.tests.test_take_over`, `...test_own_lane`; the road-node test when the code of tag `archive/lane/road-joint` is back).
+**Open with the owner.** Whether base v2 becomes champion; `.private_patterns` to be written again (lost, so `push-check` does not look for
+private text); `problem.json` "tests" additions (`lane_center.tools.tests.test_take_over`, `...test_own_lane`; the road-node test when the
+code of tag `archive/lane/road-joint` is back).
+
+**GitHub.** Pushed on 2026-12-08 at the owner's "Push now" (chat III): `main`, `lane/e484`, `lane/tracer`, the new `archive/lane/*` and
+`autogt/*` tags and `lane_center/E484`.
 
 **Repository.** Deleted and restored on 2026-12-08. Not restored: E483's `verdict.json` and ledger rows, the tags `lane_center/E479`,
 `E482`, `E483` (`research judge` refuses those), `temp/` work, `.private_patterns`. Notes:
