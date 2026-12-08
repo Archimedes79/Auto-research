@@ -1,0 +1,34 @@
+{
+ "run": "E474.stored_s1",
+ "problem": "lane_center",
+ "experiment": "E474",
+ "arm": "stored",
+ "seed": 1,
+ "commit": "4c01d8c51b0794a2faa8dab1e8ee0345aebb28b2",
+ "tag": "lane_center/E474",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 141.2,
+   "log": "predict.log",
+   "gpu_slots": [
+    1
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 2000,
+   "gpu_free_mb": 11630
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 172.3,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-05 01:41:06",
+ "host": "Desktop-I511600",
+ "started": "2026-12-05 01:42:04",
+ "ended": "2026-12-05 01:47:18"
+}
