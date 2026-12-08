@@ -49,8 +49,9 @@ head are probably too low; they were not measured again.
 - **Can 3 m splines draw the lane graph?** Yes. Ideal traces measured against the truth gave f1 1.000, path_f 0.997, turns found 1.000 (all
   lanes), and on the car's part ways found 0.993, turns 0.990. Measured with the first build; not repeated. The maps and the tracker are the
   limit, not the spline.
-- **The champion's bar** (E477.forkall seed 0, all 873 VAL frames, first build): f1 0.931 (right 0.952, covered 0.910), path_f 0.859, turns
-  found 0.655 of 7200, lateral 0.23 m, kinks 0.095; car's part: covered 0.933, ways found 0.816, turns 0.562 of 840.
+- **The champion's bar** (E477.forkall seed 0, all 873 VAL frames, measured with the code of this branch): f1 0.931 (right 0.952, covered
+  0.910), path_f 0.859, turns found 0.655 of 7200, lateral 0.23 m, kinks 0.095; car's part: covered 0.926, ways found 0.801, turns 0.545
+  of 717.
 
 ## The probe
 
@@ -59,8 +60,9 @@ python -u -P -m lane_center.training.train.road_train --name lane_tracer_s0/road
 python -u -P -m lane_center.evaluation.road_eval --model runs/lane_tracer_s0/model.pt
 ```
 
-Worth taking further only if on the car's part **ways found and turns found both beat the champion**, with points right no more than 0.03
-below the champion's. If not: run the trained tracker on the target maps, to part map faults from tracker faults.
+Worth taking further only if on the car's part **ways found and turns found both beat the champion** (above 0.801 and 0.545), with points
+right no more than 0.03 below the champion's (at least 0.922). If not: run the trained tracker on the target maps, to part map faults from
+tracker faults.
 
 **What a probe is not:** the head is trained on a frozen champion. To keep it, the tracer's loss goes into the one training run. Seeds, the
 second pass and the joining are hand-written rules in the delivered graph: an end-to-end gap that is reported with every number. These measures
@@ -68,8 +70,11 @@ are not the problem's topo F1.
 
 ## What the rebuild could and could not check
 
-- The lane graph and the turn count agree with the first build: 873 turning movements on every 8th VAL frame, the saved number.
-- The car's part does **not**: it counts 86 turns where the first build counted 102 on the same frames. The first definition is lost. Before the
-  probe is read, the champion's bar is measured again with this code, and the criterion above is read against that, not against the numbers
-  of the first build.
-- Not repeated yet: the ideal traces, the champion's bar.
+- The lane graph and the whole-graph measures agree with the first build: on all 873 VAL frames the champion's numbers are the same in every
+  printed digit.
+- The car's part does **not**: 717 turns where the first build counted 840 (86 against 102 on every 8th frame). The first definition is lost.
+  The first build's car numbers (covered 0.933, ways found 0.816, turns 0.562) are superseded by the ones above, and the criterion is read
+  against those.
+- The training and the evaluation have run once on real data on the CPU (2 steps per phase, batches of 2, 5 VAL frames), without an error.
+  That says nothing about quality.
+- Not repeated yet: the ideal traces.
