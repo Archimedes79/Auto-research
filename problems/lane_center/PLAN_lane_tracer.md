@@ -1,0 +1,75 @@
+# The lane tracer: a top-down Catmull-Rom spline system for the lane graph
+
+Status 2026-12-08: built, tested, **not trained**. Off by default. Rebuilt after the repository loss of that morning from notes, not from a
+copy of the first build (see "What the rebuild could and could not check").
+
+## The owner's design
+
+- 2026-12-01 (translated): bottom-up typed nodes with offsets and entry / exit / split / merge classes, thinned to 480, a logical graph; then per
+  lane a Catmull-Rom spline top down, control points about every 3 m, minimising the distance to node offsets, splitting at split points,
+  following the logical structure, through entry / exit at junctions, invalid connections deleted by classification. "Can this be trained E2E?"
+- 2026-12-04: "you generate a pyramid, like the winner, maybe down to 1m accuracy with point types and offsets to the lane center and
+  uncertainty. Then you generate top down a spline line with 2 points in 3m distance. Every point can be a split or merge, entry or exit. You
+  pull at each point the features from the pyramid levels to decide. and you pull the points in offset directiion to reduce offset to zero.
+  Then you extrapolate the Catmul rom spline to set the next point. You focus on the lanes the vehicle is on. You use a catmul rom spline and
+  extend it."
+- 2026-12-06: control-point placement independent of grids, no double links, enforce structure; "random distance is not good for catmul Rom
+  Splines as one example. Bottom up might require another interpolating Spline?"
+
+## Design against what is built
+
+The tracer is the road head (D199, `net/model/road.py`) trained on the lane pieces instead of the road level.
+
+| the owner's design | built |
+|---|---|
+| pyramid down to 1 m with types, offsets, uncertainty | pixel layer on the pyramid's 1 and 2 m levels: on a line, offset, 16 directions, entry, fork. No exit or merge type, no uncertainty |
+| a spline of points 3 m apart, extended top down | yes: predicted by constant curvature 3 m on, one Catmull-Rom spline per way |
+| features pulled at each point, point pulled onto the centre | yes: maps and features read across the prediction; a bounded correction of the new point and the two before |
+| every point can split, merge, enter, exit | split: left / straight / right at any step. Merge: by the join rule. Enter: seeds. Exit: "goes on" says no |
+| focus on the lanes the vehicle is on | `--ego` share of training paths starts under the car; the read-out seeds there first |
+| no double links, structure enforced | a trace running onto another shares its nodes; a trace returning onto itself closes |
+| invalid connections deleted by classification | not built |
+| bottom-up nodes under it | not built: the tracer reads the maps, not the nodes |
+
+## Code
+
+| what | where |
+|---|---|
+| lane pieces as the graph to learn; paths from under the car | `net/prep/road_targets.py` (`lane_graph`, `truth_graph`, `car_start`, `sample_paths(ego=)`) |
+| car seed, closing of circles, narrower second pass | `net/model/road_readout.py` (`LANE_DECODE`, not tuned yet) |
+| training | `training/train/road_train.py --graph lane --ego 0.15`; config `road.graph`, `road.ego` |
+| measures, with the car's part | `evaluation/road_eval.py` (`car_part`) |
+| tests | `net/tests/test_road.py` |
+
+`road_eval` also had a bug, fixed here: `turn_pairs` counted pairs of places with no way between them. Older `turns_found` values of the road
+head are probably too low; they were not measured again.
+
+## Before the training
+
+- **Can 3 m splines draw the lane graph?** Yes. Ideal traces measured against the truth gave f1 1.000, path_f 0.997, turns found 1.000 (all
+  lanes), and on the car's part ways found 0.993, turns 0.990. Measured with the first build; not repeated. The maps and the tracker are the
+  limit, not the spline.
+- **The champion's bar** (E477.forkall seed 0, all 873 VAL frames, first build): f1 0.931 (right 0.952, covered 0.910), path_f 0.859, turns
+  found 0.655 of 7200, lateral 0.23 m, kinks 0.095; car's part: covered 0.933, ways found 0.816, turns 0.562 of 840.
+
+## The probe
+
+```
+python -u -P -m lane_center.training.train.road_train --name lane_tracer_s0/road --base runs/E477.forkall_s0/model.pt --out runs/lane_tracer_s0/model.pt --graph lane --ego 0.15 --levels 1 2 --steps 6000 7000 5500 --bs 16 --seed 0
+python -u -P -m lane_center.evaluation.road_eval --model runs/lane_tracer_s0/model.pt
+```
+
+Worth taking further only if on the car's part **ways found and turns found both beat the champion**, with points right no more than 0.03
+below the champion's. If not: run the trained tracker on the target maps, to part map faults from tracker faults.
+
+**What a probe is not:** the head is trained on a frozen champion. To keep it, the tracer's loss goes into the one training run. Seeds, the
+second pass and the joining are hand-written rules in the delivered graph: an end-to-end gap that is reported with every number. These measures
+are not the problem's topo F1.
+
+## What the rebuild could and could not check
+
+- The lane graph and the turn count agree with the first build: 873 turning movements on every 8th VAL frame, the saved number.
+- The car's part does **not**: it counts 86 turns where the first build counted 102 on the same frames. The first definition is lost. Before the
+  probe is read, the champion's bar is measured again with this code, and the criterion above is read against that, not against the numbers
+  of the first build.
+- Not repeated yet: the ideal traces, the champion's bar.

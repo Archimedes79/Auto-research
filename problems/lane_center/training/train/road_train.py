@@ -2,15 +2,18 @@
 network are the base's bit for bit.
 
     python -P -m lane_center.training.train.road_train --name <run>/road --base runs/<lane run>/model.pt --levels 2 4 --steps 6000 7000 5500 --out <model.pt>
+    ... --graph lane --ego 0.15 --levels 1 2                 # the lane tracer: the same head on the lane pieces (`road_targets.truth_graph`)
 
 Three phases, each a fit of its own below <name> (`trainer.fit`: checkpoint and resume): `pixel` the pixel layer alone (`loss_road.pixel_loss`), `tracker`
 the tracker on the frozen pixel layer (the roll-out grows from 3 to 12 steps in the first third of the phase), `joint` both together (the tracker's loss
 reaches the pixel layer; its rate PIXEL_LR_JOINT of the tracker's). The pyramid runs in float32 as at inference, the pixel layer in the fit's bf16, the
-tracker in float32. Ground truth: the GT tool's stored road level (`road_targets.RoadData`, TRAIN), its paths drawn from the loader's seed.
+tracker in float32. Ground truth: `road_targets.RoadData` (TRAIN), the GT tool's stored road level or with --graph lane its lane pieces, the paths drawn from
+the loader's seed; --ego: the share of them that begin under the car.
 STOP: CONTROL in --control-dir (the step folder of the research worker) stops the running phase at a step boundary with its checkpoint; without the option
 the folder <name> is watched, and a stale request there is moved aside once at the start. The phases' logs are in their folders (kill rules of a card read
 the step's own log, not these).
-RECORD: each phase folder holds road_phase.json (the base file's sha256, the settings, the road GT's signature); a folder whose record differs is refused,
+RECORD: each phase folder holds road_phase.json (the base file's sha256, the settings, the GT's signature; graph and ego only when not the default); a folder
+whose record differs is refused,
 finished or not. Written: --out (never the base itself) = the base's checkpoint with `road_state`, `road_args`, `road_base` and `road_train` added.
 Self-test: python -P -m lane_center.net.tests.test_road
 """
@@ -21,7 +24,6 @@ import sys
 
 import torch
 
-import GtGenerator
 from lane_center.net.loss import loss_road as LR
 from lane_center.net.model import lane_net as LN
 from lane_center.net.model import road as RD
@@ -59,6 +61,8 @@ def parse(argv):
     p.add_argument("--nf", type=int, default=16)
     p.add_argument("--hidden", type=int, default=192)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--graph", default="road", choices=RT.GRAPHS, help="what the head learns: the road level, or the lane pieces (the lane tracer)")
+    p.add_argument("--ego", type=float, default=0.0, help="share of the training paths that begin under the car")
     p.add_argument("--mem", type=float, default=None, help="cap of the GPU memory as a part of the card")
     p.add_argument("--control-dir", default=None, help="the folder whose CONTROL stops the training (default <name>)")
     return p.parse_args(argv)
@@ -128,7 +132,8 @@ def main(argv):
     net.to(dev).eval()
     before = {k: v.clone() for k, v in net.state_dict().items()}
     inputs = dict(base_sha256=BP.file_sha256(base), levels=list(head.levels), steps=list(a.steps), bs=a.bs, width=a.width, nf=a.nf, hidden=a.hidden,
-                  seed=a.seed, road_signature=GtGenerator.road_signature())
+                  seed=a.seed, road_signature=RT.signature(a.graph))
+    inputs.update({k: v for k, v, default in (("graph", a.graph, "road"), ("ego", a.ego, 0.0)) if v != default})     # the records of before stay as they are
     done_before = []
     for phase, steps in zip(PHASES, a.steps):
         run = TR.Run(f"{a.name}/{phase}")
@@ -146,7 +151,7 @@ def main(argv):
         for g in groups:
             for p in g["params"]:
                 p.requires_grad_(True)
-        data = RT.RoadData("train", paths=0 if phase == "pixel" else RT.PATHS)
+        data = RT.RoadData("train", paths=0 if phase == "pixel" else RT.PATHS, graph=a.graph, ego=a.ego)
         loader = torch.utils.data.DataLoader(data, a.bs, shuffle=True, drop_last=True, num_workers=a.workers, pin_memory=dev == "cuda")
         TR.fit(head, phase_loss(net, phase, steps, TR.stored_step(run)), run, steps=steps, loader=loader, lr=LR_PHASE[phase], wd=WD_PHASE[phase],
                betas=(0.9, 0.999), eps=1e-8, warmup=WARMUP[phase], params=groups, clip=5.0, seed=a.seed, device=dev, args=vars(a), guard=False,
