@@ -269,6 +269,33 @@ def test_gt_intersections():
             JLT.resolve, JLT.check_start, JLT.build, JLT.start_file = keep_trainer
 
 
+def test_outline_node_forms():
+    """E476 / E484: "outline_mapnodes" is the outline graph on the stored graph's pieces; "outline_mapnodes_noinside" is the same graph for the pixel targets
+    and the centre lines, and its node table is made without the stop / exit events inside the MAP's intersection areas (the GT tool stubbed)"""
+    box = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]
+    ev = [dict(type="stop", pos=[5.0, 5.0]), dict(type="exit", pos=[5.0, 9.0]), dict(type="split", pos=[5.0, 5.0]), dict(type="stop", pos=[5.0, -3.0])]
+    stored = dict(pieces="stored pieces", events="stored events", areas=dict(intersection=[dict(exterior=box)]))
+    outline = dict(pieces="outline pieces", events=ev, areas=dict(intersection=[]))
+    keep = GtGenerator.load_lane, GtGenerator.load_outline_lane
+    GtGenerator.load_lane, GtGenerator.load_outline_lane = (lambda token: stored), (lambda token: dict(outline))
+    try:
+        mapnodes = dict(outline, pieces="stored pieces")
+        for how in ("outline_mapnodes", "outline_mapnodes_noinside"):
+            assert parsed(cfg_of(gt_intersections=how), "stage2")["gt_intersections"] == how
+            assert TD.lane_graph("t", "joint", how) == mapnodes, how
+            try:
+                TD.lane_graph("t", "parting", how)
+            except TD.LaneError:
+                pass
+            else:
+                raise AssertionError(f"{how} accepted on the parted splits")
+        assert TD.lane_graph("t", "joint", "outline") == outline and TD.table_graph("t", "joint", "outline_mapnodes") == mapnodes
+        assert TD.table_graph("t", "joint", "outline_mapnodes_noinside") == dict(mapnodes, events=ev[2:]), "the split inside and the stop outside stay"
+        assert TD.outside_events(ev, []) == ev, "a frame without intersection areas keeps every event"
+    finally:
+        GtGenerator.load_lane, GtGenerator.load_outline_lane = keep
+
+
 def test_keys():
     need = {"stage1": ["--name", "x"], "stage2": ["--name", "x", "--head-run", "h", "--train-nodes", "1"]}
     for stage, parse in PARSE.items():
@@ -442,6 +469,7 @@ if __name__ == "__main__":
     test_one_run()
     test_width_context()
     test_gt_intersections()
+    test_outline_node_forms()
     test_keys()
     test_stage0_tokens()
     test_stage0_labels()

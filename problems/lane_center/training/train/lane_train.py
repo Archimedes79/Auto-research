@@ -94,8 +94,9 @@ def own_labels(cfg, what):
 
 
 def gt_intersections(cfg):
-    """D221: where stop / exit and the intersection areas of the labels come from: "map" (the stored GT, the default) or "outline" (the guessed outlines). Built
-    for the one run only (stage2.b_init), which makes its labels itself; refused for the chain of stages"""
+    """D221: where stop / exit and the intersection areas of the labels come from: "map" (the stored GT, the default), "outline" (the guessed outlines),
+    "outline_mapnodes" (E476: the outlines', the nodes placed by the map's intersections) or "outline_mapnodes_noinside" (E484: that, without stop / exit nodes
+    inside the map's areas). Built for the one run only (stage2.b_init), which makes its labels itself; refused for the chain of stages"""
     s = cfg.get("gt_intersections") or "map"
     if s != "map" and not (cfg.get("stage2") or {}).get("b_init"):
         raise SystemExit(f"gt_intersections {s}: built for the one run only (stage2.b_init)")

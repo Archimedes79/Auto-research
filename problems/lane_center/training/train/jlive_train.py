@@ -219,8 +219,9 @@ def parse_args(argv=None):
     ap.add_argument("--deliver-layers", default=None, choices=sorted(JK.DELIVER_LAYERS), dest="deliver_layers", help="D222: the model delivers WITH the named soft output layers (jtoken.DELIVER_LAYERS), written into its args at the export; the training runs without them")
     ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits", help="D188: the GT's splits and merges at the map's joint (as stored) or where two branches are 0.5 m apart ('parting', `lane_parting.parted`): the labels and the centre lines")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table", help="D198: the refined training table (`lane_table`) for a run on the stored lane GT (the parted GT has it always)")
-    ap.add_argument("--gt-intersections", default="map", choices=("map", "outline"), dest="gt_intersections", help="D221: stop / exit and the intersection areas of the labels: the map's (the stored GT) or the "
-                    "guessed outlines' (D221): node tables, pixel targets and centre lines; with --b-init, the stored splits and no refined table")
+    ap.add_argument("--gt-intersections", default="map", choices=("map", "outline", "outline_mapnodes", "outline_mapnodes_noinside"), dest="gt_intersections", help="D221: stop / exit and the intersection areas of the labels: the map's "
+                    "(the stored GT) or the guessed outlines' (D221): node tables, pixel targets and centre lines; outline_mapnodes (E476): the outlines', but the nodes placed by the map's intersections; "
+                    "outline_mapnodes_noinside (E484): that, and no stop / exit node inside the map's intersection areas; with --b-init, the stored splits and no refined table")
     ap.add_argument("--tok-sigma", type=int, choices=(0, 1), default=0, dest="tok_sigma", help="the sigma chain (PLAN_sigma_chain.md): 1 = the head gives every token a scale across its lane line (`jtoken` sigma head, 0.3 m at the start); "
                     "reads the pixel scale at the token too when B''s pyramid has one (--tok-sigma-pix)")
     ap.add_argument("--tok-sigma-pix", type=int, choices=(0, 1), default=1, dest="tok_sigma_pix", help="with --tok-sigma 1: 1 = the head reads the pixel scale at the token when B''s pyramid has one (`sigma_pix`, derived from B''s args); "
@@ -249,7 +250,7 @@ def parse_args(argv=None):
     ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
     a = ap.parse_args(argv)
     assert a.gt_intersections == "map" or (a.b_init and a.gt_splits == "joint" and not a.gt_table), \
-        "--gt-intersections outline is built for the one run (--b-init) on the stored splits, without --gt-table"
+        f"--gt-intersections {a.gt_intersections} is built for the one run (--b-init) on the stored splits, without --gt-table"
     assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
     assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
     assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
@@ -1040,7 +1041,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
     if a.gt_intersections != "map":
         import GtGenerator
-        run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}); the node gate reads the stored VAL GT")
+        run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}, as {a.gt_intersections}); the node gate reads the stored VAL GT")
     if a.guard_ratio:
         run.log(f"fit's loss-spike guard rolls back at {a.guard_ratio} x the best 100-step mean of the total loss (fit's own: 1.2)")
     if a.assign_map:

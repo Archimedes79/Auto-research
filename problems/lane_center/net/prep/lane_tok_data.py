@@ -50,17 +50,40 @@ def connector_points(g):
     return np.concatenate(out) if out else np.zeros(0, bool)
 
 
-INTERSECTIONS = ("map", "outline")
+INTERSECTIONS = ("map", "outline", "outline_mapnodes", "outline_mapnodes_noinside")
 
 
 def lane_graph(token, splits="joint", intersections="map"):
     """the lane GT graph of a frame: the stored lane graph, the GT tool's parted one (`splits` "parting", D188, D195), or the stored one in its outline form
-    (`intersections` "outline", D221: stop / exit, the intersection areas and in_intersection from the guessed outlines; with the stored splits only)"""
-    if intersections == "outline":
+    (`intersections` "outline", D221: stop / exit, the intersection areas and in_intersection from the guessed outlines; with the stored splits only).
+    "outline_mapnodes" (E476): the outline form with the stored graph's pieces, so the nodes are placed (and links classed) by the map's intersections; stop /
+    exit and the areas stay the outlines'. "outline_mapnodes_noinside" (E484): the same graph, only its node table differs (`table_graph`)"""
+    if intersections != "map":
         if splits != "joint":
-            raise LaneError("the outline form of the parted graph was never tried: intersections outline goes with splits joint")
-        return GtGenerator.load_outline_lane(token)
+            raise LaneError(f"the outline form of the parted graph was never tried: intersections {intersections} goes with splits joint")
+        g = GtGenerator.load_outline_lane(token)
+        if intersections != "outline":                                  # the outline form changes nothing of a piece but its `segments`
+            g = dict(g, pieces=GtGenerator.load_lane(token)["pieces"])
+        return g
     return GtGenerator.load_lane(token) if splits == "joint" else GtGenerator.load_parted_lane(token)
+
+
+def outside_events(events, areas):
+    """the events without the stop / exit ones whose point lies inside one of the `areas` (dicts with "exterior", (N, 2) points)"""
+    from shapely.geometry import Point, Polygon
+    from shapely.ops import unary_union
+    polys = [Polygon(a["exterior"]) for a in areas]
+    area = unary_union([p for p in polys if p.is_valid and not p.is_empty])
+    return [e for e in events if e["type"] not in ("stop", "exit") or not area.contains(Point(float(e["pos"][0]), float(e["pos"][1])))]
+
+
+def table_graph(token, splits="joint", intersections="map"):
+    """the graph a frame's node table is made from: `lane_graph`. "outline_mapnodes_noinside" (E484): without the stop / exit events that lie inside one of the
+    MAP's intersection areas, so they make no node there; the pixel targets and the centre lines are made from `lane_graph` and keep them"""
+    g = lane_graph(token, splits, intersections)
+    if intersections == "outline_mapnodes_noinside":
+        g = dict(g, events=outside_events(g["events"], GtGenerator.load_lane(token)["areas"]["intersection"]))
+    return g
 
 
 def frame_table(g, res, refined=False):
@@ -101,7 +124,7 @@ class TokData(torch.utils.data.Dataset):
             raise LaneError(f"gt table {table!r}: None or 'refined'")
         self.splits, self.refined = splits, splits != "joint" or table == "refined"
         if intersections not in INTERSECTIONS or (intersections != "map" and (splits != "joint" or table)):
-            raise LaneError(f"intersections {intersections!r}: one of {INTERSECTIONS}, outline with splits joint and no refined table")
+            raise LaneError(f"intersections {intersections!r}: one of {INTERSECTIONS}, the outline ones with splits joint and no refined table")
         self.intersections = intersections
         if split not in ("train", "val"):
             raise LaneError(f"split {split!r}: the token data are train and val")
@@ -116,8 +139,8 @@ class TokData(torch.utils.data.Dataset):
             if not (self.qd.missing == 0 and len(want) == 873 and self.rows == want):
                 raise LaneError(f"VAL is not the 873 rows of data/splits.json['val'] ({len(self.rows)} rows, {self.qd.missing} without lane GT)")
         variant = f"_{splits}{LPT.VERSION if splits != 'joint' else ''}{LTB.VERSION}" if self.refined else ""
-        if intersections == "outline":                                      # D221: tables of their own, named by the outline form of the GT tool
-            variant = "_outline" + GtGenerator.outline_lane_signature().split("-")[-1]
+        if intersections != "map":                                          # D221, E476, E484: tables of their own, named by the GT tool's outline form and ours
+            variant = "_outline" + GtGenerator.outline_lane_signature().split("-")[-1] + intersections[len("outline"):]
         self.dir = None if cache is None else os.path.join(cache, f"l{self.res:g}_{GtGenerator.lane_signature()}_{TABLE_VERSION}{variant}", split)
         if self.dir:
             os.makedirs(self.dir, exist_ok=True)
@@ -133,7 +156,7 @@ class TokData(torch.utils.data.Dataset):
             if not np.array_equal(t["cell"], np.clip(np.floor((t["pos"] + QT.HALF) / self.res), 0, round(2 * QT.HALF / self.res) - 1)):
                 raise LaneError(f"{path} is not a table of the {self.res} m lattice")
             return t
-        t = frame_table(lane_graph(self.tokens[i], self.splits, self.intersections), self.res, refined=self.refined)
+        t = frame_table(table_graph(self.tokens[i], self.splits, self.intersections), self.res, refined=self.refined)
         if path:
             _save(path, t)
         return t
