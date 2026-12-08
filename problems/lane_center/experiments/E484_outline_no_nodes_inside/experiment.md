@@ -89,4 +89,61 @@ chat).
 About 3.6 h a run (E483's seed 1), two seeds one after the other, about 7.5 h. Started after E483's last run has been evaluated.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, the fork reading, the own lane, what follows.
+**Verdict (2026-12-08, VAL 873 frames / 22 scenes, seeds 0 / 1): `noinside` is a TIE, with one guard broken.** Topo F1 0.7939 against the base's 0.8017
+(-0.0079, interval -0.0147 to -0.0019, band 0.010; seeds -0.0046 / -0.0111). Prediction 0.000: hit. Broken guard: junction F1 0.541 against 0.551 (worse by
+0.0106, limit 0.01). The judge's warning stands: 22 scenes are too few to trust the interval. D228's take-over rule (`tools/take_over`) refuses the arm on that
+guard. No KEEP, so no D171 review; nothing is adopted.
+
+**The question: yes, the stop / exit nodes inside the areas were the cause.** False fork points a frame inside the map's intersection areas: **0.29** (0.29 /
+0.29), against 0.26 for the base and 0.95 for the outline labels on the base. Fixed before the run: 0.40 or less = they were the cause, 0.60 or more = not.
+
+| delivered fork points a frame, mean of two seeds | base (E479.a) | outline on the base (E483.d) | `noinside` |
+|---|---|---|---|
+| inside the areas, false | 0.26 | 0.95 | 0.29 |
+| - within 3 m of an outline-only event node | 0.04 | 0.64 | 0.04 |
+| outside, false | 0.62 | 0.44 | 0.66 |
+| outside, true | 1.16 | 0.61 | 1.14 |
+
+- Measured: with this label form the extra forks inside are not there. Attributed: that it is the inside nodes and not the node places (against E483.d the arm
+  differs in both) rests on the estimate written before the run (a `mapnodes` network on base v2 would read about 0.7).
+- E483.d and this arm train on the same outline pixel targets and centre lines; they differ in the node tables only. So neither E483.d's extra false forks
+  inside nor its missing true forks outside come from those targets.
+
+**Beside the verdict**
+
+| reading, VAL | base, seeds 0 / 1 | `noinside`, seeds 0 / 1 |
+|---|---|---|
+| topo F1 | 0.8017 / 0.8017 | 0.7971 / 0.7906 |
+| junction precision | 0.520 / 0.519 | 0.485 / 0.508 |
+| junction recall | 0.581 / 0.594 | 0.590 / 0.599 |
+| junction F1 | 0.549 / 0.554 | 0.532 / 0.549 |
+| lanes found | 0.774 / 0.769 | 0.767 / 0.763 |
+| F1 at 1 m | 0.887 / 0.886 | 0.885 / 0.883 |
+| vertices per 100 m (cap 14.3) | 13.02 / 13.07 | 13.40 / 13.39 |
+
+Parameters 2.950 M in both. No quiet timing.
+
+**Own lane (D202; 873 frames with a start; base to `noinside`, mean of two seeds): no flag.** Start found 0.993 to 0.984; recall at 15 m 0.921 to 0.905,
+precision 0.939 to 0.936; recall at 30 m 0.894 to 0.875, precision 0.924 to 0.922; false forks a frame 0.049 to 0.041. **Read beside, and worse: forks with
+every branch 0.905 to 0.813** (174 forks; seeds 0.885 / 0.741 against 0.914 / 0.897), branches found 0.916 to 0.858 (353 branches). Seed 1 is far worse than
+seed 0 here; two seeds do not say how large the loss is.
+
+**What was learned**
+- The hypothesis holds for the forks inside the intersections.
+- It does not hold in full for the own lane: precision and false forks read like the base, but both seeds find fewer forks with every branch.
+- The score ties, at the low side of the band, and junction F1 is just beyond its guard.
+
+**What follows (the owner's to decide)**
+- Nothing enters the base by this card. On D228 0b (outline labels for the lanes): this form is refused by the take-over rule too, though by far less than
+  E483's (junction F1 -0.011 against -0.188). The lanes stay on the stored labels, as they are now.
+- The label forms stay default-off on `lane/e484`, not merged; the tag `lane_center/E484` holds what ran.
+
+**Run notes**
+- `noinside` seed 0 failed twice with the same error, `OSError: [Errno 12] Cannot allocate memory` on a read from the Windows drive in a data-loader worker:
+  at step 6484 (resumed from 6000) and at step 15881 (resumed from 15500). It does not share the base seed 0's batch order from step 6000 on. Seed 1 ran
+  through.
+- The fork reading is `tools/fork_places.py` (on `lane/e484`), written again from the definitions above because the first script was lost with the repository.
+  It gives the reference values of E479.a and E483.d seed 1 exactly, and 18 of all 20 values of the reference table to the two digits printed
+  (E482.o476mapnodes: 0.51 where the table has 0.50 near a node, 0.86 where it has 0.87 false outside). E483.d above is both seeds, the reference table has
+  seed 1 only.
+- The full test suite has not run on `lane/e484`.
