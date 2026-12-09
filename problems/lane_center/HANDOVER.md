@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (rewritten, not appended)
 
-**State 2026-12-09, night.** The champion is `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.7841 / 0.7807 (seed 0 / 1),
+**State 2026-12-09, morning.** The champion is `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.7841 / 0.7807 (seed 0 / 1),
 junction F1 0.515 / 0.524, 2.323 M parameters. `training/configs/base.json` holds its settings.
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,
@@ -12,21 +12,23 @@ intersections come from the stop / exit nodes there; without them they are at th
 (-0.008), junction F1 -0.011 breaks its guard, and fewer own-lane forks have every branch (0.81 against 0.91).
 
 **Next.**
-1. E481 (the fixed step in `forward`): **running** since 2026-12-09 about 01:45 (`E481.geo_s0`, one seed; about 6 h at E484's 1 s a step).
-   Then `research judge lane_center E481 --write` and the card's reading. A read of D: may kill it (ENOMEM): `research resume`.
+1. E481 (the fixed step inside the forward) **does not lose**: topo F1 0.7979 against 0.7841 (+0.0138, +0.0074 .. +0.0193), junction F1
+   0.513 against 0.515, no guard broken: INCONCLUSIVE with a positive gain, one seed. Next: a second seed (no code, about 3.7 GPU h), and
+   the owner's question whether the step already answers D228 1a / 1b or the learned layer (card 02b) is coded.
 2. The lane tracer (Catmull-Rom; branch `lane/tracer`, not merged; `PLAN_lane_tracer.md` there): one seed, under the problem's scorer on
    VAL topo F1 0.824 against E477.forkall seed 0's 0.784 (+0.040, +0.028 .. +0.052), but junction F1 0.41 against 0.51 (too many junctions)
    and 556 ms a frame against 44. Its joining is hand-written rules (an end-to-end gap). Open: junction precision, its time, a second
    seed, and its loss in the one training run.
-3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). Stay
-   bottom-up: road-graph joining tied (E473), OpenStreetMap as a link filter gains nothing.
+3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
+   road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 
-**Open with the owner.** Whether base v2 becomes champion; `.private_patterns` to be written again (lost, so `push-check` does not look for
+**Open with the owner.** Whether base v2 becomes champion; E481: a second seed, or the learned layer (D228 1a / 1b); `.private_patterns` to be written again (lost, so `push-check` does not look for
 private text); `problem.json` "tests" additions (`lane_center.tools.tests.test_take_over`, `...test_own_lane`; the road-node test when the
 code of tag `archive/lane/road-joint` is back).
 
-**GitHub.** Pushed on 2026-12-08 at the owner's "Push now" (chat III): `main`, `lane/e484`, `lane/tracer`, the new `archive/lane/*` and
-`autogt/*` tags and `lane_center/E484`.
+**GitHub.** Pushed on 2026-12-08 ("Push now", chat III) and 2026-12-09 ("push new versions to main", the lead): `main`, the tags
+(`archive/lane/*`, `autogt/*`, `lane_center/E484`, `E481`) and `lane/tracer` to its 12-08 tip. Not pushed: the tracer's 12-09 commits and
+E481's records and conclusion. Rebuilding a PC: `autoresearch/env/REBUILD.md`.
 
 **Repository.** Deleted and restored on 2026-12-08. Not restored: E483's `verdict.json` and ledger rows, the tags `lane_center/E479`,
 `E482`, `E483` (`research judge` refuses those), `temp/` work, `.private_patterns`. Notes:

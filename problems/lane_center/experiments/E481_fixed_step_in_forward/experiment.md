@@ -36,4 +36,16 @@ None: the switch exists. If the fixed step in the forward does not lose, the lea
 One seed, the champion recipe, eager (no `compile`), about 3.7 GPU h (guess; 20,000 steps at 0.55 - 0.74 s). Validity: the evaluator hash 28e6878b464e unchanged; the smoke / first logged steps carry the keys `gt_cov` and `n_valid`.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-09 (VAL, 873 frames, 22 scenes, one seed, control `champ` = E477.forkall seed 0; the judge warns that 22 scenes make a scene bootstrap narrow). **The fixed close-token step inside the training forward does not lose: INCONCLUSIVE with a positive gain** (with one seed the judge turns a KEEP into INCONCLUSIVE, `seed_check`).
+
+| arm | topo F1 | gain [interval] | junction F1 | F1@1.0 | lanes found | dup_frac | vertices / 100 m |
+|---|---|---|---|---|---|---|---|
+| `champ` (E477.forkall, seed 0) | 0.7841 | - | 0.515 | 0.879 | 0.756 | 0.012 | 13.68 |
+| `geo` (the step in the forward) | 0.7979 | +0.0138 [+0.0074, +0.0193] | 0.513 | 0.884 | 0.775 | 0.014 | 14.28 |
+
+- By the card's reading ('does not lose' = INCONCLUSIVE with a positive gain and `guards_broken` empty): met. No CUT, no kill, no guard broken. The prediction -0.006 did not hit: the result lies above it (the prior P(does not lose) was 0.35).
+- The risk the card names (E425 / E429 / E430: a thinned set is a harder task, a steep layer in the forward trains a worse wiring) did not show.
+- One seed is a gate and takes nothing over. The interval excludes 0, but it is the scene bootstrap of one run on 22 scenes; the champion's own two seeds differ by 0.0034 (0.7841 / 0.7807).
+- The run was stopped by a read error on D: three times (`OSError` 12 at steps 1563, 3305 and 11072) and once by a WSL shutdown (step 15500); each time it resumed from its checkpoint, so its data order differs from an unbroken run, and the step times (0.62 - 1.05 s) are not a quiet measurement.
+
+What follows (the card): the owner decides whether the fixed step in the forward already answers D228 1a / 1b ("merge very close nodes, E2E clustering"), or whether the learned layer (card 02b, `learn`) is coded; either way a second seed (no code, about 3.7 GPU h) comes first for the step. Nothing enters the base from one seed.
