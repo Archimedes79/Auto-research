@@ -96,6 +96,25 @@ reading). Six tries of the training died with `OSError ENOMEM` on a lane GT read
 and after the sixth the script gave up; since 7513dce97 such a read is made again (it happened 7 times more, each read on its second try). Each
 restart lost under 500 steps, and the data order differs from an unbroken run.
 
+### Under the problem's own score
+
+The same run's saved graphs through the adapter's scorer (score GT joint, lattice 2 m; chains cut at forks and merges), beside the champion's
+delivered graphs scored the same way (its topo F1 comes out as the ledger has it, 0.7841). Differences with the paired scene bootstrap:
+
+| | champion | tracer | tracer - champion (95 %) |
+|---|---|---|---|
+| **topo F1** | 0.7841 | **0.8151** | +0.031 (+0.019 .. +0.042); noise band 0.010 |
+| topo P / R | 0.830 / 0.743 | 0.821 / 0.809 | R +0.066, P -0.009 (inside noise) |
+| F1@0.5 / @1.0 | 0.704 / 0.879 | 0.729 / 0.900 | +0.025 / +0.021 |
+| lanes found | 0.756 | 0.814 | +0.058 |
+| parallel duplicates | 0.012 | 0.004 | |
+| heading error | 8.3 deg | 9.0 deg | |
+| **junction F1** | 0.515 | **0.188** | much worse |
+
+**Why the junctions fail** (every 4th VAL frame): the tracer has 9.0 junctions a frame (GT 5.4, champion 6.3), and where it has one near a true
+one it is shifted along the lane: **forks 4.2 m late** (median; 70 % more than 3 m late), **merges 3.8 m early** (59 %), the champion's
+shift is 0.2 and 0.0 m. This is the join rule: two traces count as two lanes only once they are 0.9 m apart (`radius`), and lanes part slowly.
+
 ## What the rebuild could and could not check
 
 - The lane graph and the whole-graph measures agree with the first build: on all 873 VAL frames the champion's numbers are the same in every
