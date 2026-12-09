@@ -12,27 +12,29 @@
  },
  "boot": 2000,
  "seeds": [
-  0
+  0,
+  1
  ],
  "arms": {
   "geo": {
-   "verdict": "INCONCLUSIVE",
-   "reason": "gain +0.0138 >= 0.01 and its interval [+0.0074, +0.0193] lies above 0, but from one seed only: add a seed",
-   "gain": 0.01381448747264391,
+   "verdict": "TIE",
+   "reason": "not adopted: gain +0.0143 >= 0.01 and its interval [+0.0105, +0.0181] lies above 0, but a guard broke: graph.junction_F1 worse by 0.0103 > 0.01",
+   "gain": 0.014310184260421965,
    "interval": [
-    0.007371672442605348,
-    0.019255648499232746
+    0.010458002744117272,
+    0.018070292365253038
    ],
    "seeds": [
-    "0"
+    "0",
+    "1"
    ],
    "numbers": {
     "pooled": {
-     "control": 0.7840886057979126,
-     "variant": 0.7979030932705565,
-     "diff": 0.01381448747264391,
-     "lo": 0.007371672442605348,
-     "hi": 0.019255648499232746,
+     "control": 0.7823976348357574,
+     "variant": 0.7967078190961794,
+     "diff": 0.014310184260421965,
+     "lo": 0.010458002744117272,
+     "hi": 0.018070292365253038,
      "n_scenes": 22
     },
     "seeds": {
@@ -42,32 +44,39 @@
       "diff": 0.01381448747264391,
       "lo": 0.007371672442605348,
       "hi": 0.019255648499232746
+     },
+     "1": {
+      "control": 0.7807101589914301,
+      "variant": 0.7955130131458413,
+      "diff": 0.014802854154411182,
+      "lo": 0.006662995156979268,
+      "hi": 0.0210862018180287
      }
     },
     "guards": {
      "graph.junction_F1": {
-      "control": 0.514868804664723,
-      "variant": 0.5129763041402655,
+      "control": 0.5194208003130808,
+      "variant": 0.5090749671196845,
       "better": "high"
      },
      "graph.F1@1.0": {
-      "control": 0.8790492294447526,
-      "variant": 0.8843941783958827,
+      "control": 0.8786652341842681,
+      "variant": 0.8838475671583992,
       "better": "high"
      },
      "graph.lanes_found": {
-      "control": 0.7564252907260823,
-      "variant": 0.774504055506694,
+      "control": 0.7567184598846868,
+      "variant": 0.7732092250561907,
       "better": "high"
      },
      "graph.dup_frac": {
-      "control": 0.011977416677393153,
-      "variant": 0.014153337057521653,
+      "control": 0.01164517186247459,
+      "variant": 0.013763218067273882,
       "better": "low"
      },
      "graph.vert100_dp": {
-      "control": 13.679785250707381,
-      "variant": 14.28268316437888,
+      "control": 13.499047475173658,
+      "variant": 14.108386157241585,
       "better": "low"
      }
     },
@@ -77,7 +86,9 @@
    },
    "prediction": -0.006,
    "prediction_hit": false,
-   "guards_broken": []
+   "guards_broken": [
+    "graph.junction_F1 worse by 0.0103 > 0.01"
+   ]
   }
  },
  "by": "research judge",
@@ -97,10 +108,11 @@
    "autoresearch/Evaluation/stats.py"
   ]
  },
- "date": "2026-12-09 10:13",
+ "date": "2026-12-09 16:43",
  "control_check": {
   "scores": {
-   "0": 0.7840886057979126
+   "0": 0.7840886057979126,
+   "1": 0.7807101589914301
   },
   "floor": 0.5,
   "max_seed_spread": 0.01,
