@@ -3,8 +3,8 @@
 Status 2026-12-09: built, tested, **probe trained: criterion met, but too slow** (see "Result of the probe"). Off by default. Rebuilt after the
 repository loss of 2026-12-08 from notes, not from a copy of the first build (see "What the rebuild could and could not check").
 
-Open, in this order: the **time on a quiet GPU** (the read-out is 5 times faster since 3ac4e9a07, see "Speed"); the **extra junctions**; the
-tracer's loss **inside the one training run** (the probe's head sits on a frozen champion); a second seed.
+Open, in this order: the **extra junctions** (the read-out is 5 times faster since 3ac4e9a07 and takes 83.5 ms with the lanes on a quiet GPU, see
+"Speed"); the tracer's loss **inside the one training run** (the probe's head sits on a frozen champion); a second seed.
 
 ## The owner's design
 
@@ -89,8 +89,8 @@ are not the problem's topo F1.
 | car's part: **ways found** (bar 0.801) | 0.801 | **0.893** |
 | car's part: **turns found** of 717 (bar 0.545) | 0.545 | **0.711** |
 
-**Time: far too slow as written.** The lanes alone take 44 ms a frame, lanes and tracer 556 ms (medians, `road_eval`'s look, not the quiet cost
-protocol). On 60 frames (means) the tracer's read-out takes 528 ms: 442 ms tracing, of which 337 ms are the network's own 58 step calls (one
+**Time: far too slow as written** (since sped up: see "Speed"). The lanes alone took 44 ms a frame, lanes and tracer 556 ms (medians,
+`road_eval`'s look, not the quiet cost protocol). On 60 frames (means) the tracer's read-out takes 528 ms: 442 ms tracing, of which 337 ms are the network's own 58 step calls (one
 after the other, about 6 ms each) and the rest bookkeeping in Python; 51 ms the second pass's seeds; 33 ms the join. Nothing of it was
 optimised.
 
@@ -152,8 +152,11 @@ difference 0.75 mm. All 873 VAL frames through `road_eval` and the problem's sco
 **Time** (read-out of one frame, GPU idle, median of 60 frames; `compare_speed.py`): **306 ms before, 64 ms now.** Mean over 60 frames now:
 maps 6 ms, seeds 1, tracing 36 (57 steps at 0.55 ms: one round trip to the host each), second-pass seeds 11, joins 15. `road_eval`'s own
 timing of the whole network with the tracer, taken while another training shared the GPU (so too high): lanes 64 ms, both 162 ms; the run
-before the change under the same kind of sharing: lanes 91, both 1005. **Not yet measured on a quiet GPU**; before it, about 110 ms
-(44 for the lanes) is expected.
+before the change under the same kind of sharing: lanes 91, both 1005.
+
+**On a quiet GPU** (2026-12-09, 10:20, E481 finished, only its CPU judge running; `road_eval` over all 873 VAL frames, batch 1, medians, commit
+79412a6fc): **lanes alone 27 ms, lanes with the tracer 83.5 ms** (the tracer adds about 56 ms). The 44 / 556 ms of the probe were not taken on
+a quiet GPU, so they are not a like-for-like "before"; the like-for-like gain is the 306 to 64 ms above.
 
 **Not done.** A loop that lives wholly on the device (no round trip a step), or one pass in place of two, would take the tracing down to
 the network's own time; the joins could carry their state from the first pass into the second.
