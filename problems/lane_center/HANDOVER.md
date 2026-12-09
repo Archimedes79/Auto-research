@@ -14,9 +14,13 @@ intersections come from the stop / exit nodes there; without them they are at th
 **Next.**
 1. E481 (the fixed step inside the forward), two seeds, judged 2026-12-09: **TIE, not adopted**. Topo F1 +0.0143 (0.7824 to 0.7967,
    interval +0.0105 .. +0.0181; seed 0 +0.0138, seed 1 +0.0148), but the junction F1 guard broke: 0.5194 to 0.5091 (-0.0103 against a
-   limit of 0.01; seed 0 alone was -0.002). By the card's wording that is refuted at the guard. Nothing enters the base. The owner's
-   question stays: does the fixed step answer D228 1a / 1b at a price of about -0.010 junction F1, or is the learned layer (card 02b,
-   `learn`, not coded) tried to keep the gain without that price?
+   limit of 0.01; seed 0 alone was -0.002). By the card's wording that is refuted at the guard. Nothing enters the base. The loss is in
+   junction precision (0.479 to 0.432; recall rose 0.567 to 0.620), not in real junctions removed. The owner said "Yes, code it" (2026-12-09)
+   to the learned layer: coded on branch `lane/learned-nms` (default off, `token_nms_learn`, `net/model/qlearn.py`, not merged; card E485
+   there). A critic and a CPU probe (`experiments/E485_learned_close_token_step/probe/` on the branch) say the head's loss gives it no
+   detectable gradient (a random walk around the fixed step; a straight-through variant drifts to suppress GT tokens), so **E485 is not
+   started**; the owner decides: drop it (the code is archived with a tag), or code a layer with a supervised signal (a keep term for
+   GT-assigned tokens, or a duplicate-merge target from the GT assignment) for D228 1a / 1b.
 2. The lane tracer (Catmull-Rom; merged into `main` on 2026-12-09, tip d182c425e, off by default: `road.graph` "lane";
    `PLAN_lane_tracer.md`): one seed, under the problem's scorer on VAL topo F1 0.8237 against E477.forkall seed 0's 0.7841, but junction
    F1 0.409 against 0.515 (too many junctions); the read-out takes 83.5 ms with the lanes against 27 ms for the lanes alone (quiet GPU,
