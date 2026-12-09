@@ -161,6 +161,52 @@ a quiet GPU, so they are not a like-for-like "before"; the like-for-like gain is
 **Not done.** A loop that lives wholly on the device (no round trip a step), or one pass in place of two, would take the tracing down to
 the network's own time; the joins could carry their state from the first pass into the second.
 
+### The second seed (`lane_tracer_s1`, 2026-12-09)
+
+Same training as `lane_tracer_s0` (code 7fa46e672, head on the frozen champion `E477.forkall_s1`), nothing but the seed changed; no restart this
+time. All 873 VAL frames, the decode as in the first seed (`part` 0.1, no stub), against the champion's own seed 1 (topo F1 0.7807):
+
+| | champion s1 | tracer s1 | tracer - champion (95 %) |
+|---|---|---|---|
+| **topo F1** | 0.7807 | **0.8205** | +0.040 (+0.026 .. +0.052) |
+| topo P / R | 0.825 / 0.741 | 0.829 / 0.812 | R +0.071, P +0.005 (inside noise) |
+| F1@0.5 / @1.0 | 0.705 / 0.878 | 0.731 / 0.899 | +0.026 / +0.021 |
+| lanes found | 0.757 | 0.814 | +0.057 |
+| parallel duplicates | 0.011 | 0.007 | |
+| heading error | 8.2 deg | 9.2 deg | |
+| junction F1 (P / R) | 0.524 (0.486 / 0.568) | 0.395 (0.325 / 0.502) | worse |
+
+The car's part (`road_eval`): ways found 0.892, turns 0.668 of 717 (bars 0.801 and 0.545). Time on a GPU nobody else used: lanes 25.5 ms,
+lanes with the tracer 84.6 ms. **Both seeds agree**: topo F1 +0.040 either way, the junction F1 stays behind the champion's by 0.09 to 0.13.
+
+### Short stubs left out (`LANE_DECODE["stub"] = 12.0`)
+
+**Where the surplus junctions are.** On 200 TRAIN frames (`train_traces.pkl`, the traces of `lane_tracer_s0`) the tracer has 11.6 junctions a
+frame against 7.6 true ones; most sit on a true lane but displaced, doubled, or at the root of a short free-ending piece.
+
+**Change.** `join(..., stub=d)`: a piece that leaves an accepted way and ends free (one end tied, one not) and is shorter than `d` m of arc is
+left out. (`bridge=d` does the same for a piece that ties two ways; it never helped, 4 m changes nothing and 8 m and more cost recall, so it
+stays 0.) On TRAIN, the junction F1 by `stub` 0 / 4 / 8 / 12 / 16 / 20 / 25 m: 0.545 / 0.546 / 0.555 / **0.569** / 0.565 / 0.555 / 0.544; topo F1
+0.905 to 0.906 up to 12 and falling after; so 12 m.
+
+**Check on VAL, once per seed** (873 frames, the problem's scorer, `part` 0.1, stub 0 against stub 12):
+
+| | s0 stub 0 | s0 stub 12 | s1 stub 0 | s1 stub 12 |
+|---|---|---|---|---|
+| topo F1 (champion 0.7841 / 0.7807) | 0.8237 | **0.8243** | 0.8205 | **0.8215** |
+| junction F1 (champion 0.515 / 0.524) | 0.409 | **0.421** | 0.395 | **0.408** |
+| junction P / R | 0.336 / 0.523 | 0.372 / 0.486 | 0.325 / 0.502 | 0.362 / 0.466 |
+| lanes found | 0.821 | 0.815 | 0.814 | 0.809 |
+| heading error (deg) | 9.0 | 8.5 | 9.2 | 8.8 |
+| parallel duplicates | 0.0084 | 0.0076 | 0.0075 | 0.0069 |
+
+The same on both seeds: junction F1 +0.012 / +0.013 (precision up, recall down), topo F1 level (+0.001), heading and duplicates a little better,
+lanes found 0.005 lower. The car's part is unchanged (ways found 0.888 / 0.892, turns 0.707 / 0.667 of 717, s0 / s1). Time unchanged (lanes 27 ms, both 85.6 ms
+on seed 0; 26.7 and 81.3 ms on seed 1, medians). **The junction F1 stays 0.09 to 0.12 behind the champion's**, so the guard of 0.01 against the champion is still broken
+for the tracer on VAL; on TRAIN the same decode reaches 0.57, so most of what is left is the head not generalising its fork and entry
+maps, not the decode. Merging the junctions that lie within 3 m of one another would add at most 0.03 on TRAIN (measured by counting them
+once; the rewiring of the graph is not written) and was left.
+
 ## What the rebuild could and could not check
 
 - The lane graph and the whole-graph measures agree with the first build: on all 873 VAL frames the champion's numbers are the same in every
