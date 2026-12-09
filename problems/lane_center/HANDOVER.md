@@ -14,9 +14,10 @@ intersections come from the stop / exit nodes there; without them they are at th
 **Next.**
 1. E481 (the fixed step in `forward`): **running** since 2026-12-09 about 01:45 (`E481.geo_s0`, one seed; about 6 h at E484's 1 s a step).
    Then `research judge lane_center E481 --write` and the card's reading. A read of D: may kill it (ENOMEM): `research resume`.
-2. The lane tracer (Catmull-Rom; branch `lane/tracer`, not merged; `PLAN_lane_tracer.md` there): the probe meets its criterion in
-   `road_eval`'s measures, one seed (car's part: ways found 0.893 against the champion's 0.801, turns 0.711 against 0.545; not topo F1),
-   but lanes and tracer take 556 ms a frame against 44. Open: its time, and its loss in the one training run.
+2. The lane tracer (Catmull-Rom; branch `lane/tracer`, not merged; `PLAN_lane_tracer.md` there): one seed, under the problem's scorer on
+   VAL topo F1 0.824 against E477.forkall seed 0's 0.784 (+0.040, +0.028 .. +0.052), but junction F1 0.41 against 0.51 (too many junctions)
+   and 556 ms a frame against 44. Its joining is hand-written rules (an end-to-end gap). Open: junction precision, its time, a second
+   seed, and its loss in the one training run.
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). Stay
    bottom-up: road-graph joining tied (E473), OpenStreetMap as a link filter gains nothing.
 
