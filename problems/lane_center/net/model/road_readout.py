@@ -22,11 +22,11 @@ from lane_center.net.prep import road_targets as RT
 
 # the decode: named thresholds and radii, chosen on TRAIN (every 80th frame, one value after the other, f1 + path_f + turns_found of road_eval) for the road
 # head trained on the champion E441.curves_s0 with the road GT r2 (2026-12-01)
-DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64, covered=2.5, loop=False, car=False, part=None)
+DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64, covered=2.5, loop=False, car=False, part=None, bridge=0.0, stub=0.0)
 # the lane graph: neighbouring lanes are about 3 m apart, so a trace covers less around it; lanes can run in circles; the car's own lane comes first; forks and
 # merges are placed where the two lanes are `part` m apart (`join`). `part` and REACH chosen on TRAIN (200 frames, the problem's graph scorer against the lane
 # pieces; head lane_tracer_s0, 2026-12-09): junction F1 0.55 against 0.27 without; 0.05 to 0.15 m are alike. The other values are NOT tuned yet
-LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True, part=0.1)
+LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True, part=0.1, stub=12.0)
 REACH = 9.0                                           # m a fork may move back, or a merge on, to where the lanes are `part` apart
 NODE = 0.5                                            # m between the nodes of the delivered graph
 SAME = np.cos(np.radians(40))
@@ -291,12 +291,13 @@ def junction(x, heads, tree, H_, span, radius, part, last):
     return int(j[pick]), int(q[pick])
 
 
-def join(traces, radius=DECODE["radius"], loop=False, part=None):
+def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stub=0.0):
     """the traces of one frame -> one graph dict(pts, edges, lines): a trace that runs onto an accepted one shares its nodes (a merge), branches share the
     part before; a loose piece under 5 m is left out. loop: a trace that comes back onto its own way ends there with an edge onto it (a circle closes).
     `radius` says whether two traces are one lane; part: where they part or meet, the fork or merge is put where they are `part` m apart, looking at most
     REACH m back from a fork or on from a merge (None: where they are `radius` apart, at a control point; lanes part slowly, so that is metres past a fork
-    and before a merge)"""
+    and before a merge). bridge / stub: a piece between two accepted ways (it forks and merges) shorter than `bridge` m, or a piece that leaves an
+    accepted way and ends free (or comes from nowhere and merges) shorter than `stub` m, is left out: it adds two junctions, or one, for a few metres"""
     pts, edges, n, lines = [], [], 0, []
     P_, H_ = np.zeros((0, 2)), np.zeros((0, 2))
     node_of_fork = {}
@@ -346,6 +347,8 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None):
         back = own_return(inner, radius) if loop else None
         if back is not None:                                       # what follows is the way it has already gone: cut, and no merge of its end
             inner, dst = inner[: back[0]], None
+        if back is None and (bridge or stub) and RT.arclength(inner)[-1] < (bridge if src is not None and dst is not None else stub if (src is None) != (dst is None) else 0):
+            continue                                               # a short bridge or stub: left out
         first = n
         pts.append(inner)
         edges += [(first + k, first + k + 1) for k in range(len(inner) - 1)]
@@ -429,7 +432,7 @@ def decode(head, maps, feat, d=DECODE):
     first = run_tracker(head, maps, feat, seeds(maps, d), d)
     graphs = [None] * len(first)                                          # a frame without a second pass keeps the graph of the first
     if d["cover"]:
-        graphs = [join(t, d["radius"], d["loop"], d["part"]) for t in first]
+        graphs = [join(t, d["radius"], d["loop"], d["part"], d["bridge"], d["stub"]) for t in first]
         more = [cover_seeds(maps[f], g, radius=d["covered"]) for f, g in enumerate(graphs)]
         if any(more):
             for f, second in enumerate(run_tracker(head, maps, feat, more, d)):
@@ -439,7 +442,7 @@ def decode(head, maps, feat, d=DECODE):
                     t["rank"] += 1000
                 first[f] += second
                 graphs[f] = graphs[f] if not second else None
-    return [g if g is not None else join(t, d["radius"], d["loop"], d["part"]) for g, t in zip(graphs, first)]
+    return [g if g is not None else join(t, d["radius"], d["loop"], d["part"], d["bridge"], d["stub"]) for g, t in zip(graphs, first)]
 
 
 def _selftest():
@@ -464,6 +467,10 @@ def _selftest():
         assert len(fork) == 1 and len(merge) == 1, (part, fork, merge)
         lo, hi = (-15.5, -12.5) if part is None else (-18.0, -15.0)
         assert lo <= fork[0][1] <= hi and -hi <= merge[0][1] <= -lo, (part, fork, merge)
+    # a piece between two accepted ways shorter than `bridge` (it forks and merges), a piece that leaves one and ends free shorter than `stub`: left out
+    forks = lambda g: int((np.bincount(g["edges"][:, 0], minlength=len(g["pts"])) >= 2).sum())  # noqa: E731
+    assert forks(join([main, bulge], part=0.3, bridge=1.0)) == 1 and forks(join([main, bulge], part=0.3, bridge=100.0)) == 0
+    assert forks(join([up, turn], stub=1.0)) == 1 and forks(join([up, turn], stub=100.0)) == 0 and forks(join([up, turn], bridge=100.0)) == 1
     # two traces of one lane 0.5 m beside each other that then part: the fork moves at most REACH back, never to their start
     side = trace(list(np.stack([0.5 + np.clip(y, 0, None) * 0.3, y], 1)), rank=1)
     g = join([main, side], part=0.1)
