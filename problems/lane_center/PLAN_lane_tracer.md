@@ -1,7 +1,7 @@
 # The lane tracer: a top-down Catmull-Rom spline system for the lane graph
 
-Status 2026-12-08: built, tested, **not trained**. Off by default. Rebuilt after the repository loss of that morning from notes, not from a
-copy of the first build (see "What the rebuild could and could not check").
+Status 2026-12-09: built, tested, **probe trained: criterion met, but too slow** (see "Result of the probe"). Off by default. Rebuilt after the
+repository loss of 2026-12-08 from notes, not from a copy of the first build (see "What the rebuild could and could not check").
 
 ## The owner's design
 
@@ -69,6 +69,32 @@ tracker faults.
 **What a probe is not:** the head is trained on a frozen champion. To keep it, the tracer's loss goes into the one training run. Seeds, the
 second pass and the joining are hand-written rules in the delivered graph: an end-to-end gap that is reported with every number. These measures
 are not the problem's topo F1.
+
+## Result of the probe (2026-12-09, one seed)
+
+**The criterion is met on all three counts.** All 873 VAL frames, `road_eval`'s measures, the champion as above:
+
+| | champion | tracer |
+|---|---|---|
+| points right / covered | 0.952 / 0.910 | 0.952 / 0.953 |
+| f1 | 0.931 | 0.952 |
+| path_f | 0.859 | 0.913 |
+| turns found (of 7200) | 0.655 | 0.793 |
+| lateral, median | 0.23 m | 0.22 m |
+| kinks above 8 deg | 0.095 | 0.031 |
+| car's part: points covered | 0.926 | 0.959 |
+| car's part: **ways found** (bar 0.801) | 0.801 | **0.893** |
+| car's part: **turns found** of 717 (bar 0.545) | 0.545 | **0.711** |
+
+**Time: far too slow as written.** The lanes alone take 44 ms a frame, lanes and tracer 556 ms (medians, `road_eval`'s look, not the quiet cost
+protocol). On 60 frames (means) the tracer's read-out takes 528 ms: 442 ms tracing, of which 337 ms are the network's own 58 step calls (one
+after the other, about 6 ms each) and the rest bookkeeping in Python; 51 ms the second pass's seeds; 33 ms the join. Nothing of it was
+optimised.
+
+Run `lane_tracer_s0` (model sha256 87fcc3b8...), code 82442a847 and from step 5000 of the tracker phase 7513dce97 (the same but for the
+reading). Six tries of the training died with `OSError ENOMEM` on a lane GT read from D: (WSL kernel log: `page allocation failure: order:4`),
+and after the sixth the script gave up; since 7513dce97 such a read is made again (it happened 7 times more, each read on its second try). Each
+restart lost under 500 steps, and the data order differs from an unbroken run.
 
 ## What the rebuild could and could not check
 
