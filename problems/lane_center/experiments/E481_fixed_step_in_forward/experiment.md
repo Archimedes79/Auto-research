@@ -36,16 +36,22 @@ None: the switch exists. If the fixed step in the forward does not lose, the lea
 One seed, the champion recipe, eager (no `compile`), about 3.7 GPU h (guess; 20,000 steps at 0.55 - 0.74 s). Validity: the evaluator hash 28e6878b464e unchanged; the smoke / first logged steps carry the keys `gt_cov` and `n_valid`.
 
 ## Conclusion
-Judged 2026-12-09 (VAL, 873 frames, 22 scenes, one seed, control `champ` = E477.forkall seed 0; the judge warns that 22 scenes make a scene bootstrap narrow). **The fixed close-token step inside the training forward does not lose: INCONCLUSIVE with a positive gain** (with one seed the judge turns a KEEP into INCONCLUSIVE, `seed_check`).
+Judged 2026-12-09 (VAL, 873 frames, 22 scenes, two seeds, control `champ` = E477.forkall seeds 0 and 1; the judge warns that 22 scenes make a scene bootstrap narrow). **TIE, not adopted: the fixed close-token step inside the training forward gains +0.0143 topo F1 (interval [+0.0105, +0.0181]) and both seeds agree in sign, but the junction F1 guard broke (worse by 0.0103 against a limit of 0.01).** The first judgment, on seed 0 alone, was INCONCLUSIVE with a positive gain; the second seed confirms the gain and brings the junction loss.
 
-| arm | topo F1 | gain [interval] | junction F1 | F1@1.0 | lanes found | dup_frac | vertices / 100 m |
+| arm (pooled over both seeds) | topo F1 | gain [interval] | junction F1 | F1@1.0 | lanes found | dup_frac | vertices / 100 m |
 |---|---|---|---|---|---|---|---|
-| `champ` (E477.forkall, seed 0) | 0.7841 | - | 0.515 | 0.879 | 0.756 | 0.012 | 13.68 |
-| `geo` (the step in the forward) | 0.7979 | +0.0138 [+0.0074, +0.0193] | 0.513 | 0.884 | 0.775 | 0.014 | 14.28 |
+| `champ` (E477.forkall, seeds 0 / 1) | 0.7824 | - | 0.5194 | 0.8787 | 0.7567 | 0.0116 | 13.50 |
+| `geo` (the step in the forward) | 0.7967 | +0.0143 [+0.0105, +0.0181] | 0.5091 | 0.8838 | 0.7732 | 0.0138 | 14.11 |
 
-- By the card's reading ('does not lose' = INCONCLUSIVE with a positive gain and `guards_broken` empty): met. No CUT, no kill, no guard broken. The prediction -0.006 did not hit: the result lies above it (the prior P(does not lose) was 0.35).
-- The risk the card names (E425 / E429 / E430: a thinned set is a harder task, a steep layer in the forward trains a worse wiring) did not show.
-- One seed is a gate and takes nothing over. The interval excludes 0, but it is the scene bootstrap of one run on 22 scenes; the champion's own two seeds differ by 0.0034 (0.7841 / 0.7807).
-- The run was stopped by a read error on D: three times (`OSError` 12 at steps 1563, 3305 and 11072) and once by a WSL shutdown (step 15500); each time it resumed from its checkpoint, so its data order differs from an unbroken run, and the step times (0.62 - 1.05 s) are not a quiet measurement.
+| seed | control topo F1 | `geo` topo F1 | gain [interval] |
+|---|---|---|---|
+| 0 | 0.7841 | 0.7979 | +0.0138 [+0.0074, +0.0193] |
+| 1 | 0.7807 | 0.7955 | +0.0148 [+0.0067, +0.0211] |
 
-What follows (the card): the owner decides whether the fixed step in the forward already answers D228 1a / 1b ("merge very close nodes, E2E clustering"), or whether the learned layer (card 02b, `learn`) is coded; either way a second seed (no code, about 3.7 GPU h) comes first for the step. Nothing enters the base from one seed.
+- By the card's reading ("Refuted = a CUT, a kill, or a guard broken"; 'does not lose' needs `guards_broken` empty) the step is **refuted at the junction guard**, although the topo F1 gain is solid: the pooled junction F1 falls from 0.5194 to 0.5091 (-0.0103, 0.0003 over the line). No CUT and no kill.
+- Where the drop comes from: seed 0 alone had junction F1 0.513 against 0.515 (-0.002), so most of the pooled drop is seed 1's (an inference from the pooled and the seed-0 figures; the judge prints no junction F1 per seed). The guard's own interval is not computed, and 22 scenes are few: the junction loss is small and close to the line, not a measured collapse.
+- The other guards hold: F1@1.0 +0.005, lanes found +0.017; `dup_frac` (0.0116 to 0.0138) and vertices per 100 m (13.50 to 14.11) rise a little, inside their limits. The risk the card names (E425 / E429 / E430: a thinned set is a harder task, a steep layer in the forward trains a worse wiring) did not show in topo F1.
+- The prediction -0.006 did not hit (the gain is +0.0143). The champion's own two seeds differ by 0.0034 on topo F1, so the gain is about four times the seed noise.
+- Seed 1 ran in one piece (about 3.3 h, 0.54 - 0.67 s a step, no resume, GPU free beside it). Seed 0 had been stopped by read errors on D: three times and by a WSL shutdown once, so its data order differs from an unbroken run: another reason to read the two seeds with care.
+
+What follows: nothing enters the base (a broken guard makes a KEEP a TIE; it is a take-over candidate only if the owner takes it over by hand). The question for the owner stays D228 1a / 1b ("merge very close nodes, E2E clustering"): the fixed step is a +0.014 topo F1 for about -0.010 junction F1, which is the price of a hand-set rule; the learned layer (card 02b, `learn`) would try to keep the gain without that price. It is not coded.

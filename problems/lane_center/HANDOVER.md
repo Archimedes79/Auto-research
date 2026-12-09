@@ -12,11 +12,11 @@ intersections come from the stop / exit nodes there; without them they are at th
 (-0.008), junction F1 -0.011 breaks its guard, and fewer own-lane forks have every branch (0.81 against 0.91).
 
 **Next.**
-1. E481 (the fixed step inside the forward) **does not lose**: topo F1 0.7979 against 0.7841 (+0.0138, +0.0074 .. +0.0193), junction F1
-   0.513 against 0.515, no guard broken: INCONCLUSIVE with a positive gain, one seed. The second seed `E481.geo_s1` (card `seeds` [0, 1],
-   control E477.forkall seed 1 stored) started 2026-12-09 13:16 on the free GPU, about 3.2 h at 0.54 s a step; then `research judge
-   lane_center E481 --write` and the conclusion. After that the owner's question whether the step already answers D228 1a / 1b or the
-   learned layer (card 02b) is coded.
+1. E481 (the fixed step inside the forward), two seeds, judged 2026-12-09: **TIE, not adopted**. Topo F1 +0.0143 (0.7824 to 0.7967,
+   interval +0.0105 .. +0.0181; seed 0 +0.0138, seed 1 +0.0148), but the junction F1 guard broke: 0.5194 to 0.5091 (-0.0103 against a
+   limit of 0.01; seed 0 alone was -0.002). By the card's wording that is refuted at the guard. Nothing enters the base. The owner's
+   question stays: does the fixed step answer D228 1a / 1b at a price of about -0.010 junction F1, or is the learned layer (card 02b,
+   `learn`, not coded) tried to keep the gain without that price?
 2. The lane tracer (Catmull-Rom; merged into `main` on 2026-12-09, tip d182c425e, off by default: `road.graph` "lane";
    `PLAN_lane_tracer.md`): one seed, under the problem's scorer on VAL topo F1 0.8237 against E477.forkall seed 0's 0.7841, but junction
    F1 0.409 against 0.515 (too many junctions); the read-out takes 83.5 ms with the lanes against 27 ms for the lanes alone (quiet GPU,
@@ -25,13 +25,13 @@ intersections come from the stop / exit nodes there; without them they are at th
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
    road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 
-**Open with the owner.** Whether base v2 becomes champion; E481: a second seed, or the learned layer (D228 1a / 1b); `.private_patterns` to be written again (lost, so `push-check` does not look for
+**Open with the owner.** Whether base v2 becomes champion; E481 (TIE, junction guard broken by 0.0003): leave the fixed step, or code the learned layer (D228 1a / 1b); `.private_patterns` to be written again (lost, so `push-check` does not look for
 private text); `problem.json` "tests" additions (`lane_center.tools.tests.test_take_over`, `...test_own_lane`; the road-node test when the
 code of tag `archive/lane/road-joint` is back).
 
 **GitHub.** Pushed on 2026-12-08 ("Push now", chat III) and 2026-12-09 ("push new versions to main", the lead): `main`, the tags
 (`archive/lane/*`, `autogt/*`, `lane_center/E484`, `E481`) and `lane/tracer` to its 12-08 tip. Not pushed: the tracer's 12-09 commits (now
-on `main`), E481's records and conclusion, and the second seed's card change. Rebuilding a PC: `autoresearch/env/REBUILD.md`.
+on `main`), E481's two-seed verdict, records and conclusion (commits since `e2d904789`). Rebuilding a PC: `autoresearch/env/REBUILD.md`.
 
 **Repository.** Deleted and restored on 2026-12-08. Not restored: E483's `verdict.json` and ledger rows, the tags `lane_center/E479`,
 `E482`, `E483` (`research judge` refuses those), `temp/` work, `.private_patterns`. Notes:
