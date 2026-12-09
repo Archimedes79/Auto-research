@@ -3,6 +3,9 @@
 Status 2026-12-09: built, tested, **probe trained: criterion met, but too slow** (see "Result of the probe"). Off by default. Rebuilt after the
 repository loss of 2026-12-08 from notes, not from a copy of the first build (see "What the rebuild could and could not check").
 
+Open, in this order: **speed** (556 ms a frame); the **extra junctions**; the tracer's loss **inside the one training run** (the probe's head
+sits on a frozen champion); a second seed.
+
 ## The owner's design
 
 - 2026-12-01 (translated): bottom-up typed nodes with offsets and entry / exit / split / merge classes, thinned to 480, a logical graph; then per
@@ -36,7 +39,7 @@ The tracer is the road head (D199, `net/model/road.py`) trained on the lane piec
 | what | where |
 |---|---|
 | lane pieces as the graph to learn; paths from under the car | `net/prep/road_targets.py` (`lane_graph`, `truth_graph`, `car_start`, `sample_paths(ego=)`) |
-| car seed, closing of circles, narrower second pass | `net/model/road_readout.py` (`LANE_DECODE`, not tuned yet) |
+| car seed, closing of circles, narrower second pass, junction placement | `net/model/road_readout.py` (`LANE_DECODE`; only `part` is tuned) |
 | training | `training/train/road_train.py --graph lane --ego 0.15`; config `road.graph`, `road.ego` |
 | measures, with the car's part | `evaluation/road_eval.py` (`car_part`) |
 | tests | `net/tests/test_road.py` |
@@ -114,6 +117,25 @@ delivered graphs scored the same way (its topo F1 comes out as the ledger has it
 **Why the junctions fail** (every 4th VAL frame): the tracer has 9.0 junctions a frame (GT 5.4, champion 6.3), and where it has one near a true
 one it is shifted along the lane: **forks 4.2 m late** (median; 70 % more than 3 m late), **merges 3.8 m early** (59 %), the champion's
 shift is 0.2 and 0.0 m. This is the join rule: two traces count as two lanes only once they are 0.9 m apart (`radius`), and lanes part slowly.
+
+### With forks and merges placed where the lanes part (79822f117)
+
+`LANE_DECODE["part"] = 0.1`: a fork moves back, a merge on, to where the two lanes are 0.1 m apart, at most 9 m (`REACH`). Chosen on 200 TRAIN
+frames (the problem's graph scorer against the lane pieces; junction F1 0.27 without, 0.55 with; 0.05 to 0.15 m alike). Then all VAL frames
+once, same model (`runs/lane_tracer_s0/part`):
+
+| | champion | tracer before | tracer | tracer - champion (95 %) |
+|---|---|---|---|---|
+| **topo F1** | 0.7841 | 0.8151 | **0.8237** | +0.040 (+0.028 .. +0.052) |
+| junction F1 | 0.515 | 0.188 | 0.409 | |
+| junction P / R | 0.472 / 0.566 | 0.152 / 0.247 | 0.336 / 0.523 | |
+| F1@0.5 / @1.0 | 0.704 / 0.879 | 0.729 / 0.900 | 0.734 / 0.901 | +0.030 / +0.022 |
+| lanes found | 0.756 | 0.814 | 0.821 | +0.065 |
+| parallel duplicates | 0.012 | 0.004 | 0.008 | |
+| heading error | 8.3 deg | 9.0 deg | 9.0 deg | |
+
+The car's part (`road_eval`) is as before: ways found 0.891, turns 0.704. **Junctions are still behind the champion, now in precision:** the
+tracer draws too many (9 a frame against 5.4 before this change, which moves them and does not remove any).
 
 ## What the rebuild could and could not check
 
