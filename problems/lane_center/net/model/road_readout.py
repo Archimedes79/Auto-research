@@ -20,10 +20,12 @@ from lane_center.net.prep import road_targets as RT
 
 # the decode: named thresholds and radii, chosen on TRAIN (every 80th frame, one value after the other, f1 + path_f + turns_found of road_eval) for the road
 # head trained on the champion E441.curves_s0 with the road GT r2 (2026-12-01)
-DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64, covered=2.5, loop=False, car=False)
-# the lane graph: neighbouring lanes are about 3 m apart, so a trace covers less around it; lanes can run in circles; the car's own lane comes first.
-# NOT tuned yet (to be chosen on TRAIN once a head is trained on it)
-LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True)
+DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64, covered=2.5, loop=False, car=False, part=None)
+# the lane graph: neighbouring lanes are about 3 m apart, so a trace covers less around it; lanes can run in circles; the car's own lane comes first; forks and
+# merges are placed where the two lanes are `part` m apart (`join`). `part` and REACH chosen on TRAIN (200 frames, the problem's graph scorer against the lane
+# pieces; head lane_tracer_s0, 2026-12-09): junction F1 0.55 against 0.27 without; 0.05 to 0.15 m are alike. The other values are NOT tuned yet
+LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True, part=0.1)
+REACH = 9.0                                           # m a fork may move back, or a merge on, to where the lanes are `part` apart
 NODE = 0.5                                            # m between the nodes of the delivered graph
 SAME = np.cos(np.radians(40))
 OWN_BACK = 20                                         # nodes (10 m): a trace that comes onto its own way this far back closes there
@@ -161,9 +163,29 @@ def own_return(x, radius):
     return None
 
 
-def join(traces, radius=DECODE["radius"], loop=False):
+def junction(x, tree, H_, span, radius, part, last):
+    """the spline point of a trace where it parts from, or meets, an accepted way: of the points `span` (a range of x) the last (`last`) or first one within
+    `part` m of an accepted node heading the same, else the one closest to such a node -> (its index in x, that node), or None where none is within `radius`"""
+    heads = RT.heading(x)
+    found = []
+    for j in span:
+        near = [q for q in tree.query_ball_point(x[j], radius) if H_[q] @ heads[j] > 0.85]
+        if near:
+            q = min(near, key=lambda q: np.linalg.norm(tree.data[q] - x[j]))
+            found.append((float(np.linalg.norm(tree.data[q] - x[j])), j, int(q)))
+    if not found:
+        return None
+    close = [f for f in found if f[0] <= part]
+    _, j, q = (max(close, key=lambda f: f[1]) if last else min(close, key=lambda f: f[1])) if close else min(found)
+    return j, q
+
+
+def join(traces, radius=DECODE["radius"], loop=False, part=None):
     """the traces of one frame -> one graph dict(pts, edges, lines): a trace that runs onto an accepted one shares its nodes (a merge), branches share the
-    part before; a loose piece under 5 m is left out. loop: a trace that comes back onto its own way ends there with an edge onto it (a circle closes)"""
+    part before; a loose piece under 5 m is left out. loop: a trace that comes back onto its own way ends there with an edge onto it (a circle closes).
+    `radius` says whether two traces are one lane; part: where they part or meet, the fork or merge is put where they are `part` m apart, looking at most
+    REACH m back from a fork or on from a merge (None: where they are `radius` apart, at a control point; lanes part slowly, so that is metres past a fork
+    and before a merge)"""
     pts, edges, n, lines = [], [], 0, []
     P_, H_ = np.zeros((0, 2)), np.zeros((0, 2))
     node_of_fork = {}
@@ -197,6 +219,17 @@ def join(traces, radius=DECODE["radius"], loop=False):
             continue
         x = spline(control)
         inner = x[(1 if src is not None else 0) : (len(x) - 1 if dst is not None else len(x))]
+        if part is not None and len(P_) and (lead or dst is not None):
+            x, per = spline(c), int(round(RD.STEP / NODE))           # the trace's own spline: `per` points from one control point to the next
+            start, stop, reach = per * lead, len(x) if dst is None else per * (end - 1) + 1, int(round(REACH / NODE))
+            fork = junction(x, tree, H_, range(max(start - reach, 0), start), radius, part, True) if lead else None
+            if fork is not None:
+                start, src = fork[0] + 1, fork[1]
+            after = per * (end - 1) + 1
+            merge = junction(x, tree, H_, range(after, min(after + reach, len(x))), radius, part, False) if dst is not None else None
+            if merge is not None:
+                stop, dst = merge
+            inner = x[start:stop]
         if len(inner) < 2:
             continue
         inner = RT.resample(inner, NODE)
@@ -279,7 +312,7 @@ def decode(head, maps, feat, d=DECODE):
     assert sorted(d) == sorted(DECODE), f"decode {sorted(d)}: {sorted(DECODE)}"
     first = run_tracker(head, maps, feat, seeds(maps, d), d)
     if d["cover"]:
-        more = [cover_seeds(maps[f], join(t, d["radius"], d["loop"]), radius=d["covered"]) for f, t in enumerate(first)]
+        more = [cover_seeds(maps[f], join(t, d["radius"], d["loop"], d["part"]), radius=d["covered"]) for f, t in enumerate(first)]
         if any(more):
             for f, second in enumerate(run_tracker(head, maps, feat, more, d)):
                 n = len(first[f])
@@ -287,7 +320,7 @@ def decode(head, maps, feat, d=DECODE):
                     t["parent"] = None if t["parent"] is None else t["parent"] + n
                     t["rank"] += 1000
                 first[f] += second
-    return [join(t, d["radius"], d["loop"]) for t in first]
+    return [join(t, d["radius"], d["loop"], d["part"]) for t in first]
 
 
 def _selftest():
@@ -302,6 +335,21 @@ def _selftest():
     assert np.linalg.norm(g["pts"][np.argmax(out)] - (0, 0)) < 1.0, "the fork where the branch leaves"
     assert np.abs(np.linalg.norm(np.diff(g["pts"][:20], axis=0), axis=1) - NODE).max() < 0.05
     assert not len(join([trace([(0, 0), (0, 3)])])["pts"]), "a loose piece under 5 m is left out"
+    # with `part` the fork and the merge of a lane that leaves slowly lie where it is that far off, not metres on, where it is `radius` off
+    main, y = trace([(0, y) for y in range(-48, 49, 3)]), np.arange(-30.0, 31.0, 3.0)
+    bulge = trace(list(np.stack([np.clip((18 - np.abs(y)) * 0.2, 0, 2.4), y], 1)), rank=1)   # leaves at y = -18, 0.2 m sideways per m, back at y = 18
+    for part, off in ((None, 0.9), (0.3, 0.3)):
+        g = join([main, bulge], part=part)
+        out, into = (np.bincount(g["edges"][:, k], minlength=len(g["pts"])) for k in (0, 1))
+        fork, merge = g["pts"][out >= 2], g["pts"][into >= 2]
+        assert len(fork) == 1 and len(merge) == 1, (part, fork, merge)
+        lo, hi = (-15.5, -12.5) if part is None else (-18.0, -15.0)
+        assert lo <= fork[0][1] <= hi and -hi <= merge[0][1] <= -lo, (part, fork, merge)
+    # two traces of one lane 0.5 m beside each other that then part: the fork moves at most REACH back, never to their start
+    side = trace(list(np.stack([0.5 + np.clip(y, 0, None) * 0.3, y], 1)), rank=1)
+    g = join([main, side], part=0.1)
+    fork = g["pts"][np.bincount(g["edges"][:, 0], minlength=len(g["pts"])) >= 2]
+    assert len(fork) == 1 and -REACH <= fork[0][1] <= 3.0, fork
     # the second pass: a straight road north in ideal maps, no trace -> one seed at its start, heading north
     m = torch.full((RD.OUT, 100, 100), -8.0)
     m[RD.OFF] = 0.0
