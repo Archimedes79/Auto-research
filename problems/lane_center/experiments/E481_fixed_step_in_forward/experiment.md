@@ -14,7 +14,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "prediction": -0.006,
  "kind": "compare",
  "control": "champ",
- "seeds": [0],
+ "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "champ": {"from": "E477.forkall", "note": "the champion of D231, seed 0 only; eager"},
