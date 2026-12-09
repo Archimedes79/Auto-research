@@ -307,7 +307,7 @@ class LaneNet(nn.Module):
             if self.nms_learn is not None:                                  # the same step with a learned shift of the radius (`qlearn`), float32 as well
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = self.nms_learn(tk)
-            levels =getattr(self.head, "append_levels", ())
+            levels = getattr(self.head, "append_levels", ())
             if levels:                                                      # E469: the coarse maps read at the tokens, which the head appends; a graph to the pyramid
                 tk = dict(tk, ctxa=PY.context_at(P, tk["pos"], levels))
             if "logb1" in P and getattr(self.head, "sigma", 0) == 2:        # the sigma chain: the logit of the pixel scale at every token, an input of the head
