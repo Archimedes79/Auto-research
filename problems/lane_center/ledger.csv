@@ -191,6 +191,7 @@ E480,E480.randnonms_s0,randnonms,0,ok,graph.topo_F1,0.743493,CUT,"loss -0.0393 b
 E480,E480.randnonms_s1,randnonms,1,ok,graph.topo_F1,0.742667,CUT,"loss -0.0393 beyond the band 0.01 and its interval [-0.0459, -0.0335] lies below 0",cb38b069270f,2026-12-07 09:48:31,2026-12-07 09:58:26,28e6878b464e / 5a92e34113f3,yes
 E480,E480.repred_s0,repred,0,ok,graph.topo_F1,0.784089,control,,cb38b069270f,2026-12-07 09:48:31,2026-12-07 10:00:08,28e6878b464e / 5a92e34113f3,yes
 E480,E480.repred_s1,repred,1,ok,graph.topo_F1,0.78071,control,,cb38b069270f,2026-12-07 09:48:31,2026-12-07 09:55:40,28e6878b464e / 5a92e34113f3,yes
+E481,E481.geo_s0,geo,0,ok,graph.topo_F1,0.797903,INCONCLUSIVE,"gain +0.0138 >= 0.01 and its interval [+0.0074, +0.0193] lies above 0, but from one seed only: add a seed",dbf1720d7351,2026-12-09 01:41:15,2026-12-09 10:11:13,28e6878b464e / 5a92e34113f3,yes
 E482,E482.o475champ_s0,o475champ,0,ok,graph.topo_F1,0.78487,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 15:07:50,28e6878b464e / 5a92e34113f3,yes
 E482,E482.o475champ_s1,o475champ,1,ok,graph.topo_F1,0.786651,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:34:48,28e6878b464e / 5a92e34113f3,yes
 E482,E482.o475wide_s0,o475wide,0,ok,graph.topo_F1,0.796348,MEASURED,,4a2dda0238f0,2026-12-07 11:31:04,2026-12-07 11:34:53,28e6878b464e / 5a92e34113f3,yes

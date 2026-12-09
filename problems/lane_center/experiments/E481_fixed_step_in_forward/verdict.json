@@ -1,0 +1,110 @@
+{
+ "experiment": "E481",
+ "problem": "lane_center",
+ "tag": "lane_center/E481",
+ "snapshot": "dbf1720d7351be355dac554ad729208cd4dbaf25",
+ "control": "champ",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {
+  "max_seed_spread": 0.01
+ },
+ "boot": 2000,
+ "seeds": [
+  0
+ ],
+ "arms": {
+  "geo": {
+   "verdict": "INCONCLUSIVE",
+   "reason": "gain +0.0138 >= 0.01 and its interval [+0.0074, +0.0193] lies above 0, but from one seed only: add a seed",
+   "gain": 0.01381448747264391,
+   "interval": [
+    0.007371672442605348,
+    0.019255648499232746
+   ],
+   "seeds": [
+    "0"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7840886057979126,
+     "variant": 0.7979030932705565,
+     "diff": 0.01381448747264391,
+     "lo": 0.007371672442605348,
+     "hi": 0.019255648499232746,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7840886057979126,
+      "variant": 0.7979030932705565,
+      "diff": 0.01381448747264391,
+      "lo": 0.007371672442605348,
+      "hi": 0.019255648499232746
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.514868804664723,
+      "variant": 0.5129763041402655,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8790492294447526,
+      "variant": 0.8843941783958827,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7564252907260823,
+      "variant": 0.774504055506694,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.011977416677393153,
+      "variant": 0.014153337057521653,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 13.679785250707381,
+      "variant": 14.28268316437888,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": -0.006,
+   "prediction_hit": false,
+   "guards_broken": []
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "34a2c8af5e94",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-09 10:13",
+ "control_check": {
+  "scores": {
+   "0": 0.7840886057979126
+  },
+  "floor": 0.5,
+  "max_seed_spread": 0.01,
+  "problems": []
+ },
+ "verdict": "DONE"
+}
