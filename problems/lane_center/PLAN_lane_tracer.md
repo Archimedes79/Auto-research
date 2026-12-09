@@ -3,8 +3,8 @@
 Status 2026-12-09: built, tested, **probe trained: criterion met, but too slow** (see "Result of the probe"). Off by default. Rebuilt after the
 repository loss of 2026-12-08 from notes, not from a copy of the first build (see "What the rebuild could and could not check").
 
-Open, in this order: **speed** (556 ms a frame); the **extra junctions**; the tracer's loss **inside the one training run** (the probe's head
-sits on a frozen champion); a second seed.
+Open, in this order: the **time on a quiet GPU** (the read-out is 5 times faster since 3ac4e9a07, see "Speed"); the **extra junctions**; the
+tracer's loss **inside the one training run** (the probe's head sits on a frozen champion); a second seed.
 
 ## The owner's design
 
@@ -136,6 +136,27 @@ once, same model (`runs/lane_tracer_s0/part`):
 
 The car's part (`road_eval`) is as before: ways found 0.891, turns 0.704. **Junctions are still behind the champion, now in precision:** the
 tracer draws too many (9 a frame against 5.4 before this change, which moves them and does not remove any).
+
+### Speed (3ac4e9a07)
+
+**Cause.** A tracker step launched about 100 small kernels (0.22 ms of GPU work) and took 2.6 ms, 57 times a frame in a row; beside that came
+Python: the spline built segment by segment, the coverage checks one cell at a time, two joins.
+
+**Change.** The steps run as CUDA graphs on rows that stay on the device (one copy in and one copy out per step, `Stepper`); the maps a step
+reads are made once per frame; the spline, the join's covering and the second pass's coverage work on whole arrays; a frame without a second
+pass keeps the graph of its first. On a CPU the same code runs the step eagerly.
+
+**Same result.** Against the read-out before (0f313bb74): identical nodes and edges on 60 frames (batch 1) and on 96 (batch 8), largest point
+difference 0.75 mm. All 873 VAL frames through `road_eval` and the problem's scorer: every number as before (topo F1 0.8237, junction F1 0.409).
+
+**Time** (read-out of one frame, GPU idle, median of 60 frames; `compare_speed.py`): **306 ms before, 64 ms now.** Mean over 60 frames now:
+maps 6 ms, seeds 1, tracing 36 (57 steps at 0.55 ms: one round trip to the host each), second-pass seeds 11, joins 15. `road_eval`'s own
+timing of the whole network with the tracer, taken while another training shared the GPU (so too high): lanes 64 ms, both 162 ms; the run
+before the change under the same kind of sharing: lanes 91, both 1005. **Not yet measured on a quiet GPU**; before it, about 110 ms
+(44 for the lanes) is expected.
+
+**Not done.** A loop that lives wholly on the device (no round trip a step), or one pass in place of two, would take the tracing down to
+the network's own time; the joins could carry their state from the first pass into the second.
 
 ## What the rebuild could and could not check
 
