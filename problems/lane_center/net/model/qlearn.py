@@ -23,6 +23,7 @@ from lane_center.net.model import qthin as QTH
 NFLAG = 8                           # B''s flag channels (`qtargets.FLAGS`)
 NF = 6 + 2 * NFLAG                  # the features of a pair
 SHIFT = 1.0                         # the largest shift of the radius that the correction gives, in radius units (c of the card)
+NEAR = 5.0                          # a gated pair is 'near' when |z| < NEAR: its sigmoid is not saturated, so it gives f a gradient (the log's `nms_near`)
 E_SCALE, CLIP = 4.0, 4.0            # the existence logit is read as e / E_SCALE; the geometry features are clipped to +-CLIP radii (a pair that far apart never decides)
 KEYS = QTH.NMS_KEYS + ("hidden", "k")
 # named settings, as a run's args hold them (`lane_net.LaneNet`, jlive_train --token-nms-learn): the fixed step's numbers (`qthin.PRESETS`), the width of f and the neighbours per token
@@ -52,6 +53,7 @@ class LearnedNms(nn.Module):
         self.f = nn.Sequential(nn.Linear(NF, self.hidden), nn.ReLU(), nn.Linear(self.hidden, 1))
         nn.init.zeros_(self.f[2].weight)
         nn.init.zeros_(self.f[2].bias)
+        self.stats = {}                                                         # the numbers of the last call (per frame; device scalars, read by a trainer's log on its logged steps): `forward`
 
     def pairs(self, tk):
         """the live tokens -> (idx, r, gate, phi): the suppressors of every token i (B, K, k) as indices, the elliptical distances r (B, K, k) with the graph of the positions and
@@ -77,5 +79,9 @@ class LearnedNms(nn.Module):
         gamma, protect = self.fixed[3:]
         width = self.fixed[2]
         r, gate, phi = self.pairs(tk)[1:]
-        z = (1.0 - r + SHIFT * torch.tanh(self.f(phi)[..., 0])) / width
+        shift = torch.tanh(self.f(phi)[..., 0])
+        z = (1.0 - r + SHIFT * shift) / width
+        with torch.no_grad():                                                   # the instrument: neither the output nor the graph depends on it
+            n = gate.sum()
+            self.stats = dict(pairs=n / gate.shape[0], near=((z.abs() < NEAR) & gate).sum() / gate.shape[0], shift=(shift * gate).sum() / n.clamp_min(1))
         return QTH.decay(tk, torch.sigmoid(z) * gate, gamma, protect)

@@ -272,7 +272,7 @@ class LaneNet(nn.Module):
         return [p for p in self.head.parameters() if id(p) not in own]
 
     def nms_params(self):
-        """the tensors of the learned close-token step (none without it): a trainer puts them in the head's optimiser group and clip group"""
+        """the tensors of the learned close-token step (none without it): a trainer puts them in the head's optimiser group and in a clip group of their own"""
         return [] if self.nms_learn is None else list(self.nms_learn.parameters())
 
     def _pyr(self, x):

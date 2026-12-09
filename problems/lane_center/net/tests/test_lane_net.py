@@ -819,20 +819,42 @@ def _t_learned_nms():
         if k == 47:
             assert float((layer(_nms_tokens(pos.tolist(), d.tolist(), e.tolist(), fl))["e"] - o0["e"]).detach().abs().max()) > 1e-3, "8 neighbours do not reach every suppressor of the dense frame"
     # the shift by hand: j strong at the origin, i weak behind it along the heading, the last layer's bias b is the whole correction, f = b
+    lays = []
+
     def pair(x, bias, protect=0.0, e=(3.0, 1.0)):
         lay = QL.LearnedNms(P)
+        lays.append(lay)
         _learned_state(lay, bias=bias)
         tk = _nms_tokens([[0.0, 0.0], [x, 0.0]], [[1.0, 0.0], [1.0, 0.0]], list(e), [[0.0] * 8, [0.0, 0.0, protect, 0.0, 0.0, 0.0, 0.0, 0.0]])
         return _nograd(lay, tk), tk
     half = math.atanh(0.5)
-    for x, bias, shift in ((1.5, 0.0, 0.0), (2.1, half, 0.5), (0.7, -half, -0.5), (0.7, -6.0, math.tanh(-6.0)), (2.4, 2.0, math.tanh(2.0)), (2.66, 3.0, math.tanh(3.0)), (2.66, 30.0, 1.0)):
+    for x, bias, shift, near in ((1.5, 0.0, 0.0, 1), (2.1, half, 0.5, 1), (0.7, -half, -0.5, 1), (0.7, -6.0, math.tanh(-6.0), 0), (2.4, 2.0, math.tanh(2.0), 0), (2.66, 3.0, math.tanh(3.0), 1), (2.66, 30.0, 1.0, None)):
         out, tk = pair(x, bias)
+        st = lays[-1].stats                                                                  # the instrument: one gated pair per frame (the reverse pair is not stronger), `near` = |z| < 5, the mean shift
+        assert float(st["pairs"]) == 1.0 and (near is None or float(st["near"]) == near) and abs(float(st["shift"]) - shift) < 1e-6 and not any(v.requires_grad for v in st.values()), f"x {x} bias {bias}: the pair numbers {st}"
         r = x / 1.4
         xi = 12.0 * 1.0 / (1.0 + math.exp(-(1.0 - r + shift) / 0.02))
         want = _decayed(1.0, xi) if xi > 1e-6 else 1.0
         assert abs(float(out["e"][0, 1]) - want) < 2e-3 * max(1.0, abs(want)) and float(out["e"][0, 0]) == 3.0, f"x {x} bias {bias}: the shift of the radius is not tanh(f) in radius units ({float(out['e'][0, 1])} against {want})"
+    live_tk = _nms_tokens([[0.0, 0.0], [1.5, 0.0]], [[1.0, 0.0], [1.0, 0.0]], [3.0, 2.0], [[0.0] * 8, [0.0] * 8])
+    live_out = lays[-1](live_tk)                                                        # with the graph on: the output has one, the instrument has none
+    assert live_out["e"].requires_grad and float(lays[-1].stats["pairs"]) == 1.0 and not any(v.requires_grad for v in lays[-1].stats.values()), "the pair numbers of a call with the graph on carry no graph"
     assert int(pair(0.7, -6.0)[0]["valid"][0, 1]) == 1 and int(pair(0.7, 0.0)[0]["valid"][0, 1]) == 0 and int(pair(2.4, 2.0)[0]["valid"][0, 1]) == 0 and int(pair(2.4, 0.0)[0]["valid"][0, 1]) == 1, \
         "the correction spares a token the fixed step takes and takes one that the fixed step spares"
+    # the pair numbers on two frames and a shift that depends on the pair: per frame, over the gated pairs only (by hand from `pairs`)
+    sl = QL.LearnedNms(P)
+    _learned_state(sl, bias=0.0, weight=0.03 * torch.randn(1, 16, generator=torch.Generator().manual_seed(9)))
+    f1 = _nms_tokens([[0.0, 0.0], [1.2, 0.1], [1.45, -0.2], [-1.6, 0.3], [0.5, 1.0]], [[1.0, 0.0], [1.0, 0.1], [0.9, 0.2], [1.0, 0.0], [0.0, 1.0]], [3.0, 2.0, 1.0, 0.5, 2.5])
+    f2 = _nms_tokens([[0.0, 0.0], [0.8, 0.0], [3.0, 3.0], [1.6, 0.2], [-1.35, 0.2]], [[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.2], [1.0, 0.0]], [1.0, 2.0, 3.0, 2.5, 0.0])
+    both = {k: torch.cat([f1[k].detach(), f2[k].detach()]) for k in f1}
+    with torch.no_grad():
+        sl(both)
+        idx_, r_, gate_, phi_ = sl.pairs(both)
+        sh_ = torch.tanh(sl.f(phi_)[..., 0])
+        z_ = (1.0 - r_ + QL.SHIFT * sh_) / 0.02
+    want = dict(pairs=float(gate_.sum()) / 2, near=float(((z_.abs() < 5.0) & gate_).sum()) / 2, shift=float((sh_ * gate_).sum() / gate_.sum()))
+    assert 3 < float(gate_.sum()) < float(gate_.numel()) / 2 and float(want["near"]) > 0 and int((z_.abs() < 5.0).sum()) > 2 * float(want["near"]) and abs(want["shift"] - float(sh_.mean())) > 1e-3, "the toy's pairs: some gated, some of them near, the shift of the gated ones is not the mean of all"
+    assert all(abs(float(sl.stats[k]) - v) < 1e-5 for k, v in want.items()), f"the pair numbers of two frames: {sl.stats} against {want}"
     prot_out, prot_tk = pair(0.7, 0.0, protect=1.0)
     assert float(prot_out["e"][0, 1]) == float(prot_tk["e"].detach()[0, 1]) == 1.0 and bool(prot_out["valid"][0, 1]), "a sure split token is protected"
     # ties: equal logits, the lower index is the stronger; the same in the fixed step
@@ -1391,9 +1413,15 @@ MUTANTS = [
     ("Q", "the learned step ignores the validity of the suppressor", " & valid[bi, idx]", ""),
     ("Q", "every candidate is stronger", "gate = QTH.outranks(e[:, :, None], e[bi, idx], torch.arange(K, device=e.device)[None, :, None], idx)", "gate = torch.ones_like(idx, dtype=torch.bool)"),
     ("Q", "the order of the candidates is the reverse", "QTH.outranks(e[:, :, None], e[bi, idx],", "QTH.outranks(e[bi, idx], e[:, :, None],"),
-    ("Q", "the correction is not added to the radius", "z = (1.0 - r + SHIFT * torch.tanh(self.f(phi)[..., 0])) / width", "z = (1.0 - r + 0.0 * torch.tanh(self.f(phi)[..., 0])) / width"),
-    ("Q", "the correction is subtracted from the radius", "z = (1.0 - r + SHIFT * torch.tanh(", "z = (1.0 - r - SHIFT * torch.tanh("),
-    ("Q", "the correction is not bounded by tanh", "SHIFT * torch.tanh(self.f(phi)[..., 0])", "SHIFT * self.f(phi)[..., 0].clamp(-9.0, 9.0)"),
+    ("Q", "the pair numbers count the ungated pairs as near", "self.stats = dict(pairs=n / gate.shape[0], near=((z.abs() < NEAR) & gate).sum() / gate.shape[0],", "self.stats = dict(pairs=n / gate.shape[0], near=(z.abs() < NEAR).sum() / gate.shape[0],"),
+    ("Q", "the mean shift is over every pair", "shift=(shift * gate).sum() / n.clamp_min(1))", "shift=shift.mean())"),
+    ("Q", "the pair numbers are not per frame", "self.stats = dict(pairs=n / gate.shape[0],", "self.stats = dict(pairs=n,"),
+    ("Q", "the near pairs are not per frame", "near=((z.abs() < NEAR) & gate).sum() / gate.shape[0],", "near=((z.abs() < NEAR) & gate).sum(),"),
+    ("Q", "a pair is near within 50 widths", "NEAR = 5.0 ", "NEAR = 50.0 "),
+    ("Q", "the pair numbers carry a graph", "        with torch.no_grad():                                                   # the instrument", "        if True:                                                                # the instrument"),
+    ("Q", "the correction is not added to the radius", "z = (1.0 - r + SHIFT * shift) / width", "z = (1.0 - r + 0.0 * shift) / width"),
+    ("Q", "the correction is subtracted from the radius", "z = (1.0 - r + SHIFT * shift)", "z = (1.0 - r - SHIFT * shift)"),
+    ("Q", "the correction is not bounded by tanh", "shift = torch.tanh(self.f(phi)[..., 0])", "shift = self.f(phi)[..., 0].clamp(-9.0, 9.0)"),
     ("Q", "the correction is twice the shift", "SHIFT = 1.0 ", "SHIFT = 2.0 "),
     ("Q", "the last layer's weight does not start at zero", "        nn.init.zeros_(self.f[2].weight)\n", "        pass\n"),
     ("Q", "the last layer's bias does not start at zero", "        nn.init.zeros_(self.f[2].bias)\n", "        nn.init.constant_(self.f[2].bias, 0.1)\n"),

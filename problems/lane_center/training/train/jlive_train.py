@@ -20,7 +20,8 @@ live labels split by successor: `lane_live_data.successor_groups`); without it a
 close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto the pixel map
 (`qsnap.PRESETS`; no loss reads it); --deliver-nms: the model delivers WITH the named close-token step (its args `token_nms`), the training runs without
 it (the champion's recipe, D167); not together with --token-nms; --token-nms-learn: the same step with a learned shift of its suppression radius (`qlearn.LearnedNms`, the named
-settings `qlearn.PRESETS`): the layer's 385 tensors train WITH the network, in the head's optimiser group and clip group, and ride in model.pt (`nms_state`, its settings in the args), delivery uses it;
+settings `qlearn.PRESETS`): the layer's 385 tensors train WITH the network, in the head's optimiser group (its lr) and a clip group of their own (CLIP; the gradient carries 1 / width, a spike must not scale the head's step), and ride in model.pt (`nms_state`, its settings in the args), delivery uses it; the logged steps carry
+`nms_w` (the norm of the layer's tensors: the last layer starts at 0), `gn_nms` (its gradient's norm before the clip), `clip_nms` and the pair numbers of the last call (`nms_pairs` gated pairs per frame, `nms_near` of them with |z| < 5, `nms_shift` the mean shift tanh(f));
 not together with --token-nms or --deliver-nms; --assign-detach 1 (D184, with --assign-map 1): the assignment reads the tokens
 detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own. The sigma chain (PLAN_sigma_chain.md, the `--tok-sigma` line of the usage: each option
 off by default, the run is then the champion's): --tok-sigma 1: the head gives every token a scale across its lane line (`jtoken` `sigma`, `out["btok"]`, 0.3 m at the start; with `pix_sigma` in B''s args the pixel scale at the
@@ -702,7 +703,8 @@ class StepHook:
         self.ctxs = joint.ctx_params()                                                          # D200: the sketch's new modules are a clip group of their own (none: no-op)
         self.joint, self.road_w = joint, road_w
         apart = {id(p) for p in self.maps + self.ctxs}
-        self.heads = [p for p in joint.head.parameters() if id(p) not in apart] + joint.nms_params()          # the learned close-token step is clipped and measured with the head (none: no-op)
+        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]
+        self.nmss = joint.nms_params()                                                          # the learned close-token step: a clip group of its own (its gradient carries 1 / width), in the head's optimiser group (none: no-op)
         self.own = {id(p) for p in self.heads}
         trained = {id(p) for p in self.nodes + self.pyrs}
         self.frozen = [(n, p) for n, p in joint.b.named_parameters() if id(p) not in trained]
@@ -723,6 +725,7 @@ class StepHook:
             self.run.log(f"step {cur['i']}: update share of the head's loss on B''s node head {sh['ushare']:.3f} (one step, preconditioned by AdamW's v_hat), gradient-norm share {sh['gshare']:.3f}")
         nh, nn_, np_ = (torch.nn.utils.clip_grad_norm_([p for p in ps if p.grad is not None], CLIP) for ps in (self.heads, self.nodes, self.pyrs))
         torch.nn.utils.clip_grad_norm_([p for p in self.maps if p.grad is not None], CLIP)       # D184: the map modules' own clip (none of them: no-op)
+        nl = torch.nn.utils.clip_grad_norm_([p for p in self.nmss if p.grad is not None], CLIP)   # the learned close-token step's own clip: a spike of its gradient never scales the head's step (none: no-op)
         if self.ctxs:                                                                           # D200: the new modules' gradient check, their own clip and their numbers on a logged step
             why = ctx_reach(self.joint, self.road_w, cur.get("i"))
             if why:
@@ -737,6 +740,8 @@ class StepHook:
             upd = lambda ps: _norm([adam_update(p.grad, opt.state.get(p, {}), groups[id(p)]) for p in ps if p.grad is not None])  # noqa: E731
             u = upd(self.heads)
             info.update(clip_head=min(1.0, CLIP / (float(nh) + 1e-6)), clip_nodes=min(1.0, CLIP / (float(nn_) + 1e-6)), upd_head=u)
+            if self.nmss:                                                                       # the learned step: its tensors' norm (the last layer starts at 0), its gradient's norm before the clip, its clip factor, the last call's pair numbers
+                info.update(gn_nms=float(nl), clip_nms=min(1.0, CLIP / (float(nl) + 1e-6)), nms_w=_norm([p.detach() for p in self.nmss]), **{"nms_" + k: float(v) for k, v in self.joint.nms_learn.stats.items()})
             if self.pyrs:                                                                       # E393: the pyramid's group (its gradient norm before the clip, its share, its clip factor, the update norms of both B' groups)
                 info.update(gn_head=float(nh), gn_nodes=float(nn_), gn_pyr=float(np_), pshare=float(np_) / max(float(nh) + float(nn_) + float(np_), 1e-12), clip_pyr=min(1.0, CLIP / (float(np_) + 1e-6)),
                             upd_nodes=upd(self.nodes), upd_pyr=upd(self.pyrs))
@@ -1036,7 +1041,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.token_nms or a.deliver_nms or a.output_snap:
         run.log(f"steps on top: token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}")
     if a.token_nms_learn:
-        run.log(f"the learned close-token step '{a.token_nms_learn}' (qlearn): {args['token_nms_learn']}, {n_par(joint.nms_params())} parameters in the head's group and clip group, "
+        run.log(f"the learned close-token step '{a.token_nms_learn}' (qlearn): {args['token_nms_learn']}, {n_par(joint.nms_params())} parameters in the head's optimiser group and a clip group of their own, "
                 "the last layer at zero (the fixed step at the start), in the network's forward and in the model's args")
     if a.deliver_layers:
         run.log(f"delivered with the soft output layers '{a.deliver_layers}' (D222): written into the model's args at the export, the training runs without them: {args['deliver_layers']}")

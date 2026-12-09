@@ -111,7 +111,7 @@ MUTANTS = [
     ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
     ("the curve loss does not reach the loss (D177)", "            loss = loss + hw * cw * loss_c\n", "            pass\n"),
     ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
-    ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart] + joint.nms_params()", "        self.heads = list(joint.head.parameters()) + joint.nms_params()"),
+    ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]\n", "        self.heads = list(joint.head.parameters())\n"),
     ("--assign-detach without --assign-map is accepted (D184)", "    assert a.assign_map or not a.assign_detach,", "    assert True,"),
     ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"] if fz is None else fz[\"pos\"], tk[\"dirv\"]", "LCV.curve_loss(out, (tk[\"pos\"] if fz is None else fz[\"pos\"]).detach(), tk[\"dirv\"]"),
     ("the curve loss reads the unfused positions (sigma chain)", "LCV.curve_loss(out, tk[\"pos\"] if fz is None else fz[\"pos\"],", "LCV.curve_loss(out, tk[\"pos\"],"),
@@ -164,7 +164,14 @@ MUTANTS = [
     ("the learned step is lost in the Joint", "chain=chain, nms_learn=nms_learn)", "chain=chain)"),
     ("the learned step's start weights are not seeded", "        torch.manual_seed(int(args[\"head_seed\"]) + 4099)", "        pass"),
     ("the learned step's tensors are not optimised", "(joint.head_params() if a.ctx else list(joint.head.parameters())) + joint.nms_params()", "(joint.head_params() if a.ctx else list(joint.head.parameters()))"),
-    ("the learned step's tensors are not clipped with the head", "if id(p) not in apart] + joint.nms_params()", "if id(p) not in apart]"),
+    ("the learned step is clipped with the head, not on its own", "self.nmss = joint.nms_params()", "self.nmss = []; self.heads = self.heads + joint.nms_params()"),
+    ("the learned step is not clipped", "clip_grad_norm_([p for p in self.nmss if p.grad is not None], CLIP)", "clip_grad_norm_([p for p in self.nmss if p.grad is not None], 1e9)"),
+    ("the learned step's clip is the head's norm", "clip_grad_norm_([p for p in self.nmss if p.grad is not None], CLIP)", "clip_grad_norm_([p for p in self.nmss + self.heads if p.grad is not None], CLIP)"),
+    ("the log lacks the learned step's gradient norm", "gn_nms=float(nl), ", ""),
+    ("the log lacks the learned step's clip factor", "clip_nms=min(1.0, CLIP / (float(nl) + 1e-6)), ", ""),
+    ("the log lacks the learned step's norm", "nms_w=_norm([p.detach() for p in self.nmss]), ", ""),
+    ("the log lacks the learned step's pair numbers", "**{\"nms_\" + k: float(v) for k, v in self.joint.nms_learn.stats.items()}", "**{}"),
+    ("the log of the learned step is off", "            if self.nmss:   ", "            if False:   "),
     ("the learned step is not kept in model.pt", "**(dict(nms_state=joint.nms_learn.state_dict()) if joint.nms_learn is not None else {})", "**{}"),
     ("the export does not read the learned step back", "assert joint.nms_learn is None or (back.nms_learn is not None and same(back.nms_learn.state_dict(), joint.nms_learn.state_dict())),", "assert True,"),
     ("the delivered layers are lost in the model (D222)", "kept = dict(kept, **layers)", "kept = kept"),
@@ -661,8 +668,8 @@ def learned_nms(T, w, tmp):
     a.node_lr_mult = 0.5
     groups = T.param_groups(joint, a)
     assert ids(groups[0]["params"]) == ids(joint.head.parameters()) + ids(nms) and groups[1]["lr_mult"] == 0.5 and not set(ids(nms)) & set(ids(groups[1]["params"])), "the layer is in the head's group, at its lr (not the node head's)"
-    assert set(ids(nms)) <= set(ids(hook.heads)) and set(ids(nms)) <= hook.own and not set(ids(nms)) & set(ids(hook.nodes)), "the layer is clipped, measured and updated with the head"
-    assert not set(ids(plain.head.parameters())) ^ set(ids(hook0.heads)), "the default hook is the head's"
+    assert ids(hook.nmss) == ids(nms) and not set(ids(nms)) & (set(ids(hook.heads)) | set(ids(hook.nodes)) | hook.own) and not hook0.nmss, "the layer is a clip group of its own (not the head's, not the node head's); a run without it has none"
+    assert not set(ids(plain.head.parameters())) ^ set(ids(hook0.heads)) and not set(ids(joint.head.parameters())) ^ set(ids(hook.heads)), "the head's group is the head's, with the layer or without"
     # the start weights of the layer are a function of the data seed alone (not of the process's random stream: a fresh process draws the same), another seed another weights; the last layer is zero in both
     again = direct(T, w, tmp, 1, 1, extra=extra)[0]
     torch.rand(5)
@@ -691,6 +698,19 @@ def learned_nms(T, w, tmp):
         loss, info = lf_w(wide, B)                                                           # the step as the trainer takes it
         loss.backward()
         assert all(p.grad is not None for p in wnms) and float(wnms[2].grad.abs().sum()) > 0, "the step's backward reaches the layer"
+        # the layer's own clip group: its gradient made a spike (x 1e6 of CLIP) is clipped to CLIP on its own and leaves the head's step as it was; the logged numbers of the step (the layer's norm, its gradient's norm before the clip, the pair numbers)
+        gn = lambda ps: math.sqrt(sum(float(p.grad.double().square().sum()) for p in ps))      # noqa: E731
+        opt = torch.optim.AdamW(T.param_groups(wide, T.parse_args(cli(w, "x", 1, extra=["--token-nms-learn", "wide"]))), lr=1e-4)
+        head_ps, w_before = [p for p in wide.head.parameters() if p.grad is not None], math.sqrt(sum(float(p.detach().double().square().sum()) for p in wnms))
+        h0, n0 = gn(head_ps), gn(wnms)
+        for p in wnms:
+            p.grad.mul_(1e6 * T.CLIP / n0)
+        hook_w(opt, (), {})
+        assert abs(gn(head_ps) - h0 * min(1.0, T.CLIP / (h0 + 1e-6))) < 1e-4 * max(h0, 1e-3) and abs(gn(wnms) - T.CLIP) < 1e-3 * T.CLIP, "the layer's spike is clipped on its own, the head's clip is the head's alone"
+        assert all(k in info for k in ("gn_nms", "clip_nms", "nms_w", "nms_pairs", "nms_near", "nms_shift")), f"the logged step lacks the layer's numbers: {sorted(info)}"
+        assert abs(info["gn_nms"] - 1e6 * T.CLIP) < 1e-3 * 1e6 * T.CLIP and abs(info["clip_nms"] - T.CLIP / (1e6 * T.CLIP)) < 1e-9 and abs(info["nms_w"] - w_before) < 1e-9 * w_before and info["nms_w"] > 0, info
+        assert info["nms_pairs"] > 0 and 0 <= info["nms_near"] <= info["nms_pairs"] and abs(info["nms_shift"]) < 1e-9 and info["upd_head"] > 0 and abs(info["clip_head"] - min(1.0, T.CLIP / (h0 + 1e-6))) < 1e-9, \
+            "the logged numbers of the layer: the shift is 0 while the last layer is"
         # a 2-step run through train: the layer is in the optimiser's list, trains, rides in model.pt; the loaded model is the trained one
         real_fit, seen = T.T.fit, []
 
@@ -714,6 +734,11 @@ def learned_nms(T, w, tmp):
         back = LN.LaneNet.from_checkpoint(os.path.join(tmp, "ln", "model.pt"))[0]
         assert back.nms_learn is not None and back.nms is None and all(torch.equal(back.nms_learn.state_dict()[k], v) for k, v in m["nms_state"].items()), "the loaded model has the trained layer"
         assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "ln0", "model.pt"))[0].nms_learn is None, "a run without the option loads without the layer"
+        rd_ = lambda n_: [json.loads(x) for x in open(os.path.join(tmp, n_, "log.jsonl"))][-1]      # noqa: E731
+        last, last0 = rd_("ln"), rd_("ln0")
+        assert all(k in last for k in ("nms_w", "gn_nms", "clip_nms", "nms_pairs", "nms_near", "nms_shift")), f"the log row lacks the layer's numbers: {sorted(last)}"
+        assert all(math.isfinite(last[k]) for k in ("nms_w", "gn_nms", "clip_nms", "nms_pairs", "nms_near", "nms_shift")) and last["nms_w"] > 0 and last["gn_nms"] > 0 and last["nms_pairs"] > 0 and last["upd_head"] > 0, last
+        assert not any(k.startswith("nms_") or k in ("gn_nms", "clip_nms") for k in last0), "a run without the layer logs no number of it"
         assert all(math.isfinite(x) for x in m["rec"]["h"]) and any("learned close-token step 'wide'" in x for x in open(os.path.join(tmp, "ln", "train.log"), encoding="utf-8").read().splitlines()), "finite losses, the step logged"
         # the resume: killed at step 3, resumed from the checkpoint of step 2 = the straight 4-step run, the layer included
         real_make, n = T.make_loss, [0]
