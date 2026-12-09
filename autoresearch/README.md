@@ -89,7 +89,7 @@ paths only (`research commit`). Push only when the owner says so. A run's code i
 | `Evaluation/` | the evaluation engine: one Runner, stored predictions and additive counts, the paired scene bootstrap, pictures, timing | `Evaluation/README.md` |
 | `reporter/` | a report from markdown parts and result files, its numbers checked; `archdraw.py` draws a system | `reporter/README.md` |
 | `literature/` | research on a topic: the procedure, the table of the notes, skeletons of foreign code | `literature/README.md` |
-| `env/` | the python environment `gcar` and how a new machine builds it | `env/README.md` |
+| `env/` | the python environment `gcar`; how a PC is rebuilt after a reinstall (what GitHub holds and what it does not); the delete guard | `env/README.md`, `env/REBUILD.md` |
 | `agents/`, `templates/` | the four roles; the card and the other file templates | `REFERENCE.md` |
 
 Tests, from this folder with the interpreter that has torch: `python -m research.selftest` (the whole chain on the toy, a few minutes;
