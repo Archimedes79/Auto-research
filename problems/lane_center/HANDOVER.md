@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (rewritten, not appended)
 
-**State 2026-12-08, evening.** The champion is `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.7841 / 0.7807 (seed 0 / 1),
+**State 2026-12-09, night.** The champion is `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.7841 / 0.7807 (seed 0 / 1),
 junction F1 0.515 / 0.524, 2.323 M parameters. `training/configs/base.json` holds its settings.
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,
@@ -12,8 +12,11 @@ intersections come from the stop / exit nodes there; without them they are at th
 (-0.008), junction F1 -0.011 breaks its guard, and fewer own-lane forks have every branch (0.81 against 0.91).
 
 **Next.**
-1. The lane tracer probe (Catmull-Rom; branch `lane/tracer`, rebuilt, never trained).
-2. E481 (the fixed step in `forward`; card on main): not started, one seed, about 3.7 GPU h.
+1. E481 (the fixed step in `forward`): **running** since 2026-12-09 about 01:45 (`E481.geo_s0`, one seed; about 6 h at E484's 1 s a step).
+   Then `research judge lane_center E481 --write` and the card's reading. A read of D: may kill it (ENOMEM): `research resume`.
+2. The lane tracer (Catmull-Rom; branch `lane/tracer`, not merged; `PLAN_lane_tracer.md` there): the probe meets its criterion in
+   `road_eval`'s measures, one seed (car's part: ways found 0.893 against the champion's 0.801, turns 0.711 against 0.545; not topo F1),
+   but lanes and tracer take 556 ms a frame against 44. Open: its time, and its loss in the one training run.
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). Stay
    bottom-up: road-graph joining tied (E473), OpenStreetMap as a link filter gains nothing.
 
