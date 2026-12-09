@@ -119,19 +119,25 @@ class RoadHead(nn.Module):
         h = self.fuse(torch.cat(f, 1))[..., : P["feat1"].shape[-2], : P["feat1"].shape[-1]]
         return self.maps(h).float(), self.feat(h).float()
 
-    def step(self, maps, feat, frame, pts, th, kappa, mem, intent, layout=None):
+    def sampled(self, maps, feat):
+        """the maps a step reads, made once for a frame (a step does not change them): (B, 4 + BINS + nf, 100, 100)"""
+        return torch.cat([maps[:, ON : ON + 1].sigmoid(), maps[:, OFF], maps[:, FORK : FORK + 1].sigmoid(), maps[:, DIR].sigmoid(), feat], 1)
+
+    def step(self, maps, feat, frame, pts, th, kappa, mem, intent, layout=None, pm=None):
         """one step of N traces: frame (N,) the batch frame of each, pts (N, 3, 2) its last three points, th (N,) the direction of its last segment, kappa
-        (N,) its change, mem (N, hidden), intent (N,); layout = `slots(frame, B)` where known beforehand -> dict(new, last, prev (N, 2) the corrected points,
-        th, kappa, mem, on (N,) logit the way goes on, branch (N, 3) logits left / straight / right)"""
+        (N,) its change, mem (N, hidden), intent (N,); layout = `slots(frame, B)` where known beforehand; pm = `sampled(maps, feat)` where made beforehand (then
+        maps and feat may be None) -> dict(new, last, prev (N, 2) the corrected points, th, kappa, mem, on (N,) logit the way goes on, branch (N, 3) logits
+        left / straight / right)"""
         N = len(th)
         thp = th + kappa
         d = unit(thp)
         pred = pts[:, 2] + STEP * d
         q = pred[:, None, None] + self.c_along[None, :, None, None] * d[:, None, None] + self.c_offs[None, None, :, None] * normal(d)[:, None, None]
-        B = maps.shape[0]
+        if pm is None:
+            pm = self.sampled(maps, feat)
+        B = pm.shape[0]
         slot, most = layout if layout is not None else slots(frame, B)
         grid = q.new_zeros(B, most, len(ALONG), len(OFFS), 2).index_put((frame, slot), q)
-        pm = torch.cat([maps[:, ON : ON + 1].sigmoid(), maps[:, OFF], maps[:, FORK : FORK + 1].sigmoid(), maps[:, DIR].sigmoid(), feat], 1)
         v = sample(pm, grid)[frame, slot]                    # (N, along, offs, channels)
         nrm = normal(d)
         off = torch.stack([(v[..., 1:3] * d[:, None, None]).sum(-1), (v[..., 1:3] * nrm[:, None, None]).sum(-1)], -1)

@@ -11,6 +11,8 @@ also a trace that comes back onto its own way. Each trace is a Catmull-Rom splin
 head trained on the lane graph.
 Self-test: python -P -m lane_center.net.model.road_readout
 """
+import itertools
+
 import numpy as np
 import torch
 from scipy.spatial import cKDTree
@@ -67,10 +69,94 @@ def seeds(maps, d=DECODE):
     return out
 
 
+MIN_ROWS = 8                                          # the fewest rows a step is made for on a GPU (the next power of two above the rows it has)
+ROWS = 1024                                           # the rows a stepper holds at least
+
+
+class Stepper:
+    """the device side of the tracker: the rows of the step before stay on the device and the next step gathers its rows from them, so that a step costs one
+    copy in (which rows, their intent, frame and slot) and one copy out (the numbers the host decides on). On a GPU a step is replayed as a CUDA graph, one
+    per number of rows (a power of two; the rows added are copies of row 0): the step's 100 small kernels cost 0.3 ms that way and 2.6 ms launched one by one"""
+
+    def __init__(self, head, B, rows):
+        self.head, self.B, self.rows = head, B, rows
+        dev = next(head.parameters()).device
+        self.dev, self.graphs, self.cache, self.pm = dev, dev.type == "cuda", {}, None
+        self.pts, self.th, self.kappa = torch.zeros(rows, 3, 2, device=dev), torch.zeros(rows, device=dev), torch.zeros(rows, device=dev)
+        self.mem = torch.zeros(rows, head.hidden, device=dev)
+        self.inp = torch.zeros(4, rows, dtype=torch.long, device=dev)          # idx, intent, frame, slot of the rows of the next step
+        self.pack = torch.zeros(rows, 8, device=dev)                           # per row: goes on, left / straight / right, new point, corrected last point
+        self.version = None
+
+    def start(self, pm, p, th):
+        """the maps of the frames (`RoadHead.sampled`) and the rows to start from: points p (n, 2), headings th (n,), numpy"""
+        if self.pm is None:
+            self.pm = torch.zeros_like(pm)
+        self.pm.copy_(pm)
+        n, p, th = len(th), torch.as_tensor(p, dtype=torch.float32, device=self.dev), torch.as_tensor(th, dtype=torch.float32, device=self.dev)
+        self.pts[:n] = torch.stack([p - 2 * RD.STEP * RD.unit(th), p - RD.STEP * RD.unit(th), p], 1)
+        self.th[:n], self.kappa[:n], self.mem[:n] = th, 0.0, 0.0
+
+    def _run(self, nb):
+        """the step of the first nb rows of `inp`: gather their state, step, write the new state and what the host reads"""
+        idx, intent, frame, slot = self.inp[0, :nb], self.inp[1, :nb], self.inp[2, :nb], self.inp[3, :nb]
+        o = self.head.step(None, None, frame, self.pts[idx], self.th[idx], self.kappa[idx], self.mem[idx], intent, (slot, nb), pm=self.pm)
+        self.pts[:nb] = torch.stack([o["prev"], o["last"], o["new"]], 1)
+        self.th[:nb], self.kappa[:nb], self.mem[:nb] = o["th"], o["kappa"], o["mem"]
+        self.pack[:nb] = torch.cat([o["on"][:, None].sigmoid(), o["branch"].sigmoid(), o["new"], o["last"]], 1)
+
+    def _graph(self, nb):
+        version = tuple(p._version for p in self.head.parameters())
+        if version != self.version:                                            # the weights changed: the graphs hold their old values
+            self.cache, self.version = {}, version
+        if nb not in self.cache:
+            keep = [t.clone() for t in (self.pts, self.th, self.kappa, self.mem)]
+            side = torch.cuda.Stream()
+            side.wait_stream(torch.cuda.current_stream())
+            with torch.cuda.stream(side):
+                for _ in range(2):
+                    self._run(nb)
+            torch.cuda.current_stream().wait_stream(side)
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                self._run(nb)
+            for t, k in zip((self.pts, self.th, self.kappa, self.mem), keep):  # the warm-up ran the step: its rows are the rows of the step before again
+                t.copy_(k)
+            self.cache[nb] = graph
+        return self.cache[nb]
+
+    def step(self, idx, intent, frame):
+        """the next step of the rows `idx` of the step before (numpy), with their `intent` and `frame` -> (n, 8) numpy: on, branch (3), new (2), last (2)"""
+        n = len(idx)
+        nb = max(MIN_ROWS, 1 << (n - 1).bit_length()) if self.graphs else n
+        count = np.bincount(frame, minlength=self.B)
+        order = np.argsort(frame, kind="stable")
+        slot = np.empty(n, np.int64)
+        slot[order] = np.arange(n) - (np.cumsum(count) - count)[frame[order]]
+        h = np.zeros((4, nb), np.int64)
+        h[0, :n], h[1, :n], h[1, n:], h[2, :n], h[3, :n], h[3, n:] = idx, intent, 1, frame, slot, count[0] + np.arange(nb - n)     # the rows added: copies of row 0
+        self.inp[:, :nb].copy_(torch.from_numpy(h))
+        if self.graphs:
+            self._graph(nb).replay()
+        else:
+            self._run(nb)
+        return self.pack[:n].detach().to("cpu", copy=True).numpy()                 # a copy: the traces keep rows of it
+
+
+_STEPPERS = {}
+
+
+def stepper(head, B, rows):
+    """the stepper of a head for batches of B frames, able to hold `rows` rows"""
+    s = _STEPPERS.get((id(head), B))
+    if s is None or s.rows < rows or s.head is not head:
+        s = _STEPPERS[(id(head), B)] = Stepper(head, B, max(ROWS, 1 << (rows - 1).bit_length()))
+    return s
+
+
 @torch.no_grad()
 def run_tracker(head, maps, feat, starts, d=DECODE):
     """starts per frame [(x, y, heading)] -> per frame the traces [dict(pts [control points], parent, fork, rank)]"""
-    dev = maps.device
     frame, p, th, traces, owner = [], [], [], [[] for _ in starts], []
     for f, s in enumerate(starts):
         for rank, (x, y, a) in enumerate(s):
@@ -81,47 +167,43 @@ def run_tracker(head, maps, feat, starts, d=DECODE):
             owner.append((f, len(traces[f]) - 1, -10))
     if not frame:
         return traces
-    frame = torch.tensor(frame, device=dev)
-    p = torch.tensor(np.array(p), dtype=torch.float32, device=dev)
-    th = torch.tensor(np.array(th), dtype=torch.float32, device=dev)
-    pts = torch.stack([p - 2 * RD.STEP * RD.unit(th), p - RD.STEP * RD.unit(th), p], 1)
-    kappa = torch.zeros_like(th)
-    mem = torch.zeros(len(th), head.hidden, device=dev)
-    intent = torch.ones_like(frame)
+    run = stepper(head, maps.shape[0], sum(max(len(s), d["traces"]) for s in starts))     # at most that many traces are alive at once
+    run.start(head.sampled(maps, feat), np.array(p), np.array(th))
+    idx, intent, frame = np.arange(len(frame)), np.ones(len(frame), np.int64), np.array(frame)
     for k in range(d["steps"]):
-        o = head.step(maps, feat, frame, pts, th, kappa, mem, intent)
-        on, br = o["on"].sigmoid().cpu().numpy(), o["branch"].sigmoid().cpu().numpy()
-        new, last = o["new"].cpu().numpy(), o["last"].cpu().numpy()
+        out = run.step(idx, intent, frame)
+        on, br, new, last = out[:, 0], out[:, 1:4], out[:, 4:6], out[:, 6:8]
+        alive, outside = (on >= d["on"]).tolist(), (np.abs(new) >= RT.HALF).any(1).tolist()
+        want = br > d["branch"]
+        count, only, intent_of = want.sum(1).tolist(), want.argmax(1).tolist(), intent.tolist()
         keep, clones = [], []
-        for n, (f, t, forked) in enumerate(owner):
-            tr = traces[f][t]
-            if on[n] < d["on"]:
+        for n in range(len(owner)):
+            if not alive[n]:
                 continue
+            f, t, forked = owner[n]
+            tr = traces[f][t]
             if len(tr["pts"]) > 1 or tr["parent"] is None:
                 tr["pts"][-1] = last[n]                                    # the correction of the point before
             tr["pts"].append(new[n])
-            if np.abs(new[n]).max() >= RT.HALF:
+            if outside[n]:
                 continue
-            want = np.nonzero(br[n] > d["branch"])[0]
-            nxt = int(intent[n])
-            if len(want) >= 2 and k - forked >= d["cool"] and len(traces[f]) + len(want) - 1 <= d["traces"]:
-                nxt = int(want[np.argmax(br[n][want])])
-                for w in want:
+            nxt = intent_of[n]
+            if count[n] >= 2 and k - forked >= d["cool"] and len(traces[f]) + count[n] - 1 <= d["traces"]:
+                ways = np.flatnonzero(want[n])
+                nxt = int(ways[np.argmax(br[n][ways])])
+                for w in ways.tolist():
                     if w != nxt:
                         traces[f].append(dict(pts=[new[n].copy()], parent=t, fork=len(tr["pts"]) - 1, rank=tr["rank"]))
-                        clones.append((n, (f, len(traces[f]) - 1, k), int(w)))
+                        clones.append((n, (f, len(traces[f]) - 1, k), w))
                 forked = k
-            elif len(want) == 1:
-                nxt = int(want[0])
+            elif count[n] == 1:
+                nxt = only[n]
             keep.append((n, (f, t, forked), nxt))
         rows = keep + clones
         if not rows:
             break
-        idx = torch.tensor([r[0] for r in rows], device=dev)
-        frame = frame[idx]
-        pts = torch.stack([o["prev"], o["last"], o["new"]], 1)[idx]
-        th, kappa, mem = o["th"][idx], o["kappa"][idx], o["mem"][idx]
-        intent = torch.tensor([r[2] for r in rows], device=dev)
+        idx, intent = np.array([r[0] for r in rows]), np.array([r[2] for r in rows], np.int64)
+        frame = np.array([owner[r[0]][0] for r in rows])
         owner = [r[1] for r in rows]
     return traces
 
@@ -132,22 +214,53 @@ def spline(control):
     if len(x) < 2:
         return x
     q = np.concatenate([2 * x[:1] - x[1:2], x, 2 * x[-1:] - x[-2:-1]])
-    t = np.linspace(0, 1, int(round(RD.STEP / NODE)) + 1)[:-1, None]
-    out = []
-    for k in range(len(x) - 1):
-        p0, p1, p2, p3 = q[k : k + 4]
-        out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t**2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t**3))
-    return np.concatenate(out + [x[-1:]])
+    t = np.linspace(0, 1, int(round(RD.STEP / NODE)) + 1)[None, :-1, None]
+    n = len(x) - 1
+    p0, p1, p2, p3 = (q[k : k + n, None] for k in range(4))                      # every segment at once: (n, 1, 2)
+    out = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t**2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t**3)
+    return np.concatenate([out.reshape(-1, 2), x[-1:]])
 
 
 def directions(pts, edges):
     out = np.zeros_like(pts)
-    for a, b in edges:
-        v = pts[b] - pts[a]
-        v = v / max(np.linalg.norm(v), 1e-9)
-        out[a] += v
-        out[b] += v
+    if len(edges):
+        e = np.asarray(edges, int)
+        v = pts[e[:, 1]] - pts[e[:, 0]]
+        v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+        np.add.at(out, e[:, 0], v)
+        np.add.at(out, e[:, 1], v)
     return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+
+
+def nearest_aligned(tree, heads, x, h, radius, dot=0.85):
+    """per point of x (n, 2) with heading h (n, 2): the nearest node of `tree` (heading `heads`) within radius whose heading has a dot product above `dot` with
+    the point's, else -1 -> (n,) indices"""
+    lists = tree.query_ball_point(x, radius)
+    size = np.fromiter(map(len, lists), np.int64, len(lists))
+    out = np.full(len(x), -1)
+    if not size.sum():
+        return out
+    ii = np.repeat(np.arange(len(x)), size)
+    qq = np.fromiter(itertools.chain.from_iterable(lists), np.int64, int(size.sum()))
+    ok = (heads[qq] * h[ii]).sum(1) > dot
+    ii, qq = ii[ok], qq[ok]
+    order = np.lexsort((qq, np.linalg.norm(tree.data[qq] - x[ii], axis=1), ii))     # per point: the nearest, the lower index among equals
+    ii, qq = ii[order], qq[order]
+    first = np.r_[True, ii[1:] != ii[:-1]] if len(ii) else np.zeros(0, bool)
+    out[ii[first]] = qq[first]
+    return out
+
+
+def covered_by(tree, heads, x, u, radius, dot=SAME):
+    """per point of x (n, 2) with direction u (n, 2): is a node of `tree` within radius whose heading has a dot product above `dot` with it?"""
+    lists = tree.query_ball_point(x, radius)
+    size = np.fromiter(map(len, lists), np.int64, len(lists))
+    out = np.zeros(len(x), bool)
+    if size.sum():
+        ii = np.repeat(np.arange(len(x)), size)
+        qq = np.fromiter(itertools.chain.from_iterable(lists), np.int64, int(size.sum()))
+        out[ii[(heads[qq] * u[ii]).sum(1) > dot]] = True
+    return out
 
 
 def own_return(x, radius):
@@ -163,21 +276,19 @@ def own_return(x, radius):
     return None
 
 
-def junction(x, tree, H_, span, radius, part, last):
-    """the spline point of a trace where it parts from, or meets, an accepted way: of the points `span` (a range of x) the last (`last`) or first one within
-    `part` m of an accepted node heading the same, else the one closest to such a node -> (its index in x, that node), or None where none is within `radius`"""
-    heads = RT.heading(x)
-    found = []
-    for j in span:
-        near = [q for q in tree.query_ball_point(x[j], radius) if H_[q] @ heads[j] > 0.85]
-        if near:
-            q = min(near, key=lambda q: np.linalg.norm(tree.data[q] - x[j]))
-            found.append((float(np.linalg.norm(tree.data[q] - x[j])), j, int(q)))
-    if not found:
+def junction(x, heads, tree, H_, span, radius, part, last):
+    """the spline point of a trace (x, with its headings) where it parts from, or meets, an accepted way: of the points `span` (a range of x) the last
+    (`last`) or first one within `part` m of an accepted node heading the same, else the one closest to such a node -> (its index in x, that node), or None
+    where none is within `radius`"""
+    j = np.arange(span.start, span.stop)
+    q = nearest_aligned(tree, H_, x[j], heads[j], radius)
+    j, q = j[q >= 0], q[q >= 0]
+    if not len(j):
         return None
-    close = [f for f in found if f[0] <= part]
-    _, j, q = (max(close, key=lambda f: f[1]) if last else min(close, key=lambda f: f[1])) if close else min(found)
-    return j, q
+    dist = np.linalg.norm(tree.data[q] - x[j], axis=1)
+    close = np.flatnonzero(dist <= part)
+    pick = (close[-1] if last else close[0]) if len(close) else int(np.argmin(dist))   # ties: the first, as `min` over the found points was
+    return int(j[pick]), int(q[pick])
 
 
 def join(traces, radius=DECODE["radius"], loop=False, part=None):
@@ -198,10 +309,7 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None):
         cover = np.full(len(c), -1)
         if len(P_):
             tree = cKDTree(P_)
-            for k, js in enumerate(tree.query_ball_point(c, radius)):
-                js = [j for j in js if H_[j] @ dirs[k] > 0.85]
-                if js:
-                    cover[k] = js[int(np.argmin(np.linalg.norm(P_[js] - c[k], axis=1)))]
+            cover = nearest_aligned(tree, H_, c, dirs, radius)
         lead = 0
         while lead < len(c) and cover[lead] >= 0:
             lead += 1
@@ -217,19 +325,21 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None):
         control = ([P_[src]] if src is not None else []) + list(own) + ([P_[dst]] if dst is not None else [])
         if len(control) < 2 or (src is None and dst is None and RT.arclength(np.asarray(control))[-1] < 5.0):
             continue
-        x = spline(control)
-        inner = x[(1 if src is not None else 0) : (len(x) - 1 if dst is not None else len(x))]
         if part is not None and len(P_) and (lead or dst is not None):
             x, per = spline(c), int(round(RD.STEP / NODE))           # the trace's own spline: `per` points from one control point to the next
+            heads = RT.heading(x)
             start, stop, reach = per * lead, len(x) if dst is None else per * (end - 1) + 1, int(round(REACH / NODE))
-            fork = junction(x, tree, H_, range(max(start - reach, 0), start), radius, part, True) if lead else None
+            fork = junction(x, heads, tree, H_, range(max(start - reach, 0), start), radius, part, True) if lead else None
             if fork is not None:
                 start, src = fork[0] + 1, fork[1]
             after = per * (end - 1) + 1
-            merge = junction(x, tree, H_, range(after, min(after + reach, len(x))), radius, part, False) if dst is not None else None
+            merge = junction(x, heads, tree, H_, range(after, min(after + reach, len(x))), radius, part, False) if dst is not None else None
             if merge is not None:
                 stop, dst = merge
             inner = x[start:stop]
+        else:
+            x = spline(control)
+            inner = x[(1 if src is not None else 0) : (len(x) - 1 if dst is not None else len(x))]
         if len(inner) < 2:
             continue
         inner = RT.resample(inner, NODE)
@@ -248,8 +358,8 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None):
             edges.append((n - 1, first + back[1]))
         P_ = np.concatenate([P_, inner])
         H_ = np.concatenate([H_, RT.heading(inner)])
-        for k in range(lead, end):
-            node_of_fork[(i, k)] = first + int(np.argmin(np.linalg.norm(inner - c[k], axis=1)))
+        nearest = ((inner[None] - c[lead:end, None]) ** 2).sum(2).argmin(1)         # per control point of its own part: the node nearest to it
+        node_of_fork.update({(i, k): first + int(m) for k, m in zip(range(lead, end), nearest)})
         lines.append(own.astype(np.float32))
     return dict(pts=P_.astype(np.float32), edges=np.array(edges, np.int32).reshape(-1, 2), lines=lines)
 
@@ -271,12 +381,18 @@ def cover_seeds(maps, graph, step=1.2, shortest=6.0, radius=DECODE["covered"]):
     peak = (bins > 0.5) & (bins >= np.roll(bins, 1, 0)) & (bins >= np.roll(bins, -1, 0)) & (on[None] > 0.5)
     k, i, j = np.nonzero(peak)
     order = np.argsort(-(bins[k, i, j] * on[i, j]))
+    if have is not None and len(order):                                   # the cells a trace covers are not looked at again: all of them at once
+        k, i, j = k[order], i[order], j[order]
+        around = np.stack([i + 0.5 - RT.HALF, j + 0.5 - RT.HALF], 1) + off[:, i, j].T
+        order = np.flatnonzero(~covered_by(have, heads, around, U[k], radius))
+        k, i, j = k[order], i[order], j[order]
+        order = np.arange(len(order))
     done_x, done_u, found = np.zeros((0, 2)), np.zeros((0, 2)), []
     handled = lambda x, u: bool(((((done_x - x) ** 2).sum(1) < 4.0) & (done_u @ u > 0.8)).any())  # noqa: E731
     for q in order:
         a = ang[k[q]]
         x = np.array((i[q] + 0.5 - RT.HALF, j[q] + 0.5 - RT.HALF)) + off[:, i[q], j[q]]
-        if covered(x, U[k[q]]) or handled(x, U[k[q]]):
+        if handled(x, U[k[q]]):
             continue
         path, fresh = [(x, a)], True
         for _ in range(110):
@@ -311,8 +427,10 @@ def decode(head, maps, feat, d=DECODE):
     """the delivered road graph of every frame of a batch (module docstring)"""
     assert sorted(d) == sorted(DECODE), f"decode {sorted(d)}: {sorted(DECODE)}"
     first = run_tracker(head, maps, feat, seeds(maps, d), d)
+    graphs = [None] * len(first)                                          # a frame without a second pass keeps the graph of the first
     if d["cover"]:
-        more = [cover_seeds(maps[f], join(t, d["radius"], d["loop"], d["part"]), radius=d["covered"]) for f, t in enumerate(first)]
+        graphs = [join(t, d["radius"], d["loop"], d["part"]) for t in first]
+        more = [cover_seeds(maps[f], g, radius=d["covered"]) for f, g in enumerate(graphs)]
         if any(more):
             for f, second in enumerate(run_tracker(head, maps, feat, more, d)):
                 n = len(first[f])
@@ -320,7 +438,8 @@ def decode(head, maps, feat, d=DECODE):
                     t["parent"] = None if t["parent"] is None else t["parent"] + n
                     t["rank"] += 1000
                 first[f] += second
-    return [join(t, d["radius"], d["loop"], d["part"]) for t in first]
+                graphs[f] = graphs[f] if not second else None
+    return [g if g is not None else join(t, d["radius"], d["loop"], d["part"]) for g, t in zip(graphs, first)]
 
 
 def _selftest():
@@ -366,6 +485,12 @@ def _selftest():
     (x, y, a), = seeds(m[None], LANE_DECODE)[0]
     assert abs(x) < 1e-3 and abs(y) <= 0.5 and abs(a - np.pi / 2) < 0.05, (x, y, a)
     assert len(decode(head, m[None], torch.zeros(1, 16, 100, 100), LANE_DECODE)) == 1
+    # the stepper: a frame in a batch of two gets the traces it gets alone (rows of another frame change nothing; the rows are numbered within their frame)
+    start = [[(0.0, -40.0, np.pi / 2), (3.5, -40.0, np.pi / 2), (-3.5, -40.0, np.pi / 2)]]
+    one = run_tracker(head, m[None], torch.zeros(1, 16, 100, 100), start, LANE_DECODE)[0]
+    two = run_tracker(head, torch.stack([m, m]), torch.zeros(2, 16, 100, 100), start * 2, LANE_DECODE)
+    alike = lambda a, b: len(a) == len(b) and all(np.allclose(np.array(s["pts"]), np.array(t["pts"]), atol=1e-5) for s, t in zip(a, b))  # noqa: E731
+    assert len(one) == 3 and max(len(t["pts"]) for t in one) > 3 and alike(one, two[0]) and alike(one, two[1]), [len(t["pts"]) for t in one]
     # a circle of 50 m traced for 1.3 rounds closes on itself instead of being laid down twice
     angle = np.arange(0, 1.3 * 2 * np.pi, RD.STEP / 8.0)
     round_ = trace(list(8.0 * np.stack([np.cos(angle), np.sin(angle)], 1)))
