@@ -1,7 +1,7 @@
 """Trainer of E372 (stage S4 of the token champion, D113): the JOINT fine-tune of the champion token head with B' in the loop (`net/model/lane_net.LaneNet`: B''s tokens and the labels made live in every step). A run starts it through the research worker (`training/train/lane_train.py stage2`).
 
     python -P -m lane_center.training.train.jlive_train --name e372_s4_s0 --seed 0 --head-run e373_cb_s0 --train-nodes 1 --steps 3000 --bs 8 --lr 1e-4 --workers 4 [--live-inputs 1] [--b-run runs/e292_a_s0] [--b-weight 1.0] [--head-seed N] [--b-state-from R] [--train-pyr 1 --pyr-lr-mult 0.1]
-        [--token-nms dir14] [--deliver-nms dir14] [--output-snap map] [--fork-loss all] [--node-pos lateral|none] [--assign-map 1]
+        [--token-nms dir14 | --token-nms-learn dir14 | --deliver-nms dir14] [--output-snap map] [--fork-loss all] [--node-pos lateral|none] [--assign-map 1]
         [--curve-weight 1.0] [--assign-level link] [--assign-detach 1] [--node-lr-mult 0.1] [--curve-ramp 5000] [--guard-ratio 2.0]
         [--ctx attn|road] [--ctx-rounds 1] [--road-weight 1.0] [--ctx-lr-mult 1.0] [--ctx-init <run>]
         [--tok-sigma 1 [--tok-sigma-pix 0] [--fuse 1 --fuse-window 3.0 --fuse-thr 0.3 --fuse-rounds 1] [--nll 1] [--nll-beta 0.5] [--anchor-weight 0.3]]
@@ -19,7 +19,9 @@ pos='lateral'; event nodes keep the full offset); --fork-loss all: a source with
 live labels split by successor: `lane_live_data.successor_groups`); without it any one of them satisfies the loss; --token-nms: the named directional
 close-token step in the network's forward (`qthin.PRESETS`, kept in the model); --output-snap: the model delivers its nodes moved onto the pixel map
 (`qsnap.PRESETS`; no loss reads it); --deliver-nms: the model delivers WITH the named close-token step (its args `token_nms`), the training runs without
-it (the champion's recipe, D167); not together with --token-nms; --assign-detach 1 (D184, with --assign-map 1): the assignment reads the tokens
+it (the champion's recipe, D167); not together with --token-nms; --token-nms-learn: the same step with a learned shift of its suppression radius (`qlearn.LearnedNms`, the named
+settings `qlearn.PRESETS`): the layer's 385 tensors train WITH the network, in the head's optimiser group and clip group, and ride in model.pt (`nms_state`, its settings in the args), delivery uses it;
+not together with --token-nms or --deliver-nms; --assign-detach 1 (D184, with --assign-map 1): the assignment reads the tokens
 detached, so its loss trains the two map modules alone (the map assigns, it sets no geometry), and they are clipped on their own. The sigma chain (PLAN_sigma_chain.md, the `--tok-sigma` line of the usage: each option
 off by default, the run is then the champion's): --tok-sigma 1: the head gives every token a scale across its lane line (`jtoken` `sigma`, `out["btok"]`, 0.3 m at the start; with `pix_sigma` in B''s args the pixel scale at the
 token is an input too: `sigma_pix`, derived in `resolve`; --tok-sigma-pix 0 leaves it out, the head is then the one of a B' without the pixel scale and the pyramid's `logb1` is not read); --fuse 1: after the head the tokens' positions are fused to the more certain neighbour along the short links (`LaneNet.fused`, `qfuse.fuse`: window, link threshold,
@@ -121,20 +123,21 @@ from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.loss import loss_context as LRT
 from lane_center.net.prep import map_store as MST
 from lane_center.net.model import qfuse as QF
+from lane_center.net.model import qlearn as QL
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
 from lane_center.training import trainer as T
 
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
-          "token_nms", "output_snap", "deliver_nms", "deliver_layers", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
+          "token_nms", "token_nms_learn", "output_snap", "deliver_nms", "deliver_layers", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table", "gt_intersections",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
-                       token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
+                       token_nms=None, token_nms_learn=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
@@ -200,6 +203,8 @@ def parse_args(argv=None):
     ap.add_argument("--train-pyr", type=int, choices=(0, 1), default=0, dest="train_pyr", help="E393: 1 = B''s pyramid trains too (on the loss of the step; it has no pixel loss here); needs --train-nodes 1")
     ap.add_argument("--pyr-lr-mult", type=float, default=1.0, dest="pyr_lr_mult", help="E393: the pyramid's lr = this x the schedule's (its own AdamW group); only with --train-pyr 1")
     ap.add_argument("--token-nms", default=None, choices=sorted(QTH.PRESETS), dest="token_nms", help="the network trains WITH the named directional close-token step in its forward (qthin.PRESETS) and keeps it")
+    ap.add_argument("--token-nms-learn", default=None, choices=sorted(QL.PRESETS), dest="token_nms_learn", help="the network trains WITH the named learned close-token step in its forward (qlearn.PRESETS: the directional step "
+                    "with a learned shift of its radius, its tensors in the head's group) and keeps it; not with --token-nms or --deliver-nms")
     ap.add_argument("--output-snap", default=None, choices=sorted(QS.PRESETS), dest="output_snap", help="the model delivers its nodes moved onto the pixel map (qsnap.PRESETS); no loss reads it")
     ap.add_argument("--fork-loss", default=None, choices=("all",), dest="fork_loss", help="'all': a source with several GT successors learns each of them (loss_jtoken fork='all'); off = any one of them satisfies the loss")
     ap.add_argument("--assign-map", type=int, choices=(0, 1), default=0, dest="assign_map", help="D172: 1 = the head assigns every token to the map's pieces (jtoken amap; a random map of the lane GT per item, the loss loss_jtoken.assign_nll); kept in the model")
@@ -264,6 +269,8 @@ def parse_args(argv=None):
     assert a.head_init == "stage1" or a.ctx in (None, "attn"), "--head-init random takes --ctx attn only (--ctx road starts from a stage 1 head and phase R; that pair is not tested)"
     assert a.assign_map or not a.assign_detach, "--assign-detach 1 needs --assign-map 1"
     assert not (a.token_nms and a.deliver_nms), "--token-nms trains with the step, --deliver-nms only delivers with it: give one"
+    assert not (a.token_nms_learn and a.token_nms), "--token-nms-learn is the close-token step with a learned shift, --token-nms the same step without it: give one"
+    assert not (a.token_nms_learn and a.deliver_nms), "--token-nms-learn trains with its step and delivers with it, --deliver-nms trains without the step: give one"
     assert a.curve_weight >= 0, f"--curve-weight {a.curve_weight}: not negative"
     assert a.assign_level == "node" or a.assign_map, "--assign-level link needs --assign-map 1"
     assert a.steps > 0 and a.bs > 0 and a.lr > 0 and a.b_weight >= 0, f"--steps {a.steps} --bs {a.bs} --lr {a.lr} --b-weight {a.b_weight}"
@@ -326,6 +333,7 @@ def resolve(a, runs):
         assert s["args"].get("b_sha256") == b_sha, f"--b-state-from {a.b_state_from}: its base B' file (b_sha256 {str(s['args'].get('b_sha256'))[:12]}) is not --b-run {b_run} ({b_sha[:12]})"
         s_sha = BP.file_sha256(p)
     steps = dict(token_nms=QTH.PRESETS[a.token_nms] if a.token_nms else None, output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None,      # the settings the model keeps
+                 token_nms_learn=QL.PRESETS[a.token_nms_learn] if a.token_nms_learn else None,
                  deliver_nms=QTH.PRESETS[a.deliver_nms] if a.deliver_nms else None,
                  deliver_layers=JK.DELIVER_LAYERS[a.deliver_layers] if a.deliver_layers else None)
     if a.tok_sigma:                                                                             # the sigma chain: the head reads the pixel scale at the token when B''s pyramid has one (stored) and --tok-sigma-pix is 1
@@ -367,8 +375,8 @@ class Joint(LN.LaneNet):
     E393: cov / nact: the GT-node coverage (GT nodes with a token / GT nodes of the batch, NaN without GT) and the active cells per frame (existence above P_ACTIVE, before the top-K cut) of every step done, NaN on a skipped one) rides in the
     checkpoint as extra state, so that a resume and a roll-back keep the rules right"""
 
-    def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None, ctx=None, chain=None):
-        super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap, ctx=ctx, chain=chain)
+    def __init__(self, b, head, K, train_nodes, train_pyr, nms=None, out_snap=None, ctx=None, chain=None, nms_learn=None):
+        super().__init__(b, head, K, train_nodes, train_pyr, nms=nms, out_snap=out_snap, ctx=ctx, chain=chain, nms_learn=nms_learn)
         self.rec = dict(b=[], h=[], overflow=[], cov=[], nact=[])                             # a run with a token scale also records `bhit` (the share of kept tokens whose scale sits at a bound), from its first step
         if ctx is not None and ctx.road is not None:
             self.rec["r"] = []                                                  # D200: the road-token loss of every step done where it is in the loss, NaN on a skipped one
@@ -420,7 +428,10 @@ def build(args, runs):
         ck = LN.load_checkpoint(p)
         assert ck["ctx_args"] == ctx.args, f"--ctx-init {args['ctx_init']}: its context module {ck['ctx_args']} is not this run's {ctx.args}"
         ctx.load_state_dict(ck["ctx_state"])
+    if args.get("token_nms_learn"):
+        torch.manual_seed(int(args["head_seed"]) + 4099)                                        # the learned close-token step's start weights are a function of the data seed, as the context module's (the default path draws nothing)
     joint = Joint(b, head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"), ctx=ctx,
+                  nms_learn=args.get("token_nms_learn"),
                   chain=LN.chain_of(args))
     joint.e271_tensors = n_e271 if args.get("b_init") == "e271" else None                        # E457: the tensors that the E271 head gave the pyramid (logged)
     if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
@@ -484,8 +495,9 @@ def gate_row(joint, args, run):
 
 def param_groups(joint, a):
     """what `trainer.fit` optimises: one flat list (the head and B''s trained tensors, one lr: the champion's recipe), or the head's group and groups at a multiple of the schedule's lr (fit's per-group `lr_mult`): B''s node head with --node-lr-mult (E456),
-    the new modules of the sketch with --ctx (D200: `ctx_params`, their own group, lr x --ctx-lr-mult; the head's group then leaves them out), the pyramid with --train-pyr (E393; with a node multiple of 1 the head and the node head stay one group)"""
-    head = joint.head_params() if a.ctx else list(joint.head.parameters())
+    the new modules of the sketch with --ctx (D200: `ctx_params`, their own group, lr x --ctx-lr-mult; the head's group then leaves them out), the pyramid with --train-pyr (E393; with a node multiple of 1 the head and the node head stay one group);
+    the learned close-token step's tensors (--token-nms-learn, `nms_params`) are the head's group's, at its lr"""
+    head = (joint.head_params() if a.ctx else list(joint.head.parameters())) + joint.nms_params()                        # the learned close-token step trains with the head (its group, its lr, its clip)
     nodes = joint.node_params()
     if a.node_lr_mult != 1.0:
         groups = [dict(params=head), dict(params=nodes, lr_mult=a.node_lr_mult)]
@@ -690,7 +702,7 @@ class StepHook:
         self.ctxs = joint.ctx_params()                                                          # D200: the sketch's new modules are a clip group of their own (none: no-op)
         self.joint, self.road_w = joint, road_w
         apart = {id(p) for p in self.maps + self.ctxs}
-        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]
+        self.heads = [p for p in joint.head.parameters() if id(p) not in apart] + joint.nms_params()          # the learned close-token step is clipped and measured with the head (none: no-op)
         self.own = {id(p) for p in self.heads}
         trained = {id(p) for p in self.nodes + self.pyrs}
         self.frozen = [(n, p) for n, p in joint.b.named_parameters() if id(p) not in trained]
@@ -968,7 +980,8 @@ def export(run, joint, args, b_args, start):
         layers = args.get("deliver_layers") or {}
         kept = dict(kept, **layers)                                                                     # D222: delivered with the layers, trained without them
         torch.save(dict(state=joint.head.state_dict(), args=kept, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state(),
-                        **(dict(ctx_state=joint.ctx.state_dict(), ctx_args=joint.ctx.args) if joint.ctx is not None else {})), p + ".tmp")
+                        **(dict(ctx_state=joint.ctx.state_dict(), ctx_args=joint.ctx.args) if joint.ctx is not None else {}),
+                        **(dict(nms_state=joint.nms_learn.state_dict()) if joint.nms_learn is not None else {})), p + ".tmp")
         os.replace(p + ".tmp", p)
         back = LN.LaneNet.from_checkpoint(p)[0]
         b = back.b.state_dict()
@@ -976,6 +989,7 @@ def export(run, joint, args, b_args, start):
         assert same(b, joint.b.state_dict()), "model.pt: B' read back is not the trained B'"
         assert not layers or (back.head.skip, back.head.gap) == (layers["skip_suppress"], layers["close_gaps"]), "model.pt: the head read back lacks the layers it delivers with"
         assert joint.ctx is None or (back.ctx is not None and same(back.ctx.state_dict(), joint.ctx.state_dict())), "model.pt: the context module read back is not the trained one"
+        assert joint.nms_learn is None or (back.nms_learn is not None and same(back.nms_learn.state_dict(), joint.nms_learn.state_dict())), "model.pt: the learned close-token step read back is not the trained one"
         moved = [k for k in b if not torch.equal(b[k].cpu(), start[k].cpu()) and not (args["train_nodes"] and k.startswith("nodes.")) and not (args.get("train_pyr") and k.startswith("pyr."))]
         assert not moved, f"model.pt: B''s tensors that must stay as at the start moved: {moved[:5]}"
     except Exception as e:
@@ -1021,6 +1035,9 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"the pixel loss's centre-line target at sigma {a.centre_width} m (E478; without --centre-width: 1 m)")
     if a.token_nms or a.deliver_nms or a.output_snap:
         run.log(f"steps on top: token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}")
+    if a.token_nms_learn:
+        run.log(f"the learned close-token step '{a.token_nms_learn}' (qlearn): {args['token_nms_learn']}, {n_par(joint.nms_params())} parameters in the head's group and clip group, "
+                "the last layer at zero (the fixed step at the start), in the network's forward and in the model's args")
     if a.deliver_layers:
         run.log(f"delivered with the soft output layers '{a.deliver_layers}' (D222): written into the model's args at the export, the training runs without them: {args['deliver_layers']}")
     if a.fork_loss:

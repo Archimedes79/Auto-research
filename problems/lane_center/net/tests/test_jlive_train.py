@@ -111,7 +111,7 @@ MUTANTS = [
     ("the map encoder does not start as B''s (D172)", "        joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())\n", "        pass\n"),
     ("the curve loss does not reach the loss (D177)", "            loss = loss + hw * cw * loss_c\n", "            pass\n"),
     ("the links' assignment is not used (D177)", "            if alevel == \"link\":", "            if False:"),
-    ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart]\n", "        self.heads = list(joint.head.parameters())\n"),
+    ("the detached map modules are clipped with the head (D184)", "        self.heads = [p for p in joint.head.parameters() if id(p) not in apart] + joint.nms_params()", "        self.heads = list(joint.head.parameters()) + joint.nms_params()"),
     ("--assign-detach without --assign-map is accepted (D184)", "    assert a.assign_map or not a.assign_detach,", "    assert True,"),
     ("the curve loss reads the detached positions (D177)", "LCV.curve_loss(out, tk[\"pos\"] if fz is None else fz[\"pos\"], tk[\"dirv\"]", "LCV.curve_loss(out, (tk[\"pos\"] if fz is None else fz[\"pos\"]).detach(), tk[\"dirv\"]"),
     ("the curve loss reads the unfused positions (sigma chain)", "LCV.curve_loss(out, tk[\"pos\"] if fz is None else fz[\"pos\"],", "LCV.curve_loss(out, tk[\"pos\"],"),
@@ -154,6 +154,19 @@ MUTANTS = [
     ("the delivered step is lost in the model", "kept = dict(args, token_nms=args[\"deliver_nms\"]) if args.get(\"deliver_nms\") else args", "kept = args"),
     ("the delivered step trains", "nms=args.get(\"token_nms\"), out_snap", "nms=args.get(\"token_nms\") or args.get(\"deliver_nms\"), out_snap"),
     ("both close-token options are accepted", "    assert not (a.token_nms and a.deliver_nms),", "    assert True,"),
+    ("the learned step is on by default", "\"--token-nms-learn\", default=None", "\"--token-nms-learn\", default=\"dir14\""),
+    ("the learned step and the fixed one are accepted together", "    assert not (a.token_nms_learn and a.token_nms),", "    assert True,"),
+    ("the learned step and the delivered one are accepted together", "    assert not (a.token_nms_learn and a.deliver_nms),", "    assert True,"),
+    ("the learned step's option reaches nothing", "token_nms_learn=QL.PRESETS[a.token_nms_learn] if a.token_nms_learn else None,", "token_nms_learn=None,"),
+    ("the learned step is not a recipe key", "\"token_nms\", \"token_nms_learn\", \"output_snap\"", "\"token_nms\", \"output_snap\""),
+    ("a config of before the learned step does not resume", "token_nms=None, token_nms_learn=None, output_snap=None", "token_nms=None, output_snap=None"),
+    ("the learned step does not reach the trained network", "nms_learn=args.get(\"token_nms_learn\"),", "nms_learn=None,"),
+    ("the learned step is lost in the Joint", "chain=chain, nms_learn=nms_learn)", "chain=chain)"),
+    ("the learned step's start weights are not seeded", "        torch.manual_seed(int(args[\"head_seed\"]) + 4099)", "        pass"),
+    ("the learned step's tensors are not optimised", "(joint.head_params() if a.ctx else list(joint.head.parameters())) + joint.nms_params()", "(joint.head_params() if a.ctx else list(joint.head.parameters()))"),
+    ("the learned step's tensors are not clipped with the head", "if id(p) not in apart] + joint.nms_params()", "if id(p) not in apart]"),
+    ("the learned step is not kept in model.pt", "**(dict(nms_state=joint.nms_learn.state_dict()) if joint.nms_learn is not None else {})", "**{}"),
+    ("the export does not read the learned step back", "assert joint.nms_learn is None or (back.nms_learn is not None and same(back.nms_learn.state_dict(), joint.nms_learn.state_dict())),", "assert True,"),
     ("the delivered layers are lost in the model (D222)", "kept = dict(kept, **layers)", "kept = kept"),
     ("the delivered layers train (D222)", "head = LN.build_head(args, B_ARGS[\"width\"])", "head = LN.build_head(dict(args, **(args.get(\"deliver_layers\") or {})), B_ARGS[\"width\"])"),
     ("the delivered layers' option reaches nothing (D222)", "deliver_layers=JK.DELIVER_LAYERS[a.deliver_layers] if a.deliver_layers else None", "deliver_layers=None"),
@@ -183,7 +196,7 @@ MUTANTS = [
     ("a curve ramp longer than the run is accepted (E456)", "    assert 0 <= a.curve_ramp <= a.steps and", "    assert 0 <= a.curve_ramp and"),
     ("a random head with --ctx road is accepted (E456 with D200)", "    assert a.head_init == \"stage1\" or a.ctx in (None, \"attn\"),", "    assert True,"),
     ("the ctx modules are no group of their own (E456 with D200)", "        groups.append(dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult))\n", "        pass\n"),
-    ("the head's group keeps the ctx tensors (E456 with D200)", "    head = joint.head_params() if a.ctx else list(joint.head.parameters())\n", "    head = list(joint.head.parameters())\n"),
+    ("the head's group keeps the ctx tensors (E456 with D200)", "    head = (joint.head_params() if a.ctx else list(joint.head.parameters())) + joint.nms_params()", "    head = list(joint.head.parameters()) + joint.nms_params()"),
     ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\", \"centre_width\")\n", "          \"centre_width\")\n"),
     ("the recipe lacks centre_width (E478)", "\"pyr_shield\", \"centre_width\")\n", "\"pyr_shield\")\n"),
     ("--centre-width does not reach the pixel loss (E478)", "centre_w = args.get(\"centre_width\")", "centre_w = None"),
@@ -619,6 +632,136 @@ def steps_by_hand(T, w, tmp):
     assert run._status == dict(resumed_at=[5], rollbacks_at=[5]) and any("RESUMED at step 5" in x for x in run.lines) and any("ROLL-BACK to step 5" in x for x in run.lines), (run._status, run.lines)
 
 
+# ------------------------------------------------------------------------------------------------------------------------------ the learned close-token step
+def learned_nms(T, w, tmp):
+    """the learned close-token step (card 02b, `qlearn`; its layer by hand is test_lane_net's `_t_learned_nms`): the options and their refusals, the layer in the Joint and in the head's optimiser group and clip group, at its start the run of the fixed
+    step, the head's loss reaches it through the rewritten existence (B''s node loss does not: it reads the node stage before the step), a 2-step run trains it, model.pt holds its weights and settings, the loaded model is the trained one, a resume is the
+    straight run, the export refuses a model that does not read back as trained; a run without it has none of it"""
+    import torch
+    from lane_center.training import trainer
+    from lane_center.net.loss import loss_jtoken as LJK  # noqa: E402
+    from lane_center.net.model import qlearn as QL
+    P, B = QL.PRESETS["dir14"], w["B"]
+    WIDE = dict(P, along=3.0, side=3.0, width=1.0, gamma=1.0, protect=0.0)                  # the toy's tokens lie about 1.9 m apart: dir14's sigmoid of width 0.02 is saturated there, this ellipse reaches them
+    extra = ["--token-nms-learn", "dir14"]
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=extra + ["--token-nms", "dir14"])), "give one")
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=extra + ["--deliver-nms", "dir14"])), "give one")
+    a = T.parse_args(cli(w, "x", 1, extra=extra))
+    assert a.token_nms_learn == "dir14" and T.parse_args(cli(w, "x", 1)).token_nms_learn is None, "the option is off by default"
+    assert T.resolve(a, tmp)["token_nms_learn"] == P and T.resolve(T.parse_args(cli(w, "x", 1)), tmp)["token_nms_learn"] is None, "resolve keeps the named settings"
+    assert "token_nms_learn" in T.RECIPE and T.RECIPE_DEFAULTS.get("token_nms_learn", "missing") is None, "a recipe key: another value at a resume is refused, a config of before it resumes as off"
+    # the layer in the Joint, its tensors in the head's group and the head's clip group, none of it without the option
+    joint, lf, hook, run, args = direct(T, w, tmp, 1, 1, extra=extra)
+    plain, lf0, hook0, *_ = direct(T, w, tmp, 1, 1)
+    nms, ids = joint.nms_params(), lambda ps: [id(p) for p in ps]
+    assert joint.nms_learn is not None and plain.nms_learn is None and not plain.nms_params() and sum(p.numel() for p in nms) == 385 and ids(nms) == ids(joint.nms_learn.parameters()), "the Joint builds the layer"
+    assert all(p.requires_grad for p in nms) and [n for n, _ in joint.named_parameters()][-4:] == ["nms_learn.f.0.weight", "nms_learn.f.0.bias", "nms_learn.f.2.weight", "nms_learn.f.2.bias"]
+    assert ids(T.param_groups(joint, a)) == ids(joint.head.parameters()) + ids(nms) + ids(joint.trainable()) and ids(T.param_groups(plain, T.parse_args(cli(w, "x", 1)))) == ids(plain.head.parameters()) + ids(plain.trainable()), \
+        "one flat list: the head, the layer, B''s node head (the default path's list is the champion's)"
+    a.node_lr_mult = 0.5
+    groups = T.param_groups(joint, a)
+    assert ids(groups[0]["params"]) == ids(joint.head.parameters()) + ids(nms) and groups[1]["lr_mult"] == 0.5 and not set(ids(nms)) & set(ids(groups[1]["params"])), "the layer is in the head's group, at its lr (not the node head's)"
+    assert set(ids(nms)) <= set(ids(hook.heads)) and set(ids(nms)) <= hook.own and not set(ids(nms)) & set(ids(hook.nodes)), "the layer is clipped, measured and updated with the head"
+    assert not set(ids(plain.head.parameters())) ^ set(ids(hook0.heads)), "the default hook is the head's"
+    # the start weights of the layer are a function of the data seed alone (not of the process's random stream: a fresh process draws the same), another seed another weights; the last layer is zero in both
+    again = direct(T, w, tmp, 1, 1, extra=extra)[0]
+    torch.rand(5)
+    other = direct(T, w, tmp, 1, 1, extra=extra + ["--head-seed", "3"])[0]
+    s0, s1, s2 = (j_.nms_learn.state_dict() for j_ in (joint, again, other))
+    assert all(torch.equal(s0[k], s1[k]) for k in s0) and not torch.equal(s0["f.0.weight"], s2["f.0.weight"]) and all(float(j_["f.2.weight"].abs().sum()) == 0 == float(j_["f.2.bias"].abs().sum()) for j_ in (s0, s2)), "the start weights"
+    # at its start the run of the fixed step (the layer's last layer is zero): the loss of a step of the same head and B'
+    fixed, lf_f, *_ = direct(T, w, tmp, 1, 1, extra=["--token-nms", "dir14"])
+    l_l, l_f, l_p = (float(f(j, B)[0]) for f, j in ((lf, joint), (lf_f, fixed), (lf0, plain)))
+    assert abs(l_l - l_f) < 1e-5 and abs(joint.rec["h"][0] - fixed.rec["h"][0]) < 1e-5 and abs(l_f - l_p) < 1e-3, f"the learned step at its start is the fixed step's run: {l_l} {l_f} {l_p}"
+    # the loss path: an ellipse that reaches the toy's tokens; the head's loss reads the rewritten existence (`LN.head_batch` / `LLD.head_inputs`), so it reaches the layer, the last layer first; B''s node loss reads `no`, the node stage before the step
+    QL.PRESETS["wide"] = WIDE
+    try:
+        wide, lf_w, hook_w, *_ = direct(T, w, tmp, 1, 1, extra=["--token-nms-learn", "wide"])
+        wnms = wide.nms_params()
+        no, tk = wide.tokens(B["x"])
+        tk0 = plain.tokens(B["x"])[1]
+        assert float((tk["e"] - tk0["e"]).detach().abs().max()) > 1.0 and bool((tk["e"] <= tk0["e"] + 1e-6).all()), "the wide ellipse lowers the existence of the toy's tokens"
+        lbatch = wide.labelled(tk, B["table"], B["token"], B["row"], gate=False)
+        lh = LJK.jtoken_loss(wide.head(LLD.head_inputs(tk)), lbatch, none_weight=0.25)[0]
+        lb = LQG.node_loss(no, B["targets"])[0]
+        g_h = torch.autograd.grad(lh, wnms, retain_graph=True, allow_unused=True)
+        assert all(g is None for g in torch.autograd.grad(lb, wnms, allow_unused=True)), "B''s node loss reads the node stage before the step: no gradient to the layer"
+        assert g_h[2] is not None and g_h[3] is not None and float(g_h[2].abs().sum()) > 0 and float(g_h[3].abs().sum()) > 0 and float(g_h[0].abs().sum()) == 0 == float(g_h[1].abs().sum()), \
+            "the head's loss reaches the last layer of the layer and, behind the zero, not yet the first"
+        loss, info = lf_w(wide, B)                                                           # the step as the trainer takes it
+        loss.backward()
+        assert all(p.grad is not None for p in wnms) and float(wnms[2].grad.abs().sum()) > 0, "the step's backward reaches the layer"
+        # a 2-step run through train: the layer is in the optimiser's list, trains, rides in model.pt; the loaded model is the trained one
+        real_fit, seen = T.T.fit, []
+
+        def fit(model, loss_fn, run_, **kw):
+            seen.append(kw["params"])
+            return real_fit(model, loss_fn, run_, **kw)
+        T.T.fit = fit
+        try:
+            with Built(T, [B]) as bt:
+                T.train(T.parse_args(cli(w, "ln", 1, steps=2, extra=["--token-nms-learn", "wide"])), runs=tmp, ckpt_every=500)
+            with Built(T, [B]):
+                T.train(T.parse_args(cli(w, "ln0", 1, steps=1)), runs=tmp, ckpt_every=500)
+        finally:
+            T.T.fit = real_fit
+        jl = bt.joints[0]
+        assert ids(seen[0]) == ids(jl.head.parameters()) + ids(jl.nms_params()) + ids(jl.trainable()) and len(seen[1]) == len(seen[0]) - 4, "the optimiser gets the layer's tensors, a run without it none"
+        m = torch.load(os.path.join(tmp, "ln", "model.pt"), weights_only=False)
+        assert sorted(m["nms_state"]) == ["f.0.bias", "f.0.weight", "f.2.bias", "f.2.weight"] and m["args"]["token_nms_learn"] == WIDE and "nms_state" not in torch.load(os.path.join(tmp, "ln0", "model.pt"), weights_only=False), \
+            "model.pt holds the layer's weights and settings, a run without it neither"
+        assert float(m["nms_state"]["f.2.weight"].abs().sum()) > 0 and float(m["nms_state"]["f.2.bias"].abs()) > 0 and all(torch.equal(m["nms_state"][k], v) for k, v in jl.nms_learn.state_dict().items()), "the trained layer is saved"
+        back = LN.LaneNet.from_checkpoint(os.path.join(tmp, "ln", "model.pt"))[0]
+        assert back.nms_learn is not None and back.nms is None and all(torch.equal(back.nms_learn.state_dict()[k], v) for k, v in m["nms_state"].items()), "the loaded model has the trained layer"
+        assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "ln0", "model.pt"))[0].nms_learn is None, "a run without the option loads without the layer"
+        assert all(math.isfinite(x) for x in m["rec"]["h"]) and any("learned close-token step 'wide'" in x for x in open(os.path.join(tmp, "ln", "train.log"), encoding="utf-8").read().splitlines()), "finite losses, the step logged"
+        # the resume: killed at step 3, resumed from the checkpoint of step 2 = the straight 4-step run, the layer included
+        real_make, n = T.make_loss, [0]
+
+        def flaky(run_, joint_, args_, hook_):
+            f = real_make(run_, joint_, args_, hook_)
+
+            def g(mm, b):
+                n[0] += 1
+                if n[0] == 3:
+                    raise RuntimeError("killed")
+                return f(mm, b)
+            return g
+        with Built(T, [B]):
+            T.train(T.parse_args(cli(w, "lns", 1, steps=4, extra=["--token-nms-learn", "wide"])), runs=tmp, ckpt_every=2)
+            T.make_loss = flaky
+            try:
+                try:
+                    T.train(T.parse_args(cli(w, "lnr", 1, steps=4, extra=["--token-nms-learn", "wide"])), runs=tmp, ckpt_every=2)
+                    raise AssertionError("the run was not killed")
+                except RuntimeError as e:
+                    assert "killed" in str(e), e
+                T.make_loss = real_make
+                T.train(T.parse_args(cli(w, "lnr", 1, steps=4, extra=["--token-nms-learn", "wide"])), runs=tmp, ckpt_every=2)
+            finally:
+                T.make_loss = real_make
+        ms, mr = (torch.load(os.path.join(tmp, n_, "model.pt"), weights_only=False) for n_ in ("lns", "lnr"))
+        assert all(torch.equal(ms["nms_state"][k], mr["nms_state"][k]) for k in ms["nms_state"]) and all(torch.equal(ms["state"][k], mr["state"][k]) for k in ms["state"]), "the resumed run is not the straight run"
+        assert float((ms["nms_state"]["f.2.weight"] - m["nms_state"]["f.2.weight"]).abs().sum()) > 0, "four steps move the layer further than two"
+        # the export reads model.pt back and refuses a layer that is not the trained one
+        jx = bt.joints[0]
+        real_fc = LN.LaneNet.__dict__["from_checkpoint"]
+
+        def bad(path, *a_, **k_):
+            net_, ck_ = real_fc.__func__(LN.LaneNet, path, *a_, **k_)
+            with torch.no_grad():
+                net_.nms_learn.f[2].bias.add_(1.0)
+            return net_, ck_
+        LN.LaneNet.from_checkpoint = staticmethod(bad)
+        try:
+            cfg = json.load(open(os.path.join(tmp, "ln", "config.json")))["args"]
+            refuses(lambda: T.export(trainer.Run("lnx", root=tmp), jx, cfg, {"width": 16, "soft_nms": SOFT}, {k: v.clone() for k, v in jx.b.state_dict().items()}), "learned close-token step read back is not the trained one")
+        finally:
+            LN.LaneNet.from_checkpoint = real_fc
+    finally:
+        del QL.PRESETS["wide"]
+
+
 # ------------------------------------------------------------------------------------------------------------------------------ runs through train
 def runs(T, w, tmp):
     import torch
@@ -773,7 +916,7 @@ def runs(T, w, tmp):
     ch = dict(seed=lambda v: v + 1, head_run=lambda v: v + "x", head_sha256=lambda v: "0" * 64, b_run=lambda v: v + "x", b_sha256=lambda v: "0" * 64, train_nodes=lambda v: 1 - v, live_inputs=lambda v: 1 - v, b_weight=lambda v: v * 2,
               none_weight=lambda v: v * 2, head_seed=lambda v: v + 1, bs=lambda v: v + 1, steps=lambda v: v + 1, lr=lambda v: v * 2,
               b_state_from=lambda v: "bst", b_state_sha256=lambda v: "0" * 64, train_pyr=lambda v: 1 - v, pyr_lr_mult=lambda v: v * 2,
-              token_nms=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0},
+              token_nms=lambda v: {"along": 1.0}, token_nms_learn=lambda v: {"along": 1.0}, output_snap=lambda v: {"chord": 0.0},
               deliver_nms=lambda v: {"along": 1.0}, deliver_layers=lambda v: {"skip_suppress": {}}, fork_loss=lambda v: "all", node_pos=lambda v: "lateral", assign_map=lambda v: 1 - v,
               curve_weight=lambda v: v + 1.0, assign_level=lambda v: "link", assign_detach=lambda v: 1 - v,
               ctx=lambda v: "attn", ctx_rounds=lambda v: v + 1, road_weight=lambda v: (v or 0.0) + 1.0, ctx_lr_mult=lambda v: (v or 1.0) * 2, ctx_init=lambda v: "ci",
@@ -1443,7 +1586,7 @@ def e456(T, w, tmp):
     mk = lambda: torch.nn.Parameter(torch.zeros(1))  # noqa: E731
     hd, rf, cx, nd, py = [mk(), mk()], [mk()], [mk()], [mk()], [mk()]
     ids = lambda ps: [id(p) for p in ps]  # noqa: E731
-    fj = lambda pyr: NS(head=NS(parameters=lambda: iter(hd + rf)), head_params=lambda: hd, ctx_params=lambda: cx + rf, node_params=lambda: nd, pyr_params=lambda: py, trainable=lambda: nd + (py if pyr else []))  # noqa: E731
+    fj = lambda pyr: NS(head=NS(parameters=lambda: iter(hd + rf)), head_params=lambda: hd, ctx_params=lambda: cx + rf, node_params=lambda: nd, pyr_params=lambda: py, nms_params=lambda: [], trainable=lambda: nd + (py if pyr else []))  # noqa: E731
     pa = lambda pyr, ctx, nm=1.0: NS(train_pyr=pyr, ctx=ctx, node_lr_mult=nm, ctx_lr_mult=0.5, pyr_lr_mult=0.25)  # noqa: E731
     assert ids(T.param_groups(fj(0), pa(0, None))) == ids(hd + rf + nd), "no ctx, no pyramid: the champion's flat list"
     g = T.param_groups(fj(1), pa(1, None))
@@ -1958,6 +2101,7 @@ def selftest(train_path=TRAIN):
     with tempfile.TemporaryDirectory(dir=BP.SCRATCH) as tmp:
         w = world(tmp)
         steps_by_hand(T, w, tmp)
+        learned_nms(T, w, tmp)
         sigma_chain(T, w, tmp)                                                              # before the long parts: the mutants of the chain die here
         runs(T, w, tmp)
         pyr_arms(T, w, tmp)

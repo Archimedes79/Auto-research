@@ -6,7 +6,8 @@ read from the coarse levels of the same pyramid; it changes nothing of the lanes
 
     net, ck = LaneNet.from_checkpoint("<run>/model.pt")        # stage 2 (state, b_state, b_args, args); stage 1 (state, args) with b_run=<its B' run>
     # a run whose args hold output_snap (`qsnap.OUT_KEYS`) moves what it delivers, after the wiring (`LaneNet.delivered`: the head reads the tokens unmoved);
-    # one with token_nms (`qthin.NMS_KEYS`) lowers the existence of tokens that a stronger one covers along the lane, before the head (`qthin.soft_nms`);
+    # one with token_nms (`qthin.NMS_KEYS`) lowers the existence of tokens that a stronger one covers along the lane, before the head (`qthin.soft_nms`); one with
+    # token_nms_learn (`qlearn.KEYS`; checkpoint key `nms_state`) does the same with a learned shift of the radius (`qlearn.LearnedNms`, its tensors are part of the network);
     # one with tok_sigma gives every token a scale across its line (`out["btok"]`), with fuse (`chain_of`) the delivered positions are fused to the more certain
     # neighbour along the short links (`LaneNet.fused`, after the head, before the snap), `delivered` then carries the fused and the head's scale (btok, btok0)
     net = LaneNet(load_b("<runs>/e292_a_s0"), build_head(args), K=512, train_nodes=True)     # from the parts
@@ -43,6 +44,7 @@ from lane_center.net.model import lane_readout as RO
 from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qgraph as QG
+from lane_center.net.model import qlearn as QL
 from lane_center.net.model import qnodes as QN
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
@@ -180,16 +182,18 @@ class LaneNet(nn.Module):
     """the lane network: `b` = the lane head B' (a `QGraph`), `head` = the token head (None: B' alone, e.g. for a cache build), K = the tokens per frame.
     Everything of B' is frozen except `b.nodes.*` (`train_nodes`) and, with `train_pyr`, `b.pyr.*`; the head's tensors are left as they are (module
     docstring). out_snap = the settings of the map snap of the delivered nodes after the head (`qsnap.OUT_KEYS`), nms = of the directional close-token
-    step before the head (`qthin.soft_nms`), None = off; road = the road head (`road.RoadHead`) or None, frozen here (its trainer unfreezes it);
+    step before the head (`qthin.soft_nms`), None = off; nms_learn = the settings of the learned step in its place (`qlearn.KEYS`; the network builds the layer, `nms_learn`, whose
+    tensors it trains and checkpoints; not together with nms), None = off; road = the road head (`road.RoadHead`) or None, frozen here (its trainer unfreezes it);
     ctx = the 4 m context module and the road tokens (`context.Context`, D200) or None; chain = the settings of the fusion to the more certain neighbour (`qfuse.FUSE_KEYS`, the sigma chain: `fused`, `delivered`), None = off; it needs a head
     with a scale (`sigma`) and no position layer (`refine_positions` writes the delivered positions itself)"""
 
-    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None, road=None, ctx=None, chain=None):
+    def __init__(self, b, head=None, K=512, train_nodes=False, train_pyr=False, out_snap=None, nms=None, road=None, ctx=None, chain=None, nms_learn=None):
         super().__init__()
         assert train_nodes or not train_pyr, "train_pyr needs train_nodes (the pyramid's gradient reaches it through the node head)"
         assert out_snap is None or sorted(out_snap) == sorted(QS.OUT_KEYS), out_snap
         self.out_snap = None if out_snap is None else dict(out_snap)
         assert nms is None or sorted(nms) == sorted(QTH.NMS_KEYS), nms
+        assert nms is None or nms_learn is None, "the learned close-token step replaces the fixed one: give one"
         self.nms = None if nms is None else dict(nms)
         assert chain is None or sorted(chain) == sorted(QF.FUSE_KEYS), chain
         assert chain is None or getattr(head, "sigma", 0), "the fusion needs a head with a scale (tok_sigma)"
@@ -209,6 +213,7 @@ class LaneNet(nn.Module):
         if road is not None:
             road.requires_grad_(False)
         self.ctx = ctx                                                    # D200: the 4 m context and the road tokens (`context.Context`), None = the champion's network
+        self.nms_learn = None if nms_learn is None else QL.LearnedNms(nms_learn)       # last: the initialisation of everything above is the old stream, the order of `parameters()` as it was
         self.train()
 
     @classmethod
@@ -234,7 +239,12 @@ class LaneNet(nn.Module):
             ctx = CX.Context.of_args(ck["ctx_args"])
             ctx.load_state_dict(ck["ctx_state"])
         assert (ctx is not None) == bool(a.get("ctx")), f"{path}: args ctx {a.get('ctx')!r} and the checkpoint's ctx_state do not match"
-        return cls(b, head, K, road=road, ctx=ctx, out_snap=a.get("output_snap"), nms=a.get("token_nms"), chain=chain_of(a)).to(device).eval(), ck
+        nms_learn = a.get("token_nms_learn")                              # the learned close-token step: its settings are in the args, its weights in `nms_state` (neither without the other)
+        assert ("nms_state" in ck) == bool(nms_learn), f"{path}: args token_nms_learn {nms_learn!r} and the checkpoint's nms_state do not match"
+        net = cls(b, head, K, road=road, ctx=ctx, out_snap=a.get("output_snap"), nms=a.get("token_nms"), nms_learn=nms_learn, chain=chain_of(a))
+        if nms_learn:
+            net.nms_learn.load_state_dict(ck["nms_state"])
+        return net.to(device).eval(), ck
 
     def train(self, mode=True):
         super().train(mode)
@@ -260,6 +270,10 @@ class LaneNet(nn.Module):
         """the head's tensors outside the cross-attention layer (the champion's own)"""
         own = {id(p) for p in self.ctx_params()}
         return [p for p in self.head.parameters() if id(p) not in own]
+
+    def nms_params(self):
+        """the tensors of the learned close-token step (none without it): a trainer puts them in the head's optimiser group and clip group"""
+        return [] if self.nms_learn is None else list(self.nms_learn.parameters())
 
     def _pyr(self, x):
         """the pyramid in the caller's precision; no_grad unless `train_pyr`"""
@@ -290,7 +304,10 @@ class LaneNet(nn.Module):
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
                     tk = QTH.soft_nms(tk, self.nms)
-            levels = getattr(self.head, "append_levels", ())
+            if self.nms_learn is not None:                                  # the same step with a learned shift of the radius (`qlearn`), float32 as well
+                with torch.autocast(device_type=dev.type, enabled=False):
+                    tk = self.nms_learn(tk)
+            levels =getattr(self.head, "append_levels", ())
             if levels:                                                      # E469: the coarse maps read at the tokens, which the head appends; a graph to the pyramid
                 tk = dict(tk, ctxa=PY.context_at(P, tk["pos"], levels))
             if "logb1" in P and getattr(self.head, "sigma", 0) == 2:        # the sigma chain: the logit of the pixel scale at every token, an input of the head

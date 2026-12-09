@@ -168,6 +168,7 @@
   "pyr_lr_mult": 1.0,
   "node_lr_mult": 1.0,
   "token_nms": null,
+  "token_nms_learn": null,
   "output_snap": "map",
   "deliver_nms": "dir14",
   "deliver_layers": "skipgap",

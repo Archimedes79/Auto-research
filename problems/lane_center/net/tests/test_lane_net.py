@@ -47,6 +47,7 @@ from lane_center.net.loss import loss_jtoken as LJK
 from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qgraph as QG
+from lane_center.net.model import qlearn as QL
 from lane_center.net.model import qsnap as QS
 from lane_center.net.model import qthin as QTH
 from lane_center.net.prep import qtargets as QT
@@ -749,6 +750,195 @@ def _t_thin():
     assert int(t1["valid"].sum()) < int(t0["valid"].sum()), "the toy's tokens thin"
 
 
+def _nms_tokens(pos, d, e, flags=None, valid=None):
+    """live tokens of one frame for the close-token steps by hand: positions (K, 2), headings (K, 2), existence logits (K), the flag probabilities (K, 8; default 0) and the validity (default: the existence above `LC.P_ACTIVE`);
+    e / pos / flags_p leaves with a gradient"""
+    pos, d, e = (torch.tensor([x], dtype=torch.float32) for x in (pos, d, e))
+    K = e.shape[1]
+    fl = torch.zeros(1, K, 8) if flags is None else torch.tensor([flags], dtype=torch.float32)
+    return dict(e=e.clone().requires_grad_(True), e_p=e.sigmoid(), pos=pos.clone().requires_grad_(True), dirv=d / d.norm(dim=-1, keepdim=True), flags_p=fl.requires_grad_(True),
+                valid=e.sigmoid() > LC.P_ACTIVE if valid is None else torch.tensor([valid]), tok=torch.zeros(1, K, 4))
+
+
+def _nograd(step, tk):
+    """a close-token step on the tokens `tk` without a graph (the hand cases read numbers)"""
+    with torch.no_grad():
+        return step(tk)
+
+
+def _decayed(e, x):
+    """the logit of sigmoid(e) x exp(-x) by hand (float64)"""
+    q = math.exp(x * -1.0) / (1.0 + math.exp(-e))
+    return math.log(q / (1.0 - q))
+
+
+def _learned_state(layer, bias=0.0, weight=None, seed=0):
+    """the first layer of `layer` random from `seed` (weights 0.5 x normal, biases in (0.1, 1.1): units are active) and the last layer set by hand (its bias, its weight; default 0)"""
+    g = torch.Generator().manual_seed(seed)
+    with torch.no_grad():
+        layer.f[0].weight.copy_(0.5 * torch.randn(layer.f[0].weight.shape, generator=g))
+        layer.f[0].bias.copy_(torch.rand(layer.f[0].bias.shape, generator=g) + 0.1)
+        layer.f[2].bias.fill_(bias)
+        layer.f[2].weight.copy_(torch.zeros_like(layer.f[2].weight) if weight is None else weight)
+
+
+def _t_learned_nms():
+    """the learned close-token step (`qlearn.LearnedNms`, D228 1a / 1b): at its start it is `qthin.soft_nms`, values and gradients; the shift of the radius by hand (a token the fixed step spares goes, a token it takes is spared);
+    ties; the k nearest VALID tokens (not the farthest, not an invalid one, not the token itself); the features of one pair by hand; the gradient reaches f (the last layer first: the zero start) and moves no position, heading, flag or
+    logit but through the radius; the network builds it, runs it in float32, keeps it in model.pt (`nms_state`) and refuses a checkpoint whose args and weights do not match; the refusals"""
+    P = QL.PRESETS["dir14"]
+    cfg = {k: P[k] for k in QTH.NMS_KEYS}
+    assert cfg == QTH.PRESETS["dir14"] and (P["hidden"], P["k"]) == (16, 8) and sorted(P) == sorted(QL.KEYS)
+    torch.manual_seed(0)
+    layer = QL.LearnedNms(P)
+    assert sum(p.numel() for p in layer.parameters()) == 385 and float(layer.f[2].weight.detach().abs().sum()) == 0.0 and float(layer.f[2].bias.detach().abs().sum()) == 0.0, "385 elements, the last layer starts at zero"
+    # the start: random dense tokens (40 % cross the lane), the fixed step's values and gradients when every suppressor is among the k nearest (the tokens of the real model lie on a 2 m grid, at most 0.25 per m2; the third
+    # frame is 1.9 per m2: 8 neighbours do not reach every suppressor there, only k = 47 is the fixed step)
+    g = torch.Generator().manual_seed(5)
+    for frame, (spread, k) in enumerate(((12.0, 8), (9.0, 8), (5.0, 47))):
+        K = 48
+        pos = (torch.rand(K, 2, generator=g) - 0.5) * spread
+        ang = torch.rand(K, generator=g) * 6.2832
+        d = torch.where(torch.rand(K, 1, generator=g) < 0.6, torch.tensor([1.0, 0.0]) + 0.25 * torch.stack([ang.cos(), ang.sin()], -1), torch.stack([ang.cos(), ang.sin()], -1))
+        e = torch.randn(K, generator=g) * 2.0 + 1.0
+        fl = (torch.rand(K, 8, generator=g) * 0.4).tolist()
+        w = torch.randn(K, generator=g)
+        got = {}
+        wide = QL.LearnedNms(dict(P, k=k))
+        for name, step in (("fixed", lambda t: QTH.soft_nms(t, cfg)), ("learned", wide)):
+            tk = _nms_tokens(pos.tolist(), d.tolist(), e.tolist(), fl)
+            out = step(tk)
+            (out["e"] * w).sum().backward()
+            got[name] = (out, [tk[k].grad for k in ("e", "pos", "flags_p")], tk)
+        (o0, g0, tk), (o1, g1, _) = got["fixed"], got["learned"]
+        assert int(o0["valid"].sum()) < int(tk["valid"].sum()) - 4, "the toy's tokens thin"
+        assert all(float((o0[k].detach().float() - o1[k].detach().float()).abs().max()) <= 1e-6 for k in ("e", "e_p", "valid")), f"frame {frame}: the learned step at its start is not the fixed step"
+        assert all(g is not None for g in g1), f"frame {frame}: the learned step gives no gradient to e, pos or flags_p at its start"
+        assert all(torch.allclose(a, b, rtol=1e-4, atol=1e-5) for a, b in zip(g0, g1)) and all(float(a.abs().sum()) > 0 for a in g1), f"frame {frame}: the gradients of the learned step at its start are not the fixed step's"
+        assert all(torch.equal(o1[k], tk[k]) for k in tk if k not in ("e", "e_p", "valid")) and sorted(o1) == sorted(tk), "only e, e_p and valid change"
+        if k == 47:
+            assert float((layer(_nms_tokens(pos.tolist(), d.tolist(), e.tolist(), fl))["e"] - o0["e"]).detach().abs().max()) > 1e-3, "8 neighbours do not reach every suppressor of the dense frame"
+    # the shift by hand: j strong at the origin, i weak behind it along the heading, the last layer's bias b is the whole correction, f = b
+    def pair(x, bias, protect=0.0, e=(3.0, 1.0)):
+        lay = QL.LearnedNms(P)
+        _learned_state(lay, bias=bias)
+        tk = _nms_tokens([[0.0, 0.0], [x, 0.0]], [[1.0, 0.0], [1.0, 0.0]], list(e), [[0.0] * 8, [0.0, 0.0, protect, 0.0, 0.0, 0.0, 0.0, 0.0]])
+        return _nograd(lay, tk), tk
+    half = math.atanh(0.5)
+    for x, bias, shift in ((1.5, 0.0, 0.0), (2.1, half, 0.5), (0.7, -half, -0.5), (0.7, -6.0, math.tanh(-6.0)), (2.4, 2.0, math.tanh(2.0)), (2.66, 3.0, math.tanh(3.0)), (2.66, 30.0, 1.0)):
+        out, tk = pair(x, bias)
+        r = x / 1.4
+        xi = 12.0 * 1.0 / (1.0 + math.exp(-(1.0 - r + shift) / 0.02))
+        want = _decayed(1.0, xi) if xi > 1e-6 else 1.0
+        assert abs(float(out["e"][0, 1]) - want) < 2e-3 * max(1.0, abs(want)) and float(out["e"][0, 0]) == 3.0, f"x {x} bias {bias}: the shift of the radius is not tanh(f) in radius units ({float(out['e'][0, 1])} against {want})"
+    assert int(pair(0.7, -6.0)[0]["valid"][0, 1]) == 1 and int(pair(0.7, 0.0)[0]["valid"][0, 1]) == 0 and int(pair(2.4, 2.0)[0]["valid"][0, 1]) == 0 and int(pair(2.4, 0.0)[0]["valid"][0, 1]) == 1, \
+        "the correction spares a token the fixed step takes and takes one that the fixed step spares"
+    prot_out, prot_tk = pair(0.7, 0.0, protect=1.0)
+    assert float(prot_out["e"][0, 1]) == float(prot_tk["e"].detach()[0, 1]) == 1.0 and bool(prot_out["valid"][0, 1]), "a sure split token is protected"
+    # ties: equal logits, the lower index is the stronger; the same in the fixed step
+    for step in (lambda t: QTH.soft_nms(t, cfg), layer):
+        tie = _nograd(step, _nms_tokens([[0.0, 0.0], [0.8, 0.0]], [[1.0, 0.0], [1.0, 0.0]], [2.0, 2.0]))
+        assert tie["valid"][0].tolist() == [True, False], "at equal logits the lower index is the stronger"
+    # a suppressor that is not valid does not suppress, however strong it is (the existence of a real token that is not valid is below the bar of every valid one: only a toy tells the rule from the order)
+    for step in (lambda t: QTH.soft_nms(t, cfg), layer):
+        inv = _nograd(step, _nms_tokens([[0.0, 0.0], [-0.5, 0.0]], [[1.0, 0.0], [1.0, 0.0]], [1.0, 6.0], valid=[True, False]))
+        assert inv["valid"][0].tolist() == [True, False] and float(inv["e"][0, 0]) == 1.0, "an invalid token suppresses nothing"
+    for bad in (dict(along=0.0), dict(side=-1.0), dict(width=0.0), dict(gamma=-1.0), dict(protect=1.5), dict(protect=-0.1)):
+        refuses(lambda: QL.LearnedNms(dict(P, **bad)), "")
+    # the k nearest VALID tokens: i = token 0 (weak) is covered by A (token 1, 1.0 m behind it, aligned, strong); two opposite tokens (2, 3) at 0.6 m and an invalid one (4) at 0.3 m are nearer
+    near = dict(along=1.4, side=1.4, width=0.02, gamma=12.0, protect=1.0)
+    hand = lambda: _nms_tokens([[0.0, 0.0], [-1.0, 0.0], [0.0, 0.6], [0.0, -0.65], [0.3, 0.0]], [[1.0, 0.0], [1.0, 0.0], [-1.0, 0.0], [-1.0, 0.0], [1.0, 0.0]], [1.0, 4.0, 2.0, 2.0, -6.0])
+    for k, covered in ((2, False), (3, True), (5, True)):
+        out = _nograd(QL.LearnedNms(dict(near, hidden=4, k=k)), hand())
+        assert bool(out["valid"][0, 0]) == (not covered) and (float(out["e"][0, 0]) == 1.0) == (not covered), f"k {k}: the suppressor is the third nearest valid token (the invalid one and the token itself do not count)"
+    full, fix = _nograd(QL.LearnedNms(dict(near, hidden=4, k=5)), hand()), _nograd(lambda t: QTH.soft_nms(t, near), hand())
+    assert all(float((full[x].float() - fix[x].float()).abs().max()) <= 1e-6 for x in ("e", "e_p", "valid")), "with k >= K - 1 every token is a candidate: the fixed step"
+    assert QL.nearest(hand()["pos"], hand()["valid"], 3)[0, 0].tolist() == [2, 3, 1], "the nearest valid tokens in order, by distance"
+    # the features of one pair by hand (along 1.5, side 1.0: they differ; i lies behind j, so the offset along is negative and the one across negative too)
+    f_cfg = dict(along=1.5, side=1.0, width=0.02, gamma=12.0, protect=1.0, hidden=4, k=8)
+    fl_i, fl_j = [0.1 * (c + 1) for c in range(8)], [0.05 * (c + 1) for c in range(8)]
+    tk = _nms_tokens([[0.0, 0.0], [-1.5, -0.35]], [[1.0, 0.0], [0.8, 0.6]], [3.0, 1.0], [fl_j, fl_i])
+    fl_lay = QL.LearnedNms(f_cfg)
+    idx, r, gate, phi = fl_lay.pairs(tk)
+    n = int((idx[0, 1] == 0).nonzero()[0, 0])
+    r_want = math.hypot(1.5 / 1.5, 0.35 / 1.0)
+    assert not phi.requires_grad and bool(gate[0, 1, n]) and not bool(gate[0, 0, int((idx[0, 0] == 1).nonzero()[0, 0])]), "j = 0 is stronger than i = 1, not the other way round; phi has no graph"
+    assert abs(float(r.detach()[0, 1, n]) - r_want) < 1e-5 and r.requires_grad, "the elliptical distance r keeps the graph of the positions and headings"
+    want = [-1.5 / 1.5, 0.35 / 1.0, r_want, 0.8, 1.0 / 4.0, 3.0 / 4.0] + fl_i + fl_j
+    assert phi.shape[-1] == len(want) == QL.NF and torch.allclose(phi[0, 1, n], torch.tensor(want), atol=1e-6), f"the features of a pair: {phi[0, 1, n].tolist()} against {want}"
+    far = fl_lay.pairs(_nms_tokens([[0.0, 0.0], [30.0, 0.0]], [[1.0, 0.0], [1.0, 0.0]], [3.0, 1.0]))[3]
+    assert float(far[0, 1, 0, 0]) == 4.0 and float(far[0, 1, 0, 2]) == 4.0, "the geometry features are clipped to 4 radii"
+    # the gradient: at the edge of the ellipse (r = 1), the last layer gets one and the first does not (it sits behind the zero), after a step on the last layer all four do
+    lay = QL.LearnedNms(P)
+    _learned_state(lay)
+    edge = lambda: _nms_tokens([[0.0, 0.0], [1.4, 0.0]], [[1.0, 0.0], [1.0, 0.0]], [3.0, 1.0], [[0.1] * 8, [0.2] * 8])
+    tk = edge()
+    lay(tk)["e"][0, 1].backward()
+    gr = [p.grad for p in lay.f.parameters()]
+    assert float(gr[2].abs().sum()) > 0 and float(gr[3].abs().sum()) > 0 and float(gr[0].abs().sum()) == 0 and float(gr[1].abs().sum()) == 0, "at the start only the last layer holds a gradient"
+    with torch.no_grad():
+        for p in (lay.f[2].weight, lay.f[2].bias):
+            p -= 1e-5 * p.grad                                                                    # small: the sigmoid of width 0.02 leaves its slope after a shift of 0.1
+    lay.zero_grad()
+    tk = edge()
+    lay(tk)["e"][0, 1].backward()
+    assert all(p.grad is not None and float(p.grad.abs().sum()) > 0 for p in lay.f.parameters()), "after a step on the last layer the gradient reaches the first as well"
+    assert float(tk["e"].grad[0, 0]) == 0 and float(tk["flags_p"].grad[0, 0].abs().sum()) == 0 and float(tk["flags_p"].grad[0, 1].abs().sum()) > 0 and float(tk["e"].grad[0, 1]) != 0, \
+        "the correction reads the situation and moves none of it (the suppressor's logit and flags have no gradient; the token's own protection and logit do)"
+    # in the network: built from the settings, last in the parameters, float32 inside an autocast, refused beside the fixed step
+    b_args = dict(width=16, soft_nms=["mnms", 1.75, 0.1])
+    torch.manual_seed(3)
+    b = QG.from_args(b_args)
+    with torch.no_grad():
+        b.nodes.head1.bias[0] = 3.0
+    head = LN.build_head({})
+    head.set_step(JK.SWITCH)
+    plain = LN.LaneNet(b, head, K=64).eval()
+    net = LN.LaneNet(b, head, K=64, nms_learn=P).eval()
+    assert net.nms_learn is not None and plain.nms_learn is None and not plain.nms_params() and len(net.nms_params()) == 4 and net.nms_params() == list(net.nms_learn.parameters()), "the network builds the layer"
+    names = [n_ for n_, _ in net.named_parameters()]
+    assert names[:len(list(plain.named_parameters()))] == [n_ for n_, _ in plain.named_parameters()] and names[-4:] == ["nms_learn.f.0.weight", "nms_learn.f.0.bias", "nms_learn.f.2.weight", "nms_learn.f.2.bias"], "the layer's tensors come last"
+    refuses(lambda: LN.LaneNet(b, head, K=64, nms=cfg, nms_learn=P), "give one")
+    refuses(lambda: LN.LaneNet(b, head, K=64, nms_learn=dict(P, k=0)), "")
+    refuses(lambda: QL.LearnedNms(dict(cfg, hidden=4)), "")
+    x = torch.randn(2, 39, 200, 200).half()
+    with torch.no_grad():
+        t_plain, t_start = plain.tokens(x)[1], net.tokens(x)[1]
+    assert all(torch.equal(t_plain[k], t_start[k]) for k in t_plain), "at its start the layer changes nothing of the toy's tokens (they lie about 2 m apart)"
+    with torch.no_grad():                                                                                       # a learned shift of +1: the radius reaches the toy's neighbours
+        net.nms_learn.f[2].bias.fill_(3.0)
+        net.nms_learn.f[2].weight.copy_(0.1 * torch.randn(net.nms_learn.f[2].weight.shape))
+        net.nms_learn.f[0].bias.fill_(1.0)
+        t1 = net.tokens(x)[1]
+    assert int(t1["valid"].sum()) < int(t_plain["valid"].sum()), "the shifted radius takes the toy's tokens"
+    seen = []
+    hook = net.nms_learn.register_forward_pre_hook(lambda m, a: seen.append(torch.is_autocast_enabled("cpu")))
+    with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16):
+        net.tokens(x, float32=False)
+    hook.remove()
+    assert seen == [False], "the layer runs in float32 inside the caller's autocast (also where B' follows it)"
+    # model.pt: the settings in the args, the weights in nms_state; the loaded network is this one (tokens and graphs); a file without the key is the network without it
+    dec = RO.Decode(link_thr=0.05, link_thr_long=0.05, keep_thr=0.9, none_gate=False)
+    with tempfile.TemporaryDirectory() as tmp:
+        stage2 = lambda args, **extra: dict(state=head.state_dict(), args=args, b_state=b.state_dict(), b_args=b_args, **extra)
+        for name, ck in (("on", stage2(dict(token_nms_learn=P), nms_state=net.nms_learn.state_dict())), ("off", stage2({})), ("none", stage2(dict(token_nms_learn=None))),
+                         ("key_only", stage2(dict(token_nms_learn=P))), ("weights_only", stage2({}, nms_state=net.nms_learn.state_dict()))):
+            torch.save(ck, os.path.join(tmp, name + ".pt"))
+        back = LN.LaneNet.from_checkpoint(os.path.join(tmp, "on.pt"), K=64)[0]
+        assert back.nms_learn is not None and back.nms is None and not back.training, "a run's args build the layer"
+        assert all(torch.equal(back.nms_learn.state_dict()[k], v) for k, v in net.nms_learn.state_dict().items()), "the weights of nms_state are loaded"
+        with torch.no_grad():
+            tb = back.tokens(x)[1]
+        assert all(torch.equal(tb[k], t1[k]) for k in tb), "the loaded network gives the tokens of the trained one"
+        same = lambda p, q: all(np.array_equal(p[g_][k], q[g_][k]) for g_ in ("nodes", "links") for k in p[g_] if p[g_][k] is not None)  # noqa: E731
+        assert all(same(p, q) for p, q in zip(back.graph(x, dec), net.graph(x, dec))), "the loaded network delivers the trained one's graphs"
+        for name in ("off", "none"):
+            off = LN.LaneNet.from_checkpoint(os.path.join(tmp, name + ".pt"), K=64)[0]
+            assert off.nms_learn is None and [n_ for n_, _ in off.named_parameters()] == [n_ for n_, _ in plain.named_parameters()], "a checkpoint without the key loads as before"
+        refuses(lambda: LN.LaneNet.from_checkpoint(os.path.join(tmp, "key_only.pt"), K=64), "do not match")
+        refuses(lambda: LN.LaneNet.from_checkpoint(os.path.join(tmp, "weights_only.pt"), K=64), "do not match")
+
+
 def _chain_hand():
     """the hand toy of the sigma chain: 4 tokens along y heading +y at (0, 0), (1.2, 2), (0, 4), (0, 6) with the scales 0.3, 0.2, 0.3, 0.3 m and the short links 0 -> 1 -> 2 -> 3 of
     probability 1; a map with one lane along y at x = -0.2 (the pixel row 49, centre -0.5, offset +0.3), heading +y. The fusion (window 3 m, link 0.3, one round): the token 1 is the most
@@ -1036,6 +1226,7 @@ def selftest():
     _t_snap()
     _t_out_snap()
     _t_thin()
+    _t_learned_nms()
     _t_chain()
     _t_amap()                                   # last: the older parts kill the mutants of the head's inputs by an assertion, before this one could crash on them
     _t_context()
@@ -1083,8 +1274,8 @@ def commands(argv):
 # ------------------------------------------------------------------------------------------------------------------------------ the mutants (the text below this line is not mutated)
 HERE = os.path.abspath(__file__)
 ME = "lane_center.net.tests.test_lane_net"                                                              # this test as a module: a child runs it, a T mutant stands in for it
-SOURCES = dict(N=os.path.join(BP.ROOT, "net", "model", "lane_net.py"), D=os.path.join(BP.ROOT, "net", "prep", "lane_live_data.py"), S=os.path.join(BP.ROOT, "net", "model", "qsnap.py"), H=os.path.join(BP.ROOT, "net", "model", "qthin.py"), T=HERE)
-MODULES = dict(N="lane_center.net.model.lane_net", D="lane_center.net.prep.lane_live_data", S="lane_center.net.model.qsnap", H="lane_center.net.model.qthin", T=ME)
+SOURCES = dict(N=os.path.join(BP.ROOT, "net", "model", "lane_net.py"), D=os.path.join(BP.ROOT, "net", "prep", "lane_live_data.py"), S=os.path.join(BP.ROOT, "net", "model", "qsnap.py"), H=os.path.join(BP.ROOT, "net", "model", "qthin.py"), Q=os.path.join(BP.ROOT, "net", "model", "qlearn.py"), T=HERE)
+MODULES = dict(N="lane_center.net.model.lane_net", D="lane_center.net.prep.lane_live_data", S="lane_center.net.model.qsnap", H="lane_center.net.model.qthin", Q="lane_center.net.model.qlearn", T=ME)
 ENV = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")                                        # a shared box: one thread per test process
 ASSERTED = re.compile(r"^(AssertionError|RuntimeError: accepted although)", re.M)                       # how a test names its own failure
 MARK = "\n# " + "-" * 126 + " the mutants (the text below this line is not mutated)\n"
@@ -1148,10 +1339,19 @@ MUTANTS = [
     ("N", "graph() writes the nodes of the first frame", "frames = [LLD.tokens_np(tn, b) for b in range(len(x))]", "frames = [LLD.tokens_np(tn, 0) for b in range(len(x))]"),
     ("N", "a checkpoint's trained B' is not loaded", "        if \"b_state\" in ck:\n            b.load_state_dict(ck[\"b_state\"])\n", ""),
     ("N", "a checkpoint of a removed option loads", "        check_removed(ck[\"args\"], path)\n        head = build_head(ck[\"args\"], b.pyr.w)", "        head = JK.JTokenHead(d=ARCH[\"d\"], heads=ARCH[\"heads\"], layers=ARCH[\"layers\"], ffn=ARCH[\"ffn\"])"),
-    ("N", "a loaded network stays in train mode", "chain=chain_of(a)).to(device).eval(), ck", "chain=chain_of(a)).to(device), ck"),
+    ("N", "a loaded network stays in train mode", "return net.to(device).eval(), ck", "return net.to(device), ck"),
     ("N", "the output snap of a run is not read", "out_snap=a.get(\"output_snap\")", "out_snap=None"),
     ("N", "the close-token step of a run is not read", "nms=a.get(\"token_nms\")", "nms=None"),
     ("N", "the close-token step is skipped", "if self.nms is not None:", "if False:"),
+    ("N", "the learned close-token step of a run is not read", "nms_learn = a.get(\"token_nms_learn\")", "nms_learn = None"),
+    ("N", "the learned step's weights are not loaded", "        if nms_learn:\n            net.nms_learn.load_state_dict(ck[\"nms_state\"])\n", ""),
+    ("N", "a checkpoint with weights and no settings loads", "assert (\"nms_state\" in ck) == bool(nms_learn),", "assert (\"nms_state\" in ck) >= bool(nms_learn),"),
+    ("N", "a checkpoint with the settings and no weights loads", "assert (\"nms_state\" in ck) == bool(nms_learn),", "assert (\"nms_state\" in ck) <= bool(nms_learn),"),
+    ("N", "the learned close-token step is skipped", "if self.nms_learn is not None:", "if False:"),
+    ("N", "the learned close-token step runs in the caller's autocast", "                with torch.autocast(device_type=dev.type, enabled=False):\n                    tk = self.nms_learn(tk)", "                if True:\n                    tk = self.nms_learn(tk)"),
+    ("N", "the learned and the fixed close-token step are accepted together", "assert nms is None or nms_learn is None,", "assert True,"),
+    ("N", "the network has no learned step's tensors for a trainer", "return [] if self.nms_learn is None else list(self.nms_learn.parameters())", "return []"),
+    ("N", "the learned step is built first: the head's tensors are no longer first", "        self.head, self.b = head, b  ", "        self.nms_learn = None if nms_learn is None else QL.LearnedNms(nms_learn)\n        self.head, self.b = head, b  "),
     ("N", "the appended context is read beside the tokens (E469)", "PY.context_at(P, tk[\"pos\"], levels)", "PY.context_at(P, tk[\"pos\"] + 1.0, levels)"),
     ("N", "delivered drops the chord blend", "dirv = QS.chord_blend(sd, sp, out, self.out_snap[\"chord\"], self.out_snap[\"chord_mass0\"])", "dirv = sd"),
     ("N", "delivered keeps the unmoved positions", "sp, sd = tk[\"snap_pos\"], tk[\"snap_dirv\"]", "sp, sd = tk[\"pos\"], tk[\"dirv\"]"),
@@ -1161,7 +1361,7 @@ MUTANTS = [
     ("N", "the sigma chain: delivered carries the head's scale as the fused one", "dict(tk, pos=sp, dirv=dirv, btok=fz[\"b\"], btok0=fz[\"raw\"], pos_pre=fz[\"pos\"], dirv_pre=tk[\"dirv\"])", "dict(tk, pos=sp, dirv=dirv, btok=fz[\"raw\"], btok0=fz[\"raw\"], pos_pre=fz[\"pos\"], dirv_pre=tk[\"dirv\"])"),
     ("N", "the sigma chain: chain_of ignores the link threshold", "thr=float(args[\"fuse_thr\"])", "thr=0.3"),
     ("N", "the sigma chain: chain_of ignores the rounds", "rounds=int(args[\"fuse_rounds\"])", "rounds=1"),
-    ("N", "the sigma chain: a checkpoint's chain is not read", "nms=a.get(\"token_nms\"), chain=chain_of(a))", "nms=a.get(\"token_nms\"))"),
+    ("N", "the sigma chain: a checkpoint's chain is not read", "nms_learn=nms_learn, chain=chain_of(a))", "nms_learn=nms_learn)"),
     ("N", "the sigma chain: the fusion reads the long links", "out[\"logp\"][:, 0, :, :K].exp() * out[\"cand\"][:, 0]", "out[\"logp\"][:, 1, :, :K].exp() * out[\"cand\"][:, 1]"),
     ("N", "the sigma chain: a chain without a scale head is accepted", "assert chain is None or getattr(head, \"sigma\", 0),", "assert True,"),
     ("N", "the sigma chain: a chain with refine_positions is accepted", "assert chain is None or getattr(head, \"refine\", None) is None,", "assert True,"),
@@ -1181,6 +1381,36 @@ MUTANTS = [
     ("H", "the close-token step ignores the protection", "(1.0 - protect * prot)", "1.0"),
     ("H", "every token covers every other", "stronger = (ej > ei) | ", "stronger = (ej > -1e9) | "),
     ("H", "a thinned token stays valid", "valid=valid & (ep > LC.P_ACTIVE))", "valid=valid)"),
+    ("H", "at equal logits the higher index is the stronger", "((ej == ei) & (ix_j < ix_i))", "((ej == ei) & (ix_j > ix_i))"),
+    ("H", "the close-token step takes no heading from its own ellipse", "a = (rel * dj).sum(-1)", "a = rel.norm(dim=-1)"),
+    ("H", "a negative width is accepted", "assert along > 0 and side > 0 and width > 0 and gamma >= 0", "assert along > 0 and side > 0 and gamma >= 0"),
+    ("Q", "the suppressors are the farthest valid tokens", "largest=False).indices", "largest=True).indices"),
+    ("Q", "an invalid token is a candidate", "~valid[:, None, :] | torch.eye(", "torch.eye("),
+    ("Q", "a token is its own candidate", " | torch.eye(K, dtype=torch.bool, device=p.device)[None]", ""),
+    ("Q", "the learned step ignores the direction", " & (cos > QTH.SAME)", " & (cos > -2.0)"),
+    ("Q", "the learned step ignores the validity of the suppressor", " & valid[bi, idx]", ""),
+    ("Q", "every candidate is stronger", "gate = QTH.outranks(e[:, :, None], e[bi, idx], torch.arange(K, device=e.device)[None, :, None], idx)", "gate = torch.ones_like(idx, dtype=torch.bool)"),
+    ("Q", "the order of the candidates is the reverse", "QTH.outranks(e[:, :, None], e[bi, idx],", "QTH.outranks(e[bi, idx], e[:, :, None],"),
+    ("Q", "the correction is not added to the radius", "z = (1.0 - r + SHIFT * torch.tanh(self.f(phi)[..., 0])) / width", "z = (1.0 - r + 0.0 * torch.tanh(self.f(phi)[..., 0])) / width"),
+    ("Q", "the correction is subtracted from the radius", "z = (1.0 - r + SHIFT * torch.tanh(", "z = (1.0 - r - SHIFT * torch.tanh("),
+    ("Q", "the correction is not bounded by tanh", "SHIFT * torch.tanh(self.f(phi)[..., 0])", "SHIFT * self.f(phi)[..., 0].clamp(-9.0, 9.0)"),
+    ("Q", "the correction is twice the shift", "SHIFT = 1.0 ", "SHIFT = 2.0 "),
+    ("Q", "the last layer's weight does not start at zero", "        nn.init.zeros_(self.f[2].weight)\n", "        pass\n"),
+    ("Q", "the last layer's bias does not start at zero", "        nn.init.zeros_(self.f[2].bias)\n", "        nn.init.constant_(self.f[2].bias, 0.1)\n"),
+    ("Q", "the features carry the graph", "return idx, r, gate, phi.detach()", "return idx, r, gate, phi"),
+    ("Q", "the features lack the sign of the offset along", "(a / along).clamp(-CLIP, CLIP)", "(a.abs() / along).clamp(-CLIP, CLIP)"),
+    ("Q", "the features hold the offset across with its sign", "(s.abs() / side).clamp(max=CLIP)", "(s / side).clamp(max=CLIP)"),
+    ("Q", "the features lack the clip", "r.clamp(max=CLIP)", "r"),
+    ("Q", "the features hold the logits unscaled", "E_SCALE, CLIP = 4.0, 4.0", "E_SCALE, CLIP = 1.0, 4.0"),
+    ("Q", "the features swap the two logits", "(e[:, :, None] / E_SCALE).expand_as(r)[..., None], (e[bi, idx] / E_SCALE)[..., None]", "(e[bi, idx] / E_SCALE)[..., None], (e[:, :, None] / E_SCALE).expand_as(r)[..., None]"),
+    ("Q", "the features swap the two tokens' flags", "flags[:, :, None].expand(-1, -1, idx.shape[-1], -1), flags[bi, idx]]", "flags[bi, idx], flags[:, :, None].expand(-1, -1, idx.shape[-1], -1)]"),
+    ("Q", "the features lack the cosine of the headings", "r.clamp(max=CLIP)[..., None], cos[..., None],", "r.clamp(max=CLIP)[..., None], torch.zeros_like(cos)[..., None],"),
+    ("Q", "the learned step uses the across scale along the lane", "along, side = self.fixed[:2]", "side, along = self.fixed[:2]"),
+    ("Q", "the learned step has its own width", "width = self.fixed[2]", "width = 0.1"),
+    ("Q", "the positions of the learned step carry no graph", "tk[\"pos\"].float()", "tk[\"pos\"].detach().float()"),
+    ("Q", "the width and the neighbours are swapped", "self.k, self.hidden = int(cfg[\"k\"]), int(cfg[\"hidden\"])", "self.k, self.hidden = int(cfg[\"hidden\"]), int(cfg[\"k\"])"),
+    ("Q", "a layer without a correction is accepted", "assert self.k >= 1 and self.hidden >= 1, cfg", "assert True"),
+    ("Q", "the learned step has its own gamma", "gamma, protect = self.fixed[3:]", "protect, gamma = self.fixed[3:]"),
     ("S", "the map snap takes lanes of both directions", ".sum(-1).clamp(0, 1)", ".sum(-1).abs().clamp(0, 1)"),
     ("S", "the map snap swaps the offsets", "t = centre + 0.5 * v[..., 3:5].tanh()", "t = centre + 0.5 * v[..., 3:5].flip(-1).tanh()"),
     ("S", "the map snap reads the window transposed", "flat = (ij[..., 0] * N + ij[..., 1])", "flat = (ij[..., 1] * N + ij[..., 0])"),

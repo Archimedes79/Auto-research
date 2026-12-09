@@ -59,7 +59,8 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                   dict(head_init="random", ident="e273_p", none_weight=0.5, node_lr_mult=0.5, curve_ramp=7, guard_ratio=2.0),      # E456: a random head (no head run), the node head's lr, the curve ramp, fit's guard
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5,        # E457: one run from the E271 grid head
                        centre_width=0.75),                                                          # E478: needs the pixel loss
-                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8")]}      # E469: widths and context
+                  dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8"),      # E469: widths and context
+                  dict(deliver_nms=None, token_nms_learn="dir14")]}                                         # the learned close-token step (card 02b): not with the fixed one, trained or delivered
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table", "gt_intersections")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188), gt_table (D198) and gt_intersections (D221)
@@ -108,6 +109,8 @@ def test_argv():
             if "ctx_append" in want:                                           # a list of levels in the trainer's args
                 want["ctx_append"] = [int(x) for x in want["ctx_append"].split(",")]
             assert {k: got[k] for k in want} == want, f"{stage}: {want} set in the block, the trainer reads {({k: got[k] for k in want})}"
+    for kw in (dict(), dict(token_nms="dir14", deliver_nms=None)):                  # the learned close-token step beside the champion's delivered one (the base config's) or the trained fixed one: refused
+        refused(lambda: parsed(with_block(cfg, "stage2", token_nms_learn="dir14", **kw), "stage2"), "give one")
 
 
 def test_from_run():
