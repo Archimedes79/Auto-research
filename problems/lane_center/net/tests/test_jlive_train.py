@@ -184,8 +184,8 @@ MUTANTS = [
     ("a random head with --ctx road is accepted (E456 with D200)", "    assert a.head_init == \"stage1\" or a.ctx in (None, \"attn\"),", "    assert True,"),
     ("the ctx modules are no group of their own (E456 with D200)", "        groups.append(dict(params=joint.ctx_params(), lr_mult=a.ctx_lr_mult))\n", "        pass\n"),
     ("the head's group keeps the ctx tensors (E456 with D200)", "    head = joint.head_params() if a.ctx else list(joint.head.parameters())\n", "    head = list(joint.head.parameters())\n"),
-    ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\", \"centre_width\")\n", "          \"centre_width\")\n"),
-    ("the recipe lacks centre_width (E478)", "\"pyr_shield\", \"centre_width\")\n", "\"pyr_shield\")\n"),
+    ("the recipe lacks the E457 keys", "          \"b_init\", \"e271_from\", \"e271_sha256\", \"pixel_weight\", \"token_ramp\", \"pyr_shield\", \"centre_width\",\n", "          \"centre_width\",\n"),
+    ("the recipe lacks centre_width (E478)", "\"pyr_shield\", \"centre_width\",\n", "\"pyr_shield\",\n"),
     ("--centre-width does not reach the pixel loss (E478)", "centre_w = args.get(\"centre_width\")", "centre_w = None"),
     ("--centre-width without --pixel-weight is accepted (E478)", "    assert a.centre_width is None or (", "    assert True or ("),
     ("an unset --centre-width stays a key of the args (E478)", "        out.pop(\"centre_width\")\n", "        pass\n"),
@@ -199,7 +199,13 @@ MUTANTS = [
     ("the base B' file's sha256 stays a key of the one run's args (E457)", "        out.pop(\"b_sha256\")\n", "        pass\n"),
     ("the start file holds a part of the start state (E457)", "torch.save(dict(b_state=start, b_args=b_args,", "torch.save(dict(b_state={k: v for k, v in start.items() if not k.startswith(\"pyr.\")}, b_args=b_args,"),
     ("a start file of another start state is accepted at a resume (E457)", "        assert list(held) == list(start) and all(", "        assert True or list(held) == list(start) and all("),
-    ("the pixel batch is not asked of the loader (E457)", "**({\"pixels\": True} if a.pixel_weight else {}))", ")"),
+    ("the pixel batch is not asked of the loader (E457)", "**({\"pixels\": True} if a.pixel_weight else {}), ", ""),
+    ("the tracer's targets are not asked of the loader", "**({\"tracer\": a.tracer_ego} if a.tracer_weight else {}))", ")"),
+    ("the tracer's loss does not reach the loss", "            loss = loss + tracer_w * loss_t\n", "            pass\n"),
+    ("the tracer's head gets no optimiser group", "if a.train_pyr else []) + tracer\n", "if a.train_pyr else [])\n"),
+    ("--tracer-weight without --b-init is accepted", "assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight),", "assert True,"),
+    ("a run without the tracer keeps its keys in the args", "        for k in (\"tracer_weight\", \"tracer_start\", \"tracer_ramp\", \"tracer_ego\"):\n            out.pop(k)\n", "        pass\n"),
+    ("the tracer's head is not in model.pt", "torch.save(dict(tracer, state=joint.head.state_dict(),", "torch.save(dict(state=joint.head.state_dict(),"),
     ("the pixel loss does not reach the loss (E457)", "            loss = loss + pixel_w * loss_px\n", "            pass\n"),
     ("the pixel loss reads the detached pyramid (E457)", "LQG.pixel_loss(Pyr, b[\"pixels\"], centre_width=centre_w)", "LQG.pixel_loss({k: v.detach() for k, v in Pyr.items()}, b[\"pixels\"], centre_width=centre_w)"),
     ("the head's loss is not ramped (E457)", "        loss = hw * loss_h + w * loss_b if b_rise else hw * loss_h ", "        loss = loss_h + w * loss_b if b_rise else loss_h "),
@@ -785,7 +791,9 @@ def runs(T, w, tmp):
               b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
               node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8],                                                                            # E469
               centre_width=lambda v: 0.5,                                                                                                                                            # E478
-              gt_intersections=lambda v: "outline")                                                                                                                                  # D221
+              gt_intersections=lambda v: "outline",
+              tracer_weight=lambda v: (v or 0.0) + 1.0, tracer_start=lambda v: (v or 0) + 5, tracer_ramp=lambda v: (v or 0) + 5, tracer_ego=lambda v: (v or 0.0) + 0.1,      # the lane tracer
+              tracer_signature=lambda v: "other-l9")                                                                                                                                  # D221
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg.get(k))}), folder), "of another run")      # (get: an unset centre_width, node_d, head_d, head_ffn or ctx_append is no key of the args)
@@ -1528,6 +1536,63 @@ def e456(T, w, tmp):
           "the default path = the recorded numbers", flush=True)
 
 
+def tracer_batch(w):
+    """`curve_batch` with pixel targets and the lane tracer's targets of every frame (the toy roads of test_jlive_tracer), stacked as the live loader's collate does"""
+    from lane_center.net.tests.test_jlive_tracer import toy_batch
+    b = curve_batch(w, pixels=True)
+    b["tracer"] = toy_batch(frames=len(b["token"]))
+    return b
+
+
+def tracer_run(T, w, tmp, e271):
+    """the lane tracer in the one run (`jlive_tracer`) on the toy: the CLI's refusals; a run without it keeps no key of it; with it the loader is asked for its targets, its head is the last optimiser group, both its
+    parts learn (the tracker only through the loss from --tracer-start), model.pt carries it as `road_train` writes it, and a resumed run is the straight run"""
+    import torch
+    from lane_center.training.train import jlive_tracer as JTR
+    arm = ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--tracer-weight", "1.0", "--tracer-start", "2", "--tracer-ramp", "1", "--tracer-ego", "0.5"]
+    refuses(lambda: T.parse_args(cli(w, "x", 1) + ["--tracer-weight", "1.0"]), "only with --b-init")
+    refuses(lambda: T.parse_args(one_cli(e271, "x", 3, ["--tracer-weight", "1.0", "--tracer-start", "9"])), "--tracer-start")
+    refuses(lambda: T.parse_args(one_cli(e271, "x", 3, ["--tracer-weight", "1.0", "--tracer-start", "2", "--gt-splits", "parting"])), "stored lane GT")
+    assert not [k for k in T.resolve(T.parse_args(one_cli(e271, "x", 3)), tmp) if k.startswith("tracer_")], "a run without the tracer keeps no key of it"
+    tb = tracer_batch(w)
+    calls = []
+    params, _, j, _ = spy_groups(T, tmp, one_cli(e271, "tr", 3, arm), tb, calls, tokens=True)
+    assert calls[0][1].get("tracer") == 0.5, calls
+    assert len(params) == 3 and [id(p) for p in params[2]["params"]] == [id(p) for p in j.road.parameters()], "the tracer's head is the last group"
+    m = torch.load(os.path.join(tmp, "tr", "model.pt"), weights_only=False)
+    start = JTR.head(0, j.b.pyr.w).state_dict()
+    for part in ("fuse.", "out."):
+        assert any(not torch.equal(start[k], m["road_state"][k]) for k in start if k.startswith(part)), f"the tracer's {part} did not learn"
+    assert m["road_train"]["graph"] == "lane" and LN.LaneNet.from_checkpoint(os.path.join(tmp, "tr", "model.pt"))[0].road is not None
+    assert "the tracer's loss gives the pyramid a gradient of norm" in open(os.path.join(tmp, "tr", "train.log"), encoding="utf-8").read()
+    with Built(T, [tb], tokens=True):
+        real_make, n = T.make_loss, [0]
+
+        def flaky(run, joint, args, hook):
+            f = real_make(run, joint, args, hook)
+
+            def g(net, b):
+                n[0] += 1
+                if n[0] == 3:
+                    raise RuntimeError("killed")
+                return f(net, b)
+            return g
+        T.make_loss = flaky
+        try:
+            try:
+                T.train(T.parse_args(one_cli(e271, "tr_rs", 3, arm)), runs=tmp, ckpt_every=2)
+                raise AssertionError("the run was not killed")
+            except RuntimeError as e:
+                assert "killed" in str(e), e
+            T.make_loss = real_make
+            T.train(T.parse_args(one_cli(e271, "tr_rs", 3, arm)), runs=tmp, ckpt_every=2)
+        finally:
+            T.make_loss = real_make
+    r = torch.load(os.path.join(tmp, "tr_rs", "model.pt"), weights_only=False)
+    for k in ("state", "b_state", "road_state"):
+        assert all(torch.equal(m[k][x], r[k][x]) for x in m[k]), f"the resumed run with the tracer is not the straight run ({k})"
+
+
 def e457(T, w, tmp):
     """E457 (the one run from the E271 grid head, every option off by default) on the toy: a toy E271 head and B' of its width (`T.B_ARGS`, patched as K is). `e457_start`: the CLI's refusals, the collate of the pixel targets (a known answer), B' at the start (the pyramid = the E271
     head's tensors, everything else and the head the seeded init, the links / map encoder / assigner frozen). `e457_loss`: at one seeded batch the loss = the sum of the parts' losses (the stages' own functions), the ramp step by step, the shield (the head's loss gives the pyramid
@@ -1545,6 +1610,7 @@ def e457(T, w, tmp):
         e457_start(T, w, tmp, e271, gh)
         e457_loss(T, w, tmp, e271)
         e457_run(T, w, tmp, e271)
+        tracer_run(T, w, tmp, e271)
     finally:
         T.B_ARGS = real
     print("E457 through jlive_train: the CLI's refusals; the pixel targets' collate; B' at the start = the E271 pyramid + the seeded rest, the head seeded; the loss = the sum of the parts' losses, the ramp, the shield (exactly 0 on the pyramid for N steps, the pixel loss and the node loss "

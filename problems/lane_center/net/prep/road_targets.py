@@ -223,12 +223,18 @@ class RoadData(torch.utils.data.Dataset):
         item = self.td[i]
         out = dict(x=item["x"], row=item["row"], i=i)
         if self.truth:
-            roads, succ, curves = truth_graph(item["token"], self.graph)
-            out["maps"] = torch.from_numpy(targets(roads, curves))
-            if self.paths:                                      # drawn from torch's generator: a loader's seed (and worker) gives the same paths again
-                rng = np.random.default_rng(int(torch.randint(2**62, (1,))))
-                out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, self.paths, rng, ego=self.ego).items()})
+            out.update(frame_targets(item["token"], self.graph, self.ego, self.paths))
         return out
+
+
+def frame_targets(token, graph="road", ego=0.0, paths=PATHS):
+    """one frame's targets: `maps` = `targets`, and with paths > 0 the arrays of `sample_paths` (as tensors)"""
+    roads, succ, curves = truth_graph(token, graph)
+    out = dict(maps=torch.from_numpy(targets(roads, curves)))
+    if paths:                                                  # drawn from torch's generator: a loader's seed (and worker) gives the same paths again
+        rng = np.random.default_rng(int(torch.randint(2**62, (1,))))
+        out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, paths, rng, ego=ego).items()})
+    return out
 
 
 def _selftest():

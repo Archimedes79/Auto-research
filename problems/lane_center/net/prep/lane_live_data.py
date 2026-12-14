@@ -71,9 +71,12 @@ class LiveData(torch.utils.data.Dataset):
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
+    tracer = None                                                           # (the class's default: an item of a set made without __init__, as a test does, has none)
+
     def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
-                 intersections="map"):
-        """rcells (D200): the road-level GT of the frame as a cell graph on the 4 m grid (`road_cells`); splits (D188): the GT's splits and merges at the map's joint
+                 intersections="map", tracer=None):
+        """tracer: None, or the lane tracer's targets per item (`road_targets.frame_targets` on the lane pieces) with this share of the paths from under the
+        car; rcells (D200): the road-level GT of the frame as a cell graph on the 4 m grid (`road_cells`); splits (D188): the GT's splits and merges at the map's joint
         ("joint") or at the parting point ("parting"): the tables, the centre lines and the pixel targets; intersections (D221): "map" or "outline" (stop /
         exit and intersection areas from the guessed outlines), for the same three"""
         injected = td is not None
@@ -85,6 +88,7 @@ class LiveData(torch.utils.data.Dataset):
         assert not lines or tables, "lines (the GT centre lines of the curve loss) come with the GT tables"
         assert not pixels or tables, "pixels (the pixel-stage targets of the lane GT) come with the GT tables"
         self.td, self.split, self.seed, self.tables, self.maps, self.lines, self.rcells, self.pixels = td, split, int(seed), tables, maps, lines, bool(rcells), bool(pixels)
+        self.tracer = tracer
         self.rows, self.tokens = td.rows, td.tokens
         check_rows(split, self.rows)                                        # the TEST guard: VAL = data/splits.json['val'] exactly
         if cache_dir or not injected:
@@ -116,6 +120,9 @@ class LiveData(torch.utils.data.Dataset):
                 out["g05"], out["t05"] = QR.centre_points(h, box=50.0)      # the whole window (48 m, the pixel targets' box, would end lines early)
         if self.rcells:                                                     # D200: the road-level GT of the frame as a cell graph on the 4 m grid
             out["rcell"] = RC.cells_of_token(o["token"])
+        if self.tracer is not None:                                         # the lane tracer in the one run (`jlive_tracer`): its pixel maps and paths
+            from lane_center.net.prep import road_targets as RT
+            out["tracer"] = RT.frame_targets(o["token"], "lane", self.tracer)
         return out
 
 
@@ -130,6 +137,8 @@ def collate(b):
         out["lines"] = [(o["g05"], o["t05"]) for o in b]
     if "rcell" in b[0]:                                                     # D200: the batched cell graphs (`road_cells.stack`)
         out["rcells"] = RC.stack([o["rcell"] for o in b])
+    if "tracer" in b[0]:                                                    # the lane tracer's targets, stacked
+        out["tracer"] = {k: torch.stack([o["tracer"][k] for o in b]) for k in b[0]["tracer"]}
     if "pix" in b[0]:                                                       # E457: the pixel targets, padded as `lane_gt_data.collate`
         from lane_center.net.prep import lane_gt_data as LD
         out["pixels"] = LD.collate_pixels([o["pix"] for o in b])
@@ -137,9 +146,9 @@ def collate(b):
 
 
 def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
-           intersections="map"):
+           intersections="map", tracer=None):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections)
+    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 
