@@ -97,5 +97,7 @@ replaces with the run's own. `make_inputs.py` writes an untrained one where none
 ## What was checked (2026-12-14, RTX 3060)
 - `make_inputs.py --check` on the PC of the results: graph ground truth (train and val), scene numbers, VAL rows and feature statistics
   equal the stored files.
-- `mini.sh`: see the line below.
-- Not run: the downloads, the environment on a second machine, the full training from scratch.
+- `mini.sh` on the same PC: every step ran (features, ground truth, token cache, 300 training steps, prediction, score); topo F1 0.27 on
+  the repeated mini_val frames, a number without meaning.
+- Not run: the downloads, the environment on a second machine, the full training from scratch. Section 3 is put together from the code and
+  its parts: `make_inputs.py` was only compared, not used for a full training.

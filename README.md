@@ -12,8 +12,11 @@ is problem-independent.
 | [`champions/`](champions/README.md) | the facts of each problem's best network and its comparison networks |
 
 Git holds code and text. Data and run outputs are where the machine file `~/.research/machine.json` says (on this PC
-`D:\Auto-research\data` and `D:\Auto-research\runs`). Not in git either: `temp/` (scratch) and `wsl/` (the disk image of the WSL
-distribution). The system before the restructure of 2026-11-27, with its experiments and records, is the git tag `v1`.
+`C:\Linux\auto-research-data\data` and `runs`, [`autoresearch/env/REBUILD.md`](autoresearch/env/REBUILD.md)). Not in git either: `temp/`
+(scratch). The system before the restructure of 2026-11-27, with its experiments and records, is the git tag `v1`.
+
+**Reproduce the lane result from nuScenes alone** (scripts only, no data or weights in git), with a quick check on nuScenes mini:
+[`problems/lane_center/reproduce/`](problems/lane_center/reproduce/README.md).
 
 ## Start here
 - The system, how it is used, its hard rules: [`autoresearch/README.md`](autoresearch/README.md); every command, file and extension
