@@ -42,7 +42,9 @@ The tracer is the road head (D199, `net/model/road.py`) trained on the lane piec
 | car seed, closing of circles, narrower second pass, junction placement | `net/model/road_readout.py` (`LANE_DECODE`; only `part` is tuned) |
 | training | `training/train/road_train.py --graph lane --ego 0.15`; config `road.graph`, `road.ego` |
 | measures, with the car's part | `evaluation/road_eval.py` (`car_part`) |
-| tests | `net/tests/test_road.py` |
+| under the problem's own scorer | `evaluation/road_score.py` (written 2026-12-14; it gives the numbers of "Under the problem's own score" below again, to four digits) |
+| in the champion's one run (E486) | `training/train/jlive_tracer.py`, `stage2.tracer_weight` (off by default) |
+| tests | `net/tests/test_road.py`, `net/tests/test_jlive_tracer.py` |
 
 `road_eval` also had a bug, fixed here: `turn_pairs` counted pairs of places with no way between them. Older `turns_found` values of the road
 head are probably too low; they were not measured again.
@@ -203,8 +205,8 @@ stays 0.) On TRAIN, the junction F1 by `stub` 0 / 4 / 8 / 12 / 16 / 20 / 25 m: 0
 The same on both seeds: junction F1 +0.012 / +0.013 (precision up, recall down), topo F1 level (+0.001), heading and duplicates a little better,
 lanes found 0.005 lower. The car's part is unchanged (ways found 0.888 / 0.892, turns 0.707 / 0.667 of 717, s0 / s1). Time unchanged (lanes 27 ms, both 85.6 ms
 on seed 0; 26.7 and 81.3 ms on seed 1, medians). **The junction F1 stays 0.09 to 0.12 behind the champion's**, so the guard of 0.01 against the champion is still broken
-for the tracer on VAL; on TRAIN the same decode reaches 0.57, so most of what is left is the head not generalising its fork and entry
-maps, not the decode. Merging the junctions that lie within 3 m of one another would add at most 0.03 on TRAIN (measured by counting them
+for the tracer on VAL. (The 0.57 on TRAIN is scored against the lane pieces, the VAL numbers against the score GT: the two do not
+say how much of the gap is the head not generalising; this file said so before 2026-12-14.) Merging the junctions that lie within 3 m of one another would add at most 0.03 on TRAIN (measured by counting them
 once; the rewiring of the graph is not written) and was left.
 
 ## What the rebuild could and could not check
