@@ -19,7 +19,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "champ": {"from": "E477.forkall", "note": "the control: the champion of D231 as stored"},
-  "tracer": {"set": {"stage1": {"fork_loss": "all"}, "stage2": {"fork_loss": "all", "deliver_layers": "skipgap", "tracer_weight": 1.0, "tracer_start": 6000, "tracer_ramp": 2000, "tracer_ego": 0.15}, "gpu_mb": {"stage2": 11200, "predict": 2000}},
+  "tracer": {"set": {"stage1": {"fork_loss": "all"}, "stage2": {"fork_loss": "all", "deliver_layers": "skipgap", "tracer_weight": 1.0, "tracer_start": 6000, "tracer_ramp": 2000, "tracer_ego": 0.15}, "gpu_mb": {"stage2": 10000, "predict": 2000}},
              "note": "the champion's recipe plus one thing: the road head on the lane pieces, levels 1 and 2 m (as lane_tracer_s0), on the pyramid of the training step; its pixel loss from step 1, the tracker's loss from step 6000; weight 1.0, no tuning"}
  },
  "rule": {"max_seed_spread": 0.01},
@@ -59,7 +59,11 @@ tests `net/tests/test_jlive_tracer.py` and `tracer_run` in `net/tests/test_jlive
 against the control's code (`b5c0c6881b`), bit for bit (the check of D227, `temp/e486_parity/step.py`), and ~20 steps timed on a free GPU (D189),
 with the peak memory against `gpu_mb`.
 CPU step, done 2026-12-14: loss 2.7199552059173584 on both, 39 logged numbers and 175 gradients bit for bit the same (`PARITY`).
-Budget: about 2 x 5 h GPU (the champion's seed is 3.8 h; the tracer's share is measured before the start).
+GPU probe, done 2026-12-15 (120 steps, the champion's recipe with the tracer, the tracker's loss from step 20, scratch run): 0.80 s/step over steps
+11 to 50, 0.94 to 0.97 s/step at the full roll-out (the champion: 0.78); peak allocated 6.96 GB, reserved 8.76 GB, about 8.5 GB of the card by
+`nvidia-smi` (the champion: 6.92 / 9.46 GB); the tracer's loss reaches the pyramid (gradient norm 2.05 at step 4). So `gpu_mb` 10000 as the
+champion's (an idle card has 11.1 GB free: a larger claim waits forever).
+Budget: about 2 x 5.3 h GPU, one seed after the other.
 
 ## Conclusion
 (open)
