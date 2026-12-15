@@ -66,4 +66,37 @@ champion's (an idle card has 11.1 GB free: a larger claim waits forever).
 Budget: about 2 x 5.3 h GPU, one seed after the other.
 
 ## Conclusion
-(open)
+2026-12-15, judged with `research judge lane_center E486 --write` (the records commit `311e91d6`): **TIE, which the card's reading calls KEPT.**
+Both seeds ran 20,000 steps without a kill, a rollback or a failure (about 3.8 h a seed, 7.5 h for both).
+
+| VAL, 22 scenes, the lane head's graph | champion | with the tracer | |
+|---|---|---|---|
+| topo F1, both seeds pooled | 0.7824 | 0.7882 | +0.0058, interval +0.0014 .. +0.0096; seed 0 +0.0053, seed 1 +0.0063 |
+| junction F1 (guard) | 0.5194 | 0.5413 | no guard broken; F1@1.0, lanes found, duplicates, vertical error all as good or better |
+
+The prediction 0.0 was hit. The lane head keeps its score when the tracer's head learns in the one run; the +0.006 lies inside the band 0.01,
+so it is no gain. Cost on the pyramid: its gradient norm is about twice the champion's (`gn_pyr` 5.6 / 3.6 against 2.5 / 2.4 over steps 12000 to
+20000, seed 0 / 1) and the joint clip at 3.0 bites more (`clip_pyr` 0.79 / 0.87 against 0.97 / 0.98); the lane losses at the end are the same
+or lower (`curve` 0.215 / 0.208 against 0.230 / 0.236).
+
+**Side reading, the tracer's graph** (`road_eval` on each run's `model.pt`, all 873 VAL frames, the problem's scorer, `road_score`; the
+champion's lane graph of the same seed, and the frozen-head probe `lane_tracer_s<seed>` with stub 12):
+
+| | topo F1 s0 / s1 | junction F1 s0 / s1 |
+|---|---|---|
+| champion's lane graph | 0.7841 / 0.7807 | 0.5149 / 0.5240 |
+| probe on the frozen champion | 0.8243 / 0.8215 | 0.4211 / 0.4076 |
+| **head learned in the one run** | **0.8383 / 0.8321** | **0.4350 / 0.4250** |
+| against the champion | +0.054 [+0.042, +0.066] / +0.051 [+0.034, +0.067] | -0.080 [-0.135, -0.025] / -0.099 [-0.138, -0.062] |
+| against the probe | +0.014 / +0.011 | +0.014 / +0.017 |
+
+By the readings laid down before the start: the joint head reads a little better than the probe on both seeds, but under the bar of 0.02 on
+both measures, so "better than the probe" is **not shown**; and the junction F1 stays 0.08 / 0.10 behind the champion's (guard 0.01), so the
+tracer's graph is no replacement for the lane head's. The clean test (the probe head trained again on the frozen tracer-arm networks) was not
+run: the probe took about 4.6 h on a shared GPU, and nothing waits on it yet.
+
+What this says, and what not: if the pyramid had been missing the forks and entries of the lane pieces, asking for them should have closed
+more than 0.014 / 0.017 of a gap of 0.09 / 0.12, so most of the junction gap is not the pyramid's information (one recipe, two seeds; the
+clean test would confirm it). The tracer's surplus of junctions (11.6 a frame against 7.6 true, TRAIN, `PLAN_lane_tracer.md`) sits in the
+hand-written read-out, which this run did not touch. Nothing is adopted: `stage2.tracer_weight` stays off in `base.json`; taking it into the
+champion, delivering the tracer's graph, or working on the junctions of the read-out is the owner's call.

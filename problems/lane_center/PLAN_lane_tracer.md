@@ -209,6 +209,17 @@ for the tracer on VAL. (The 0.57 on TRAIN is scored against the lane pieces, the
 say how much of the gap is the head not generalising; this file said so before 2026-12-14.) Merging the junctions that lie within 3 m of one another would add at most 0.03 on TRAIN (measured by counting them
 once; the rewiring of the graph is not written) and was left.
 
+### In the one training run (E486, 2026-12-15)
+
+The road head on the lane pieces (levels 1 and 2 m) trains in the champion's one run (`stage2.tracer_weight` 1.0, its loss reaching the pyramid;
+pixel loss from step 1, tracker loss from step 6000 over 2000 steps; off by default). Card and numbers: `experiments/E486_tracer_one_run/`.
+- **The lanes keep their score:** topo F1 +0.0058 [+0.0014, +0.0096], junction F1 0.519 to 0.541, no guard broken: TIE, read as kept.
+- **The tracer's graph** (all 873 VAL frames, the problem's scorer), seeds 0 / 1: topo F1 0.8383 / 0.8321 (the champion 0.7841 / 0.7807, the
+  frozen-head probe 0.8243 / 0.8215), junction F1 0.4350 / 0.4250 (the champion 0.5149 / 0.5240, the probe 0.4211 / 0.4076). Against the probe
+  +0.014 / +0.011 topo and +0.014 / +0.017 junction F1: under the bar of 0.02, not shown. The junction F1 is still 0.08 / 0.10 behind the
+  champion. So most of the junction gap is not the pyramid's missing fork information; it sits in the read-out (surplus junctions) or the head.
+- Open: the clean test (the probe head trained again on the frozen tracer-arm networks, about 4.6 h a seed), and the junctions of the read-out.
+
 ## What the rebuild could and could not check
 
 - The lane graph and the whole-graph measures agree with the first build: on all 873 VAL frames the champion's numbers are the same in every
