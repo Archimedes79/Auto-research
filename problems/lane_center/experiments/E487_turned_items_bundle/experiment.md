@@ -1,0 +1,93 @@
+# E487 the parts of E479, E481 and E486 in one compiled run, its training items partly turned
+
+The card is the json block below: `research check lane_center E487` checks it, `research start` freezes it in the snapshot. What the runs do,
+how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
+
+**Start authority:** the owner, 2026-12-17 (typed in the chat): "Bitte mache mit dem Research über Nacht mit Fable power weiter. Gib mir ein deutlich
+besseres Modell bei weniger Rechenzeit."
+
+```json card
+{
+ "id": "E487",
+ "title": "the parts of E479, E481 and E486 in one compiled run, its training items partly turned",
+ "question": "on VAL: is the bundle of everything that has helped apart (E479 width and context, E481 the close-token step in the training forward, E486 the tracer's loss) plus turned training items, trained in one compiled run, clearly better than the champion E477.forkall: topo F1 at least 0.020 above it and no guard broken? And is it better than its strongest part alone, base v2 (E479.a)?",
+ "hypothesis": "the parts add up at least partly: apart they gained +0.0193 (E479), +0.0143 (E481) and +0.0058 (E486), in full together about +0.039 (topo F1 about 0.822). The turned items are a motivated addition that THIS CARD DOES NOT TEST APART: a gain says nothing about them and a miss does not refute them. Their motive: the stored networks know the TRAIN scenes better than the road (topo F1 of seed 0 on 420 TRAIN frames 0.862 for the champion and 0.884 for E479.a, on VAL 0.784 and 0.802; junction F1 0.710 and 0.749 on TRAIN, 0.515 and 0.549 on VAL; part of that gap belongs to the frozen backbone, which was trained on the TRAIN scenes), and the features are nearly symmetric under eight exact turns of the grid",
+ "prediction": 0.03,
+ "kind": "compare",
+ "control": "champ",
+ "seeds": [0],
+ "steps": ["stage2", "predict", "evaluate"],
+ "arms": {
+  "champ": {"from": "E477.forkall", "note": "the control: the champion of D231 as stored"},
+  "v2": {"from": "E479.a", "note": "base v2 as stored: the strongest part alone, for reading beside"},
+  "all": {"set": {"stage1": {"fork_loss": "all"}, "stage2": {"fork_loss": "all", "node_d": 128, "head_d": 128, "head_ffn": 256, "ctx_append": "4,8", "token_nms": "dir14", "deliver_nms": null, "deliver_layers": "skipgap", "tracer_weight": 1.0, "tracer_start": 6000, "tracer_ramp": 2000, "tracer_ego": 0.15, "backward": 0.5, "quarter": 0.25, "compile": 1}, "gpu_mb": {"stage2": 8000, "predict": 2000}},
+             "note": "everything in one run, compiled; of the items 37.5 % as they are, 37.5 % back to front with the traffic reversed, 25 % turned by one, two or three quarter turns (half of those also back to front)"}
+ },
+ "rule": {"max_seed_spread": 0.01},
+ "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.8}, {"metric": "curve", "after_step": 12000, "above": 1.2}, {"metric": "gate_node_prec_2m", "after_step": 8000, "below": 0.5}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.3}, {"metric": "gt_cov", "after_step": 8000, "below": 0.8}, {"metric": "n_valid", "after_step": 12000, "below": 120}],
+ "note": "A BUNDLE by choice (the owner wants a better model by morning): no part of the gain is attributed. READING, written before the numbers: CLEARLY BETTER = KEEP with a pooled gain of at least 0.020 and no guard broken, over two seeds; BETTER THAN BASE V2 = pooled topo F1 above 0.8017 by more than 0.010; a result between 0.8017 and 0.8117 is 'no better than its strongest part'. Seed 0 runs first; seed 1 is added to the card when seed 0 reads above 0.8017 with no guard broken. Otherwise the same bundle without the turned items is the next card. The tracer's own graph is read beside (road_eval, road_score), not part of the verdict. The kill levels on TRAIN batches (nll_s, curve, gt_cov, n_valid) are looser than E481's because turned items are harder; the gates read unturned VAL frames and keep E481's. VAL was read often: a gain is a result on frames read before. TEST is not touched"
+}
+```
+
+## Why turned items
+- **The gap** (diagnostic of 2026-12-17, `temp/iii_train_gap.py`, the VAL scorer on `graph_gt_train.pkl`, 420 TRAIN frames of 212 scenes against the records on VAL): see the hypothesis.
+- **Which turns are allowed** (`temp/iii_sym_diag.py`, E479.a seed 0, 219 VAL frames; the features turned, the predicted graph turned back):
+
+| turn | topo F1 | F1@1.0 | heading error |
+|---|---|---|---|
+| none | 0.801 | 0.886 | 7.7 deg |
+| left - right mirror | **0.034** | 0.805 | **165.8 deg** |
+| left - right mirror, traffic reversed | 0.669 | 0.805 | 14.2 deg |
+| back to front, traffic reversed (`backward`) | 0.697 | 0.821 | 11.1 deg |
+| back to front, traffic kept | 0.011 | 0.821 | 168.9 deg |
+| half turn | 0.673 | 0.802 | 14.7 deg |
+| quarter turn | 0.664 | 0.797 | 13.6 deg |
+
+  A mirror alone makes right-hand traffic left-hand traffic; the network reads the direction of travel from the side of the road, so a plain mirror
+  would teach wrong directions. With the traffic reversed too, the handedness stays. Quarter turns and `backward` together give the eight exact
+  turns of the square that keep it; nothing is resampled.
+- **Risks.** `backward` reverses the labels but not what is painted or parked on the road: arrows, stop lines and the headings of vehicles then contradict the
+  direction. The table suggests the effect is small (0.697 against 0.664 - 0.673 for pure rotations, which contradict nothing). Quarter turns weaken the prior that the
+  car's own road runs along y: their share is 0.25 for that reason (chosen without a measurement).
+
+## Validity
+- `net/tests/test_backward.py`: on a made-up graph and on real TRAIN frames the turned table, pixel maps and tracer targets are those that the GT
+  tool makes of the graph turned by hand (24 frames x 4 turns: all nodes, 0.9999 of the links; centre points with their tangents). The car's own lane is found in a turned frame too
+  (`road_targets.car_ahead`), so the tracer's paths that begin under the car keep their share.
+- The shares at 0 and `compile` off: one CPU step of the champion's recipe bit for bit as on the control's code (D227).
+- The evaluator hash 28e6878b464e is unchanged; nothing in the delivery differs from E479.a but the close-token step, which moves into the forward (E481).
+
+## Design delta
+R10, R16 and R3 as E479's card (width 128, the 4 m and 8 m maps at the tokens); R16 as E486's card (the tracer's loss trains the shared pyramid); the close-token
+step in the forward as E481's. New: the training data are turned; no rule of DESIGN.md speaks of it.
+
+## Readings beside the verdict (diagnostics, no record)
+The tracer's graph of each run (`road_eval`, `road_score`) beside E486's (topo F1 0.8383 / 0.8321, junction F1 0.435 / 0.425); the gap TRAIN - VAL again with
+`temp/iii_train_gap.py`; junction precision and recall; per city.
+
+## Critic
+2026-12-18, cards and code mode: REVISE (text only, the arm can stay). Taken over: the question asks for the bundle and names the turned items as untested apart; the additive
+expectation; VAL numbers from the records; the risk of `backward`; the cost; the time a frame. Code findings fixed before the start: a resume was refused when an option
+was off, quarter-turned items lost the tracer's paths under the car, the test compared the centre points of real frames by number only.
+
+## Time a frame (the owner's second half: "bei weniger Rechenzeit")
+The bundle's network is E479.a's in the lane path: 2.950 M parameters against 2.323 M; 22.68 ms (E479.a seed 1) against 22.07 ms (E477.forkall seed 1), not measured side by
+side. This card makes a frame NOT faster by itself. What can: with the close-token step in the forward about half of the 512 token slots are empty, and the head
+need not compute them (the same graphs; a delivery change, measured apart, quiet and side by side).
+
+## Cost
+One run 20,000 steps, batch 8. The step timed twice on 2026-12-18 (D189), 300 steps each from random weights with the tracer's loss on from step 20
+(`temp/iii_smoke.py`), BOTH beside another chat's `research tests --all` on every core, so neither is a quiet timing:
+
+| the bundle's step | s a step (steps 10 - 50, 50 - 100, 100 - 200) | peak GPU allocated / reserved |
+|---|---|---|
+| eager | 0.79, 0.88, 1.14 | 8.97 / 9.48 GB |
+| compiled (`compile` 1) | 0.74, 0.81, 0.99 | 6.66 / 6.92 GB |
+
+On a quiet box the eager parts ran at 0.60 - 0.67 s a step (E481, E486) and the compiled champion step at 0.48 s against 0.67 s eager (2026-12-05). Guess for this run:
+0.50 - 0.65 s a step, **2.8 - 3.6 h a run, about 6.5 h for two seeds**. The waste the compiled step removes is the eager step's small kernels and its 2.3 GB more
+of memory; no other waste was looked for (the half hour of D189 went into this). `gpu_mb` 8000: the compiled peak plus a margin.
+The CPU parity step (D227, `temp/e486_parity/step.py`: 8 TRAIN frames, the champion's weights, every new option off) gives the control's loss, logged numbers and all 175
+gradients bit for bit. Unit tests: `test_backward`, `test_lane_net`, `test_jtoken`, `test_lane_train`, `test_jlive_tracer`, `losses`, `road_targets` pass; `test_jlive_train`
+(10 GB) waits for a free box. `road_readout`'s selftest fails in two of three tries on this branch AND on the branch it was cut from (a head with unseeded random
+weights, traced alone and in a batch of two): a flaky test of before, not touched here.
