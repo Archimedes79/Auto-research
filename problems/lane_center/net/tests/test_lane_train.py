@@ -60,7 +60,7 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5,        # E457: one run from the E271 grid head
                        centre_width=0.75),                                                          # E478: needs the pixel loss
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8",
-                       tracer_weight=0.5, tracer_start=7, tracer_ramp=3, tracer_ego=0.3)]}      # the lane tracer in the one run      # E469: widths and context
+                       tracer_weight=0.5, tracer_start=7, tracer_ramp=3, tracer_ego=0.3, compile=1, backward=0.5, quarter=0.5)]}      # the lane tracer in the one run      # E469: widths and context
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table", "gt_intersections")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188), gt_table (D198) and gt_intersections (D221)

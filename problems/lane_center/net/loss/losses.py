@@ -149,6 +149,19 @@ def _selftest():
     g_ch = o.grad.abs().sum((0, 2, 3))
     print("gradient per channel", [f"{v:.2e}" for v in g_ch.tolist()])
     assert (g_ch > 0).all()
+    # the compiled coverage and vertex terms (the stage-2 trainer's --compile 1) give the numbers and the gradient of the eager ones
+    d_, off_, head_, _ = TG.cell_targets(batch["g05"], batch["t05"])
+    sp0 = SL.sparsify(o.detach()).detach()
+
+    def terms(f):
+        s = sp0.clone().requires_grad_(True)
+        out = f(s, d_, off_, batch["g05"], batch["t05"], batch["m05"], head_t=head_, pos="lateral")
+        sum(out.values()).backward()
+        return torch.stack([out[k] for k in sorted(out)]).detach(), s.grad
+
+    (va, ga), (vb, gb) = terms(sparse_terms), terms(torch.compile(sparse_terms, dynamic=True))
+    assert torch.allclose(va, vb, rtol=1e-5, atol=1e-6) and torch.allclose(ga, gb, rtol=1e-4, atol=1e-6), (va - vb, (ga - gb).abs().max())
+    print("compiled sparse terms: largest value difference", float((va - vb).abs().max()), "gradient", float((ga - gb).abs().max()))
     print("losses selftest ok")
 
 

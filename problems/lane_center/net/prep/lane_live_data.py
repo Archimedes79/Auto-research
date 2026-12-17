@@ -16,7 +16,9 @@ the caller (the preprocessing does not import the model). A frame with more targ
 (`map_store.map_item`); `collate` adds maps (the head's map tensors), map_ids and amap (the labels' data).
 `LiveData(pixels=True)` (E457, the one-run trainer's --pixel-weight): each item also carries the pixel-stage targets of its lane GT (`lane_gt_data.pixel_item`: the targets `QData` makes for stage 0, dilate 2 m); `collate` adds `pixels`, the dict of
 `lane_gt_data.collate_pixels` (lines_mask, lines_dist, g05, t05, m05, events1, road2: what `loss_qgraph.pixel_loss` reads).
-Tests: net/tests/test_lane_net.py"""
+`LiveData(back=p)` (E487, the one-run trainer's --backward): an item comes turned back to front, every lane driven the other way, with probability p (`backward`: the features
+and every target); `quarter=q`: with probability q it comes turned by one, two or three quarter turns (`quartered`), before that; a share of 0 draws no random number.
+Tests: net/tests/test_lane_net.py, net/tests/test_backward.py"""
 import json
 import os
 import time
@@ -66,16 +68,81 @@ def check_run_sha(cache_dir, run):
     return got
 
 
+SWAPPED = dict(stop="exit", exit="stop", split="merge", merge="split", start="end", end="start", win_in="win_out", win_out="win_in")      # what an event is when the traffic runs the other way
+FLAG_ORDER = [QT.FLAGS.index(SWAPPED[f]) for f in QT.FLAGS]
+
+
+def quarter(v, k):
+    """points or directions (..., 2) turned left by k quarter turns: (x, y) -> (-y, x) each (numpy or torch)"""
+    for _ in range(k % 4):
+        v = (torch if torch.is_tensor(v) else np).stack([-v[..., 1], v[..., 0]], -1)
+    return v
+
+
+def quarter_map(m, k):
+    """a map (C, rows = x, columns = y) of a frame turned left by k quarter turns: the cell (i, j) goes to (n - 1 - j, i)"""
+    return torch.rot90(m, -k % 4, (2, 1)) if k % 4 else m
+
+
+def quartered(o, k):
+    """an item of `LiveData` turned left by k quarter turns: the features, the GT table, the pixel targets and the centre points; exact on the grids. The traffic keeps
+    its side and every event stays what it is. The tracer's targets are made from the turned graph (`road_targets.frame_targets(quarters=k)`)"""
+    assert not {"mp", "rcell"} & set(o), "turning knows no map item and no road cells"
+    out = dict(o, x=quarter_map(o["x"], k))
+    if "table" in o:
+        t, cell = o["table"], np.array(o["table"]["cell"])
+        for _ in range(k % 4):
+            cell = np.stack([QT.N - 1 - cell[:, 1], cell[:, 0]], 1)
+        out["table"] = dict(t, pos=quarter(t["pos"], k), dirv=quarter(t["dirv"], k), cell=cell)
+    if "pix" in o:
+        out["pix"] = {n: quarter(v, k) if n in ("g05", "t05") else quarter_map(v, k) for n, v in o["pix"].items()}
+    if "g05" in o:
+        out["g05"], out["t05"] = quarter(o["g05"], k), quarter(o["t05"], k)
+    return out
+
+
+def backward_table(t, n=QT.N):
+    """the GT table of a frame turned back to front: y -> -y and every lane driven the other way. Right-hand traffic stays right-hand traffic (each of the two steps
+    alone would make it left-hand) and the car's own lane still runs forward. Positions, headings and cells turn; a link changes its ends and its two handle
+    scales; split and merge, stop and exit, start and end change places; a piece starts where it ended. The cell is the turned cell, not the cell of the turned
+    position: a node exactly on a cell border keeps its own cell, so no two nodes meet in one"""
+    cell = np.array(t["cell"])
+    cell[:, 1] = n - 1 - cell[:, 1]
+    src, dst = np.asarray(t["src"]), np.asarray(t["dst"])
+    goes_on = np.zeros(len(t["pos"]), bool)                                 # a node with a link to a node of its own piece is not the piece's last
+    goes_on[src[t["piece"][src] == t["piece"][dst]]] = True
+    return dict(t, pos=t["pos"] * np.array([1.0, -1.0]), dirv=t["dirv"] * np.array([-1.0, 1.0]), cell=cell, flags=np.asarray(t["flags"])[:, FLAG_ORDER], sstart=~goes_on,
+                src=dst.copy(), dst=src.copy(), scale=np.asarray(t["scale"])[:, ::-1].copy())
+
+
+def backward(o):
+    """an item of `LiveData` turned back to front (`backward_table`): the features x (columns = y), the GT table, the pixel targets and the centre points; exact on
+    the grids, nothing is resampled. The tracer's targets are made from the turned graph instead (`road_targets.frame_targets(backward=True)`); a map or a
+    road cell graph is refused"""
+    from lane_center.net.prep import qraster as QR
+    assert not {"mp", "rcell"} & set(o), "turning knows no map item and no road cells"
+    out = dict(o, x=torch.flip(o["x"], (2,)))
+    if "table" in o:
+        out["table"] = backward_table(o["table"])
+    if "pix" in o:
+        pos, tan = torch.tensor([1.0, -1.0]), torch.tensor([-1.0, 1.0])
+        out["pix"] = {k: v * pos.to(v.dtype) if k == "g05" else v * tan.to(v.dtype) if k == "t05" else torch.flip(v, (2,)) for k, v in o["pix"].items()}
+        out["pix"]["events1"] = out["pix"]["events1"][[QR.EVENTS.index(SWAPPED[e]) for e in QR.EVENTS]]
+    if "g05" in o:
+        out["g05"], out["t05"] = o["g05"] * np.array([1.0, -1.0], o["g05"].dtype), o["t05"] * np.array([-1.0, 1.0], o["t05"].dtype)
+    return out
+
+
 class LiveData(torch.utils.data.Dataset):
     """the frames of `lane_tok_data.TokData(split, res=2.0, feats=True, tables)` in the order of the E365 cache of B' seed `seed` (asserted against its frames.json); the item is x, token, row and, with
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
     selftest only"""
 
-    tracer = None                                                           # (the class's default: an item of a set made without __init__, as a test does, has none)
+    tracer, back, quarter = None, 0.0, 0.0                                  # (the class's defaults: an item of a set made without __init__, as a test does, has none)
 
     def __init__(self, split="train", seed=0, ident="e292_a", td=None, cache_dir=None, tables=True, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
-                 intersections="map", tracer=None):
-        """tracer: None, or the lane tracer's targets per item (`road_targets.frame_targets` on the lane pieces) with this share of the paths from under the
+                 intersections="map", tracer=None, back=0.0, quarter=0.0):
+        """back, quarter: the shares of the items that come turned back to front (`backward`) and by quarter turns (`quartered`), drawn from torch's generator; tracer: None, or the lane tracer's targets per item (`road_targets.frame_targets` on the lane pieces) with this share of the paths from under the
         car; rcells (D200): the road-level GT of the frame as a cell graph on the 4 m grid (`road_cells`); splits (D188): the GT's splits and merges at the map's joint
         ("joint") or at the parting point ("parting"): the tables, the centre lines and the pixel targets; intersections (D221): "map" or "outline" (stop /
         exit and intersection areas from the guessed outlines), for the same three"""
@@ -88,7 +155,9 @@ class LiveData(torch.utils.data.Dataset):
         assert not lines or tables, "lines (the GT centre lines of the curve loss) come with the GT tables"
         assert not pixels or tables, "pixels (the pixel-stage targets of the lane GT) come with the GT tables"
         self.td, self.split, self.seed, self.tables, self.maps, self.lines, self.rcells, self.pixels = td, split, int(seed), tables, maps, lines, bool(rcells), bool(pixels)
-        self.tracer = tracer
+        self.tracer, self.back, self.quarter = tracer, float(back), float(quarter)
+        assert 0.0 <= min(self.back, self.quarter) and max(self.back, self.quarter) <= 1.0 and not ((self.back or self.quarter) and (maps or rcells)), \
+            f"back {back}, quarter {quarter}: shares, and not with maps or road cells"
         self.rows, self.tokens = td.rows, td.tokens
         check_rows(split, self.rows)                                        # the TEST guard: VAL = data/splits.json['val'] exactly
         if cache_dir or not injected:
@@ -99,6 +168,8 @@ class LiveData(torch.utils.data.Dataset):
 
     def __getitem__(self, i):
         o = self.td[i]
+        turn = self.back > 0 and float(torch.rand(())) < self.back          # E487 (0: no number is drawn)
+        k = int(torch.randint(1, 4, ())) if self.quarter > 0 and float(torch.rand(())) < self.quarter else 0
         out = dict(x=o["x"], token=o["token"], row=o["row"])
         if self.tables:
             out["table"] = {k: v for k, v in o.items() if k not in out}
@@ -122,8 +193,9 @@ class LiveData(torch.utils.data.Dataset):
             out["rcell"] = RC.cells_of_token(o["token"])
         if self.tracer is not None:                                         # the lane tracer in the one run (`jlive_tracer`): its pixel maps and paths
             from lane_center.net.prep import road_targets as RT
-            out["tracer"] = RT.frame_targets(o["token"], "lane", self.tracer)
-        return out
+            out["tracer"] = RT.frame_targets(o["token"], "lane", self.tracer, **({"backward": turn, "quarters": k} if turn or k else {}))
+        out = quartered(out, k) if k else out
+        return backward(out) if turn else out
 
 
 def collate(b):
@@ -146,9 +218,9 @@ def collate(b):
 
 
 def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
-           intersections="map", tracer=None):
+           intersections="map", tracer=None, back=0.0, quarter=0.0):
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer)
+    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer, back=back, quarter=quarter)
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 

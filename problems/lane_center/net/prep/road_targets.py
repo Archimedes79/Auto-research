@@ -101,12 +101,12 @@ def signature(graph="road"):
     return GtGenerator.road_signature() if graph == "road" else GtGenerator.lane_signature()
 
 
-def car_start(roads, near=2.0):
-    """the way under the car (the origin, driving +y): (way, arclength of its point nearest to the car) of the way that passes closest within `near` m and drives
+def car_start(roads, near=2.0, ahead=(0.0, 1.0)):
+    """the way under the car (the origin, driving `ahead`, +y unless the frame is turned): (way, arclength of its point nearest to the car) of the way that passes closest within `near` m and drives
     within 45 deg of forward there; None where there is none"""
     best = None
     for k, r in enumerate(roads):
-        d = np.where(heading(r)[:, 1] > np.cos(np.radians(45)), np.linalg.norm(r, axis=1), np.inf)
+        d = np.where(heading(r) @ np.asarray(ahead, float) > np.cos(np.radians(45)), np.linalg.norm(r, axis=1), np.inf)
         j = int(np.argmin(d))
         if d[j] < near and (best is None or d[j] < best[0]):
             best = (d[j], k, float(arclength(r)[j]))
@@ -141,11 +141,11 @@ def turn_classes(a, options, roads, curves):
     return out
 
 
-def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0):
+def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0, ahead=(0.0, 1.0)):
     """`count` paths through the road graph, from a random place (more often at a road's start and just before a fork): pts (count, POINTS, 2) every 1 m,
     n (count,) the points of each, s0 (count,) where the trace begins on it, end (count,) the way truly ends there, dpos / davail / dpick (count, DECISIONS):
     the forks along it (arclength, which of left / straight / right exist, the one taken), ok (count,) a usable path. A road comes once per path. `ego`: the
-    share of the paths that begin under the car instead (`car_start`; 0: none, and no further number is drawn)"""
+    share of the paths that begin under the car instead (`car_start` with `ahead`; 0: none, and no further number is drawn)"""
     out = dict(pts=np.zeros((count, POINTS, 2), np.float32), n=np.full(count, 2, np.int64), s0=np.zeros(count, np.float32), end=np.zeros(count, bool),
                dpos=np.full((count, DECISIONS), 1e6, np.float32), davail=np.zeros((count, DECISIONS, 3), np.float32),
                dpick=np.ones((count, DECISIONS), np.int64), ok=np.zeros(count, bool))
@@ -155,7 +155,7 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0):
     forky = np.array([len(succ[a]) > 1 for a in range(len(roads))])
     p = lens + 20.0 * forky + 1e-3
     p = p / p.sum()
-    car = car_start(roads) if ego > 0 else None
+    car = car_start(roads, ahead=ahead) if ego > 0 else None
     for i in range(count):
         a = int(rng.choice(len(roads), p=p))
         u = rng.random()
@@ -227,13 +227,42 @@ class RoadData(torch.utils.data.Dataset):
         return out
 
 
-def frame_targets(token, graph="road", ego=0.0, paths=PATHS):
-    """one frame's targets: `maps` = `targets`, and with paths > 0 the arrays of `sample_paths` (as tensors)"""
+def quarter_graph(roads, succ, curves, k):
+    """a graph of `road_graph` turned left by k quarter turns"""
+    turn = np.linalg.matrix_power(np.array([[0.0, 1.0], [-1.0, 0.0]]), k % 4)      # rows (x, y) -> (-y, x)
+    return [r @ turn for r in roads], succ, {q: c @ turn for q, c in curves.items()}
+
+
+def car_ahead(quarters=0, backward=False):
+    """the car's own direction of travel, +y, in a frame turned as `frame_targets` turns it: a left turn by `quarters`, then y -> -y with the travel reversed"""
+    x, y = ((0.0, 1.0), (-1.0, 0.0), (0.0, -1.0), (1.0, 0.0))[quarters % 4]
+    return (-x, y) if backward else (x, y)
+
+
+def backward_graph(roads, succ, curves):
+    """a graph of `road_graph` turned back to front (y -> -y) with every way driven the other way: what came in goes out, a fork becomes a merge; right-hand traffic
+    stays right-hand traffic (`lane_live_data.backward_table`)"""
+    turn = np.array([1.0, -1.0])
+    new = [r[::-1] * turn for r in roads]
+    back, ways = {a: [] for a in succ}, {}
+    for (a, b), c in curves.items():
+        back[b].append(a)
+        ways[(b, a)] = new[a][:1] if len(c) == 1 else c[::-1] * turn       # a way of one point is the next piece's start (`lane_graph`)
+    return new, back, ways
+
+
+def frame_targets(token, graph="road", ego=0.0, paths=PATHS, backward=False, quarters=0):
+    """one frame's targets: `maps` = `targets`, and with paths > 0 the arrays of `sample_paths` (as tensors); quarters: of the frame
+    turned left by so many quarter turns (`quarter_graph`), then, with backward, back to front (`backward_graph`)"""
     roads, succ, curves = truth_graph(token, graph)
+    if quarters:
+        roads, succ, curves = quarter_graph(roads, succ, curves, quarters)
+    if backward:
+        roads, succ, curves = backward_graph(roads, succ, curves)
     out = dict(maps=torch.from_numpy(targets(roads, curves)))
     if paths:                                                  # drawn from torch's generator: a loader's seed (and worker) gives the same paths again
         rng = np.random.default_rng(int(torch.randint(2**62, (1,))))
-        out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, paths, rng, ego=ego).items()})
+        out.update({k: torch.from_numpy(v) for k, v in sample_paths(roads, succ, curves, paths, rng, ego=ego, ahead=car_ahead(quarters, backward)).items()})
     return out
 
 
@@ -265,6 +294,11 @@ def _selftest():
     lr, ls, lc = road_graph(g)
     way, s = car_start(lr)
     assert way == 0 and abs(s - 20.0) < 1e-6 and car_start([lr[2]]) is None, (way, s)
+    for k, back in ((1, False), (2, False), (3, False), (0, True), (1, True), (3, True)):
+        q = quarter_graph(lr, ls, lc, k)
+        q = backward_graph(*q) if back else q
+        found = car_start(q[0], ahead=car_ahead(k, back))
+        assert found is not None and found[0] == 0 and abs(found[1] - (0.0 if back else 20.0)) < 1e-6, ("the car keeps its way in a turned frame", k, back, found)
     p = sample_paths(lr, ls, lc, 50, np.random.default_rng(0), ego=1.0)
     starts = np.array([[np.interp(p["s0"][i], arclength(x), x[:, d]) for d in (0, 1)] for i, x in enumerate(p["pts"][k, : p["n"][k]] for k in range(50))])
     assert np.abs(starts).max() < 0.6, ("every path begins under the car (a resampled corner is cut by a few tenths)", np.abs(starts).max())

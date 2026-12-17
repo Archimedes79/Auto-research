@@ -132,17 +132,17 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table", "gt_intersections",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
-          "node_d", "head_d", "head_ffn", "ctx_append",
+          "node_d", "head_d", "head_ffn", "ctx_append", "compile",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width",
-          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature")
+          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
-                       node_d=None, head_d=None, head_ffn=None, ctx_append=None,
+                       node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=None,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None,
-                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None)
+                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
 K = 512                     # tokens per frame, as the cache
@@ -255,6 +255,10 @@ def parse_args(argv=None):
     ap.add_argument("--tracer-start", type=int, default=6000, dest="tracer_start", help="the first step with the tracker's loss")
     ap.add_argument("--tracer-ramp", type=int, default=2000, dest="tracer_ramp", help="the steps over which the tracker's loss grows from 0 to its weight")
     ap.add_argument("--tracer-ego", type=float, default=0.15, dest="tracer_ego", help="the share of the tracer's training paths that begin under the car")
+    ap.add_argument("--backward", type=float, default=0.0, help="E487: the share of the training items that come turned back to front with every lane driven the other way (`lane_live_data.backward`; 0 = off)")
+    ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
+    ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
+                    "the first step compiles for 1 - 2 minutes")
     a = ap.parse_args(argv)
     assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight), f"--tracer-weight {a.tracer_weight}: not negative, and only with --b-init (the step's pyramid is what the tracer reads)"
     assert not a.tracer_weight or (0 < a.tracer_start <= a.steps and a.tracer_ramp >= 0 and 0 <= a.tracer_ego <= 1), \
@@ -360,6 +364,9 @@ def resolve(a, runs):
             out.pop(k)
     for k in ("node_d", "head_d", "head_ffn", "ctx_append"):                                    # E469: so does a run without the widths and the appended context
         if out[k] is None:
+            out.pop(k)
+    for k in ("compile", "backward", "quarter"):                                                           # E487: and a run without the compiled step and the turned items
+        if not out[k]:
             out.pop(k)
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
         out.pop("b_sha256")
@@ -520,13 +527,14 @@ def param_groups(joint, a):
     return groups + ([dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)] if a.train_pyr else []) + tracer
 
 
-def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, intersections="map", tracer=None):
+def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, intersections="map", tracer=None, back=0.0, quarter=0.0):
     """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens; b_run None, E457: B' is
     not that one, the loader's check of the cache's frames.json stays); maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); rcells (D200): each item with
-    the cell graph of its road-level GT (the road-token loss); splits (D188): where the GT's splits and merges lie (tables, lines and pixel targets); pixels (E457): each item with its pixel-stage targets"""
+    the cell graph of its road-level GT (the road-token loss); splits (D188): where the GT's splits and merges lie (tables, lines and pixel targets); pixels (E457): each item with its pixel-stage targets;
+    back, quarter (E487): the shares of the items that come turned back to front and by quarter turns"""
     if b_run:
         LLD.check_run_sha(LP.cache_dir("train", seed, ident, K), b_run)
-    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer)[1]
+    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer, back=back, quarter=quarter)[1]
 
 
 def link_assign(P, out, pos, items):
@@ -1028,6 +1036,25 @@ def export(run, joint, args, b_args, start):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ the loop
+def compile_step(joint):
+    """--compile 1 (2026-12-05): the same step with its heavy element-by-element chains fused by torch.compile. Compiled: the pyramid, the node head and the token
+    head's self-attention layers (`Module.compile`: the state dict keeps its names, so checkpoints and model.pt are as without it) and, with dynamic shapes
+    (the GT points of a batch vary), the pixel loss's coverage and vertex terms (`losses.sparse_terms`), its cell targets, its dice and focal BCE, and the curve
+    loss's Hermite samples. Not `curves.lane_terms`: its Python loop over chunks recompiles for every size. Not the head's forward: its Python step counter.
+    Measured on a champion step: GPU kernel time 418 -> 236 ms, wall 665 -> 478 ms on a loaded machine"""
+    from torch._functorch import config as functorch_config
+    from lane_center.net.loss import losses as GL
+    from lane_center.net.prep import targets as TG
+    functorch_config.donated_buffer = False      # the step reads gradients with retain_graph (the live checks, the update share): compiled graphs must keep their buffers
+    joint.b.pyr.compile()
+    joint.b.nodes.compile()
+    for layer in joint.head.layers:
+        layer.compile()
+    fused = lambda f: torch.compile(f, dynamic=True)  # noqa: E731
+    GL.sparse_terms, TG.cell_targets = fused(GL.sparse_terms), fused(TG.cell_targets)
+    LQG.dice, LQG.focal_bce, LCV.hermite = fused(LQG.dice), fused(LQG.focal_bce), fused(LCV.hermite)
+
+
 def train(a, runs=T.RUNS, ckpt_every=500):
     """the loop of the parsed arguments `a` (no GPU check: `main` has it)"""
     args = resolve(a, runs)
@@ -1036,9 +1063,11 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     start = {k: v.clone() for k, v in joint.b.state_dict().items()}
     if a.b_init:                                                                                # E457: the start state is a file of the run's own (`start_file`); its sha256 is part of the recipe the run keeps
         args["b_state_sha256"] = start_file(runs, args, start, b_args)
+    if a.compile:
+        compile_step(joint)
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
                      **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"intersections": a.gt_intersections} if a.gt_intersections != "map" else {}),
-                     **({"pixels": True} if a.pixel_weight else {}), **({"tracer": a.tracer_ego} if a.tracer_weight else {}))
+                     **({"pixels": True} if a.pixel_weight else {}), **({"tracer": a.tracer_ego} if a.tracer_weight else {}), **({"back": a.backward} if a.backward else {}), **({"quarter": a.quarter} if a.quarter else {}))
     run = T.Run(a.name, root=runs)
     params = param_groups(joint, a)                                                             # E393 / E456: the pyramid and B''s node head at their multiples of the schedule's lr, each its own AdamW group (trainer.fit's lr_mult)
     tn = bool(a.train_nodes)
@@ -1086,6 +1115,12 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.gt_intersections != "map":
         import GtGenerator
         run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}); the node gate reads the stored VAL GT")
+    if a.backward:
+        run.log(f"turned items (E487): a share of {a.backward:g} of the training items comes turned back to front with every lane driven the other way, features and targets")
+    if a.quarter:
+        run.log(f"quarter turns (E487): a share of {a.quarter:g} of the training items comes turned by one, two or three quarter turns, features and targets")
+    if a.compile:
+        run.log("compiled (--compile 1): the pyramid, the node head, the self-attention layers and the element-by-element chains of the losses; expandable GPU segments")
     if a.guard_ratio:
         run.log(f"fit's loss-spike guard rolls back at {a.guard_ratio} x the best 100-step mean of the total loss (fit's own: 1.2)")
     if a.assign_map:
@@ -1112,6 +1147,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
 
 def main(argv=None, runs=T.RUNS):
     a = parse_args(argv)
+    if a.compile:                                                                              # before the first GPU allocation, which reads it
+        os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     assert torch.cuda.is_available(), "no GPU visible: a run of the card trains on the GPU (bf16)"
     train(a, runs)
 
