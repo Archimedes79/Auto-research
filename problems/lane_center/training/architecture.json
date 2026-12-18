@@ -1010,6 +1010,9 @@
   "net/tests/test_calib.py": "test of the scale's calibration diagnostic (calib_eval.py)",
   "evaluation/calib_eval.py": "a diagnostic beside a run's record: whether the scale of a token is an uncertainty (the sigma chain, PLAN_sigma_chain.md)",
   "net/tests/test_road_tokens.py": "test of the 4 m context, the road tokens and their wiring (context.py, jtoken.RoadFuse, jlive_train's ctx options)",
-  "net/tests/test_road_cells.py": "test of the road-token targets and loss (road_cells.py, loss_context.py)"
+  "net/tests/test_road_cells.py": "test of the road-token targets and loss (road_cells.py, loss_context.py)",
+  "net/model/lane_replay.py": "E488, off by default (stage2.replay): the lane path of one frame replayed as a CUDA graph, the same kernels in the same order as the eager forward of the boxes, outputs bit for bit; no box of its own",
+  "net/tests/test_replay.py": "test of the replayed lane path against the eager one, bit for bit, and of the close-token step's flag pick (lane_replay.py, qthin.soft_nms; the replay needs a GPU and a stored run)",
+  "net/tests/test_backward.py": "test of the turned training items (E487, stage2.backward and quarter, off by default): turned targets = targets of the turned lane graph, a share of 0 changes nothing"
  }
 }
