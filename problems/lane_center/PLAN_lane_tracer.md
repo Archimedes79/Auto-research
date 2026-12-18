@@ -310,7 +310,7 @@ prediction, which the evaluator (`evaluation/adapter.py`, protected) does not re
 
 ### Speed, second round (2026-12-18)
 
-**Where the time went** (60 VAL frames, one frame per call, on a host whose two cores were busy with another chat's tests, so these parts are
+**Where the time went** (60 VAL frames, one frame per call, on a host busy with another chat's tests, so these parts are
 too high): network 22 ms eager (pyramid 6, road head 2, node stage for the marks 13), tracing 41 ms (57 steps at 0.7 ms: per step 0.16 ms
 only to read the version of 100 parameters, 0.13 ms for a copy from pageable memory), joins 18 ms (the second join did the first one's work
 again), second-pass seeds 9 - 12 ms. No such breakdown was taken after the changes.

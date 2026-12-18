@@ -109,7 +109,7 @@ tests); nothing of it is kept, the run started again from step 0.
 | heading error (deg) | 8.27 | 7.78 | 8.12 |
 | `vert100_dp` | 13.68 | 13.02 | 14.26 |
 | parallel duplicates | 0.0120 | 0.0084 | 0.0112 |
-| ms a frame (the record's, eager) | 26.62, not quiet | 43.49 (no speed: E488) | 22.15, quiet |
+| ms a frame (eager, quiet) | 21.21 (E488; its own record 26.62, not quiet) | 21.92 (E488; its own record 43.49, no speed) | 22.15 |
 
 - **Against the champion:** topo F1 +0.0205, interval +0.0129 .. +0.0274, one seed; **the junction F1 guard broke: -0.0175 against a limit of
   0.01.** The judge marks the prediction 0.03 as hit; the hypothesis (the parts add up to about +0.039, topo F1 about 0.822) is missed on
@@ -117,22 +117,30 @@ tests); nothing of it is kept, the run started again from step 0.
 - **Against base v2:** +0.003 on the same seed, inside the band 0.010; 0.8046 lies between 0.8017 and 0.8117, which the card calls "no
   better than its strongest part". Its junction F1 is 0.052 below base v2's.
 - **Seed 1 is not added:** the card's condition was a reading above 0.8017 with no guard broken.
+- **Time a frame:** 22.15 ms against 21.21 and 21.92 ms (eager, quiet): not faster, as the card said.
 - **Where the junctions went:** into precision (0.425 against base v2's 0.520; recall 0.599 against 0.581). The close-token step in the
   training forward showed this pattern on the champion's recipe (`E481.geo_s0`: junction P 0.432, R 0.631, `vert100_dp` 14.28; here 0.425,
-  0.599, 14.26). An indication of where to look, not an attribution: the card tests no part apart, and the turned items may have added to it.
+  0.599, 14.26). An indication of where to look, not an attribution: the card tests no part apart, and the turned items may have added to it: the
+  precision drop against base v2 is 0.095, E481's against its control was 0.040 on seed 0 (0.047 over two seeds).
 
 **Side reading, the tracer's graph** (`road_eval --decode marks --replay` on the run's `model.pt`, all 873 VAL frames, the problem's scorer;
 a diagnostic, no record; kept in `runs/E487.all_s0/tracer_marks2/`): topo F1 0.8311, junction F1 0.5931 (P 0.524, R 0.683), lanes found
 0.824, heading error 9.01 deg, parallel duplicates 0.0185. Against the champion's lane graph +0.047 (+0.036 .. +0.059) and +0.078 (+0.038 ..
 +0.119); against base v2's +0.029 (+0.020 .. +0.041) and +0.044 (+0.010 .. +0.077); against this run's own lane graph +0.027 (+0.017 ..
-+0.036) and +0.096 (+0.065 .. +0.131). **It is below the tracer's graph of `E486.tracer_s0`** (0.8426 and 0.6406 with the same rule): the
-bundle did not help the tracer either. Its time, `road_eval`'s medians over 100 frames on the quiet machine: lanes 24.2 ms, the tracer's
++0.036) and +0.096 (+0.065 .. +0.131). **On this seed it is below the tracer's graph of `E486.tracer_s0`** (0.8426 and 0.6406 with the same
+rule: -0.011 and -0.048, one seed against one seed of another network, no interval): the bundle did not help the tracer either. Its time, `road_eval`'s medians over 100 frames on the quiet machine: lanes 24.2 ms, the tracer's
 graph alone 49.3 ms eager and 46.9 ms replayed (E486's networks: 42 and 38 to 40).
 
 **Cost.** `stage2` 3.02 h for 20,000 compiled steps (0.39 s a step at the start, 0.46 before the tracer's loss came in, 0.59 with it; peak
-GPU 6.7 GB) with the tracer's loss and base v2's widths. The stored runs took 3.45 h (`E479.a_s0`, no tracer's loss), 3.73 h
+GPU 6.7 GB) with the tracer's loss and base v2's widths. The stored runs took 3.31 h (`E481.geo_s1`, the champion's widths with the close-token step in the forward
+as here, no tracer's loss), 3.45 h (`E479.a_s0`, no tracer's loss), 3.73 h
 (`E486.tracer_s0`, the champion's widths) and 3.80 h (`E477.forkall_s0`), not compiled, on a host whose load is not recorded: an
 indication that the compiled step saves time, not a measurement.
 
+**Readings the card announced.** Per city: not taken (the kit holds no table from scene to city). The gap TRAIN - VAL: taken after the run (`temp/iii_train_gap.py`: 300 TRAIN frames of 212 scenes under the VAL scorer, the lane graph; a diagnostic). TRAIN topo F1 0.8666 and junction F1 0.6775
+(champion 0.8645 / 0.7202, base v2 0.8823 / 0.7621, `E486.tracer_s0` 0.8701 / 0.7453). The gap TRAIN - VAL in topo F1 is 0.062, against
+0.080, 0.081 and 0.081: smaller, but through a lower TRAIN score (0.016 below base v2's) at an equal VAL score, not through a higher VAL
+score. Junction F1 is lower on TRAIN too (0.085 below base v2's; on VAL 0.052): the junction loss is not a matter of frames learned by heart.
+
 **What follows.** The card names the next card: the same bundle without the turned items. The junction pattern suggests an arm beside it
-without the close-token step in the forward too (base v2 plus the tracer's loss alone). Neither is started: the owner decides (HANDOVER).
+without the close-token step in the forward too (base v2 plus the tracer's loss alone). Both are the arms of card E489, written and checked and not started: the owner decides (HANDOVER).

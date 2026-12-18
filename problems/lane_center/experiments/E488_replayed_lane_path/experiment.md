@@ -67,9 +67,10 @@ the GPU, 02:22 to 02:35; every cost says QUIET (host load 0.9 to 1.4 against a l
   marked not quiet (GPU busy), `E479.a_s0` reads 43.49 ms and is marked QUIET (host load 2.4 against the limit 3.0; E479's own conclusion
   did not use it as a speed). As one spread over the four numbers that is 22 ms (43.49 against 21.21), more than either gain: by the letter
   the replay would not count as faster, on the strength of one record that E479 had already set aside as a speed (and the card's own note,
-  "times compare only between quiet runs", takes the 26.62 out). **A record flagged QUIET read twice the time: the flag does not catch a
-  host loaded below its limit** (load 2.4 before and 2.0 after on two cores against the limit 3.0; that the load is what doubled the time
-  is my inference, the record holds the load and the time). For the owner: the limit.
+  "times compare only between quiet runs", takes the 26.62 out). **A record flagged QUIET read twice the time** (host load 2.4 before and
+  2.0 after against the limit 3.0, on 12 logical processors: a light load. The record holds the load and the time, not the cause, and
+  none is known; an earlier wording of this line took the host for two cores and the load for the cause: withdrawn). For the owner: a
+  QUIET flag alone does not make a record's time a speed.
 - **What stands is the like-for-like comparison:** the same weights in the same session, 21.21 to 11.49 ms and 21.92 to 13.28 ms: 9.7 and 8.6
   ms. As a spread I put in the place of the card's, after the numbers: the two eager arms and seed 1's quiet records (22.07
   `E477.forkall_s1`, 22.68 `E479.a_s1`, other weights of the same networks) lie within 1.5 ms. By that the replay is faster; by the card's
