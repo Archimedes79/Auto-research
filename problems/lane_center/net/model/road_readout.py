@@ -577,6 +577,32 @@ def _selftest():
     t = token_marks(np.array([[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]]), np.array([[0.0, 1.0]] * 3), np.array([0.9, 0.9, 0.2]), np.eye(8)[[QTH.SPLIT, QTH.MERGE, QTH.SPLIT]],
                     np.ones(3, bool), 0.5)
     assert t["split"][0].tolist() == [[0.0, 1.0]] and t["merge"][0].tolist() == [[2.0, 3.0]], t
+    # keep: the first traces joined, then the ones that rank behind joined on -> the graph of all of them at once, with every setting; a trace that ranks
+    # before a joined one is refused
+    late = lambda t: dict(t, rank=t["rank"] + 1000)  # noqa: E731
+    both = dict(split=here(-24.0), merge=here(24.0))
+    for traces, cut, k in (([up, turn, late(again)], 2, {}), ([main, late(bulge)], 1, dict(part=0.3, loop=True, stub=12.0)),
+                           ([main, late(bulge)], 1, dict(part=0.3, marks=both, mark=dict(tol=2.5, reach=24.0))), ([up, turn, late(again)], 3, dict(part=0.1))):
+        whole, kept = join(traces, **k), {}
+        part1 = join(traces[:cut], keep=kept, **k)
+        again2 = join(traces, keep=kept, **k)
+        assert len(part1["pts"]) <= len(whole["pts"]) and kept["taken"] == len(traces)
+        assert np.array_equal(whole["pts"], again2["pts"]) and np.array_equal(whole["edges"], again2["edges"]) and len(whole["lines"]) == len(again2["lines"]), "the join taken up again is the join of all"
+        assert np.array_equal(join(traces, keep=kept, **k)["pts"], whole["pts"]), "nothing new: the same graph"
+    kept = {}
+    join([late(again)], keep=kept)
+    try:
+        join([late(again), up], keep=kept)
+        raise SystemExit("a trace that ranks before a joined one was taken")
+    except AssertionError:
+        pass
+    # own_return: a trace that comes back onto its own way 10 m or more back, heading the same, closes there; one that crosses it at a right angle does not
+    ring = np.stack([10 * np.cos(np.linspace(0, 2.2 * np.pi, 140)), 10 * np.sin(np.linspace(0, 2.2 * np.pi, 140))], 1)
+    back = own_return(RT.resample(ring, NODE), 0.9)
+    assert back is not None and abs(back[0] * NODE - 2 * np.pi * 10) < 2.0 and back[1] <= 3, back
+    eight = np.concatenate([np.stack([np.linspace(-20, 20, 81), np.zeros(81)], 1), np.stack([20 + 5 * np.sin(np.linspace(0, np.pi, 30)), 5 - 5 * np.cos(np.linspace(0, np.pi, 30))], 1),
+                            np.stack([np.linspace(20, 0, 41), np.full(41, 10.0)], 1), np.stack([np.zeros(41), np.linspace(10, -10, 41)], 1)])
+    assert own_return(RT.resample(eight, NODE), 0.9) is None and own_return(ring[:10], 0.9) is None
     # the second pass: a straight road north in ideal maps, no trace -> one seed at its start, heading north
     m = torch.full((RD.OUT, 100, 100), -8.0)
     m[RD.OFF] = 0.0
