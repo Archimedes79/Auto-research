@@ -234,7 +234,16 @@ Written by the chat "Experiment II Road and lane level", which follows the chat 
   its script is lost.
 - **Start.** After `lane/tracer-iii` is in main (it changes `road_readout.py`, `road_eval.py`, `road_targets.py`; the log's first line names the commit the run used), when no
   training holds the GPU, on the owner's word: `wsl bash /mnt/c/Linux/auto-research/temp/road_level_2026-12-18/run_road_v2.sh`.
-- **The owner's word (2026-12-18, D234).** "then ok", read by this chat as: start as recommended, after E489. Not started that day: `lane/tracer-iii` is not in main, E489 is
-  not started, and other chats' tests hold the memory (the script refuses below 8 GB). The files of the wiring check are deleted (D234); the four files the start needs are
-  kept in `temp/road_level_2026-12-18/`. Once the fence of D233 is in main, what `research py` starts writes only below the problem's `_scratch`: the script's run names
-  (`road_v2_s<seed>`, in the run root) are then to be set to what that rule allows, before the start.
+- **The owner's word (2026-12-18).** In the morning (D234): "then ok", read by this chat as: start as recommended, after E489. Not started then: `lane/tracer-iii` was not
+  in main, E489 was not started, and other chats' tests held the memory (the script refuses below 8 GB). The files of the wiring check are deleted (D234); the four files the
+  start needs are kept in `temp/road_level_2026-12-18/`. In the evening, about 21:30, to this chat's question "Shall the road runs wait for the next day, or run tonight
+  after E489?" (choices "Next day", this chat's recommendation, and "Tonight, then shut down"): "Tonight, then shut down".
+- **The night's order (2026-12-18, about 21:45; agreed between the three chats that each hold a word of the owner for this night).** (1) The lane-tracer chat's quiet
+  read-out after E489's last run. (2) On its note that the GPU is free: the two road runs, on main as it is (c3ca786f: `lane/tracer-iii` is in, the fence of D233 is not).
+  (3) The tests of the chat "Experimental system" (branch `core/clean-system`; the owner's "After E489" in that chat), which need the GPU and most of the memory, then its
+  merge. (4) The shutdown, by the lane-tracer chat on that chat's note and not by this chat: the owner's "then shut down" is met later than it was said here, so that no
+  chat's job is cut off (hard rule 6).
+- **Changed in the script before the start (no number depends on it).** The log lies in the run's own folder (`road_v2_s<seed>/run.log`; D233: nothing new in `temp/`). A
+  trainer that ends with an error other than a stop is started again, up to 4 tries (the lane-tracer probe's reads that failed with ENOMEM): a finished phase is kept, a
+  started one resumes from its checkpoint, and the log names every try. The run names stay in the run root: by the clean-system chat's note, what `research` starts under
+  the fence writes below `<runs>/<problem>/`, the data root and its own TMPDIR, not into a checkout (the earlier sentence here said `_scratch` alone).
