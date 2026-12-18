@@ -9,7 +9,8 @@ fence    a process `research` starts (a run step, a test, `py`, the anchor test)
          refusal gets the reason into its record (`told`). It cannot write byte code into a checkout either: python then compiles in
          memory.
 job      the temp folder of one such process, `<tmp>/research-<uid>/<pid>-<name>-<random>/`, given as TMPDIR, TEMP, TMP and RESEARCH_TMP
-         and removed when the process ends; what a maker that died left is removed when the next job starts (`sweep`).
+         and removed when the process ends; what a maker that died left is removed when the next job starts (`sweep`). What a library
+         keeps in the temp folder between processes needs a place of its own: torch's compile cache gets one in the home folder.
 scratch  `<runs>/<problem>/_scratch/E<n>/`: what work on an experiment leaves beside its runs (probe outputs, pictures). `close` deletes
          it when a command closes a phase of the experiment (judge --write, review, adopt, register). While REVIEW_FIRST holds (the
          introduction of D233) it waits for a cross-check instead. `waiting` names the scratch that experiments with a verdict still
@@ -184,7 +185,10 @@ def job(problem: str, name: str, extra: Sequence[str] = (), first: Optional[Call
                         f"(`research py --write <folder>` adds one). Its output: {line.strip()[:300]}")
         return ""
 
-    env = {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp, "RESEARCH_TMP": tmp, "RESEARCH_FENCE": os.pathsep.join(folders)}
+    # torch's compiler caches in the temp folder unless it is told a place: a job's temp folder goes with the job, the cache must not
+    compiled = os.environ.get("TORCHINDUCTOR_CACHE_DIR") or os.path.join(os.path.expanduser("~"), HOME_CACHES[0], "torchinductor")
+    env = {"TMPDIR": tmp, "TEMP": tmp, "TMP": tmp, "RESEARCH_TMP": tmp, "RESEARCH_FENCE": os.pathsep.join(folders),
+           "TORCHINDUCTOR_CACHE_DIR": compiled}
     try:
         # held open while the process runs: a rule is its folder's inode, and a Windows drive in WSL (9p) makes a new inode at every
         # lookup of a folder that nobody holds, which the fence would then refuse (measured: every write below it, EACCES)

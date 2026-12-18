@@ -126,7 +126,8 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
   `research/fence.py`), so nothing lands in a checkout, the home folder or the shared `/tmp`; python's byte code is not written into a
   checkout either. A step's log begins with `=== fenced (D233): ...`; when a failed step, test or anchor test shows `Permission denied`,
   its record (`why`), the test's row or the refusal names the fence as the likely cause (a file that Windows locks is refused the same
-  way); `py` says it on a non-zero exit.
+  way); `py` says it on a non-zero exit. torch's compile cache, which by default lies in the temp folder and would go with every
+  process, is kept in `~/.cache/torchinductor` (`TORCHINDUCTOR_CACHE_DIR`, unless the caller set it).
 - **Its limits.** It holds what `research` starts, not an agent's own shell. An older kernel (`machine check` shows it) and a step
   behind a scheduler (`step_prefix`) run unfenced and say so: in the log's first line, `tests`, `py` and `anchor` on stderr. The step
   behind a scheduler gets no temp folder either (it would be this host's). Inside the run root a step can still write into another run

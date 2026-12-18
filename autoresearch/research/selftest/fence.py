@@ -49,6 +49,7 @@ def _jobs(fence, base: str, runs: str, data: str, co: str, outside: str) -> str:
     with fence.job("toy", "E1.a_s0/train", extra=[extra]) as job:
         mine = job.tmp
         assert os.path.isdir(mine) and job.env["TMPDIR"] == job.env["RESEARCH_TMP"] == mine and "/" not in os.path.basename(mine), mine
+        assert not job.env["TORCHINDUCTOR_CACHE_DIR"].startswith(mine), "a cache that outlives the job is not kept in its temp folder"
         writes = {"run": os.path.join(runs, "toy", "E1.a_s0", "x.txt"), "scratch": os.path.join(runs, "toy", "_scratch", "E1", "p.txt"),
                   "data": os.path.join(data, "toy", "x.bin"), "tmp": os.path.join(mine, "t.txt"), "extra": os.path.join(extra, "e.txt"),
                   "outside": os.path.join(outside, "new", "stray.txt"), "checkout": os.path.join(co, "temp", "stray.sh")}
