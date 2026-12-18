@@ -234,3 +234,7 @@ Written by the chat "Experiment II Road and lane level", which follows the chat 
   its script is lost.
 - **Start.** After `lane/tracer-iii` is in main (it changes `road_readout.py`, `road_eval.py`, `road_targets.py`; the log's first line names the commit the run used), when no
   training holds the GPU, on the owner's word: `wsl bash /mnt/c/Linux/auto-research/temp/road_level_2026-12-18/run_road_v2.sh`.
+- **The owner's word (2026-12-18, D234).** "then ok", read by this chat as: start as recommended, after E489. Not started that day: `lane/tracer-iii` is not in main, E489 is
+  not started, and other chats' tests hold the memory (the script refuses below 8 GB). The files of the wiring check are deleted (D234); the four files the start needs are
+  kept in `temp/road_level_2026-12-18/`. Once the fence of D233 is in main, what `research py` starts writes only below the problem's `_scratch`: the script's run names
+  (`road_v2_s<seed>`, in the run root) are then to be set to what that rule allows, before the start.
