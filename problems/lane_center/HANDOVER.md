@@ -25,7 +25,7 @@ intersections come from the stop / exit nodes there; without them they are at th
    `PLAN_lane_tracer.md`): one seed, under the problem's scorer on VAL topo F1 0.8237 against E477.forkall seed 0's 0.7841, but junction
    F1 0.409 against 0.515 (too many junctions); the read-out takes 83.5 ms with the lanes against 27 ms for the lanes alone (quiet GPU,
    VAL, batch 1, medians). Its joining is hand-written rules (an end-to-end gap). Second seed: the same (topo F1 0.8215, junction F1 0.408).
-   **E486** (2026-12-15, on branch `lane/tracer-joint`, option `stage2.tracer_weight`, off by default): the tracer's head learns in the
+   **E486** (2026-12-15, merged into `main` on 2026-12-18, option `stage2.tracer_weight`, off by default): the tracer's head learns in the
    champion's one run, its loss reaching the pyramid. **TIE, kept**: topo F1 +0.0058 [+0.0014, +0.0096], junction F1 0.519 to 0.541, no
    guard broken. The tracer's own graph: topo F1 0.8383 / 0.8321 and junction F1 0.435 / 0.425 (seed 0 / 1), against the frozen probe only
    +0.014 / +0.017 on junctions (under the bar 0.02), and still 0.08 / 0.10 behind the champion's junction F1: the gap is mostly not the
