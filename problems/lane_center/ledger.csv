@@ -205,6 +205,7 @@ E484,E484.noinside_s0,noinside,0,ok,graph.topo_F1,0.797101,TIE,"gain -0.0079 lie
 E484,E484.noinside_s1,noinside,1,ok,graph.topo_F1,0.790626,TIE,"gain -0.0079 lies inside the band 0.01 (interval [-0.0147, -0.0019])",0f39705cef1d,2026-12-08 08:28:22,2026-12-08 16:37:06,28e6878b464e / 5a92e34113f3,yes
 E486,E486.tracer_s0,tracer,0,ok,graph.topo_F1,0.789352,TIE,"gain +0.0058 lies inside the band 0.01 (interval [+0.0014, +0.0096])",f7546a55c945,2026-12-15 00:53:25,2026-12-15 04:40:11,28e6878b464e / 5a92e34113f3,yes
 E486,E486.tracer_s1,tracer,1,ok,graph.topo_F1,0.787033,TIE,"gain +0.0058 lies inside the band 0.01 (interval [+0.0014, +0.0096])",f7546a55c945,2026-12-15 00:53:25,2026-12-15 08:25:05,28e6878b464e / 5a92e34113f3,yes
+E487,E487.all_s0,all,0,ok,graph.topo_F1,0.804573,INCONCLUSIVE,"gain +0.0205 >= 0.01 and its interval [+0.0129, +0.0274] lies above 0, but from one seed only: add a seed; a guard broke too: graph.junction_F1 worse by 0.0175 > 0.01",44b6ae6bca3b,2026-12-18 00:46:17,2026-12-18 05:53:34,28e6878b464e / 5a92e34113f3,yes
 E488,E488.champeager_s0,champeager,0,ok,graph.topo_F1,0.784089,MEASURED,,6747c0194992,2026-12-18 02:22:01,2026-12-18 02:25:04,28e6878b464e / 5a92e34113f3,yes
 E488,E488.champreplay_s0,champreplay,0,ok,graph.topo_F1,0.784089,MEASURED,,6747c0194992,2026-12-18 02:25:10,2026-12-18 02:27:57,28e6878b464e / 5a92e34113f3,yes
 E488,E488.v2eager_s0,v2eager,0,ok,graph.topo_F1,0.801717,MEASURED,,6747c0194992,2026-12-18 02:28:07,2026-12-18 02:31:03,28e6878b464e / 5a92e34113f3,yes
