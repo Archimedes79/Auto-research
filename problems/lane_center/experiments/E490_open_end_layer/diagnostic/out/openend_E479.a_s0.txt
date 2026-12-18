@@ -1,0 +1,22 @@
+E479.a_s0 open ends at false merges: 889; median length of i -> j 2.85 m, of i' to i 1.67 m, sideways 0.36 m
+      466 (0.52)  between i and j, within 1 m of the link
+      128 (0.14)  beside i (within 1.5 m of it)
+      102 (0.11)  off to the side (1 to 2.5 m)
+       83 (0.09)  off to the side (1 to 2.5 m), link i -> j long
+       70 (0.08)  between i and j, within 1 m of the link, link i -> j long
+       15 (0.02)  behind i, within 1 m of the line
+       11 (0.01)  beside j (within 1.5 m of it), link i -> j long
+        8 (0.01)  beside j (within 1.5 m of it)
+        5 (0.01)  farther off
+        1 (0.00)  farther off, link i -> j long
+E479.a_s0 open ends at hit merges: 169; median length of i -> j 9.57 m, of i' to i 7.35 m, sideways 0.52 m
+       62 (0.37)  off to the side (1 to 2.5 m), link i -> j long
+       53 (0.31)  between i and j, within 1 m of the link
+       18 (0.11)  beside i (within 1.5 m of it)
+       11 (0.07)  beside j (within 1.5 m of it), link i -> j long
+        9 (0.05)  farther off, link i -> j long
+        6 (0.04)  behind i, within 1 m of the line
+        4 (0.02)  between i and j, within 1 m of the link, link i -> j long
+        3 (0.02)  off to the side (1 to 2.5 m)
+        2 (0.01)  farther off
+        1 (0.01)  beside j (within 1.5 m of it)

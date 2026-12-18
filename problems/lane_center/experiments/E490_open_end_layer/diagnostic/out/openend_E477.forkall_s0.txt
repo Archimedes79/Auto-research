@@ -1,0 +1,21 @@
+E477.forkall_s0 open ends at false merges: 1038; median length of i -> j 2.83 m, of i' to i 1.54 m, sideways 0.40 m
+      582 (0.56)  between i and j, within 1 m of the link
+      158 (0.15)  beside i (within 1.5 m of it)
+       89 (0.09)  off to the side (1 to 2.5 m)
+       85 (0.08)  off to the side (1 to 2.5 m), link i -> j long
+       60 (0.06)  between i and j, within 1 m of the link, link i -> j long
+       20 (0.02)  behind i, within 1 m of the line
+       19 (0.02)  beside j (within 1.5 m of it), link i -> j long
+       12 (0.01)  beside j (within 1.5 m of it)
+        8 (0.01)  farther off, link i -> j long
+        5 (0.00)  farther off
+E477.forkall_s0 open ends at hit merges: 169; median length of i -> j 7.70 m, of i' to i 4.79 m, sideways 0.54 m
+       63 (0.37)  off to the side (1 to 2.5 m), link i -> j long
+       48 (0.28)  between i and j, within 1 m of the link
+       18 (0.11)  beside i (within 1.5 m of it)
+       11 (0.07)  behind i, within 1 m of the line
+        8 (0.05)  farther off, link i -> j long
+        7 (0.04)  beside j (within 1.5 m of it), link i -> j long
+        6 (0.04)  between i and j, within 1 m of the link, link i -> j long
+        6 (0.04)  off to the side (1 to 2.5 m)
+        2 (0.01)  beside j (within 1.5 m of it)

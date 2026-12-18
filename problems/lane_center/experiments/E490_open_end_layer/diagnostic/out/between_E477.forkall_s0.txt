@@ -1,0 +1,17 @@
+E477.forkall_s0: 582 jumped-over nodes at false merges
+     130 (0.22)  i' has a true node; labels ask for: i -> i', i' -> j, i -> j
+     127 (0.22)  i' has no true node; labels ask for: 
+     100 (0.17)  i' has a true node; labels ask for: i -> i', i' -> j
+      88 (0.15)  i' has no true node; labels ask for: i -> j
+      54 (0.09)  i' has a true node; labels ask for: i' -> j
+      51 (0.09)  i' has no true node; labels ask for: i -> i', i -> j
+       9 (0.02)  i' has a true node; labels ask for: i -> i'
+       8 (0.01)  i' has a true node; labels ask for: 
+       8 (0.01)  i' has a true node; labels ask for: i -> j
+       4 (0.01)  i' has a true node; labels ask for: i' -> j, i -> j
+       2 (0.00)  i' has no true node; labels ask for: i -> i'
+       1 (0.00)  i' has a true node; labels ask for: i -> i', i -> j
+   percentiles 10 / 25 / 50 / 75 / 90
+   head's probability of the missing link i -> i' (0 = below 0.05, not stored): 0.00  0.00  0.10  0.18  0.25   share below 0.05: 0.34, 0.05 to 0.3: 0.66
+   of the delivered link i -> j: 0.43  0.59  0.79  0.90  0.98    of i' -> j: 0.38  0.48  0.65  0.83  0.93
+   p_none of i' (kept below 0.6): 0.06  0.15  0.30  0.43  0.53    node head's existence of i': 0.12  0.26  0.45  0.58  0.68
