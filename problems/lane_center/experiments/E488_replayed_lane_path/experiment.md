@@ -60,22 +60,32 @@ the GPU, 02:22 to 02:35; every cost says QUIET (host load 0.9 to 1.4 against a l
 |---|---|---|---|
 | champion `E477.forkall` (seed 0's weights) | 21.21 (27.66) | **11.49** (11.58) | -9.71 ms: 54 % of the eager time |
 | base v2 `E479.a` (seed 0's weights) | 21.92 (24.01) | **13.28** (13.37) | -8.64 ms: 61 % |
-| peak memory of the timed forward (MB), champion / base v2 | 94.4 / 139.7 | 55.8 / 61.8 | |
+| peak memory of the timed forward (MB), champion / base v2 | 94.4 / 139.7 | 55.8 / 61.8 | as `torch.cuda.max_memory_allocated` reports it; a replay's intermediates live in the graph's private pool, which this may not count: not shown as a saving |
 
-- **Faster, by the reading written before the numbers.** The spread it is held against is 1.5 ms: the two eager arms (21.21, 21.92) and the
-  quiet source records (22.07 `E477.forkall_s1`, 22.69 `E479.a_s1`; seed 0's source records were not taken on a quiet host: 26.62 and 43.49).
-  The replay lies 8.6 to 9.7 ms below the eager arm of the same weights.
-- **The hypothesis "at most half" is missed:** 54 % and 61 %. The loaded-host figures it came from (11.5 to 13.2 ms against 40 to 42 ms)
-  overstated the gain: the replayed time is the same on a loaded and on a quiet host, the eager time is not.
-- **The delivered graphs are untouched.** Every number of the evaluate step of all four arms equals its source run's to the last digit (the
-  numbers of the record, the score and the per-scene numbers; evaluator 28e6878b464e), and each replayed run asserted its outputs bit for
-  bit against the eager ones on its 20 warm-up frames before it timed (`replay_checked` 20 in the dump's cost).
+- **The reading written before the numbers cannot be applied as written.** It holds the gain against "the spread between the two eager
+  arms and their source records", and the source records are the arms `champ` and `v2`, seed 0: `E477.forkall_s0` reads 26.62 ms and is
+  marked not quiet (GPU busy), `E479.a_s0` reads 43.49 ms and is marked QUIET (host load 2.4 against the limit 3.0; E479's own conclusion
+  did not use it as a speed). Against those the spread is 5 and 22 ms, more than any gain here. **A record flagged quiet read twice the
+  time: the flag does not catch a half-loaded host** (for the owner: the limit of 3.0 on two cores).
+- **What stands is the like-for-like comparison:** the same weights in the same session, 21.21 to 11.49 ms and 21.92 to 13.28 ms: 9.7 and 8.6
+  ms. As a spread I put in the place of the card's, after the numbers: the two eager arms and seed 1's quiet records (22.07
+  `E477.forkall_s1`, 22.68 `E479.a_s1`, other weights of the same networks) lie within 1.5 ms. By that the replay is faster; by the card's
+  letter it is not decided.
+- **The hypothesis "at most half" is missed:** 54 % and 61 %. The loaded-host figures it came from (11.5 to 13.2 ms against 40 to 42 ms, 60
+  frames, not stored) overstated the gain; one observation beside it: the replayed time was about the same on the loaded host and here
+  (11.5 and 13.3 ms), the eager time was not.
+- **The scores are the source runs'.** Every number of the evaluate step of all four arms equals its source run's to the last digit (the
+  numbers of the record, the score, the per-scene and the per-frame numbers; evaluator 28e6878b464e). That is by construction: the dump the
+  evaluator reads is written by the unchanged batch path. What was measured about the replay's outputs: each replayed run asserted them
+  bit for bit against the eager ones on its 20 warm-up frames before it timed (`replay_checked` 20 in the dump's cost), and `test_replay`
+  on 10 to 12 frames a network; not on all 873.
 - The tail goes with the launches: p90 27.7 to 11.6 ms and 24.0 to 13.4 ms.
 
-**What it gives.** The same network at about half the time, with no retraining and no change of a score. Put beside the stored quality: base
-v2 replayed takes 13.3 ms a frame and scores topo F1 0.8017 / 0.8017 and junction F1 0.549 / 0.554 (seeds 0 / 1); the champion as recorded
-takes 21.2 to 22.1 ms and scores 0.7841 / 0.7807 and 0.515 / 0.524. That sentence compares two things at once (the network and the way it
-is run); like for like the champion replayed takes 11.5 ms.
+**What it gives.** The same network at 54 % (champion) and 61 % (base v2) of its time, with no retraining. Put beside the stored quality:
+base v2 replayed takes 13.3 ms a frame and scores topo F1 0.8017 / 0.8017 and junction F1 0.549 / 0.554 (seeds 0 / 1); the champion takes
+21.2 ms eager in this card (its own records: 26.62 ms not quiet, 22.07 ms) and scores 0.7841 / 0.7807 and 0.515 / 0.524. That sentence
+compares two things at once (the network and the way it is run); like for like the champion replayed takes 11.5 ms. Base v2 is a take-over
+(D228), not the champion: whether it becomes one is open with the owner.
 
 **Not said.** One seed's weights per network were timed. Nothing about a batch of frames, another GPU, or the tracer's read-out (its own
 replay and timing: `PLAN_lane_tracer.md`). No champion changes and `"replay"` stays `null` in `base.json`: whether a record's time is taken
