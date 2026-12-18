@@ -1,6 +1,6 @@
 // usage: node tax.js : the taxonomy of the first pass per run, a frame's counts and shares
 const fs = require('fs');
-const dir = 'C:/Linux/auto-research/temp/bu_junctions/out/';
+const dir = __dirname.replace(/\\/g, '/') + '/out/';   // the outputs kept beside this script (it ran from temp/bu_junctions of the main checkout)
 const runs = ['E477.forkall_s0', 'E477.forkall_s1', 'E479.a_s0', 'E479.a_s1'];
 const sum = (o) => Object.values(o || {}).reduce((a, b) => a + (typeof b === 'number' ? b : sum(b)), 0);
 const rows = [];

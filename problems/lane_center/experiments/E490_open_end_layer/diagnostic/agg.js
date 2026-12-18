@@ -1,6 +1,6 @@
 // usage: node agg.js : every variant of every pass, per network (means of the seeds that are there), the numbers of the verdict and the guards
 const fs = require('fs');
-const dir = 'C:/Linux/auto-research/temp/bu_junctions/out/';
+const dir = __dirname.replace(/\\/g, '/') + '/out/';   // the outputs kept beside this script (it ran from temp/bu_junctions of the main checkout)
 const nets = { champion: ['E477.forkall_s0', 'E477.forkall_s1'], base_v2: ['E479.a_s0', 'E479.a_s1'], E481: ['E481.geo_s0', 'E481.geo_s1'], E487: ['E487.all_s0'] };
 const M = ['topo_F1', 'junction_F1', 'junction_P', 'junction_R', 'lanes_found', 'F1@1.0', 'dup_frac', 'vert100_dp'];
 const sg = (x, d = 3) => (x >= 0 ? '+' : '') + x.toFixed(d);

@@ -30,17 +30,20 @@ started, no code yet:** the coding step and the start are each the owner's word;
  },
  "rule": {"max_seed_spread": 0.01},
  "kill": [],
- "note": "No training: predict and evaluate of stored networks. READING, written before the numbers, from the runs' records. A FORM (`cut` or `ends`) is read against its own network (`cut`, `ends` against `champ`; `v2cut`, `v2ends` against `v2`): WORKS = on each seed junction F1 at least 0.025 higher AND topo F1, F1@1.0 and lanes found each at most 0.003 lower AND dup_frac at most 0.002 higher AND vertices per 100 m not higher; FAILS = junction F1 less than 0.015 higher on a seed, or topo F1 at least 0.005 lower on a seed, or a guard of the problem broken; anything else is WEAKER THAN THE RULE. QUESTION 1 (champion) names THE CANDIDATE: `cut`, the simpler form (R3), when it WORKS, unless `ends` WORKS and is on both seeds at least 0.002 higher in lanes found or at least 0.010 higher in junction F1 than `cut`: then `ends`; when only one form WORKS, that one; when none does, there is no candidate and question 3 is not read. QUESTION 2: the same reading on base v2, both forms reported. QUESTION 3, for the candidate form, `geocut` against `cut` or `geoends` against `ends`, means of the two seeds: CLEARS = topo F1 at least 0.010 higher AND junction F1, F1@1.0 and lanes found each at most 0.010 lower AND dup_frac at most 0.01 higher AND vertices per 100 m at most 1 higher (the problem's guards applied to this pair) AND on each seed junction F1 at most 0.015 lower; STILL BLOCKED = junction F1 more than 0.010 lower in the mean; anything else is OPEN and claims nothing. The judge's own lines compare every arm with the unlayered champion: TIE is expected for `cut` and `ends`; the lines of `v2`, `geo` and their layered arms repeat E479's and E481's comparison and say nothing about the layer. The settings are chosen on TRAIN before the start, and a form whose rule misses the TRAIN bar of the card's text gets no runs. The pattern and the rules' form were found on VAL frames: a gain here is a result on frames read before. No adoption from this card without the owner (as D222)"
+ "note": "No training: predict and evaluate of stored networks. READING, written before the numbers, from the runs' records. A FORM (`cut` or `ends`) is read against its own network (`cut`, `ends` against `champ`; `v2cut`, `v2ends` against `v2`): WORKS = on each seed junction F1 at least 0.025 higher AND topo F1, F1@1.0 and lanes found each at most 0.003 lower AND dup_frac at most 0.002 higher AND vertices per 100 m not higher; FAILS = junction F1 less than 0.015 higher on a seed, or topo F1 at least 0.005 lower on a seed, or one of the problem's guards broken against its own network; anything else is WEAKER THAN THE RULE; a form that got no runs (the TRAIN bar, task 5) counts as not WORKS. QUESTION 1 (champion) names THE CANDIDATE: `cut`, the simpler form (R3), when it WORKS, unless `ends` WORKS and beats `cut` by one of two margins, which must hold on both seeds: lanes found at least 0.002 higher on both, or junction F1 at least 0.010 higher on both: then `ends`; when only one form WORKS, that one; when none does, there is no candidate and question 3 is not read. QUESTION 2: the same reading on base v2, both forms reported. QUESTION 3, for the candidate form, `geocut` against `cut` or `geoends` against `ends`, means of the two seeds: CLEARS = topo F1 at least 0.010 higher AND junction F1, F1@1.0 and lanes found each at most 0.010 lower AND dup_frac at most 0.01 higher AND vertices per 100 m at most 1 higher (the problem's guards applied to this pair) AND on each seed junction F1 at most 0.015 lower; STILL BLOCKED = junction F1 more than 0.010 lower in the mean; anything else is OPEN and claims nothing. The judge's own lines compare every arm with the unlayered champion: TIE is expected for `cut` and `ends`; the lines of `v2`, `geo` and their layered arms repeat E479's and E481's comparison and say nothing about the layer. The settings are chosen on TRAIN before the start, and a form whose rule misses the TRAIN bar of the card's text gets no runs. The pattern and the rules' form were found on VAL frames: a gain here is a result on frames read before. No adoption from this card without the owner (as D222)"
 }
 ```
 
 Card review (`ar-critic`, cards, 2026-12-18): first look **revise**: the simpler cut-only rule was left out; the flags are logits; the rule read
 snapped positions and the layer does not; three cases where the formulas were not the rule (two nodes between, both or neither link
 delivered at a soft edge, the outgoing lift too weak); bars that contradicted each other; five numbers. All taken into this text. Second
-look: pending.
+look **accept**, with clarifications that are in this text and need no third look: an open node is led through once on a side (so a row
+is lifted once); three wordings of the reading (guards against the arm's own network, the margin on both seeds, a form without runs);
+the combined setting of task 5 and the count check's reference; the prediction rows of `geocut`; the helper scripts read their own folder.
 
 ## Why
-The junction diagnostic of 2026-12-18 (scratch, no record; its scripts and small outputs are kept in `diagnostic/` beside this card). It
+The junction diagnostic of 2026-12-18 (scratch, no record; its scripts and small outputs are kept in `diagnostic/` beside this card:
+`node agg.js` and `node tax.js` there print the tables; the runners `*.sh` hold the scratch path they ran from). It
 read the stored VAL dumps of `E477.forkall_s0/_s1`, `E479.a_s0/_s1`, `E481.geo_s0/_s1`, 873 frames each; its base numbers equal the runs'
 records on all eight graph numbers, and its junction counts equal the scorer's on every frame.
 
@@ -112,15 +115,16 @@ Form `ends` (`lead` 1) adds:
   long] x sigmoid((f - lo) / sigma_frac) x sigmoid((hi - f) / sigma_frac) x sigmoid((side - s) / sigma_side); f = how far along i -> j
   the node a lies, as a share of the link's length, s = its distance from the link's line in m;
 - rho(i, a, j) = e(a, j) x w(i, j) x beta(i, a, j);
-- THE PAIRING (hard): a is led through i -> j only when a has the largest rho among the open ends at j for this link and i -> j has the
-  largest rho among the going links for this open end; the share is r = sigmoid((rho - 0.5) / sigma) for a paired triple, else 0;
+- THE PAIRING (hard): a is led through i -> j only when a has the largest rho among the open ends at j for this link and the triple has
+  the largest rho of all triples of the open node a in the frame. So an open node is led through once on a side, as in the rule, and its
+  open ends at other nodes are cut. The share is r = sigmoid((rho - 0.5) / sigma) for a paired triple, else 0;
 - in the row of i the mass r x p(i -> j) moves from j to a (the chain then runs i -> a -> j);
 - in the row of a, p'(a -> j) = p x (1 - x x (1 - r)): an open end that is not led through is cut.
 
 **Outgoing side**, on the result, the mirror at every node i over its m strongest outgoing links: an open end is
 e'(i, b) = q(i, b) x [chord <= 8 m] x (1 - out(b)) x (1 - S(i)), a link goes on by w'(i, j) = q(i, j) x out(j), x'(i, b) = e' x the
 largest w'(i, j) over the other links from i. Form `cut`: p'(i -> b) = p x (1 - x'), to the none slot of i's row. Form `ends`: beta with
-the gate on the pair (b, j), the pairing and r as above; in the row of i, p'(i -> j) = p x (1 - r) and p'(i -> b) = p x (1 - x' x (1 - r)),
+the gate on the pair (b, j), the pairing (an open node b is led through once, so its row is lifted once) and r as above; in the row of i, p'(i -> j) = p x (1 - r) and p'(i -> b) = p x (1 - x' x (1 - r)),
 the removed mass to its none slot; the row of b is scaled by 1 - L with L = the smaller of r x P(i -> j) and `GAP_ROOM`, and L is added to
 the pair b -> j, so that b -> j is delivered wherever i -> j was and r is near 1.
 
@@ -166,10 +170,12 @@ Nine arms, two seeds, 18 runs of predict and evaluate. `champ`, `v2`, `geo` impo
 | `v2ends` - `v2` | +0.040 | +0.048 / +0.049 | 0.000 +- 0.001 | -0.001 |
 | `geoends` - `geo` | +0.055 | +0.063 / +0.066 | 0.000 +- 0.001 | -0.001 |
 | `geoends` - `ends` | +0.010 | +0.012 / +0.007 | +0.014 | +0.016 |
+| `geocut` - `geo` | +0.050 | not measured | 0.000 +- 0.001 | -0.002 |
+| `geocut` - `cut` | +0.010 | not measured | +0.014 | +0.016 |
 
 The layer is predicted about 0.009 below its rule (the differences above); task 6 allows 0.010. Junction precision rises by 0.07 or more,
 recall falls by about 0.01, vertices per 100 m fall by about 0.5. Refuted: the reading FAILS of the card's note. The predictions of the
-two `cut` arms are replaced by "rule minus 0.009" once task 1 has measured its rule, before the start.
+three `cut` arms and of `geocut` - `cut` are replaced by "rule minus 0.009" once task 1 has measured their rule, before the start.
 
 ## How the verdict is read
 The standard rule on topo F1 with the problem's guards, per arm against `champ`; then the READING of the card's note, from the runs'
@@ -183,8 +189,9 @@ runs were alone on the machine, one at a time; otherwise it is said to be not me
   (none of the three networks fuses; the output snap moves a node by its own token). The layer changes links and, through `chord_blend`,
   the delivered headings: the heading error of the records is reported beside.
 - From the dumps of a layered arm and its own network: links led through and links cut a frame, between 0.5 and 1.5 times the rule's on
-  VAL (`ends`: champion 0.71 and 0.60, base v2 0.72 and 0.55, E481.geo 1.06 and 0.93; `cut`: task 1's counts). Outside: the layer is not
-  the rule that was measured, and the conclusion says so before anything else.
+  VAL (`ends`: champion 0.71 and 0.60, base v2 0.72 and 0.55, E481.geo 1.06 and 0.93; `cut`: task 1's counts; after task 5 replaced a
+  value, the rule's VAL counts at the chosen values, from task 1's script). Outside: the layer is not the rule that was measured, and the
+  conclusion says so before anything else.
 - Counted per layered arm: open ends cut because the gate did not hold the pair (difference 4), second nodes between (3), links at a soft
   edge (7).
 
@@ -236,8 +243,10 @@ to the chats that use the machine before it starts):
      (9) to (13) the mirrors of (1) to (5), and the lifted pair b -> j delivered from P(b -> j) = 0.01; (14) a sweep of rho, of x and of a
      link's P across their soft edges: the read-out never holds both i -> a and i -> j outside the band named in difference 7, and its
      width is asserted; (15) every row sums to 1 and no none slot empties; (16) a finite, non-zero gradient at the logits of the moved and
-     the cut pairs and at the flag logits; (17) the flag columns the layer reads are the merge and split columns of the dumps' `flags_p`,
-     and it takes their sigmoid; (18) a link of length 0; (19) without the key the forward is bit for bit today's.
+     the cut pairs and at the flag logits; (17) the sigmoid of the head's `flags` at the two columns the layer reads equals the merge and
+     split columns of the dumps' `flags_p`; (18) a link of length 0; (19) without the key the forward is bit for bit today's; (20) an
+     open node that is an open end at two nodes, and one behind two sources: led through once, its other open end cut, the lifted row
+     sums to 1 and its lifted pair is delivered.
    - `research tests lane_center --all` (the mutants of the tree run again after a change of `jtoken.py`: 1.5 to 2 h and 10 GB or more of
      memory, never beside a training); `research anchor lane_center E477.forkall_s0` and `_s1`.
 5. **The settings, with the coded layer** on the champion's two TRAIN networks (all 873 frames, the layer's read-out scored): one value
@@ -245,7 +254,9 @@ to the chats that use the machine before it starts):
    0.5 / 1.0 / 1.5 m for `ends`. Another value replaces the table's only when on both seeds lanes found stay within 0.003 and topo F1
    within 0.002 of the network's own delivery and the mean junction F1 is more than 0.005 above that of the table's value on the same
    frames. When the table's value is itself outside those limits, the value inside them with the highest mean junction F1 is taken; when
-   none is inside, the form gets no runs. One setting per form for all its arms. The table of the runs goes into this card.
+   none is inside, the form gets no runs. When more than one value of `ends` would be replaced, the combined setting is scored and must
+   pass the same test against the table's setting; otherwise only the replacement with the larger gain is made. One setting per form
+   for all its arms. The table of the runs goes into this card.
 6. **The coded layer against its rule** on the six TRAIN dumps at the table's values: junction F1 within 0.010 and lanes found within
    0.002 of the rule's on each network; links led through and cut a frame between 0.5 and 1.5 times the rule's; the cases of the
    differences 3, 4 and 7 counted. A larger difference is explained in this card before the start and never tuned away on VAL.
@@ -255,8 +266,10 @@ to the chats that use the machine before it starts):
 **Runs:** 18 x (predict, evaluate), 3 to 6 minutes each (E472, E488), one at a time on a machine that is otherwise idle: about 1.5 h, the
 GPU at 2 GB. No training. TEST is not touched.
 
-**Cost before the start:** the coding step; the full tests (above); the TRAIN dumps (minutes); task 5, about 20 scored read-outs of 873
-frames (about 1 h, one after the other); the rule script on twelve dumps (CPU, about 10 minutes each at low priority).
+**Cost before the start:** the coding step; the full tests (above); the TRAIN dumps (minutes); tasks 5 and 6, about 30 layered read-outs
+of 873 TRAIN frames, each a live dump on the GPU (the stored dumps keep only candidates above 0.05) and a scoring on the CPU: about 1.5 h,
+one after the other, told to the other chats like every GPU job; the rule script on twelve dumps (CPU, about 10 minutes each at low
+priority).
 
 ## Conclusion
 None yet.
