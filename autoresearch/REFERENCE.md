@@ -128,7 +128,8 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
   its record (`why`), the test's row or the refusal names the fence as the likely cause (a file that Windows locks is refused the same
   way); `py` says it on a non-zero exit. torch's compile cache, which by default lies in the temp folder and would go with every
   process, is kept in `~/.cache/torchinductor` (`TORCHINDUCTOR_CACHE_DIR`, unless the caller set it).
-- **Its limits.** It holds what `research` starts, not an agent's own shell. An older kernel (`machine check` shows it) and a step
+- **Its limits.** It holds what `research` starts, not an agent's own shell, and not a Windows program that a fenced process starts
+  from WSL (`git.exe`: it runs outside Linux). An older kernel (`machine check` shows it) and a step
   behind a scheduler (`step_prefix`) run unfenced and say so: in the log's first line, `tests`, `py` and `anchor` on stderr. The step
   behind a scheduler gets no temp folder either (it would be this host's). Inside the run root a step can still write into another run
   or a code snapshot. On a Windows drive under WSL the fence holds only while the starting process holds the folders open, which it
