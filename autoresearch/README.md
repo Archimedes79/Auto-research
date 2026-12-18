@@ -71,7 +71,7 @@ the training, and report both timings (D189).
    leads to names it; another chat's jobs, running scripts and uncommitted files are not touched.
 
 Their limits: the hook does not see a shell that writes, the fence holds what `research` starts and not an agent's own shell (there the
-rules of `../CLAUDE.md` hold, and on Windows the delete guard of `env/README.md`), and any dated `D<n>:` row above `## Open` in a
+rules of `../CLAUDE.md` hold, and on Windows the delete guard of `env/REBUILD.md`, once the owner installed it), and any dated `D<n>:` row above `## Open` in a
 `DECISIONS.md` counts as decided, whoever wrote it. The gates protect against the mistakes of an agent that uses the tools as meant, not against one that goes around them.
 When a default does not fit, do the sensible thing and say in the record what and why, away from where a number comes from, the TEST
 split, data, other chats' work and the owner's decisions. When a hard rule is in the way, stop and ask.

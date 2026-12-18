@@ -203,6 +203,8 @@ def machine_check() -> List[Dict[str, str]]:
     for key in ("data", "runs"):
         ok = os.path.isdir(m[key]) and os.access(m[key], os.W_OK)
         add(f"{key} root", ok, m[key] + ("" if ok else ": missing or not writable"))
+    add("fence", fence.abi(), f"Landlock ABI {fence.abi()}" if fence.abi() else
+        "this kernel has no Landlock: what research starts is not fenced (Linux 5.13 on, CONFIG_SECURITY_LANDLOCK)", "warn")
     if m.get("step_prefix"):
         add("GPUs", True, f"behind {' '.join(m['step_prefix'])}; {m['gpu_slots']} slots")
     else:

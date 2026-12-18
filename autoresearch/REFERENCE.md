@@ -159,7 +159,8 @@ bundle of all refs (`git bundle create <file> --all`); `git clone <file> <folder
 {"data": "<data root>", "runs": "<runs root>", "python": {"gcar": "<interpreter>"}, "gpu_slots": 2}
 ```
 `research machine init ...` writes it, `research machine check` says whether the machine is ready (the file, each interpreter with torch
-and CUDA, the roots writable, the GPU model, git's identity, push credentials; exit 1 on a FAIL, a warning does not fail);
+and CUDA, the roots writable, the fence (the kernel's Landlock), the GPU model, git's identity, push credentials; exit 1 on a FAIL, a
+warning does not fail);
 `RESEARCH_MACHINE` names another file (the tests use a throw-away one). It is the only place with
 absolute paths: records write `{data}` and `{runs}`. GPU slots and grants live next to it (`state/`); only the research commands write
 there. With several GPUs a step of one GPU sees the device of its slot. Optional: `step_prefix` (a scheduler, "On a cluster").

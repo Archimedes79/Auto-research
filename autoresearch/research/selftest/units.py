@@ -221,7 +221,7 @@ def parts(tmp: str) -> None:
         expect_error(cli._grant_path, "not a path inside", "../elsewhere.md")
         # machine check: a root that is missing fails, an interpreter that starts passes
         ready = {r["what"]: r["state"] for r in cli.machine_check()}
-        assert ready["machine file"] == "ok" and ready["python gcar"] != "FAIL" \
+        assert ready["machine file"] == "ok" and ready["python gcar"] != "FAIL" and ready["fence"] in ("ok", "warn") \
             and ready["data root"] == ready["runs root"] == "FAIL", ready
         with contextlib.redirect_stderr(io.StringIO()) as said:
             assert cli.main(["machine", "check"]) == 1 and "data root" in said.getvalue(), "a FAIL is exit 1"
