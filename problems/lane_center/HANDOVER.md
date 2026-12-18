@@ -3,10 +3,11 @@
 **State 2026-12-18, morning.** The champion is `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.7841 / 0.7807 (seed 0 / 1),
 junction F1 0.515 / 0.524, 2.323 M parameters, 21.2 ms a frame (E488, quiet). `training/configs/base.json` holds its settings.
 
-**Branch `lane/tracer-iii` (worktree `.claude/worktrees/tracer-iii`, NOT yet merged into `main`):** everything of 2026-12-17 / 18 below is on
-it. `main` moved on 2026-12-18 06:16 (another chat merged E486 and the reproduction kit, d509c184); this branch is cut from E486's tip, so
-only that one HANDOVER commit lies between. Before the merge: `test_jlive_train`'s mutants for this tree by hand (running since 06:39, see
-"Know"), then `research tests lane_center --all`, `git rebase main` (it stops at `HANDOVER.md`: this branch's file is the one to take), `research anchor lane_center E477.forkall_s0` and `_s1`, the fast-forward.
+**`main` holds everything below.** Branch `lane/tracer-iii` (worktree `.claude/worktrees/tracer-iii`) was rebased on `main` and fast-forwarded
+on 2026-12-18 after `research tests lane_center --all` (20 of 20 passed, the 333 mutants of this tree all killed) and both champion
+anchors (`E477.forkall_s0`, `_s1`: both agree at tolerance 0.0, 873 frames each). Nothing of it is pushed. E489 runs from this branch ("Next", item 2). The branch as it
+was before the rebase is the tag `archive/lane/tracer-iii-pre-rebase`: E487's and E488's conclusions name their records commits by the ids
+there (`24e3e533` is `0eb104f8` on `main`, `33ad4ed6` is `1b2ae6d2`).
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,
 `ctx_append` "4,8" (E479 `a`): topo F1 0.8017 / 0.8017, junction F1 0.549 / 0.554, 2.950 M, 21.9 ms a frame (E488, quiet). Not in
@@ -35,7 +36,7 @@ intersections come from the stop / exit nodes there; without them they are at th
    started**; the owner decides: drop it (the code is archived with a tag), or code a layer with a supervised signal (a keep term for
    GT-assigned tokens, or a duplicate-merge target from the GT assignment) for D228 1a / 1b.
 2. The lane tracer (Catmull-Rom; on `main` since 2026-12-09, off by default: `road.graph` "lane"; `PLAN_lane_tracer.md`; E486: its head
-   learns in the champion's one run, TIE, kept, `stage2.tracer_weight`). **2026-12-18, on the branch:**
+   learns in the champion's one run, TIE, kept, `stage2.tracer_weight`). **2026-12-18:**
    - **Its forks and merges are put on the lane head's split and merge nodes** (`road_readout.LANE_MARKS`, `road_eval --decode marks`; one
      rule with three numbers, chosen on TRAIN). The tracer's graph of the E486 networks on VAL (873 frames, the problem's scorer, seeds
      0 / 1): **topo F1 0.8426 / 0.8361, junction F1 0.6406 / 0.6459** (before the rule 0.435 / 0.425). Against the champion's lane graph
@@ -56,20 +57,19 @@ intersections come from the stop / exit nodes there; without them they are at th
      precision (0.425), the pattern E481's close-token step showed (0.432); the card attributes nothing. The gap TRAIN - VAL in topo F1 is
      0.062 against base v2's 0.081, through a lower TRAIN score, not a higher VAL score. Its tracer graph (0.8311 / 0.5931)
      is below E486's. `stage2.backward`, `quarter` (turned items) and `compile` stay off by default; the compiled step trained 20,000
-     steps in 3.02 h (stored runs 3.31 to 3.80 h, an indication). **Next card, written and checked, NOT started: E489** (two arms on
+     steps in 3.02 h (stored runs 3.31 to 3.80 h, an indication). **Card E489** (two arms on
      base v2 with the tracer's loss: `tracer`, the close-token step at the delivery as in the base; `step`, the step in the forward, which is
-     E487's bundle without the turned items as E487's card names it; 3.0 to 3.5 h a run): `research start lane_center E489` when the owner
-     says so (it has no start authority yet).
+     E487's bundle without the turned items as E487's card names it; 3.0 to 3.5 h a run): the owner said on 2026-12-18 to start it after
+     the merge ("ja, starte den nächsten Schritt nach dem Merge"); started that day, seed 0 of both arms, one after the other on the GPU.
+     Its reading is on the card; a second seed only by the card's rule.
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
    road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 
 **Open with the owner.**
 - **The tracer's graph as a run's prediction** (item 2): a decision on `adapter.py`; without it the numbers above stay diagnostics.
-- **E489** (item 2): start it or not.
 - **Whether a record's time is taken replayed** (E488), and whether base v2 becomes champion (topo F1 0.8017 against 0.7841; replayed 13.3 ms
   against the champion's 21.2 ms eager and 11.5 ms replayed). A record flagged QUIET read twice the time
   (`E479.a_s0`: 43.49 ms at host load 2.4, on 12 logical processors as counted on 2026-12-18; cause not known): the flag alone does not make a time a speed.
-- Merge of `lane/tracer-iii`: see the top.
 - `problem.json` "tests_slow" additions (protected; the exact edit): after `"lane_center.net.tests.test_jlive_train"` add
   `, "lane_center.net.tests.test_backward", "lane_center.net.tests.test_replay E486.tracer_s0 10"` (the second needs the stored run and a
   GPU); still open from before: `lane_center.tools.tests.test_take_over`, `...test_own_lane`, the road-node test when the code of tag
@@ -81,15 +81,15 @@ intersections come from the stop / exit nodes there; without them they are at th
 
 **GitHub.** Pushed on 2026-12-08 ("Push now", chat III) and 2026-12-09 ("push new versions to main", the lead): `main`, the tags
 (`archive/lane/*`, `autogt/*`, `lane_center/E484`, `E481`) and `lane/tracer` to its 12-08 tip. By the local `origin/main` (d40a2c5c; GitHub
-itself was not asked) everything up to the HANDOVER commit on the learned close-token layer is pushed. Not pushed: E486's code, card,
-verdict and conclusion and the reproduction kit (`problems/lane_center/reproduce/`), on `main` since 2026-12-18; all of `lane/tracer-iii`
-(E487, E488, card E489); the tags `lane_center/E486`, `E487`, `E488`.
+itself was not asked) everything up to the HANDOVER commit on the learned close-token layer is pushed. Not pushed: everything on `main` since then:
+E486's code, card, verdict and conclusion, the reproduction kit (`problems/lane_center/reproduce/`), E487, E488 and card E489 (merged
+2026-12-18); the tags `lane_center/E486`, `E487`, `E488`, `E489`.
 Rebuilding a PC: `autoresearch/env/REBUILD.md`.
 
 **Repository.** Deleted and restored on 2026-12-08. Not restored: E483's `verdict.json` and ledger rows, the tags `lane_center/E479`,
 `E482`, `E483` (`research judge` refuses those), `temp/` work, `.private_patterns`. Notes:
 `D:\Auto-research\archive\repo_loss_2026-12-08\notes\`. Keep `runs/lane_center/_code/` from any clean-up. Records of every finished
-experiment are on `main` (E487's and E488's with the merge of `lane/tracer-iii`); open branch `lane/tracer`; retired ones are tags `archive/lane/<name>` (`autoresearch/REFERENCE.md`, "Git refs").
+experiment are on `main`; open branch `lane/tracer`; retired ones are tags `archive/lane/<name>` (`autoresearch/REFERENCE.md`, "Git refs").
 A bundle of all refs is in `D:\Auto-research\archive\git_backup_2026-12-08\`.
 
 **Know.**
@@ -102,5 +102,9 @@ A bundle of all refs is in `D:\Auto-research\archive\git_backup_2026-12-08\`.
   the problem, the core or GtGenerator (the stamp `runs/lane_center/_scratch/mutant_passes.json` is keyed by all of them). The last take 1.5
   to 2 h and `research tests` kills a test after 3600 s: run them by hand first (`research py lane_center -m
   lane_center.net.tests.test_jlive_train`), then `research tests lane_center --all`. A mutant is a copy in a temp folder: no file of the tree changes.
+- A mutant whose text has no match any more is NOT APPLIED and fails its test only when all others have run (2026-12-18: one of
+  `test_jlive_train`'s, after 83 minutes; its line of `jlive_train.py` had got two more arguments). After a change of a mutated source count
+  the matches of every mutant's text first (a loop over the three tests' `MUTANTS`, seconds). `research tests` also refuses while a new
+  `.py` file is in no box and not in `not_drawn` of `training/architecture.json`: run the fast `research tests lane_center` after adding a file.
 - `git worktree` add / remove / prune only with WSL git.
 - Never remove a stray folder named `C:` with a Git Bash command or a glob: `C:/` is the whole drive.

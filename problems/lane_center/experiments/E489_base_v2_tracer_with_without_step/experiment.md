@@ -3,8 +3,9 @@
 The card is the json block below: `research check lane_center E489` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**Start authority:** none yet. Written on the morning of 2026-12-18 as the card that E487's card names ("the same bundle without the turned
-items is the next card"), with one arm beside it. The owner's words of 2026-12-17 were for the night's runs; this card waits for the owner's start.
+**Start authority:** the owner, typed in the chat on 2026-12-18 after the morning's report had named this card as the next step: "ja, starte den
+nächsten Schritt nach dem Merge, lass mich mal ein paar Ergebnisse sehen, und die offenen Fragen, nach E489 fahre den Computer runter". Written
+that morning as the card that E487's card names ("the same bundle without the turned items is the next card"), with one arm beside it.
 
 ```json card
 {
@@ -48,9 +49,11 @@ items is the next card"), with one arm beside it. The owner's words of 2026-12-1
   (read-out and replay code off by default). Against E487's snapshot the training path differs in one line of the close-token step
   (`qthin.soft_nms`: the flag pick without an index tensor made on the host), which gives the same values and gradients
   (`test_replay`'s `flags_as_before`); E488's four runs, on this code, gave every evaluate number of their source runs again.
-- Tests on this code: by hand on 2026-12-18 after the last code commit (7a23ea3b): `road_readout`'s selftest, `test_road`, `test_lane_net` (it holds the
+- Tests on this code: by hand on 2026-12-18 after the last code commit (8e58cc8c on `main`, 7a23ea3b before the rebase): `road_readout`'s selftest, `test_road`, `test_lane_net` (it holds the
   close-token step's tests), `test_net_layering`, `test_replay E486.tracer_s0 10`, `test_evaluator_hash`: passed. `research tests lane_center --all`
-  with `test_jlive_train`'s mutants for this tree: see the HANDOVER (they ran when this card was written); no start before they pass.
+  passed on the rebased branch on 2026-12-18 (20 of 20), after `test_jlive_train`'s 190 mutants for this tree had been run by hand (all
+  killed). Before that one mutant's text and the drawing's file list were brought up to this code (`test_jlive_train.py`, `training/architecture.json`);
+  no training or model code changed after 8e58cc8c.
 - The evaluator hash 28e6878b464e is unchanged. The delivery of `tracer` is base v2's, of `step` E481's.
 
 ## Design delta
