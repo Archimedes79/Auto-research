@@ -1,0 +1,161 @@
+{
+ "experiment": "E488",
+ "problem": "lane_center",
+ "tag": "lane_center/E488",
+ "snapshot": "6747c0194992bb4609f08fa4b18c5012c87271c9",
+ "kind": "measure",
+ "score": "graph.topo_F1",
+ "arms": {
+  "champ": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E477.forkall_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7840886057979126,
+      "graph.junction_F1": 0.514868804664723,
+      "graph.F1@1.0": 0.8790492294447526,
+      "graph.lanes_found": 0.7564252907260823,
+      "graph.dup_frac": 0.011977416677393153,
+      "graph.vert100_dp": 13.679785250707381
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006877991836518049,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E477_fork_all/runs/E477.forkall_s0/result.json"
+    }
+   }
+  },
+  "v2": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E479.a_s0",
+     "numbers": {
+      "graph.topo_F1": 0.8017166478190729,
+      "graph.junction_F1": 0.5490512716996366,
+      "graph.F1@1.0": 0.8868320800099807,
+      "graph.lanes_found": 0.7736734095573146,
+      "graph.dup_frac": 0.008438225473757721,
+      "graph.vert100_dp": 13.01795381213996
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006952999683562666,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E479_base_v2_part1_width_ctx/runs/E479.a_s0/result.json"
+    }
+   }
+  },
+  "champeager": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E488.champeager_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7840886057979126,
+      "graph.junction_F1": 0.514868804664723,
+      "graph.F1@1.0": 0.8790492294447526,
+      "graph.lanes_found": 0.7564252907260823,
+      "graph.dup_frac": 0.011977416677393153,
+      "graph.vert100_dp": 13.679785250707381
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006334001227514818,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E488_replayed_lane_path/runs/E488.champeager_s0/result.json"
+    }
+   }
+  },
+  "champreplay": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E488.champreplay_s0",
+     "numbers": {
+      "graph.topo_F1": 0.7840886057979126,
+      "graph.junction_F1": 0.514868804664723,
+      "graph.F1@1.0": 0.8790492294447526,
+      "graph.lanes_found": 0.7564252907260823,
+      "graph.dup_frac": 0.011977416677393153,
+      "graph.vert100_dp": 13.679785250707381
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006514001142932102,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E488_replayed_lane_path/runs/E488.champreplay_s0/result.json"
+    }
+   }
+  },
+  "v2eager": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E488.v2eager_s0",
+     "numbers": {
+      "graph.topo_F1": 0.8017166478190729,
+      "graph.junction_F1": 0.5490512716996366,
+      "graph.F1@1.0": 0.8868320800099807,
+      "graph.lanes_found": 0.7736734095573146,
+      "graph.dup_frac": 0.008438225473757721,
+      "graph.vert100_dp": 13.01795381213996
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006246000339160673,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E488_replayed_lane_path/runs/E488.v2eager_s0/result.json"
+    }
+   }
+  },
+  "v2replay": {
+   "verdict": "MEASURED",
+   "seeds": {
+    "0": {
+     "run": "E488.v2replay_s0",
+     "numbers": {
+      "graph.topo_F1": 0.8017166478190729,
+      "graph.junction_F1": 0.5490512716996366,
+      "graph.F1@1.0": 0.8868320800099807,
+      "graph.lanes_found": 0.7736734095573146,
+      "graph.dup_frac": 0.008438225473757721,
+      "graph.vert100_dp": 13.01795381213996
+     },
+     "frames": 873,
+     "cost": {
+      "median_ms": 0.006664000466116704,
+      "n": 873
+     },
+     "result": "problems/lane_center/experiments/E488_replayed_lane_path/runs/E488.v2replay_s0/result.json"
+    }
+   }
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "34a2c8af5e94",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-18 02:41",
+ "verdict": "DONE"
+}

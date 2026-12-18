@@ -1,0 +1,34 @@
+{
+ "run": "E488.champreplay_s0",
+ "problem": "lane_center",
+ "experiment": "E488",
+ "arm": "champreplay",
+ "seed": 0,
+ "commit": "6747c0194992bb4609f08fa4b18c5012c87271c9",
+ "tag": "lane_center/E488",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 73.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 2000,
+   "gpu_free_mb": 11168
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 93.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-18 02:25:10",
+ "host": "MM-I511600",
+ "started": "2026-12-18 02:25:10",
+ "ended": "2026-12-18 02:27:57"
+}
