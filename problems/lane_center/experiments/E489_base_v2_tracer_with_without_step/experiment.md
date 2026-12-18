@@ -16,7 +16,7 @@ that morning as the card that E487's card names ("the same bundle without the tu
  "prediction": 0.025,
  "kind": "compare",
  "control": "champ",
- "seeds": [0],
+ "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "champ": {"from": "E477.forkall", "note": "the control: the champion of D231 as stored"},
