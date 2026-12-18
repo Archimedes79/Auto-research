@@ -22,7 +22,7 @@ core: [`../autoresearch/REFERENCE.md`](../autoresearch/REFERENCE.md), "Files a p
   dataset/ gt/ net/{prep,model,loss}/ training/ evaluation/ tests/            (as far as the problem needs them; an empty __init__.py in each)
   experiments/E###_slug/{experiment.md, report/?, verdict.json, runs/<run>/{config,run,result}.json}
   literature/ (topics/<slug>/, see ../autoresearch/literature/README.md; documents, they never block a run)
-  reports/<report>/ (a report's report.json and parts)   temp/ (scratch, not in git)
+  reports/<report>/ (a report's report.json and parts)   (no scratch here: <runs>/<name>/_scratch/E<n>/, ../autoresearch/README.md)
 ```
 
 A problem's code is one package named like its folder (`from <name>.net.model.net import DiscNet`); nothing is installed and nothing

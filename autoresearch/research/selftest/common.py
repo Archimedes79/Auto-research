@@ -78,6 +78,20 @@ if __name__ == "__main__":
 '''
 
 
+FENCE_PROBE = '''"""selftest: a step that writes where it may (its temp folder, its experiment's scratch) and then into the checkout"""
+import os
+if __name__ == "__main__":
+    scratch = os.path.join(os.environ["RESEARCH_RUNS"], "_scratch", os.environ["RESEARCH_RUN"].split(".")[0])
+    os.makedirs(scratch, exist_ok=True)
+    with open(os.path.join(os.environ["TMPDIR"], "t.txt"), "w") as f:
+        f.write("a temp file")
+    with open(os.path.join(scratch, "note.txt"), "w") as f:
+        f.write(os.environ["TMPDIR"])
+    with open(os.path.join(os.environ["RESEARCH_REPO"], "stray_by_step.txt"), "w") as f:
+        f.write("a step wrote into the checkout")
+'''
+
+
 def make_repo(tmp: str) -> str:
     root = os.path.join(tmp, "repo")
     skip = shutil.ignore_patterns("__pycache__", "*.pyc", "temp", "eval_out", "state", "history")
@@ -98,11 +112,12 @@ def make_repo(tmp: str) -> str:
         prob["steps"][name] = {"run": [*module, "toy.device_probe", "{run_dir}", f"{name}.txt"], "gpus": gpus,
                                "note": "selftest: a GPU step"}
     prob["steps"]["one"]["gpu_mb"] = 1                           # selftest: the step asks for free GPU memory before it starts
+    prob["steps"]["stray"] = {"run": [*module, "toy.fence_probe"], "note": "selftest: a step that writes outside the fence"}
     json.dump(prob, open(os.path.join(toy, "problem.json"), "w", encoding="utf-8"), indent=1)
     base = json.load(open(os.path.join(toy, prob["config"]), encoding="utf-8"))
     # an arm may raise it
     json.dump(dict(base, gpu_mb={"one": None}), open(os.path.join(toy, prob["config"]), "w", encoding="utf-8"), indent=1)
-    for name, text in (("stage_probe.py", STAGE_PROBE), ("device_probe.py", DEVICE_PROBE)):
+    for name, text in (("stage_probe.py", STAGE_PROBE), ("device_probe.py", DEVICE_PROBE), ("fence_probe.py", FENCE_PROBE)):
         with open(os.path.join(toy, name), "w", encoding="utf-8") as f:
             f.write(text)
     with open(os.path.join(root, "DECISIONS.md"), "w", encoding="utf-8") as f:

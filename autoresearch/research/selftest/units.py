@@ -50,7 +50,7 @@ def champion_recipe() -> None:
 
 def parts(tmp: str) -> None:
     from research import gates, hook, judge, spec, worker
-    from research.paths import child_env, machine_file, parse_run, run_id
+    from research.paths import child_env, machine_file, parse_run, run_id, runs_root
     p = json.load(open(os.path.join(REPO, "problems", "toy", "problem.json"), encoding="utf-8"))
     assert spec.problem_errors(p, "toy") == []
     bad = dict(p, scroe=1)
@@ -414,11 +414,12 @@ def parts(tmp: str) -> None:
         with open(os.path.join(sub, "tool.py"), "w") as f:
             f.write("import sys\ntry:\n    import sib\nexcept ImportError:\n    sys.exit(7)\n")
         assert upkeep.py("x", [os.path.join(sub, "tool.py")]) == 7
-        # research tests: a test past its timeout is killed with everything it started
+        # research tests: a test past its timeout is killed with everything it started (it writes below the run root: a test is fenced)
         with open(os.path.join(root, "problems", "x", "hang.py"), "w") as f:
-            f.write("import subprocess, time\nopen('child.pid', 'w').write(str(subprocess.Popen(['sleep', '60']).pid))\ntime.sleep(60)\n")
+            f.write("import os, subprocess, time\nopen(os.path.join(os.environ['RESEARCH_RUNS'], 'child.pid'), 'w')"
+                    ".write(str(subprocess.Popen(['sleep', '60']).pid))\ntime.sleep(60)\n")
         t = upkeep.tests("x", timeout=2)
-        child = int(open(os.path.join(root, "problems", "x", "child.pid")).read())
+        child = int(open(os.path.join(runs_root("x"), "child.pid")).read())
         assert not t["passed"] and "timed out" in t["tests"][0]["last"] and ended(child), (t, child)
         # the slow tests run only with --all
         pj = os.path.join(root, "problems", "x", "problem.json")
@@ -547,7 +548,8 @@ def parts(tmp: str) -> None:
 
 
 # the core's modules from the bottom up: a module imports only modules of the layers below its own (a lazy import too)
-LAYERS = ("paths", "spec gitio gates records snapcheck index pkgcheck compute", "launch anchor draw", "worker champions evaluate report",
+LAYERS = ("paths", "spec gitio gates records snapcheck index pkgcheck compute fence", "launch anchor draw",
+          "worker champions evaluate report",
           "judge review upkeep", "adopt", "cli hook", "__main__")
 GATE_FILES = ("paths.py", "gates.py", "hook.py", "__init__.py")                 # protected: what they hold is the owner's to change
 

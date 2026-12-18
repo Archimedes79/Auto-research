@@ -17,7 +17,7 @@ import sys
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from research import gates, gitio, records, spec
+from research import fence, gates, gitio, records, spec
 from research.paths import (CORE, ResearchError, child_env, core_step, exp_number, experiment_dir, module_path, problem_dir, read_json,
                             rel, repo, run_dir, run_id, write_json)
 
@@ -175,6 +175,15 @@ def new(problem: str, title: str, slug: str) -> str:
     if not re.match(r"^[a-z0-9][a-z0-9_]*$", slug):
         raise ResearchError(f"slug {slug!r}: lower-case letters, digits and _")
     p = load_problem(problem)
+    try:
+        left = fence.waiting(problem)
+    except ResearchError:                                            # no machine file: nothing of this machine waits
+        left = []
+    if left:
+        raise ResearchError("an experiment that has its verdict still has scratch: " + "; ".join(left) + ". Settle it before the next "
+                            "experiment (D233): what matters becomes a tracked file of its experiment, the rest goes with "
+                            "`research rm <folder> --why \"...\"` (while the introduction lasts: after ar-critic's cross-check, with "
+                            "--reviewed-by ar-critic)")
     base = os.path.join(problem_dir(problem), "experiments")
     os.makedirs(base, exist_ok=True)
     n = max(_numbers(base) + _numbers_elsewhere(base, p["tag_prefix"]) + [p.get("first_experiment", 1) - 1])
@@ -186,6 +195,16 @@ def new(problem: str, title: str, slug: str) -> str:
         path = _new_folder(base, n, slug)
     with open(os.path.join(path, "experiment.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text.replace("E000", f"E{n}").replace('"<title>"', json.dumps(title)).replace("<title>", title))
+    return path
+
+
+def scratch_of(problem: str, folder: str) -> str:
+    """the scratch folder of the experiment in `folder` (fence.scratch_dir), made; '' on a machine without a machine file"""
+    try:
+        path = fence.scratch_dir(problem, os.path.basename(folder).split("_")[0])
+        os.makedirs(path, exist_ok=True)
+    except (ResearchError, OSError):
+        return ""
     return path
 
 

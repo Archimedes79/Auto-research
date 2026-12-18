@@ -8,6 +8,7 @@ tests    the problem's own tests (problem.json "tests", with --all also "tests_s
          Once a champion is registered, also (champions.checks): the base config against its recipe
 py       python by hand as a test gets it: the problem's interpreter and the module path of the working tree, from the caller's folder,
          with -P
+         (a test, `py` and the anchor test run inside the fence, each with a temp folder of its own: research/fence.py)
 anchor   a finished run evaluated again with the code of the working tree, into a fresh folder: do its numbers still come out?
          (the champion's check after any change of the problem's code; research/anchor.py does the work with the problem's interpreter)
 compare  two finished runs side by side: the paired scene bootstrap of the score and the guards (a diagnostic, never a verdict)
@@ -28,10 +29,11 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
-from research import champions, gates, records, spec
+from research import champions, fence, gates, records, spec
 from research.launch import load_problem
 from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run,
                             problem_dir, read_json, rel, repo, runs_root, write_json)
@@ -59,32 +61,44 @@ def tests(problem: str, only: str = "", timeout: float = 3600, slow: bool = Fals
     for name, args in checks:
         t0 = time.time()
         start = [] if args[0].endswith(".py") else ["-P", "-m"]     # a module of the problem; a script: the drawing check
-        proc = subprocess.Popen([interpreter(p["python"]), *start, *args], cwd=problem_dir(problem), env=_env(problem),
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-        try:
-            out, code = proc.communicate(timeout=timeout)[0].decode("utf-8", "replace"), proc.returncode
-        except subprocess.TimeoutExpired:                            # the test and everything it started (trainers, loaders) end
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-            out, code = f"timed out after {timeout:.0f} s: its process group was killed", -1
-        lines = [ln for ln in out.splitlines() if ln.strip()]
-        rows.append({"test": name, "passed": code == 0 and "Traceback (most recent call last)" not in out, "exit": code,
-                     "seconds": round(time.time() - t0, 1), "last": lines[-1][:200] if lines else ""})
+        with fence.job(problem, "test") as job:
+            proc = subprocess.Popen([interpreter(p["python"]), *start, *args], cwd=problem_dir(problem),
+                                    env={**_env(problem), **job.env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=job.enter)
+            try:
+                out, code = proc.communicate(timeout=timeout)[0].decode("utf-8", "replace"), proc.returncode
+            except subprocess.TimeoutExpired:                        # the test and everything it started (trainers, loaders) end
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+                out, code = f"timed out after {timeout:.0f} s: its process group was killed", -1
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            passed = code == 0 and "Traceback (most recent call last)" not in out
+            refused = "" if passed else job.told(out)                # a failed test that the fence refused a write says so
+        rows.append({"test": name, "passed": passed, "exit": code, "seconds": round(time.time() - t0, 1),
+                     "last": refused or (lines[-1][:200] if lines else "")})
     return {"problem": problem, "passed": all(r["passed"] for r in rows), "tests": rows}
 
 
-def py(problem: str, args: List[str]) -> int:
+def py(problem: str, args: List[str], write: Sequence[str] = ()) -> int:
     """work by hand: the problem's interpreter with the module path of the working tree (what a test gets), from the caller's folder ->
     its exit code; with -P (the given roots only: a problem is a package). A diagnostic by definition: no RESEARCH_RUN reaches it, so a
-    holdout split stays closed and no record is written"""
-    return subprocess.call([interpreter(load_problem(problem)["python"]), "-P", *args], env=_env(problem))
+    holdout split stays closed and no record is written. Inside the fence, with a temp folder of its own (fence.job); `write`: more
+    folders it may write below (a tool that renders a tracked file)"""
+    with fence.job(problem, "py", extra=write) as job:
+        code = subprocess.call([interpreter(load_problem(problem)["python"]), "-P", *args], env={**_env(problem), **job.env},
+                               preexec_fn=job.enter)
+        if code and job.folders:
+            print(f"research py: exit {code}. {job.banner} (--write <folder> before python's arguments adds one)", file=sys.stderr)
+    return code
 
 
 def anchor(problem: str, rid: str, tolerance: Optional[float] = None) -> Dict[str, Any]:
     p = load_problem(problem)
     tol = p["evaluate"].get("anchor_tolerance", 0.0) if tolerance is None else tolerance
-    r = subprocess.run(core_step(p["python"], "research.anchor", problem, rid, "--tolerance", str(tol)), cwd=problem_dir(problem),
-                       env=_env(problem), capture_output=True)
+    with fence.job(problem, f"anchor-{rid}") as job:
+        r = subprocess.run(core_step(p["python"], "research.anchor", problem, rid, "--tolerance", str(tol)), cwd=problem_dir(problem),
+                           env={**_env(problem), **job.env}, capture_output=True, preexec_fn=job.enter)
+        refused = job.told((r.stdout + r.stderr).decode("utf-8", "replace")) if r.returncode not in (0, 1) else ""
     lines = [ln for ln in r.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
     try:
         res = json.loads(lines[-1])                                  # research/anchor.py answers with one json line, also when it fails
@@ -92,7 +106,7 @@ def anchor(problem: str, rid: str, tolerance: Optional[float] = None) -> Dict[st
         res = None
     if r.returncode not in (0, 1) or not isinstance(res, dict) or "agree" not in res:
         why = res.get("error") if isinstance(res, dict) else ""
-        raise ResearchError(f"the anchor test of {rid} did not run: {why or r.stderr.decode('utf-8', 'replace')[-1500:]}")
+        raise ResearchError(f"the anchor test of {rid} did not run: {refused or why or r.stderr.decode('utf-8', 'replace')[-1500:]}")
     return res
 
 

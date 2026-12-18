@@ -12,8 +12,9 @@ is problem-independent.
 | [`champions/`](champions/README.md) | the facts of each problem's best network and its comparison networks |
 
 Git holds code and text. Data and run outputs are where the machine file `~/.research/machine.json` says (on this PC
-`C:\Linux\auto-research-data\data` and `runs`, [`autoresearch/env/REBUILD.md`](autoresearch/env/REBUILD.md)). Not in git either: `temp/`
-(scratch). The system before the restructure of 2026-11-27, with its experiments and records, is the git tag `v1`.
+`C:\Linux\auto-research-data\data` and `runs`, [`autoresearch/env/REBUILD.md`](autoresearch/env/REBUILD.md)). Scratch is not in the checkout:
+an experiment's lies in the run root (`_scratch/E<n>/`) and is deleted by `research` (`autoresearch/README.md`, "Where work writes"); the
+old `temp/` is retired. The system before the restructure of 2026-11-27, with its experiments and records, is the git tag `v1`.
 
 **Reproduce the lane result from nuScenes alone** (scripts only, no data or weights in git), with a quick check on nuScenes mini:
 [`problems/lane_center/reproduce/`](problems/lane_center/reproduce/README.md).

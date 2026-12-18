@@ -1,9 +1,9 @@
 # autoresearch - reference
 
 The details behind [`README.md`](README.md): what each step does, every verb, the champion, the files a problem writes, the records, what
-the code guarantees, the machine file, a reboot, a cluster, how the system is extended, the templates and the roles. How a part does it is
-in its module's docstring (`research/<module>.py`). Exit codes: 0 done, 1 refused or failed (`check` too, when `start` would refuse), 2
-wrong arguments; `--json` before the verb prints json.
+the code guarantees, scratch and the fence, the machine file, a reboot, a cluster, how the system is extended, the templates and the
+roles. How a part does it is in its module's docstring (`research/<module>.py`). Exit codes: 0 done, 1 refused or failed (`check` too,
+when `start` would refuse), 2 wrong arguments; `--json` before the verb prints json.
 
 ## The steps
 ```
@@ -26,7 +26,7 @@ The standard rule (gain, band, interval) is in `research/judge.py`, the review i
 | verb | what |
 |---|---|
 | `new-problem <name> --decision D<n>` | a new problem folder from the toy (without its records; package, name, tag prefix and data root renamed; an empty TEST log, `PROBLEM.md` and `DESIGN.md` to fill), under a decided row of the root, since it writes protected files ("Extending") |
-| `new <p> <slug> "<title>"` | the next experiment folder with the card template; a number taken in another worktree, on a local or fetched branch or by a snapshot tag is skipped (another clone's unfetched numbers are not seen) |
+| `new <p> <slug> "<title>"` | the next experiment folder with the card template, and its scratch folder (`<runs>/<p>/_scratch/E<n>/`, printed); a number taken in another worktree, on a local or fetched branch or by a snapshot tag is skipped (another clone's unfetched numbers are not seen). Refused while an experiment that has its verdict still has scratch ("Scratch and the fence") |
 | `check <p> E<n>` | the card and `problem.json` against their schemas, the references; before the first start also the code: committed and in the package style (`research/pkgcheck.py`); a warning when the champion's recipe is open |
 | `start <p> E<n> [--arms a,b] [--seeds 0,1]` | check, the snapshot, a worker per new run. A second start reuses the snapshot: more seeds are appended to the card's `seeds` |
 | `status <p> [E<n> or run]` | the runs: state, steps, heartbeat, last log row |
@@ -39,11 +39,12 @@ The standard rule (gain, band, interval) is in `research/judge.py`, the review i
 | `test <p> <run>` | a finished run evaluated once on the holdout split: only for a row of the problem's `TEST_LOG.md` under a decided decision. Its `test.json` reaches git with the next `judge --write` of its experiment |
 | `tests <p> [--only text] [--all]` | the problem's fast tests (`problem.json` `tests`), its drawing against the code and, with a champion, the base config against the champion's recipe: after any change of the problem's code. `--all` adds the slow ones (`tests_slow`): before a merge into `main` |
 | `anchor <p> <run>` | the run's evaluation step again with the working tree: do its numbers come out (`anchor_tolerance`)? A problem that predicts in a step of its own (`lane_center`) is re-scored only, so a change of its network needs a new run |
-| `py <p> [python arguments]` | python as a test gets it (`py toy -m toy.tests.test_toy --quick`): a diagnostic, never a run |
+| `py <p> [--write <folder>] [python arguments]` | python as a test gets it (`py toy -m toy.tests.test_toy --quick`): a diagnostic, never a run. Inside the fence; `--write <folder>` (also several, before python's arguments) names a folder it may write below besides the run root, the data root and its temp folder: a tool that renders a tracked file |
+| `rm <path> [<path> ...] --why "..." [--reviewed-by <who>]` | the only deleter, at once: entries inside a problem's `_scratch`, research's temp root or what is left in the `temp/` of a checkout, each named in full. It refuses everything else, a root itself, a pattern (`*`, `?`, `[`), a Windows path (`:`, `\`), a mount point, a folder a running process uses, and its own record; a link is unlinked, never followed; every path is checked before one is deleted. While the introduction lasts a non-empty entry needs `--reviewed-by ar-critic` ("Scratch and the fence") |
 | `compare <p> <run> <run>` | two finished runs side by side: a diagnostic, never a verdict |
 | `report <p> <folder> [--strict]` | a report built again from the records and the stored predictions, pictures included (`reporter/README.md`) |
 | `index <p> [--check]` | `ledger.csv` from the records. After a change of the evaluator or the ground truth older results read `comparable: no`: measure again |
-| `clean <p>` / `clean <p> --delete <list> --decision D<n>` | the run folders nothing needs any more, as a list with a hash / that list deleted once a decided row names its hash (hard rule 5) |
+| `clean <p>` / `clean <p> --delete <list> --decision D<n>` | the run folders nothing needs any more, as a list with a hash / that list deleted once a decided row names its hash (hard rule 5). Scratch is `rm`'s |
 | `grant <path> --decision D<n> --note "..." [--hours h]` | a protected path (a folder ends with `/`) may be edited for some hours |
 | `commit <paths> -m "..."` | these paths only, through a temporary index: other chats' changes stay out. When another git command holds the index, nothing is committed; try again |
 | `push-check [--no-tags]` | what a push would publish that never belongs into git: data, weights, pictures, logs, files over 1 MB, `temp/`, matches of `.private_patterns` (one regular expression a line, at the top of the checkout, not in git; a match is never printed) |
@@ -106,8 +107,36 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
   GPU slot back while it waits (`worker.run_step`), so it never blocks a step that fits. Waiting has no order: a large need can wait
   behind small ones.
 - **A run runs while its worker holds `worker.lock`**: its steps die with it (`worker.with_parent`); from another host its heartbeat counts.
+- **What `research` starts writes only where it may** (the run root, the data root, its temp folder), and scratch is deleted by
+  `research` only ("Scratch and the fence").
 - **The core stays in shape**: no line over 140 characters, the imports one way and nothing unused (`research/selftest/units.py`).
 - **TEST and protected files**: `README.md`, hard rules 1 and 2, and their limits.
+
+## Scratch and the fence (D233)
+| what | where | it goes |
+|---|---|---|
+| a process's temp files | a folder of its own, `<tmp>/research-<uid>/<pid>-<name>-<random>/`, given as `TMPDIR`, `TEMP`, `TMP` and `RESEARCH_TMP` | when the process ends; what a killed worker or a reboot left, when the next job starts |
+| an experiment's scratch: probe outputs, pictures to look at | `<runs>/<p>/_scratch/E<n>/` (`new` makes and prints it) | when a command closes a phase of the experiment: `judge --write`, `review`, `adopt`, `register` |
+| scratch code | no file: piped into WSL (`../CLAUDE.md`, "Working here"). A probe worth keeping is a tracked file of its experiment (`experiments/E###_slug/probe/`) | never |
+
+- **The fence.** Every process `research` starts for a problem - a run's step, a test of `tests`, `py`, the anchor test - may create, write,
+  rename and delete only below the problem's run root (`<runs>/<p>/`: its run folders, shared caches, records, `_scratch`), the data root,
+  its temp folder, and for `py` the folders `--write` names; besides those `/dev`, `/proc` and the home folder's caches (`.cache`, `.nv`,
+  `.triton`, `.numba_cache*`). Reading is free. The kernel refuses the rest for the process and all it starts (Landlock;
+  `research/fence.py`), so nothing lands in a checkout, the home folder or the shared `/tmp`; python's byte code is not written into a
+  checkout either. A step's log begins with `=== fenced (D233): ...`; when a failed step, test or anchor test shows a refused write, its
+  record (`why`), the test's row or the refusal names the fence; `py` says it on a non-zero exit.
+- **Its limits.** It holds what `research` starts, not an agent's own shell. A kernel without Landlock, and a step behind a scheduler
+  (`step_prefix`), run unfenced and say so in the log's first line. Inside the run root a step can still write into another run or a
+  code snapshot. On a Windows drive under WSL the fence holds only while the starting process holds the folders open, which it does: a
+  step that outlives its worker loses its write access, and it is killed with its worker anyway.
+- **An experiment's scratch** is deleted by the command that closes a phase; empty folders go without a word. While the introduction
+  lasts (`REVIEW_FIRST` in `research/fence.py`; the owner ends it) it waits instead: the command says so, `ar-critic` in mode delete
+  looks whether anything in it matters, and `rm <folder> --reviewed-by ar-critic --why "..."` deletes it. `new` refuses while an
+  experiment that has its verdict still has scratch, in the introduction and after it.
+- **`rm`** records what it deleted in `deleted.jsonl` of the root it deleted from (`_scratch/` or `temp/`): time, path, files, bytes, the
+  reason, the reviewer. Run folders stay `clean`'s (hard rule 5); data, checkpoints and everything outside a checkout's scratch are
+  never `rm`'s.
 
 ## Git refs
 | ref | holds | made and ended by |
@@ -186,7 +215,8 @@ a report: `"draw": [{"run", "frame", "view", "as"}]` in `report.json`, drawn fro
 
 **A new run step.** An entry in `problem.json` `steps`, e.g.
 `"stats": {"run": ["{python}", "-P", "-m", "<name>.training.stats", "{config}"], "gpus": 1, "dir": "stats"}`. Its words may name
-`{python} {config} {run_dir} {data} {runs} {seed} {split}`; `gpus` above 0 waits for that many GPU slots; `gpu_mb` (with `gpus`) is the
+`{python} {config} {run_dir} {data} {runs} {seed} {split}`; it writes only below the run root, the data root and `$TMPDIR` ("Scratch and
+the fence"); `gpus` above 0 waits for that many GPU slots; `gpu_mb` (with `gpus`) is the
 MiB of GPU memory it needs (where it depends on the arm, the base config lists `"gpu_mb": {"<step>": <MiB or null>}`; give what
 `nvidia-smi` shows the step to take, or its log's peak reserved memory plus about 400); `dir` is its own folder in the run folder; `"run": "evaluate"` is the core's
 evaluation step. It runs when `default_steps` or a card's `steps` name it (a TEST evaluation: `test_steps`), from the snapshot, with the

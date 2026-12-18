@@ -13,7 +13,8 @@ where the base config does not say what ran), an untrained control (INVALID), a 
 stop and resume, a registration without a DONE verdict, a holdout read (also with the variables of a TEST run but no log row), an evaluation
 by hand, an edit of a protected file or the state folder without and with a grant (also with a broken gates.py), clean (a list, then exactly
 it under the decided row that names its hash), a forged verdict at adoption, a GPU step's device, a GPU step behind a scheduler
-(machine.json step_prefix), and push-check against a bare remote."""
+(machine.json step_prefix), push-check against a bare remote, and the fence (a step that writes into the checkout, a job's temp folder,
+an experiment's scratch from new over the verdict to rm; the delete program's refusals among the parts)."""
 from __future__ import annotations
 
 import json
@@ -25,6 +26,7 @@ from types import SimpleNamespace
 
 from research.selftest.champion import adopt, register, reviewed_adopt
 from research.selftest.common import CORE, make_repo
+from research.selftest.fence import fence_parts, fenced
 from research.selftest.guards import holdout, hook, installed, push_check, wrong_way
 from research.selftest.runs import clean, device, new_problem, recovered, runs_start, scheduler, status, verdicts
 from research.selftest.units import parts
@@ -48,7 +50,8 @@ def chain(tmp: str) -> None:
     wrong_way(tmp, root, env, quick)
     new_problem(tmp, root, env, quick)
     push_check(tmp, root, env)
-    scheduler(c)                                     # last: it takes the next experiment number, the sections above name theirs
+    scheduler(c)                                     # these two last: they take the next experiment numbers, the sections above name theirs
+    fenced(c)
 
 
 def main(argv) -> int:
@@ -56,6 +59,7 @@ def main(argv) -> int:
     tmp = tempfile.mkdtemp(prefix="research_selftest_")
     try:
         parts(tmp)
+        fence_parts(tmp)
         if "--quick" not in argv:
             try:                                             # the chain trains the toy with this interpreter (the machine file names it)
                 import numpy, torch  # noqa: F401,E401

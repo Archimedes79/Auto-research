@@ -12,7 +12,7 @@ import time
 from typing import Any, Dict, Iterator, List, Tuple
 
 from research import adopt as adopt_mod
-from research import champions, gates, gitio, index, judge, launch, records, review, worker
+from research import champions, fence, gates, gitio, index, judge, launch, records, review, worker
 from research.paths import ResearchError, machine, machine_file, parse_run, problem_dir, read_json, rel, repo, run_dir, write_json
 
 
@@ -216,6 +216,12 @@ def machine_check() -> List[Dict[str, str]]:
     return rows
 
 
+def _closed(res: Dict[str, Any], a: argparse.Namespace) -> Dict[str, Any]:
+    """the command closed a phase of its experiment: the experiment's scratch goes (fence.close), and the result says what became of it"""
+    said = fence.close(a.problem, a.experiment, a.verb)
+    return {**res, "scratch": said} if said else res
+
+
 def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="research", description=__doc__)
     ap.add_argument("--json", action="store_true", help="print the result as json")
@@ -274,9 +280,17 @@ def build() -> argparse.ArgumentParser:
     s.add_argument("problem"), s.add_argument("--only", default="", help="only the tests whose name contains this text")
     s.add_argument("--all", action="store_true",
                    help="the slow tests too (problem.json \"tests_slow\"): before a merge into main and a push")
-    s = sub.add_parser("py", help="python by hand with the problem's interpreter and module path, "
+    s = sub.add_parser("py", help="python by hand with the problem's interpreter and module path, inside the fence, "
                                   "e.g. `py toy -m toy.tests.test_toy --quick`")
-    s.add_argument("problem"), s.add_argument("args", nargs=argparse.REMAINDER, help="the arguments of python")
+    s.add_argument("problem")
+    s.add_argument("args", nargs=argparse.REMAINDER,
+                   help="the arguments of python; before them `--write <folder>` (also several) names a folder it may write below "
+                        "besides the run root, the data root and its temp folder")
+    s = sub.add_parser("rm", help="delete scratch, at once: entries inside a problem's _scratch, research's temp root or the temp/ of a "
+                                  "checkout, each named in full (the only deleter; run folders: clean)")
+    s.add_argument("paths", nargs="+"), s.add_argument("--why", required=True, help="the reason, for the record of what was deleted")
+    s.add_argument("--reviewed-by", default="", metavar="WHO",
+                   help="who cross-checked that nothing in it matters (ar-critic, mode delete): needed while D233's introduction lasts")
     s = sub.add_parser("anchor", help="evaluate a finished run again with the working tree's code: do its numbers still come out?")
     s.add_argument("problem"), s.add_argument("run"), s.add_argument("--tolerance", type=float, default=None)
     s = sub.add_parser("compare", help="two finished runs side by side (a diagnostic, never a verdict)")
@@ -308,7 +322,10 @@ def build() -> argparse.ArgumentParser:
 def run(a: argparse.Namespace) -> Any:
     v = a.verb
     if v == "new":
-        return {"folder": rel(launch.new(a.problem, a.title, a.slug))}
+        folder = launch.new(a.problem, a.title, a.slug)
+        return {"folder": rel(folder), "scratch": launch.scratch_of(a.problem, folder)}
+    if v == "rm":
+        return fence.remove(a.paths, a.why, a.reviewed_by)
     if v == "new-problem":
         return launch.new_problem(a.name, a.decision)
     if v == "check":
@@ -335,13 +352,15 @@ def run(a: argparse.Namespace) -> Any:
         res = judge.judge(a.problem, a.experiment, a.rule_changed, a.decision)
         if a.write and res["verdict"] == "DONE":
             res["records_commit"] = judge.write(a.problem, a.experiment, res, commit=not a.no_commit)
+            return _closed(res, a)
         return res
     if v == "review":
-        return review.review(a.problem, a.experiment, a.arm, a.verdict, a.report, a.by, commit=not a.no_commit)
+        return _closed(review.review(a.problem, a.experiment, a.arm, a.verdict, a.report, a.by, commit=not a.no_commit), a)
     if v == "adopt":
-        return adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit, recipe=a.recipe)
+        return _closed(adopt_mod.adopt(a.problem, a.experiment, a.arm, a.decision, a.by_hand, a.tolerance, commit=not a.no_commit,
+                                       recipe=a.recipe), a)
     if v == "register":
-        return adopt_mod.register(a.problem, a.experiment, a.arm, a.decision, a.role, commit=not a.no_commit)
+        return _closed(adopt_mod.register(a.problem, a.experiment, a.arm, a.decision, a.role, commit=not a.no_commit), a)
     if v == "test":
         return launch.test(a.problem, a.run)
     if v == "report":
@@ -350,7 +369,10 @@ def run(a: argparse.Namespace) -> Any:
     if v in ("tests", "py", "anchor", "compare", "clean"):
         from research import upkeep
         if v == "py":
-            sys.exit(upkeep.py(a.problem, a.args))
+            args, write = list(a.args), []
+            while len(args) >= 2 and args[0] == "--write":       # ours, before python's own arguments
+                write, args = write + [args[1]], args[2:]
+            sys.exit(upkeep.py(a.problem, args, write))
         if v == "tests":
             res = upkeep.tests(a.problem, a.only, slow=a.all)
             if not res["passed"]:

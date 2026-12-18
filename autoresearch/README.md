@@ -18,6 +18,21 @@ python3 -m research adopt toy E1 a                  # the accepted arm becomes t
 After a change of a problem's code: `research tests <p>` (`--all` with the slow tests, before a merge into `main`). After a reboot:
 `research recover`. A new problem: `research new-problem <name> --decision D<n>` (`REFERENCE.md`, "Extending").
 
+## Where work writes (D233)
+| what | where | it goes |
+|---|---|---|
+| a process's temp files | `$TMPDIR`: a folder of its own for every process `research` starts | when the process ends |
+| an experiment's scratch: probe outputs, pictures to look at | `<runs>/<problem>/_scratch/E<n>/` (`research new` makes and prints it) | when a command closes a phase of the experiment: `judge --write`, `review`, `adopt`, `register` |
+| scratch code | no file: it is piped into WSL (`../CLAUDE.md`); a probe worth keeping is a tracked file of its experiment (`experiments/E###_slug/probe/`) | never |
+
+What `research` starts (a run's steps, `tests`, `py`, the anchor test) runs inside a fence of the kernel: it writes only below the
+problem's run root, the data root and its temp folder, and reads everything. A step's log begins with that sentence, and a refused write
+is named in the record. `research py <p> --write <folder> ...` adds a folder, for a tool that renders a tracked file. `research rm <path>
+--why "..."` is the only deleter: inside `_scratch` and what is left in a checkout's `temp/`, which is retired (nothing new goes there).
+While the introduction lasts the scratch of an experiment waits at the end of a phase for `ar-critic` (mode delete) and is deleted with
+`--reviewed-by ar-critic`; `research new` refuses while an experiment that has its verdict still has scratch (`REFERENCE.md`, "Scratch
+and the fence").
+
 ## The loop
 | phase | what happens | it ends when |
 |---|---|---|
@@ -25,7 +40,7 @@ After a change of a problem's code: `research tests <p>` (`--all` with the slow 
 | Research | one topic after `literature/README.md`: scans, a note per paper and its code (`ar-researcher`), the generated table, a check by a fresh agent, an overview | `literature/topic_table.py <topic> --check` passes |
 | Cards | `research new`, the card (question, prediction, arms as settings of the base config, seeds, rule, kill rule, Design delta); `ar-critic` challenges it; `research check` | the critic accepts and check is clean |
 | Runs | the code behind a default-off setting with its test (`ar-coder`; `ar-critic` on shared code); `research start` freezes card and code; workers run the steps from the snapshot | every run is finished, stopped or killed |
-| Verdict | `research judge --write`; the conclusion into `experiment.md` | the verdict is committed |
+| Verdict | `research judge --write`; the conclusion into `experiment.md`; the experiment's scratch is settled ("Where work writes") | the verdict is committed and no scratch waits |
 | Close | a KEEP or a measured network is reviewed by `ar-critic` (numbers and pictures, `research review`); on an accept the lead declares it (`research adopt` / `register`), in doubt the owner; reports from the records (`research report`) | `HANDOVER.md` says where things stand |
 
 An arm can reuse stored runs (`from`) or take weights from one through a setting. INCONCLUSIVE: add a seed; TIE: take the cheaper
@@ -49,13 +64,15 @@ the training, and report both timings (D189).
    decision (`--rule-changed "<why>" --decision D<n>`), or adopted by hand under the owner's decision (`adopt --by-hand`). **A champion**
    is declared on the numbers and a review of them that accepts (D171); every case of doubt is the owner's (`REFERENCE.md`, "The champion").
 5. **Data**: raw data and the weights of champions and comparison networks are never deleted; other checkpoints, caches and run outputs
-   only from a list the owner confirmed in a decided decision (D154; `research clean`).
+   only from a list the owner confirmed in a decided decision (D154; `research clean`). Scratch is not among them: temp folders and an
+   experiment's `_scratch/E<n>/` are deleted by `research` itself, and by hand only with `research rm` (D233).
 6. **Other people**: a decision that changes the system, what counts or what is kept is acted on once it is a decided row; a permission
    for one action (a push, a mail, a shutdown, a download, an install) is the owner's answer in the chat, and the commit or report it
    leads to names it; another chat's jobs, running scripts and uncommitted files are not touched.
 
-Their limits: the hook does not see a shell that writes, and any dated `D<n>:` row above `## Open` in a `DECISIONS.md` counts as decided,
-whoever wrote it. The gates protect against the mistakes of an agent that uses the tools as meant, not against one that goes around them.
+Their limits: the hook does not see a shell that writes, the fence holds what `research` starts and not an agent's own shell (there the
+rules of `../CLAUDE.md` hold, and on Windows the delete guard of `env/README.md`), and any dated `D<n>:` row above `## Open` in a
+`DECISIONS.md` counts as decided, whoever wrote it. The gates protect against the mistakes of an agent that uses the tools as meant, not against one that goes around them.
 When a default does not fit, do the sensible thing and say in the record what and why, away from where a number comes from, the TEST
 split, data, other chats' work and the owner's decisions. When a hard rule is in the way, stop and ask.
 
@@ -73,7 +90,7 @@ split, data, other chats' work and the owner's decisions. When a hard rule is in
 | `ar-planner` | problem, branches, plan, detail, tracking |
 | `ar-researcher` | scan, deep, check, summary |
 | `ar-coder` | the coding step of a card |
-| `ar-critic` | cards, code, numbers, champion - never what it wrote |
+| `ar-critic` | cards, code, numbers, champion, delete - never what it wrote |
 
 ## Git
 `main` holds code and text records, never data, weights, rendered pictures or files over 1 MB (`research push-check`). A chat that changes
@@ -84,7 +101,7 @@ paths only (`research commit`). Push only when the owner says so. A run's code i
 ## Parts
 | folder | what | its page |
 |---|---|---|
-| `research/` | the core: experiments, snapshots, runs, the worker, the evaluation step, the judge, the review and the champion, gates and the hook | `REFERENCE.md` |
+| `research/` | the core: experiments, snapshots, runs, the worker, the evaluation step, the judge, the review and the champion, gates and the hook, the fence and the delete program | `REFERENCE.md` |
 | `trainkit/` | the training engine: fit loop, EMA, schedule, AMP, checkpoints with resume, probes, the stop protocol | `trainkit/README.md` |
 | `Evaluation/` | the evaluation engine: one Runner, stored predictions and additive counts, the paired scene bootstrap, pictures, timing | `Evaluation/README.md` |
 | `reporter/` | a report from markdown parts and result files, its numbers checked; `archdraw.py` draws a system | `reporter/README.md` |

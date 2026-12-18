@@ -26,7 +26,7 @@ import time
 from contextlib import contextmanager, nullcontext
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from research import gitio, records, spec
+from research import fence, gitio, records, spec
 from research.launch import SNAPSHOT_PATHS
 from research.paths import (ResearchError, child_env, core_step, expand, experiment_dir, interpreter, machine, module_path, parse_run,
                             read_json, rel, repo, run_dir, runs_root, state_dir, write_json)
@@ -418,17 +418,20 @@ class Worker:
         return e
 
     def execute(self, name: str, cmd: List[str], code: str, kill: Optional[Kill], where: str,
-                device: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        """one step; `where` is its folder (CONTROL goes there), `device` the environment that binds it to its GPU"""
+                device: Optional[Dict[str, str]] = None, fenced: bool = True) -> Dict[str, Any]:
+        """one step, inside the fence and with a temp folder of its own (fence.job; fenced=False: a scheduler runs it elsewhere); `where`
+        is its folder (CONTROL goes there), `device` the environment that binds it to its GPU"""
         log_path = os.path.join(self.out, f"{name}.log")
         control = os.path.join(where, "CONTROL")
         t0 = time.time()
-        with open(log_path, "ab") as log:
-            log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(cmd)}\n".encode())
+        with open(log_path, "ab") as log, fence.job(self.problem, f"{self.rid}.{name}", first=with_parent(os.getpid()),
+                                                    fenced=fenced) as job:
+            log.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(cmd)}\n=== {job.banner}\n".encode())
             log.flush()
-            proc = subprocess.Popen(cmd, cwd=os.path.join(code, "problems", self.problem), env={**self.env(code), **(device or {})},
-                                    stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,
-                                    preexec_fn=with_parent(os.getpid()))
+            begun = log.tell()
+            proc = subprocess.Popen(cmd, cwd=os.path.join(code, "problems", self.problem),
+                                    env={**self.env(code), **job.env, **(device or {})}, stdout=log, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=job.enter)
             reason, asked = "", 0.0
             try:
                 while proc.poll() is None:
@@ -450,9 +453,14 @@ class Worker:
             finally:
                 if proc.poll() is None:                          # the worker itself fails: its step must not run on alone
                     end_step(proc, 60)
-        code_ = proc.returncode
-        status = "ok" if code_ == 0 and not reason else ("killed" if reason.startswith("kill rule") else
-                                                         "stopped" if reason or code_ == EXIT_STOPPED else "failed")
+            code_ = proc.returncode
+            status = "ok" if code_ == 0 and not reason else ("killed" if reason.startswith("kill rule") else
+                                                             "stopped" if reason or code_ == EXIT_STOPPED else "failed")
+            if status == "failed":                               # did the fence refuse a write? then the record and the log say so
+                with open(log_path, "rb") as f:
+                    f.seek(begun)
+                    reason = job.told(f.read()[-200_000:].decode("utf-8", "replace"))
+                log.write(f"=== {reason}\n".encode() if reason else b"")
         return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path),
                 **({"why": reason} if reason else {})}
 
@@ -472,8 +480,8 @@ class Worker:
                 with gpu_slots(self.m["gpu_slots"], step["gpus"], self.beat, self.stop_requested) as slots:
                     if self.m.get("step_prefix"):                    # a scheduler gives the device
                         cmd = scheduled(self.m["step_prefix"], cmd, step["gpus"], need, self.rid, name)
-                        return {**self.execute(name, cmd, self.code, kill, where), "gpu_slots": slots, "scheduler": cmd[0],
-                                "gpu_need_mb": need}
+                        return {**self.execute(name, cmd, self.code, kill, where, fenced=False), "gpu_slots": slots,
+                                "scheduler": cmd[0], "gpu_need_mb": need}
                     # a step of several GPUs sees them all
                     device = gpu_env(slots[0], dict(os.environ)) if step["gpus"] == 1 else {}
                     env = {**os.environ, **device}
