@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 import sys
+import tempfile
 
 from research.selftest.common import CORE, expect_error, rec_path, research, run_trace, say, wait, write_card
 
@@ -64,12 +66,12 @@ def _jobs(fence, base: str, runs: str, data: str, co: str, outside: str) -> str:
     assert inner.get("exit") == 0 and inner["tmp"].startswith(mine + os.sep), inner
     assert os.path.isfile(os.path.join(runs, "toy", "nested.txt")), inner
     allowed = {k: "written" for k in ("run", "scratch", "data", "tmp", "extra")}
-    if not fenced:                                                           # a kernel without Landlock: all of it written
-        assert fence.abi() == 0 and "not fenced" in banner and told == ("", ""), (banner, told)
+    if not fenced:                                                           # a kernel that cannot fence: all of it written
+        assert not fence.fences() and banner == fence.UNFENCED and told == ("", ""), (banner, told)
         assert got == {**allowed, "outside": "written", "checkout": "written", "remove": "removed"}, got
         os.remove(os.path.join(co, "temp", "stray.sh"))
         open(victim, "w").write("x")
-        return "this kernel has no Landlock: nothing was fenced"
+        return "this kernel cannot fence: nothing was fenced"
     assert got == {**allowed, "outside": "PermissionError", "checkout": "PermissionError", "remove": "PermissionError"}, got
     assert os.path.isfile(victim) and not os.path.exists(os.path.join(outside, "new")) and os.listdir(os.path.join(co, "temp")) == []
     assert "fenced (D233)" in banner and os.path.join(runs, "toy") in banner and data in banner and extra in banner, banner
@@ -78,12 +80,14 @@ def _jobs(fence, base: str, runs: str, data: str, co: str, outside: str) -> str:
         r = subprocess.run([sys.executable, "-c", WRITER, json.dumps({"extra": os.path.join(extra, "f.txt")}), victim],
                            env={**os.environ, **job.env}, preexec_fn=job.enter, capture_output=True, text=True)
     assert json.loads(r.stdout) == {"extra": "PermissionError", "remove": "PermissionError"}, r.stdout
-    # where no fence is put up the job says so and still has its temp folder: a kernel without Landlock, a step behind a scheduler
-    real, fence.abi = fence.abi, lambda: 0
+    # where no fence is put up the job says so: a kernel that cannot fence (an old Landlock too) still gives the temp folder, a step
+    # behind a scheduler gets neither (the folder would be this host's)
+    real, fence.abi = fence.abi, lambda: fence.MIN_ABI - 1
     try:
         with fence.job("toy", "selftest") as bare, fence.job("toy", "selftest", fenced=False) as sent:
             assert bare.folders == [] == sent.folders and os.path.isdir(bare.tmp) and bare.told(refused) == "", bare
-            assert "this kernel has no Landlock" in bare.banner and "a scheduler runs this step elsewhere" in sent.banner
+            assert bare.banner == fence.UNFENCED and "a scheduler runs this step elsewhere" in sent.banner
+            assert sent.env == {} and sent.tmp == "" and sent.enter is None and sent.told(refused) == "", sent
             free = subprocess.run([sys.executable, "-c", WRITER, json.dumps({"extra": os.path.join(extra, "f.txt")}), victim],
                                   env={**os.environ, **bare.env}, preexec_fn=bare.enter, capture_output=True, text=True)
     finally:
@@ -93,18 +97,31 @@ def _jobs(fence, base: str, runs: str, data: str, co: str, outside: str) -> str:
     return "fenced"
 
 
-def _sweep(fence) -> None:
-    """the temp folder of a maker that died is swept, a living maker's stays"""
+def _sweep(fence, base: str) -> None:
+    """the temp folder of a maker that died is swept, a living maker's stays, and so does what is no job's folder; a temp root that is
+    not this user's own folder is refused"""
     root = fence.tmp_root()
     dead = subprocess.Popen([sys.executable, "-c", "pass"])
     dead.wait()
     left, live = os.path.join(root, f"{dead.pid}-gone-selftest"), os.path.join(root, f"{os.getpid()}-live-selftest")
+    other = os.path.join(root, f"{dead.pid}-06-01_x")                      # a number and a dash do not make a job's folder
     os.makedirs(os.path.join(left, "sub"))
     os.makedirs(live)
+    os.makedirs(other)
     try:
-        assert os.path.basename(left) in fence.sweep(root) and not os.path.exists(left) and os.path.isdir(live)
+        assert fence.sweep(root) == [os.path.basename(left)] and not os.path.exists(left) and os.path.isdir(live) and os.path.isdir(other)
     finally:
         os.rmdir(live)
+        os.rmdir(other)
+    fake = os.path.join(base, "tmp_of_another")
+    os.makedirs(fake)
+    os.symlink(base, os.path.join(fake, f"research-{os.getuid()}"))
+    keep, tempfile.tempdir = tempfile.tempdir, fake
+    try:
+        expect_error(fence.tmp_root, "is a link")
+        expect_error(fence.remove, "is a link", [os.path.join(base, "runs", "toy", "E1.a_s0")], "selftest")
+    finally:
+        tempfile.tempdir = keep
 
 
 def _scratch(fence, runs: str, co: str) -> None:
@@ -148,7 +165,13 @@ def _rm(fence, runs: str, co: str, outside: str) -> None:
     for odd in (os.path.join(scratch, "*"), os.path.join(scratch, "E1?"), os.path.join(scratch, "[E]13"), "C:\\Linux\\temp\\x",
                 "C:/Linux/temp/x"):
         refuse("name every entry in full", odd, by="ar-critic")
-    refuse("the record of what was deleted", os.path.join(scratch, "deleted.jsonl"), by="ar-critic")
+    for relative in ("", ".", "E13/note.txt"):                              # an empty variable would mean the folder of the command
+        refuse("is no absolute path", relative, by="ar-critic")
+    for record in ("deleted.jsonl", "DELETED.JSONL"):                       # a Windows drive knows it under both names
+        refuse("the record of what was deleted", os.path.join(scratch, record), by="ar-critic")
+    with fence.job("toy", "selftest") as live:                             # the temp folder of a job that runs is the job's
+        refuse("the temp folder of a running job", live.tmp)
+        refuse("the temp folder of a running job", os.path.join(live.tmp, "sub", "x"))
     refuse("say why", note, why=" ", by="ar-critic")
     refuse("waits for the cross-check", note)                               # the introduction: not without the reviewer
     refuse("is not inside", note, victim, by="ar-critic")                  # all are checked before one is deleted
@@ -164,9 +187,28 @@ def _rm(fence, runs: str, co: str, outside: str) -> None:
     finally:
         busy.kill()
         busy.wait()
-    got = fence.remove([e13, os.path.join(scratch, "nothing")], "selftest", "ar-critic")
+    # a folder, an entry of it and the folder once more: deleted once, counted once
+    got = fence.remove([e13, note, e13, os.path.join(scratch, "nothing")], "selftest", "ar-critic")
     assert got["files"] == 2 and got["gone"] == [os.path.join(scratch, "nothing")] and not os.path.exists(e13), got
-    assert os.path.isfile(victim), "a link inside a deleted folder is not followed"
+    assert got["deleted"] == [os.path.realpath(e13)] and os.path.isfile(victim), "a link inside a deleted folder is not followed"
+    e14 = os.path.join(scratch, "E14")
+    dark, ro = os.path.join(e14, "dark"), os.path.join(e14, "ro")
+    os.makedirs(dark)
+    os.makedirs(ro)
+    open(os.path.join(dark, "f"), "w").write("x")
+    os.chmod(dark, 0)
+    try:                                                                    # a folder that cannot be listed is not an empty one
+        if os.getuid():                                                     # (root lists everything)
+            refuse("not readable just now", e14, by="ar-critic")
+            assert "is not settled" in fence.close("toy", "E14", "judge") and os.path.isdir(dark)
+    finally:
+        os.chmod(dark, 0o700)
+    os.link(victim, os.path.join(ro, "second_name"))                        # read-only entries go; a file's other name keeps its mode
+    os.chmod(victim, 0o444)
+    os.chmod(ro, 0o500)
+    got = fence.remove([e14], "selftest", "ar-critic")
+    assert got["files"] == 2 and not os.path.exists(e14) and stat.S_IMODE(os.lstat(victim).st_mode) == 0o444, got
+    os.chmod(victim, 0o644)
     assert fence._mount_in("/proc") == "/proc"                              # another disk is never deleted through its mount point
     old = os.path.join(co, "temp", "probe.sh")                              # what is left in the temp/ of a checkout
     open(old, "w").write("x")
@@ -194,17 +236,18 @@ def fence_parts(tmp: str) -> None:
     os.environ.update(RESEARCH_MACHINE=machine, RESEARCH_REPO=co)
     try:
         kernel = _jobs(fence, base, runs, data, co, outside)
-        _sweep(fence)
+        _sweep(fence, base)
         _scratch(fence, runs, co)
         _rm(fence, runs, co, outside)
     finally:
         for k, v in keep.items():
             os.environ.pop(k, None) if v is None else os.environ.update({k: v})
     say(f"fence ({kernel}): a job writes below the run root, the data root, its temp folder and a folder named to it, and nowhere else "
-        "(nothing made, nothing removed), also a job inside a job; its temp folder goes with it, a dead maker's is swept; an "
-        "experiment's scratch waits for the cross-check, after the introduction it is deleted when a phase closes; rm refuses what is "
-        "not scratch, a root, a pattern, a Windows path, its own record, a folder in use and, in the introduction, what nobody "
-        "cross-checked, checks every path before it deletes one, and never follows a link")
+        "(nothing made, nothing removed), also a job inside a job; its temp folder goes with it, a dead maker's is swept, a temp root "
+        "that is a link is refused; an experiment's scratch waits for the cross-check, after the introduction it is deleted when a "
+        "phase closes; rm refuses what is not scratch, a root, a pattern, a Windows path, a relative path, its own record, a running "
+        "job's temp folder, a folder in use or not readable and, in the introduction, what nobody cross-checked, checks every path "
+        "before it deletes one, counts a folder and its entry once, and never follows a link or changes a file's other name")
 
 
 def fenced(c) -> None:
@@ -230,9 +273,10 @@ def fenced(c) -> None:
     log = open(os.path.join(runs, rid, "stray.log"), encoding="utf-8").read()
     job_tmp = open(os.path.join(scratch, "note.txt"), encoding="utf-8").read()
     assert job_tmp and not os.path.exists(job_tmp), f"the step's temp folder must be gone: {job_tmp}"
-    if fence.abi():
+    if fence.fences():
         assert state == "failed" and "fenced (D233)" in step.get("why", "") and "stray_by_step.txt" in step["why"], (state, step)
-        assert "=== fenced (D233): this process and all it starts write only below" in log and "=== a write was refused" in log, log
+        assert "=== fenced (D233): this process and all it starts write only below" in log, log
+        assert "=== permission was denied, and this process is fenced (D233)" in log, log
         assert not os.path.exists(stray), "the step wrote into the checkout"
     else:
         assert state == "ok" and "=== not fenced" in log, (state, log, run_trace(tmp, root, folder, rid))

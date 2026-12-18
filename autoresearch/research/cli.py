@@ -203,8 +203,8 @@ def machine_check() -> List[Dict[str, str]]:
     for key in ("data", "runs"):
         ok = os.path.isdir(m[key]) and os.access(m[key], os.W_OK)
         add(f"{key} root", ok, m[key] + ("" if ok else ": missing or not writable"))
-    add("fence", fence.abi(), f"Landlock ABI {fence.abi()}" if fence.abi() else
-        "this kernel has no Landlock: what research starts is not fenced (Linux 5.13 on, CONFIG_SECURITY_LANDLOCK)", "warn")
+    add("fence", fence.fences(), f"Landlock version {fence.abi()}" if fence.fences() else
+        f"what research starts is {fence.UNFENCED}; this kernel: version {fence.abi()}, needed {fence.MIN_ABI}", "warn")
     if m.get("step_prefix"):
         add("GPUs", True, f"behind {' '.join(m['step_prefix'])}; {m['gpu_slots']} slots")
     else:
@@ -289,7 +289,7 @@ def build() -> argparse.ArgumentParser:
                    help="the arguments of python; before them `--write <folder>` (also several) names a folder it may write below "
                         "besides the run root, the data root and its temp folder")
     s = sub.add_parser("rm", help="delete scratch, at once: entries inside a problem's _scratch, research's temp root or the temp/ of a "
-                                  "checkout, each named in full (the only deleter; run folders: clean)")
+                                  "checkout, each named by its absolute path (the only deleter; run folders: clean)")
     s.add_argument("paths", nargs="+"), s.add_argument("--why", required=True, help="the reason, for the record of what was deleted")
     s.add_argument("--reviewed-by", default="", metavar="WHO",
                    help="who cross-checked that nothing in it matters (ar-critic, mode delete): needed while D233's introduction lasts")

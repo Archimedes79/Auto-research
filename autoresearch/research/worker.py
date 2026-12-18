@@ -457,9 +457,12 @@ class Worker:
             status = "ok" if code_ == 0 and not reason else ("killed" if reason.startswith("kill rule") else
                                                              "stopped" if reason or code_ == EXIT_STOPPED else "failed")
             if status == "failed":                               # did the fence refuse a write? then the record and the log say so
-                with open(log_path, "rb") as f:
-                    f.seek(begun)
-                    reason = job.told(f.read()[-200_000:].decode("utf-8", "replace"))
+                try:
+                    with open(log_path, "rb") as f:              # the log's end only: a training's log is long
+                        f.seek(max(begun, os.path.getsize(log_path) - 200_000))
+                        reason = job.told(f.read().decode("utf-8", "replace"))
+                except OSError:                                  # not readable just now: the record goes without the hint
+                    reason = ""
                 log.write(f"=== {reason}\n".encode() if reason else b"")
         return {"status": status, "exit": code_, "seconds": round(time.time() - t0, 1), "log": os.path.basename(log_path),
                 **({"why": reason} if reason else {})}

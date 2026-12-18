@@ -3,10 +3,11 @@
 
 fence    a process `research` starts (a run step, a test, `py`, the anchor test) may create, write, rename and delete only below the
          problem's run root (its run folders, shared caches, records, `_scratch`), the data root, its own temp folder and a few caches
-         of the home folder (`writable`); reading stays free. The kernel refuses the rest (Landlock, Linux 5.13 on: `restrict`, called
-         between fork and exec, cannot be undone and holds for everything the process starts). A kernel without it runs the process
-         unfenced. The process is told (`banner`: the first line of a step's log), and a failed one whose output shows a refused write
-         gets the reason into its record (`told`). It cannot write byte code into a checkout either: python then compiles in memory.
+         of the home folder (`writable`); reading stays free. The kernel refuses the rest (Landlock from its version 3 on, Linux 6.2:
+         `restrict`, called between fork and exec, cannot be undone and holds for everything the process starts). An older kernel runs
+         the process unfenced. The process is told (`banner`: the first line of a step's log), and a failed one whose output shows a
+         refusal gets the reason into its record (`told`). It cannot write byte code into a checkout either: python then compiles in
+         memory.
 job      the temp folder of one such process, `<tmp>/research-<uid>/<pid>-<name>-<random>/`, given as TMPDIR, TEMP, TMP and RESEARCH_TMP
          and removed when the process ends; what a maker that died left is removed when the next job starts (`sweep`).
 scratch  `<runs>/<problem>/_scratch/E<n>/`: what work on an experiment leaves beside its runs (probe outputs, pictures). `close` deletes
@@ -14,7 +15,8 @@ scratch  `<runs>/<problem>/_scratch/E<n>/`: what work on an experiment leaves be
          introduction of D233) it waits for a cross-check instead. `waiting` names the scratch that experiments with a verdict still
          have: `research new` refuses until it is settled.
 remove   the only deleter (`research rm`): inside a problem's `_scratch`, the temp root, and the `temp/` at the top of a checkout (retired;
-         what is left there). Every path is named in full and checked before anything is deleted; a link is unlinked, never followed."""
+         what is left there). Every path is named in full and checked before anything is deleted; a link is unlinked, never followed;
+         a folder that cannot be listed is never taken for an empty one."""
 from __future__ import annotations
 
 import ctypes
@@ -35,13 +37,16 @@ from research.paths import EXP_ID, ResearchError, exp_number, experiment_dir, ma
 REVIEW_FIRST = True                # D233's introduction: scratch is deleted only after a cross-check; the owner's word makes it False
 LOG = "deleted.jsonl"              # what `remove` deleted below a root, one line each
 HOME_CACHES = (".cache", ".nv", ".triton")                         # of the home folder: libraries cache there (torch, matplotlib, CUDA)
+JOB_DIR = re.compile(r"^(\d+)-[A-Za-z0-9_.]+-[a-z0-9_]{8}$")       # a job's temp folder: its maker's pid, its name, mkdtemp's letters
 
 # Landlock (linux/landlock.h): the system calls, and the rights a ruleset here handles: to write a file, to remove and to make entries of
-# every kind; from ABI 2 on to move between folders, from ABI 3 on to truncate. Reading and executing are not handled, so they stay free.
+# every kind, to move between folders (version 2 on) and to truncate (version 3 on). Reading and executing are not handled: they stay
+# free. A kernel below version 3 is not fenced at all: it could not fence a truncate, and version 1 refuses every move between folders.
 LL_CREATE, LL_ADD, LL_RESTRICT = 444, 445, 446
-WRITES = sum(1 << bit for bit in (1, 4, 5, 6, 7, 8, 9, 10, 11, 12))
-REFER, TRUNCATE = 1 << 13, 1 << 14
+RIGHTS = sum(1 << bit for bit in (1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14))
+MIN_ABI = 3
 PR_SET_NO_NEW_PRIVS = 38
+UNFENCED = "not fenced: this kernel cannot fence (Landlock of Linux 6.2 or later, CONFIG_SECURITY_LANDLOCK)"
 
 
 class _Ruleset(ctypes.Structure):
@@ -61,26 +66,26 @@ def abi() -> int:
         return 0
 
 
+def fences() -> bool:
+    """can this kernel fence what `research` starts?"""
+    return abi() >= MIN_ABI
+
+
 def restrict(folders: Sequence[str]) -> None:
-    """from now on this process, and all it starts, writes only below `folders` (those that are folders now). OSError when the kernel
+    """from now on this process, and all it starts, writes only below `folders`. OSError when one of them is no folder or the kernel
     refuses the fence: a caller that wanted one must not go on without it. A folder of a Windows drive must be held open by a process
     that outlives this one's work (`job` does it)"""
     libc = ctypes.CDLL(None, use_errno=True)
-    version = libc.syscall(LL_CREATE, None, 0, 1)
-    rights = WRITES | (REFER if version >= 2 else 0) | (TRUNCATE if version >= 3 else 0)
-    attr = _Ruleset(rights)
+    attr = _Ruleset(RIGHTS)
     ruleset = libc.syscall(LL_CREATE, ctypes.byref(attr), ctypes.sizeof(attr), 0)
     if ruleset < 0:
         raise OSError(ctypes.get_errno(), "landlock_create_ruleset")
     try:
         for folder in folders:
+            fd = os.open(folder, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
             try:
-                fd = os.open(folder, os.O_PATH | os.O_CLOEXEC)
-            except OSError:
-                continue
-            try:
-                rule = _Beneath(rights, fd)
-                if stat.S_ISDIR(os.fstat(fd).st_mode) and libc.syscall(LL_ADD, ruleset, 1, ctypes.byref(rule), 0):
+                rule = _Beneath(RIGHTS, fd)
+                if libc.syscall(LL_ADD, ruleset, 1, ctypes.byref(rule), 0):
                     raise OSError(ctypes.get_errno(), f"landlock_add_rule {folder}")
             finally:
                 os.close(fd)
@@ -93,26 +98,34 @@ def restrict(folders: Sequence[str]) -> None:
 # ------------------------------------------------------------------------------------------------ the temp folder of a job
 def tmp_root() -> str:
     """the folder that holds the temp folders of this user's jobs (below the temp folder of the caller: a job started inside a job lies
-    inside it)"""
+    inside it). It must be a folder of this user alone: `sweep` and `remove` delete in it"""
     path = os.path.join(tempfile.gettempdir(), f"research-{os.getuid()}")
     os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.lstat(path)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+        raise ResearchError(f"{path} is a link, another user's folder or writable for others: research keeps its temp folders in a "
+                            "folder of its own. Look at it and move it away")
     return path
 
 
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:                                                  # it lives, under another user
+        pass
+    return True
+
+
 def sweep(root: str) -> List[str]:
-    """the temp folders of jobs whose maker is gone (`<pid>-...`, the process dead: a killed worker, a reboot), removed -> their names"""
+    """the temp folders of jobs whose maker is gone (JOB_DIR, the process dead: a killed worker, a reboot), removed -> their names"""
     gone = []
     for name in os.listdir(root):
-        m = re.match(r"^(\d+)-", name)
-        if not m:
-            continue
-        try:
-            os.kill(int(m.group(1)), 0)
-        except ProcessLookupError:
+        m = JOB_DIR.match(name)
+        if m and not _alive(int(m.group(1))):
             shutil.rmtree(os.path.join(root, name), ignore_errors=True)
             gone.append(name)
-        except OSError:                                              # it lives, under another user
-            pass
     return gone
 
 
@@ -127,9 +140,14 @@ def writable(problem: str, tmp: str, extra: Sequence[str] = ()) -> Tuple[List[st
 def job(problem: str, name: str, extra: Sequence[str] = (), first: Optional[Callable[[], None]] = None,
         fenced: bool = True) -> Iterator[SimpleNamespace]:
     """one process `research` starts: its temp folder (removed at the end) and its fence -> .env (what its environment adds), .enter (its
-    preexec_fn: `first`, then the fence), .banner (what it is told), .told (the sentence for a failed one's output: was a write
-    refused?), .folders (where it may write; [] when it is not fenced), .tmp. `extra`: more folders it may write below (they must
-    exist). fenced=False: the temp folder only (a step a scheduler runs elsewhere)"""
+    preexec_fn: `first`, then the fence), .banner (what it is told), .told (the sentence for a failed one's output: was it refused?),
+    .folders (where it may write; [] when it is not fenced), .tmp. `extra`: more folders it may write below (they must exist). `first`
+    should bind the process to its maker (worker.with_parent): the temp folder and the fence's folders are held by the maker.
+    fenced=False: a step a scheduler runs elsewhere, which neither a temp folder of this host nor its fence reaches"""
+    if not fenced:
+        yield SimpleNamespace(env={}, enter=first, banner="not fenced: a scheduler runs this step elsewhere", told=lambda output: "",
+                              folders=[], tmp="")
+        return
     missing = [d for d in extra if not os.path.isdir(d)]
     if missing:
         raise ResearchError(f"no such folder: {', '.join(missing)} (a fenced process cannot make it: make it first)")
@@ -138,8 +156,8 @@ def job(problem: str, name: str, extra: Sequence[str] = (), first: Optional[Call
     tmp = tempfile.mkdtemp(prefix=f"{os.getpid()}-{re.sub(r'[^A-Za-z0-9_.]', '_', name)}-", dir=root)
     folders: List[str] = []
     held: List[int] = []
-    named = ""
-    if fenced and abi():
+    named, banner = "", UNFENCED
+    if fences():
         told, rest = writable(problem, tmp, [os.path.abspath(d) for d in extra])
         for made in told[:2]:                                        # the run root and the data root: a first step makes folders in them
             try:
@@ -150,8 +168,6 @@ def job(problem: str, name: str, extra: Sequence[str] = (), first: Optional[Call
         named = ", ".join(d for d in told if d in folders)
         banner = (f"fenced (D233): this process and all it starts write only below {named}; an experiment's scratch is "
                   f"{scratch_dir(problem)}/E<n>/")
-    else:
-        banner = "not fenced: " + ("a scheduler runs this step elsewhere" if not fenced else "this kernel has no Landlock")
 
     def enter() -> None:
         if first:
@@ -160,10 +176,11 @@ def job(problem: str, name: str, extra: Sequence[str] = (), first: Optional[Call
             restrict(folders)
 
     def told_of(output: str) -> str:
-        """the sentence for a failed process whose output shows a refused write, '' when it shows none (or nothing was fenced)"""
+        """the sentence for a failed process whose output shows a refusal, '' when it shows none (or nothing was fenced). The fence is
+        the likely cause, not the only one: a file that Windows locks is refused the same way"""
         for line in reversed(output.splitlines()[-400:]) if folders else []:
             if "Permission denied" in line or "Errno 13" in line:
-                return (f"a write was refused, and this process was fenced (D233): it writes only below {named} "
+                return (f"permission was denied, and this process is fenced (D233): it writes only below {named} "
                         f"(`research py --write <folder>` adds one). Its output: {line.strip()[:300]}")
         return ""
 
@@ -186,19 +203,21 @@ def scratch_dir(problem: str, exp_id: str = "") -> str:
     return os.path.join(base, f"E{exp_number(exp_id)}") if exp_id else base
 
 
+def _fail(e: OSError) -> None:
+    raise e
+
+
 def measure(path: str) -> Tuple[int, int]:
-    """(files, bytes) of a file or a folder; links are counted, not followed"""
+    """(files, bytes) of a file or a folder; links are counted, not followed. OSError when a folder in it cannot be listed (a Windows
+    drive under load does that): what cannot be read is not empty"""
     files, size = 0, 0
     if os.path.islink(path) or not os.path.isdir(path):
         tops: List[Tuple[str, List[str]]] = [(os.path.dirname(path), [os.path.basename(path)])]
     else:
-        tops = [(d, names + [x for x in dirs if os.path.islink(os.path.join(d, x))]) for d, dirs, names in os.walk(path)]
+        tops = [(d, names + [x for x in dirs if os.path.islink(os.path.join(d, x))]) for d, dirs, names in os.walk(path, onerror=_fail)]
     for folder, names in tops:
         for name in names:
-            try:
-                files, size = files + 1, size + os.lstat(os.path.join(folder, name)).st_size
-            except OSError:
-                continue
+            files, size = files + 1, size + os.lstat(os.path.join(folder, name)).st_size
     return files, size
 
 
@@ -215,14 +234,17 @@ def close(problem: str, exp_id: str, by: str) -> str:
         if not os.path.isdir(folder):
             return ""
         said = _said(exp_id, folder)
-        if not said:
-            shutil.rmtree(folder, ignore_errors=True)                # empty folders only
-            return ""
-        if REVIEW_FIRST:
+        if said and REVIEW_FIRST:
             return (f"{said} waits for the cross-check (D233): ar-critic in mode delete, then "
                     f"research rm {folder} --reviewed-by ar-critic --why \"...\"")
-        remove([folder], f"{by} closed a phase of {exp_id}")
-        return f"{said} is deleted"
+        if said:
+            remove([folder], f"{by} closed a phase of {exp_id}")
+            return f"{said} is deleted"
+        try:
+            remove([folder], f"{by} closed a phase of {exp_id}")    # empty folders only: they go without a word, or stay (in use)
+        except ResearchError:
+            pass
+        return ""
     except (ResearchError, OSError) as e:
         return f"the scratch of {exp_id} is not settled: {e}"
 
@@ -239,8 +261,12 @@ def waiting(problem: str) -> List[str]:
             judged = os.path.isfile(os.path.join(experiment_dir(problem, name), "verdict.json"))
         except ResearchError:                                        # an experiment of another worktree: not this checkout's to hold up
             judged = False
-        if judged and _said(name, folder):
-            out.append(_said(name, folder))
+        try:
+            said = _said(name, folder) if judged else ""
+        except OSError as e:
+            said = f"the scratch of {name} ({folder}; not readable just now: {e})"
+        if said:
+            out.append(said)
     return out
 
 
@@ -276,7 +302,7 @@ def _root_of(path: str) -> Tuple[str, str]:
 
 def _user(path: str) -> str:
     """a running process that works in `path`, names it in its command line or has a file open in it ('pid N: its command'), '' when
-    none does"""
+    none does. By name: a process that reaches the folder through another mount of the same disk is not seen"""
     inside = lambda w: (w + os.sep).startswith(path + os.sep)                                # noqa: E731
     for pid in (p for p in os.listdir("/proc") if p.isdigit() and int(p) != os.getpid()):
         try:
@@ -296,7 +322,7 @@ def _mount_in(path: str) -> str:
     if os.path.ismount(path):
         return path
     dev = os.lstat(path).st_dev
-    for d, dirs, _ in os.walk(path):
+    for d, dirs, _ in os.walk(path, onerror=_fail):
         for x in dirs:
             sub = os.path.join(d, x)
             if os.lstat(sub).st_dev != dev or os.path.ismount(sub):
@@ -310,14 +336,20 @@ def _checked(raw: str, reviewed_by: str) -> Optional[Dict[str, Any]]:
     if odd:
         raise ResearchError(f"{raw!r} holds {' '.join(odd)}: name every entry in full, as a Linux path (a pattern or a Windows path "
                             "can mean a whole drive)")
+    if not os.path.isabs(raw):
+        raise ResearchError(f"{raw!r} is no absolute path: name every entry in full (a relative path, or an empty variable, means the "
+                            "folder the command runs in)")
     full = os.path.abspath(raw)
     path = os.path.join(os.path.realpath(os.path.dirname(full)), os.path.basename(full))    # the entry itself, also when it is a link
     root, kind = _root_of(path)
     if not root:
         raise ResearchError(f"{raw} is not inside a problem's _scratch, research's temp root or the temp/ of a checkout: `research rm` "
                             "deletes scratch only (run folders: `research clean`; data and everything else: the owner)")
-    if os.path.basename(path) == LOG and os.path.dirname(path) == root:
+    if os.path.dirname(path) == root and os.path.basename(path).lower() == LOG:
         raise ResearchError(f"{raw} is the record of what was deleted")
+    maker = JOB_DIR.match(os.path.relpath(path, root).split(os.sep)[0]) if kind == "tmp" else None
+    if maker and _alive(int(maker.group(1))):
+        raise ResearchError(f"{raw} is the temp folder of a running job (pid {maker.group(1)}), or lies in it: it goes when the job ends")
     if not os.path.lexists(path):
         return None
     folder = os.path.isdir(path) and not os.path.islink(path)
@@ -339,31 +371,53 @@ def _rmtree(path: str) -> None:
     try:
         shutil.rmtree(path)
     except PermissionError:                                          # Windows marks files read-only: made writable, once more
+        os.chmod(path, stat.S_IRWXU)
         for d, dirs, names in os.walk(path):
             for x in dirs + names:
-                if not os.path.islink(os.path.join(d, x)):
+                st = os.lstat(os.path.join(d, x))                    # not a file with a second name: its mode is that name's too
+                if stat.S_ISDIR(st.st_mode) or (stat.S_ISREG(st.st_mode) and st.st_nlink == 1):
                     os.chmod(os.path.join(d, x), stat.S_IRWXU)
         shutil.rmtree(path)
 
 
+def _rmdirs(path: str) -> None:
+    """a folder measured as empty: its folders only, so a file that came meanwhile stops it (OSError)"""
+    for d, _, _ in os.walk(path, topdown=False, onerror=_fail):
+        os.rmdir(d)
+
+
 def remove(paths: Sequence[str], why: str, reviewed_by: str = "") -> Dict[str, Any]:
-    """delete these scratch entries, at once: all of them are checked first (`_checked`), then each is deleted and logged"""
+    """delete these scratch entries, at once: all of them are checked first (`_checked`), then each is deleted and logged. A delete that
+    fails on the way is logged with its error and ends the list"""
     if not why.strip():
         raise ResearchError("say why (--why): the reason goes into the record of what was deleted")
-    todo = [(raw, _checked(raw, reviewed_by)) for raw in paths]
+    try:
+        todo = [(raw, _checked(raw, reviewed_by)) for raw in paths]
+    except OSError as e:
+        raise ResearchError(f"not readable just now, nothing is deleted: {e}") from None
+    items = {item["path"]: item for _, item in todo if item}        # a path given twice is one
     done: Dict[str, Any] = {"deleted": [], "gone": [raw for raw, item in todo if item is None], "files": 0, "bytes": 0}
-    for _, item in todo:
-        if item is None or item["path"] in done["deleted"]:
-            continue
-        if item["folder"]:
-            _rmtree(item["path"])
-        else:
-            os.unlink(item["path"])
-        done["deleted"].append(item["path"])
-        done["files"], done["bytes"] = done["files"] + item["files"], done["bytes"] + item["bytes"]
-        if item["log"]:
-            row = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "path": item["path"], "files": item["files"], "bytes": item["bytes"],
-                   "why": why, "reviewed_by": reviewed_by}
+    for path, item in items.items():
+        if any(o["folder"] and path.startswith(other + os.sep) for other, o in items.items()):
+            continue                                                 # it goes with a folder of the list and is counted there
+        error = ""
+        try:
+            if not item["folder"]:
+                os.unlink(path)
+            elif item["files"]:
+                _rmtree(path)
+            else:
+                _rmdirs(path)
+        except OSError as e:
+            error = f"{type(e).__name__}: {e}"
+        if item["log"] and (item["files"] or error):
+            row = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "path": path, "files": item["files"], "bytes": item["bytes"],
+                   "why": why, "reviewed_by": reviewed_by, **({"error": error} if error else {})}
             with open(item["log"], "a", encoding="utf-8") as f:
                 f.write(json.dumps(row) + "\n")
+        if error:
+            raise ResearchError(f"{path} is not deleted, or in part only ({error}); deleted before it: "
+                                f"{', '.join(done['deleted']) or 'nothing'}")
+        done["deleted"].append(path)
+        done["files"], done["bytes"] = done["files"] + item["files"], done["bytes"] + item["bytes"]
     return done

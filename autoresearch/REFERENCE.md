@@ -122,21 +122,27 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
 - **The fence.** Every process `research` starts for a problem - a run's step, a test of `tests`, `py`, the anchor test - may create, write,
   rename and delete only below the problem's run root (`<runs>/<p>/`: its run folders, shared caches, records, `_scratch`), the data root,
   its temp folder, and for `py` the folders `--write` names; besides those `/dev`, `/proc` and the home folder's caches (`.cache`, `.nv`,
-  `.triton`, `.numba_cache*`). Reading is free. The kernel refuses the rest for the process and all it starts (Landlock;
+  `.triton`, `.numba_cache*`). Reading is free. The kernel refuses the rest for the process and all it starts (Landlock, Linux 6.2 on;
   `research/fence.py`), so nothing lands in a checkout, the home folder or the shared `/tmp`; python's byte code is not written into a
-  checkout either. A step's log begins with `=== fenced (D233): ...`; when a failed step, test or anchor test shows a refused write, its
-  record (`why`), the test's row or the refusal names the fence; `py` says it on a non-zero exit.
-- **Its limits.** It holds what `research` starts, not an agent's own shell. A kernel without Landlock, and a step behind a scheduler
-  (`step_prefix`), run unfenced and say so in the log's first line. Inside the run root a step can still write into another run or a
-  code snapshot. On a Windows drive under WSL the fence holds only while the starting process holds the folders open, which it does: a
-  step that outlives its worker loses its write access, and it is killed with its worker anyway.
+  checkout either. A step's log begins with `=== fenced (D233): ...`; when a failed step, test or anchor test shows `Permission denied`,
+  its record (`why`), the test's row or the refusal names the fence as the likely cause (a file that Windows locks is refused the same
+  way); `py` says it on a non-zero exit.
+- **Its limits.** It holds what `research` starts, not an agent's own shell. An older kernel (`machine check` shows it) and a step
+  behind a scheduler (`step_prefix`) run unfenced and say so: in the log's first line, `tests`, `py` and `anchor` on stderr. The step
+  behind a scheduler gets no temp folder either (it would be this host's). Inside the run root a step can still write into another run
+  or a code snapshot. On a Windows drive under WSL the fence holds only while the starting process holds the folders open, which it
+  does; so every process started here is killed when its `research` command dies: a step with its worker, a test with `tests`, a
+  script with `py`. The fence knows the roots by the machine file's names: a write through another mount of the same folder (this PC's
+  old names, `env/REBUILD.md`) is refused, and `rm` does not see a process that works in a folder through one.
 - **An experiment's scratch** is deleted by the command that closes a phase; empty folders go without a word. While the introduction
   lasts (`REVIEW_FIRST` in `research/fence.py`; the owner ends it) it waits instead: the command says so, `ar-critic` in mode delete
   looks whether anything in it matters, and `rm <folder> --reviewed-by ar-critic --why "..."` deletes it. `new` refuses while an
   experiment that has its verdict still has scratch, in the introduction and after it.
-- **`rm`** records what it deleted in `deleted.jsonl` of the root it deleted from (`_scratch/` or `temp/`): time, path, files, bytes, the
-  reason, the reviewer. Run folders stay `clean`'s (hard rule 5); data, checkpoints and everything outside a checkout's scratch are
-  never `rm`'s.
+- **`rm`** takes absolute Linux paths, checks all of them before it deletes one, and records what it deleted in `deleted.jsonl` of the
+  root it deleted from (`_scratch/` or `temp/`): time, path, files, bytes, the reason, the reviewer, and the error of a delete that
+  failed on the way. It refuses a pattern, a Windows path, a root itself, a folder that is in use, holds a mount point or cannot be
+  listed just now (a folder that cannot be read is not an empty one), and the temp folder of a job that runs. Run folders stay
+  `clean`'s (hard rule 5); data, checkpoints and everything outside a checkout's scratch are never `rm`'s.
 
 ## Git refs
 | ref | holds | made and ended by |
@@ -159,7 +165,7 @@ bundle of all refs (`git bundle create <file> --all`); `git clone <file> <folder
 {"data": "<data root>", "runs": "<runs root>", "python": {"gcar": "<interpreter>"}, "gpu_slots": 2}
 ```
 `research machine init ...` writes it, `research machine check` says whether the machine is ready (the file, each interpreter with torch
-and CUDA, the roots writable, the fence (the kernel's Landlock), the GPU model, git's identity, push credentials; exit 1 on a FAIL, a
+and CUDA, the roots writable, the fence (the kernel's Landlock, version 3 on), the GPU model, git's identity, push credentials; exit 1 on a FAIL, a
 warning does not fail);
 `RESEARCH_MACHINE` names another file (the tests use a throw-away one). It is the only place with
 absolute paths: records write `{data}` and `{runs}`. GPU slots and grants live next to it (`state/`); only the research commands write

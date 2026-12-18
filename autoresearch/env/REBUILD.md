@@ -78,8 +78,8 @@ owner's files, from nuScenes alone: `../../problems/lane_center/reproduce/README
 
 ## Know
 - Never remove a stray folder named `C:` with a Git Bash command or a glob: `C:/` is the whole drive (`CLAUDE.md`, "Pitfalls").
-- What `research` starts is fenced by the kernel (Landlock: `python3 -m research machine check` shows whether this kernel has it; the
-  WSL kernel of 2026-12 does), and scratch is deleted with `research rm` only (`REFERENCE.md`, "Scratch and the fence"). `/tmp` inside
+- What `research` starts is fenced by the kernel (Landlock of Linux 6.2 or later: `python3 -m research machine check` shows whether
+  this kernel has it; the WSL kernel of 2026-12 does), and scratch is deleted with `research rm` only (`REFERENCE.md`, "Scratch and the fence"). `/tmp` inside
   WSL is never cleaned by the system (no systemd): the temp folders of `research` are, by `research` itself.
 - A read of a Windows drive from WSL can fail with `OSError: [Errno 12]` (kernel: page allocation failure); trainings of the lane tracer retry
   the read, `research resume` takes a stopped one up again.

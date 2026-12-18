@@ -37,13 +37,24 @@ from research import champions, fence, gates, records, spec
 from research.launch import load_problem
 from research.paths import (CORE, RUN_ID, ResearchError, child_env, core_step, experiment_dir, interpreter, module_path, parse_run,
                             problem_dir, read_json, rel, repo, runs_root, write_json)
-from research.worker import worker_alive
+from research.worker import with_parent, worker_alive
 
 DRAWING = "training/architecture.json"                                  # a problem's system drawing (reporter/archdraw.py)
 
 
 def _env(problem: str) -> Dict[str, str]:
     return child_env(RESEARCH_REPO=repo(), RESEARCH_RUNS=runs_root(problem), PYTHONPATH=module_path(repo(), problem))
+
+
+_SAID: List[str] = []                                                    # a kernel that cannot fence is said once per command
+
+
+def _job(problem: str, name: str, write: Sequence[str] = ()) -> Any:
+    """the fence and the temp folder of a process started here (fence.job). It dies with this command, which holds both"""
+    if not fence.fences() and not _SAID:
+        _SAID.append(fence.UNFENCED)
+        print(f"research: {fence.UNFENCED}", file=sys.stderr)
+    return fence.job(problem, name, extra=write, first=with_parent(os.getpid()))
 
 
 def tests(problem: str, only: str = "", timeout: float = 3600, slow: bool = False) -> Dict[str, Any]:
@@ -61,7 +72,7 @@ def tests(problem: str, only: str = "", timeout: float = 3600, slow: bool = Fals
     for name, args in checks:
         t0 = time.time()
         start = [] if args[0].endswith(".py") else ["-P", "-m"]     # a module of the problem; a script: the drawing check
-        with fence.job(problem, "test") as job:
+        with _job(problem, "test") as job:
             proc = subprocess.Popen([interpreter(p["python"]), *start, *args], cwd=problem_dir(problem),
                                     env={**_env(problem), **job.env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=job.enter)
@@ -84,7 +95,7 @@ def py(problem: str, args: List[str], write: Sequence[str] = ()) -> int:
     its exit code; with -P (the given roots only: a problem is a package). A diagnostic by definition: no RESEARCH_RUN reaches it, so a
     holdout split stays closed and no record is written. Inside the fence, with a temp folder of its own (fence.job); `write`: more
     folders it may write below (a tool that renders a tracked file)"""
-    with fence.job(problem, "py", extra=write) as job:
+    with _job(problem, "py", write) as job:
         code = subprocess.call([interpreter(load_problem(problem)["python"]), "-P", *args], env={**_env(problem), **job.env},
                                preexec_fn=job.enter)
         if code and job.folders:
@@ -95,7 +106,7 @@ def py(problem: str, args: List[str], write: Sequence[str] = ()) -> int:
 def anchor(problem: str, rid: str, tolerance: Optional[float] = None) -> Dict[str, Any]:
     p = load_problem(problem)
     tol = p["evaluate"].get("anchor_tolerance", 0.0) if tolerance is None else tolerance
-    with fence.job(problem, f"anchor-{rid}") as job:
+    with _job(problem, f"anchor-{rid}") as job:
         r = subprocess.run(core_step(p["python"], "research.anchor", problem, rid, "--tolerance", str(tol)), cwd=problem_dir(problem),
                            env={**_env(problem), **job.env}, capture_output=True, preexec_fn=job.enter)
         refused = job.told((r.stdout + r.stderr).decode("utf-8", "replace")) if r.returncode not in (0, 1) else ""
