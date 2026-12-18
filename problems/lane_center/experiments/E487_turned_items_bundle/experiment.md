@@ -91,3 +91,48 @@ The CPU parity step (D227, `temp/e486_parity/step.py`: 8 TRAIN frames, the champ
 gradients bit for bit. Unit tests: `test_backward`, `test_lane_net`, `test_jtoken`, `test_lane_train`, `test_jlive_tracer`, `losses`, `road_targets` pass; `test_jlive_train`
 (10 GB) waits for a free box. `road_readout`'s selftest fails in two of three tries on this branch AND on the branch it was cut from (a head with unseeded random
 weights, traced alone and in a batch of two): a flaky test of before, not touched here.
+
+## Conclusion
+2026-12-18, judged with `research judge lane_center E487 --write` (the records commit `24e3e533`): **INCONCLUSIVE from one seed, and a guard
+broke. By the card's reading: no second seed, and no better than its strongest part.** Seed 0 ran 20,000 steps without a kill or a rollback
+(3.02 h, 02:48 to 05:50). A first start had died at step 300 (00:49, `OSError: [Errno 12]` in a loader worker: it ran beside another chat's
+tests); nothing of it is kept, the run started again from step 0.
+
+| VAL, 873 frames, 22 scenes, seed 0 | champion `E477.forkall` | base v2 `E479.a` | **E487 `all`** |
+|---|---|---|---|
+| topo F1 | 0.7841 | 0.8017 | **0.8046** |
+| topo P / R | 0.830 / 0.743 | 0.844 / 0.764 | 0.840 / 0.772 |
+| **junction F1 (guard)** | 0.5149 | 0.5491 | **0.4973** |
+| junction P / R | 0.472 / 0.566 | 0.520 / 0.581 | 0.425 / 0.599 |
+| lanes found | 0.756 | 0.774 | 0.781 |
+| F1@1.0 | 0.879 | 0.887 | 0.887 |
+| heading error (deg) | 8.27 | 7.78 | 8.12 |
+| `vert100_dp` | 13.68 | 13.02 | 14.26 |
+| parallel duplicates | 0.0120 | 0.0084 | 0.0112 |
+| ms a frame (the record's, eager) | 26.62, not quiet | 43.49 (no speed: E488) | 22.15, quiet |
+
+- **Against the champion:** topo F1 +0.0205, interval +0.0129 .. +0.0274, one seed; **the junction F1 guard broke: -0.0175 against a limit of
+  0.01.** The judge marks the prediction 0.03 as hit; the hypothesis (the parts add up to about +0.039, topo F1 about 0.822) is missed on
+  this seed.
+- **Against base v2:** +0.003 on the same seed, inside the band 0.010; 0.8046 lies between 0.8017 and 0.8117, which the card calls "no
+  better than its strongest part". Its junction F1 is 0.052 below base v2's.
+- **Seed 1 is not added:** the card's condition was a reading above 0.8017 with no guard broken.
+- **Where the junctions went:** into precision (0.425 against base v2's 0.520; recall 0.599 against 0.581). The close-token step in the
+  training forward showed this pattern on the champion's recipe (`E481.geo_s0`: junction P 0.432, R 0.631, `vert100_dp` 14.28; here 0.425,
+  0.599, 14.26). An indication of where to look, not an attribution: the card tests no part apart, and the turned items may have added to it.
+
+**Side reading, the tracer's graph** (`road_eval --decode marks --replay` on the run's `model.pt`, all 873 VAL frames, the problem's scorer;
+a diagnostic, no record; kept in `runs/E487.all_s0/tracer_marks2/`): topo F1 0.8311, junction F1 0.5931 (P 0.524, R 0.683), lanes found
+0.824, heading error 9.01 deg, parallel duplicates 0.0185. Against the champion's lane graph +0.047 (+0.036 .. +0.059) and +0.078 (+0.038 ..
++0.119); against base v2's +0.029 (+0.020 .. +0.041) and +0.044 (+0.010 .. +0.077); against this run's own lane graph +0.027 (+0.017 ..
++0.036) and +0.096 (+0.065 .. +0.131). **It is below the tracer's graph of `E486.tracer_s0`** (0.8426 and 0.6406 with the same rule): the
+bundle did not help the tracer either. Its time, `road_eval`'s medians over 100 frames on the quiet machine: lanes 24.2 ms, the tracer's
+graph alone 49.3 ms eager and 46.9 ms replayed (E486's networks: 42 and 38 to 40).
+
+**Cost.** `stage2` 3.02 h for 20,000 compiled steps (0.39 s a step at the start, 0.46 before the tracer's loss came in, 0.59 with it; peak
+GPU 6.7 GB) with the tracer's loss and base v2's widths. The stored runs took 3.45 h (`E479.a_s0`, no tracer's loss), 3.73 h
+(`E486.tracer_s0`, the champion's widths) and 3.80 h (`E477.forkall_s0`), not compiled, on a host whose load is not recorded: an
+indication that the compiled step saves time, not a measurement.
+
+**What follows.** The card names the next card: the same bundle without the turned items. The junction pattern suggests an arm beside it
+without the close-token step in the forward too (base v2 plus the tracer's loss alone). Neither is started: the owner decides (HANDOVER).
