@@ -121,7 +121,7 @@ tests); nothing of it is kept, the run started again from step 0.
 - **Where the junctions went:** into precision (0.425 against base v2's 0.520; recall 0.599 against 0.581). The close-token step in the
   training forward showed this pattern on the champion's recipe (`E481.geo_s0`: junction P 0.432, R 0.631, `vert100_dp` 14.28; here 0.425,
   0.599, 14.26). An indication of where to look, not an attribution: the card tests no part apart, and the turned items may have added to it: the
-  precision drop against base v2 is 0.095, E481's against its control was 0.040 on seed 0 (0.047 over two seeds).
+  precision drop against base v2 is 0.095, E481's against its control was 0.040 on seed 0 (0.0475 over two seeds).
 
 **Side reading, the tracer's graph** (`road_eval --decode marks --replay` on the run's `model.pt`, all 873 VAL frames, the problem's scorer;
 a diagnostic, no record; kept in `runs/E487.all_s0/tracer_marks2/`): topo F1 0.8311, junction F1 0.5931 (P 0.524, R 0.683), lanes found
@@ -137,7 +137,7 @@ as here, no tracer's loss), 3.45 h (`E479.a_s0`, no tracer's loss), 3.73 h
 (`E486.tracer_s0`, the champion's widths) and 3.80 h (`E477.forkall_s0`), not compiled, on a host whose load is not recorded: an
 indication that the compiled step saves time, not a measurement.
 
-**Readings the card announced.** Per city: not taken (the kit holds no table from scene to city). The gap TRAIN - VAL: taken after the run (`temp/iii_train_gap.py`: 300 TRAIN frames of 212 scenes under the VAL scorer, the lane graph; a diagnostic). TRAIN topo F1 0.8666 and junction F1 0.6775
+**Readings the card announced.** Per city: not taken (the kit holds no table from scene to city). The gap TRAIN - VAL: taken after the run (`temp/iii_train_gap.py`: 300 TRAIN frames of 212 scenes under the VAL scorer, the lane graph, all four networks on the same frames, which are not the 420 of the card's earlier reading; a diagnostic). TRAIN topo F1 0.8666 and junction F1 0.6775
 (champion 0.8645 / 0.7202, base v2 0.8823 / 0.7621, `E486.tracer_s0` 0.8701 / 0.7453). The gap TRAIN - VAL in topo F1 is 0.062, against
 0.080, 0.081 and 0.081: smaller, but through a lower TRAIN score (0.016 below base v2's) at an equal VAL score, not through a higher VAL
 score. Junction F1 is lower on TRAIN too (0.085 below base v2's; on VAL 0.052): the junction loss is not a matter of frames learned by heart.

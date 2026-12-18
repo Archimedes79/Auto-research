@@ -68,7 +68,7 @@ the GPU, 02:22 to 02:35; every cost says QUIET (host load 0.9 to 1.4 against a l
   did not use it as a speed). As one spread over the four numbers that is 22 ms (43.49 against 21.21), more than either gain: by the letter
   the replay would not count as faster, on the strength of one record that E479 had already set aside as a speed (and the card's own note,
   "times compare only between quiet runs", takes the 26.62 out). **A record flagged QUIET read twice the time** (host load 2.4 before and
-  2.0 after against the limit 3.0, on 12 logical processors: a light load. The record holds the load and the time, not the cause, and
+  2.0 after against the limit 3.0, on 12 logical processors as counted on 2026-12-18: a light load. The record holds the load and the time, not the cause, and
   none is known; an earlier wording of this line took the host for two cores and the load for the cause: withdrawn). For the owner: a
   QUIET flag alone does not make a record's time a speed.
 - **What stands is the like-for-like comparison:** the same weights in the same session, 21.21 to 11.49 ms and 21.92 to 13.28 ms: 9.7 and 8.6

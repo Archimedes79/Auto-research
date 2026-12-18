@@ -6,7 +6,7 @@ junction F1 0.515 / 0.524, 2.323 M parameters, 21.2 ms a frame (E488, quiet). `t
 **Branch `lane/tracer-iii` (worktree `.claude/worktrees/tracer-iii`, NOT yet merged into `main`):** everything of 2026-12-17 / 18 below is on
 it. `main` moved on 2026-12-18 06:16 (another chat merged E486 and the reproduction kit, d509c184); this branch is cut from E486's tip, so
 only that one HANDOVER commit lies between. Before the merge: `test_jlive_train`'s mutants for this tree by hand (running since 06:39, see
-"Know"), then `research tests lane_center --all`, `git rebase main`, `research anchor lane_center E477.forkall_s0` and `_s1`, the fast-forward.
+"Know"), then `research tests lane_center --all`, `git rebase main` (it stops at `HANDOVER.md`: this branch's file is the one to take), `research anchor lane_center E477.forkall_s0` and `_s1`, the fast-forward.
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,
 `ctx_append` "4,8" (E479 `a`): topo F1 0.8017 / 0.8017, junction F1 0.549 / 0.554, 2.950 M, 21.9 ms a frame (E488, quiet). Not in
@@ -68,7 +68,7 @@ intersections come from the stop / exit nodes there; without them they are at th
 - **E489** (item 2): start it or not.
 - **Whether a record's time is taken replayed** (E488), and whether base v2 becomes champion (topo F1 0.8017 against 0.7841; replayed 13.3 ms
   against the champion's 21.2 ms eager and 11.5 ms replayed). A record flagged QUIET read twice the time
-  (`E479.a_s0`: 43.49 ms at host load 2.4 on 12 logical processors, cause not known): the flag alone does not make a time a speed.
+  (`E479.a_s0`: 43.49 ms at host load 2.4, on 12 logical processors as counted on 2026-12-18; cause not known): the flag alone does not make a time a speed.
 - Merge of `lane/tracer-iii`: see the top.
 - `problem.json` "tests_slow" additions (protected; the exact edit): after `"lane_center.net.tests.test_jlive_train"` add
   `, "lane_center.net.tests.test_backward", "lane_center.net.tests.test_replay E486.tracer_s0 10"` (the second needs the stored run and a
@@ -96,7 +96,7 @@ A bundle of all refs is in `D:\Auto-research\archive\git_backup_2026-12-08\`.
 - VAL has 22 scenes: a scene bootstrap below about 30 is narrow.
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
-  it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.9 GB (`nproc`, 2026-12-18).
+  it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).
 - Times compare only between quiet runs of one session: one record flagged QUIET read twice the time (`E479.a_s0`, cause not known).
 - The mutants of `test_lane_tokcache` (41), `test_lane_net` (102) and `test_jlive_train` (190) run again after any change of a `.py` file of
   the problem, the core or GtGenerator (the stamp `runs/lane_center/_scratch/mutant_passes.json` is keyed by all of them). The last take 1.5
