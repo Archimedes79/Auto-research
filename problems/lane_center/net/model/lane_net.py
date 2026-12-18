@@ -364,8 +364,31 @@ class LaneNet(nn.Module):
         assert self.road is not None, "this network has no road head"
         P = self.pyramid(x)
         lanes = self.graph(x, decode, P)                                 # refuses a network in train mode
+        return dict(lanes=lanes, roads=self.roads(x, road_decode, P))
+
+    @torch.no_grad()
+    def mark_tokens(self, x, P):
+        """the node stage's tokens as delivered without the token head: the tokens of `tokens`, moved by the output snap where the run has one (not with a
+        chain, whose snap follows the fusion). Device work only"""
+        tk = self.tokens(x, P=P)[1]
+        return dict(tk, pos=tk["snap_pos"], dirv=tk["snap_dirv"]) if "snap_pos" in tk else tk
+
+    @torch.no_grad()
+    def marks(self, x, P, thr, tk=None):
+        """the lane head's split and merge nodes of every frame (`road_readout.token_marks`), from `mark_tokens` (tk, where made already). A device sync"""
+        tn = LLD.host_tokens(self.mark_tokens(x, P) if tk is None else tk)
+        return [RR.token_marks(tn["pos"][f], tn["dirv"][f], tn["e_p"][f], tn["flags_p"][f], tn["valid"][f], thr) for f in range(len(tn["pos"]))]
+
+    @torch.no_grad()
+    def roads(self, x, road_decode=RR.DECODE, P=None):
+        """features -> the tracer's graph of every frame (`road_readout.decode`): pyramid, road head and tracker, and for a decode with `marks` the node
+        stage, whose split and merge nodes place the forks and merges. The token head does not run. Eval mode only. `lane_replay.Roads` gives the same graphs
+        with the network part replayed as a CUDA graph"""
+        assert self.road is not None and not self.training, "the tracer's read-out of a network with a road head, in eval mode"
+        P = self.pyramid(x) if P is None else P
         maps, feat = self.road(P)
-        return dict(lanes=lanes, roads=RR.decode(self.road, maps, feat, road_decode))
+        marks = self.marks(x, P, road_decode["marks"]["thr"]) if road_decode["marks"] else None
+        return RR.decode(self.road, maps, feat, road_decode, marks)
 
     @torch.no_grad()
     def graph(self, x, decode=RO.D115, P=None):

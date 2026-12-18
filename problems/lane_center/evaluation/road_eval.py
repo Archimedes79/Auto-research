@@ -2,7 +2,7 @@
 the scored path of the lanes (`adapter.EVALUATOR_FILES`), and the lanes are not touched. A head trained on the lane graph (`road_train --graph lane`, the lane
 tracer) is measured the same way against the lane pieces; these measures are not the problem's score.
 
-    python -P -m lane_center.evaluation.road_eval --model <model.pt with a road head> [--split val] [--every 1] [--out <folder>]
+    python -P -m lane_center.evaluation.road_eval --model <model.pt with a road head> [--split val] [--every 1] [--out <folder>] [--decode marks]
     -> <out>/road_<split>.json (measures, car, time), road_<split>.pkl (the delivered road graphs by token)
 
 CAR: the recall side alone (points_covered, path_found, turns_found, turns) on the part of the true graph the car can drive from where it is (`car_part`).
@@ -29,6 +29,7 @@ from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
 from lane_center.net.model import lane_net as LN
+from lane_center.net.model import lane_replay as LRP
 from lane_center.net.model import road_readout as RR
 from lane_center.net.prep import road_targets as RT
 from lane_center.training import bflc_paths as BP
@@ -221,19 +222,24 @@ class Measures:
                     kinks_above_8deg=float((kinks > 8).mean()) if len(kinks) else None)
 
 
-def evaluate(net, split="val", every=1, bs=8, workers=4, decode=None, graph="road"):
+def evaluate(net, split="val", every=1, bs=8, workers=4, decode=None, graph="road", replay=False):
     """-> (the result dict, {token: delivered graph}) of every `every`-th frame of the split, against the truth `graph` (`road_targets.truth_graph`); decode:
-    None the graph's own (`road_readout.DECODE` / `LANE_DECODE`)"""
+    None the graph's own (`road_readout.DECODE` / `LANE_DECODE`); replay: the graphs come from `lane_replay.Roads` (the network part as a CUDA graph)"""
     decode = decode or (RR.DECODE if graph == "road" else RR.LANE_DECODE)
     dev = next(net.parameters()).device
     data = RT.RoadData(split, truth=False)
     pick = list(range(0, len(data), every))
     loader = torch.utils.data.DataLoader(torch.utils.data.Subset(data, pick), bs, num_workers=workers)
-    measures, car, graphs = Measures(), Measures(), {}
+    measures, car, graphs, fast = Measures(), Measures(), {}, {}
     for batch in loader:
         with torch.no_grad():
-            maps, feat = net.road(net.pyramid(batch["x"].float()))
-            out = RR.decode(net.road, maps, feat, decode)
+            x = batch["x"].float()
+            if replay:
+                if tuple(x.shape) not in fast:                                  # one captured graph per batch shape (the last batch is smaller)
+                    fast[tuple(x.shape)] = LRP.Roads(net, x.shape, decode["seed"])
+                out = fast[tuple(x.shape)](x.to(dev), decode)
+            else:
+                out = net.roads(x, decode)
         for i, g in zip(batch["i"].tolist(), out):
             token = data.tokens[i]
             graphs[token] = g
@@ -252,10 +258,13 @@ def evaluate(net, split="val", every=1, bs=8, workers=4, decode=None, graph="roa
 
 def timing(net, data, idx, decode):
     """one frame per forward, the features on the GPU before the clock: ms of the lanes alone (`LaneNet.graph`) and of both outputs (`LaneNet.outputs`); not
-    the quiet protocol of the record (`lane_predict.measure_cost`): a look at what the second output costs"""
+    the quiet protocol of the record (`lane_predict.measure_cost`): a look at what the second output costs. roads: the tracer's graph alone (no token head),
+    roads_replay: the same graphs with the network part replayed (`lane_replay.Roads`)"""
     xs = [data[i]["x"][None].float().cuda() for i in idx]
     out = {}
-    for name, call in (("lanes_ms_median", net.graph), ("both_ms_median", lambda x: net.outputs(x, road_decode=decode))):
+    fast = LRP.Roads(net, xs[0].shape, decode["seed"])
+    for name, call in (("lanes_ms_median", net.graph), ("both_ms_median", lambda x: net.outputs(x, road_decode=decode)), ("roads_ms_median", lambda x: net.roads(x, decode)),
+                       ("roads_replay_ms_median", lambda x: fast(x, decode))):
         for x in xs[:5]:
             call(x)
         ms = []
@@ -276,12 +285,17 @@ def main(argv):
     p.add_argument("--every", type=int, default=1)
     p.add_argument("--out", default=None)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--decode", default=None, choices=("marks",), help="marks: `road_readout.LANE_MARKS` (a lane tracer's forks and merges on the lane head's split and merge nodes)")
+    p.add_argument("--replay", action="store_true", help="the graphs from `lane_replay.Roads` (the network part replayed as a CUDA graph; the same graphs)")
+    p.add_argument("--bs", type=int, default=8)
     a = p.parse_args(argv)
     path = BP.resolve(a.model)
     net = LN.LaneNet.from_checkpoint(path, "cuda" if torch.cuda.is_available() else "cpu")[0]
     assert net.road is not None, f"{path} holds no road head"
     graph = (LN.load_checkpoint(path).get("road_train") or {}).get("graph") or "road"       # what its head was trained on
-    result, graphs = evaluate(net, a.split, a.every, workers=a.workers, graph=graph)
+    assert a.decode is None or graph == "lane", "--decode marks is the read-out of a lane tracer"
+    result, graphs = evaluate(net, a.split, a.every, bs=a.bs, workers=a.workers, graph=graph, decode=RR.LANE_MARKS if a.decode else None, replay=a.replay)
+    result["replay"], result["bs"] = bool(a.replay), a.bs
     result["model"] = dict(path=a.model, sha256=BP.file_sha256(path))
     out = BP.resolve(a.out) if a.out else os.path.dirname(path)
     os.makedirs(out, exist_ok=True)

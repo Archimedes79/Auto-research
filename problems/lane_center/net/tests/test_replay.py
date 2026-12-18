@@ -1,0 +1,92 @@
+"""The lane path replayed as a CUDA graph (`lane_replay`, E488) gives the eager path's outputs bit for bit, and the close-token step's flag pick is the one of
+before its index list went (`qthin.soft_nms`). The first part runs on the CPU; the replay needs a GPU and a stored run (default: the champion's seed 0).
+A run with a road head: the tracer's graphs with the network part replayed (`lane_replay.Roads`) are the eager ones (`LaneNet.roads`), node for node.
+
+    python -P -m lane_center.net.tests.test_replay [run [frames]]"""
+import os
+import sys
+
+import torch
+
+from lane_center.net.model import qthin as QTH
+from lane_center.training import bflc_paths as BP
+
+
+def flags_as_before():
+    """the protection of a token = the larger of its split and merge flag, values and gradients, as the index list gave them (ties included)"""
+    torch.manual_seed(0)
+    f = torch.rand(3, 40, 8)
+    f[0, :5, QTH.SPLIT] = f[0, :5, QTH.MERGE]                                # ties
+    a, b = f.clone().requires_grad_(), f.clone().requires_grad_()
+    old, new = a[..., [QTH.SPLIT, QTH.MERGE]].amax(-1), torch.maximum(b[..., QTH.SPLIT], b[..., QTH.MERGE])
+    w = torch.rand_like(old)
+    (old * w).sum().backward()
+    (new * w).sum().backward()
+    assert torch.equal(old, new) and torch.equal(a.grad, b.grad), "the flag pick changed"
+    tk = dict(e=torch.randn(2, 30), pos=torch.rand(2, 30, 2) * 20, dirv=torch.nn.functional.normalize(torch.randn(2, 30, 2), dim=-1), valid=torch.rand(2, 30) > 0.2, flags_p=torch.rand(2, 30, 8))
+    out = QTH.soft_nms(tk, QTH.PRESETS["dir14"])
+    r = tk["pos"][:, :, None] - tk["pos"][:, None]                           # the step itself, with the old pick, written out
+    dj = tk["dirv"][:, None]
+    rr = (((r * dj).sum(-1) / 1.4).square() + ((dj[..., 0] * r[..., 1] - dj[..., 1] * r[..., 0]) / 1.4).square() + 1e-8).sqrt()
+    i = torch.arange(30)
+    ei, ej = tk["e"][:, :, None], tk["e"][:, None]
+    gate = ((ej > ei) | ((ej == ei) & (i[None, None, :] < i[None, :, None]))) & ((tk["dirv"] @ tk["dirv"].transpose(1, 2)) > QTH.SAME) & tk["valid"][:, None, :]
+    x = 12.0 * (torch.sigmoid((1.0 - rr) / 0.02) * gate).amax(-1) * (1.0 - tk["flags_p"][..., [QTH.SPLIT, QTH.MERGE]].amax(-1))
+    want = torch.where(x > 1e-6, -x - torch.logaddexp(torch.log(-torch.expm1(torch.where(x > 1e-6, -x, torch.full_like(x, -1.0)))), -tk["e"]), tk["e"])
+    assert torch.equal(out["e"], want), "the close-token step changed"
+
+
+def replayed(run, n):
+    import numpy as np
+    from lane_center.net.model import lane_net as LN
+    from lane_center.net.model import lane_replay as LRP
+    from lane_center.net.prep import lane_tok_data as LT
+    td = LT.TokData("val", res=2.0, feats=True, tables=False)
+    net = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, run, "model.pt"))[0].cuda()
+    xs = [td[int(i)]["x"][None].cuda() for i in np.linspace(0, len(td) - 1, n).astype(int)]
+    for bf16 in (True, False):
+        fast = LRP.Replay(net, xs[0].shape, bf16)
+        for k, x in enumerate(xs):
+            off = LRP.check(net, fast, x)
+            assert not off, f"{run}, frame {k}, bf16 {bf16}: the replay differs from the eager path in {off}"
+        first = {k: v.clone() for k, v in fast(xs[0]).items() if torch.is_tensor(v)}
+        fast(xs[-1])
+        assert LRP.differing(first, fast.delivered) and not LRP.differing(first, fast(xs[0])), "a replay reads its input: another frame, another output; the same frame, the same"
+    return len(xs)
+
+
+def roads_replayed(net, xs):
+    """the tracer's graphs of a network with a road head: replayed against eager, with and without the marks; another frame, another graph"""
+    from lane_center.net.model import lane_replay as LRP
+    from lane_center.net.model import road_readout as RR
+    fast, drawn = LRP.Roads(net, xs[0].shape), 0
+    for d in (RR.LANE_MARKS, RR.LANE_DECODE):
+        for k, x in enumerate(xs):
+            assert not LRP.roads_check(net, fast, x, d), f"frame {k}, marks {d['marks']}: the replayed tracer's graph is not the eager one"
+        drawn += sum(len(fast(x, d)[0]["pts"]) for x in xs)
+    assert drawn, "no frame with a graph: nothing was compared"
+    a, b = fast(xs[0], RR.LANE_MARKS)[0], fast(xs[-1], RR.LANE_MARKS)[0]
+    assert a["pts"].shape != b["pts"].shape or not (a["pts"] == b["pts"]).all(), "a replay reads its input: another frame, another graph"
+
+
+def main(argv):
+    flags_as_before()
+    if not torch.cuda.is_available():
+        print("test_replay ok (the flag pick; no GPU: the replay itself is not tested)")
+        return 0
+    run = argv[0] if argv else "E477.forkall_s0"
+    n = replayed(run, int(argv[1]) if len(argv) > 1 else 12)
+    print(f"test_replay ok: {run}, {n} VAL frames, bf16 and float32: every output of the replayed path is the eager path's bit for bit")
+    import numpy as np
+    from lane_center.net.model import lane_net as LN
+    from lane_center.net.prep import lane_tok_data as LT
+    net = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, run, "model.pt"))[0].cuda()
+    if net.road is not None:
+        td = LT.TokData("val", res=2.0, feats=True, tables=False)
+        roads_replayed(net, [td[int(i)]["x"][None].cuda().float() for i in np.linspace(0, len(td) - 1, n).astype(int)])
+        print(f"test_replay ok: {run}, the tracer's graphs of {n} VAL frames, with and without the marks: the replayed network part gives the eager graphs")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

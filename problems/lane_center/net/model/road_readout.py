@@ -8,7 +8,8 @@ the maps show a line there); each seed traced step by step while the tracker say
 steps; with `cover`, a SECOND PASS traces from road cells no trace covers within `covered` m (walked back against their direction to where they start); the
 traces JOINED into one graph, a trace that runs onto an earlier one within `radius` merging into it (branches share their points up to the fork), with `loop`
 also a trace that comes back onto its own way. Each trace is a Catmull-Rom spline through its control points. DECODE is for the road level, LANE_DECODE for a
-head trained on the lane graph.
+head trained on the lane graph, LANE_MARKS the same with the forks and merges put on the lane head's split and merge nodes (`marks`, `token_marks`): the
+traces say which lanes there are and how they run, the node head says where two of them part or meet.
 Self-test: python -P -m lane_center.net.model.road_readout
 """
 import itertools
@@ -17,16 +18,24 @@ import numpy as np
 import torch
 from scipy.spatial import cKDTree
 
+from lane_center.net.model import qthin as QTH
 from lane_center.net.model import road as RD
 from lane_center.net.prep import road_targets as RT
 
 # the decode: named thresholds and radii, chosen on TRAIN (every 80th frame, one value after the other, f1 + path_f + turns_found of road_eval) for the road
 # head trained on the champion E441.curves_s0 with the road GT r2 (2026-12-01)
-DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64, covered=2.5, loop=False, car=False, part=None, bridge=0.0, stub=0.0)
+DECODE = dict(seed=0.2, on=0.5, branch=0.25, cool=1, radius=0.9, cover=True, steps=45, seeds=40, traces=64, covered=2.5, loop=False, car=False, part=None, bridge=0.0, stub=0.0, marks=None)
 # the lane graph: neighbouring lanes are about 3 m apart, so a trace covers less around it; lanes can run in circles; the car's own lane comes first; forks and
 # merges are placed where the two lanes are `part` m apart (`join`). `part` and REACH chosen on TRAIN (200 frames, the problem's graph scorer against the lane
 # pieces; head lane_tracer_s0, 2026-12-09): junction F1 0.55 against 0.27 without; 0.05 to 0.15 m are alike. The other values are NOT tuned yet
 LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True, part=0.1, stub=12.0)
+# the forks and merges on the lane head's nodes. A trace parts from an accepted lane metres after the true fork (two lanes that part slowly stay within `radius`
+# for a long way) and meets it metres before the true merge; the node head marks the place itself (its split / merge flag). marks: thr = the flag
+# probability of a mark, tol = m between a mark and the trace, reach = m a fork may move back along the trace, or a merge on, to a mark. Chosen on TRAIN
+# (300 frames, E486.tracer_s0, the problem's scorer, 2026-12-18): junction F1 0.576 without, 0.738 at reach 12, 0.783 at 18, 0.804 at 24, 0.810 at 32 and
+# 45; topo F1 0.917 without, 0.924 at 24, 0.922 at 45; tol 1.5 / 2.5 / 3.5 and thr 0.3 / 0.5 are alike. Read once on VAL (873 frames): junction F1
+# 0.435 -> 0.638, topo F1 0.838 -> 0.842
+LANE_MARKS = dict(LANE_DECODE, marks=dict(thr=0.5, tol=2.5, reach=24.0))
 REACH = 9.0                                           # m a fork may move back, or a merge on, to where the lanes are `part` apart
 NODE = 0.5                                            # m between the nodes of the delivered graph
 SAME = np.cos(np.radians(40))
@@ -49,12 +58,21 @@ def place(m, i, j, only=None):
     return x, y, float(a)
 
 
-def seeds(maps, d=DECODE):
-    """road entries of the pixel layer, per frame [(x, y, heading)]: the maxima of the entry heat, moved onto the line, the strongest travel direction; with
-    `car`, before them one under the car heading forward, where one of the four cells around it shows a line"""
+def entry_peaks(maps, seed):
+    """on the maps' device: the entry heat (B, 100, 100) and its maxima above `seed` (B, 100, 100) bool"""
     heat = maps[:, RD.ENTRY : RD.ENTRY + 1].sigmoid()
-    peak = (heat == torch.nn.functional.max_pool2d(heat, 5, 1, 2)) & (heat > d["seed"])
-    m, h, peak = maps.cpu().numpy(), heat[:, 0].cpu().numpy(), peak[:, 0].cpu().numpy()
+    return heat[:, 0], ((heat == torch.nn.functional.max_pool2d(heat, 5, 1, 2)) & (heat > seed))[:, 0]
+
+
+def host_maps(maps, heat, peak):
+    """what the host reads of a batch's maps, copied once: (the maps, the entry heat, its maxima) as numpy"""
+    return maps.cpu().numpy(), heat.cpu().numpy(), peak.cpu().numpy()
+
+
+def seeds(maps, d=DECODE, host=None):
+    """road entries of the pixel layer, per frame [(x, y, heading)]: the maxima of the entry heat, moved onto the line, the strongest travel direction; with
+    `car`, before them one under the car heading forward, where one of the four cells around it shows a line. host = `host_maps` where made already"""
+    m, h, peak = host if host is not None else host_maps(maps, *entry_peaks(maps, d["seed"]))
     out = []
     for f in range(len(m)):
         ij = np.argwhere(peak[f])
@@ -84,8 +102,13 @@ class Stepper:
         self.dev, self.graphs, self.cache, self.pm = dev, dev.type == "cuda", {}, None
         self.pts, self.th, self.kappa = torch.zeros(rows, 3, 2, device=dev), torch.zeros(rows, device=dev), torch.zeros(rows, device=dev)
         self.mem = torch.zeros(rows, head.hidden, device=dev)
-        self.inp = torch.zeros(4, rows, dtype=torch.long, device=dev)          # idx, intent, frame, slot of the rows of the next step
+        self.inp = torch.zeros(rows, 4, dtype=torch.long, device=dev)          # idx, intent, frame, slot of the rows of the next step
         self.pack = torch.zeros(rows, 8, device=dev)                           # per row: goes on, left / straight / right, new point, corrected last point
+        # the host's side of the two copies of a step, in page-locked memory on a GPU (a copy from or to pageable memory took 0.1 ms of the step's 0.7)
+        self.host_in, self.host_out = torch.zeros(rows, 4, dtype=torch.long), torch.zeros(rows, 8)
+        if self.graphs:
+            self.host_in, self.host_out = self.host_in.pin_memory(), self.host_out.pin_memory()
+        self.h, self.o = self.host_in.numpy(), self.host_out.numpy()
         self.version = None
 
     def start(self, pm, p, th):
@@ -93,22 +116,22 @@ class Stepper:
         if self.pm is None:
             self.pm = torch.zeros_like(pm)
         self.pm.copy_(pm)
+        version = tuple(p._version for p in self.head.parameters())            # read here, once a run of the tracker (a step is no place for it: 100 parameters)
+        if version != self.version:                                            # the weights changed: the graphs hold their old values
+            self.cache, self.version = {}, version
         n, p, th = len(th), torch.as_tensor(p, dtype=torch.float32, device=self.dev), torch.as_tensor(th, dtype=torch.float32, device=self.dev)
         self.pts[:n] = torch.stack([p - 2 * RD.STEP * RD.unit(th), p - RD.STEP * RD.unit(th), p], 1)
         self.th[:n], self.kappa[:n], self.mem[:n] = th, 0.0, 0.0
 
     def _run(self, nb):
         """the step of the first nb rows of `inp`: gather their state, step, write the new state and what the host reads"""
-        idx, intent, frame, slot = self.inp[0, :nb], self.inp[1, :nb], self.inp[2, :nb], self.inp[3, :nb]
+        idx, intent, frame, slot = self.inp[:nb, 0], self.inp[:nb, 1], self.inp[:nb, 2], self.inp[:nb, 3]
         o = self.head.step(None, None, frame, self.pts[idx], self.th[idx], self.kappa[idx], self.mem[idx], intent, (slot, nb), pm=self.pm)
         self.pts[:nb] = torch.stack([o["prev"], o["last"], o["new"]], 1)
         self.th[:nb], self.kappa[:nb], self.mem[:nb] = o["th"], o["kappa"], o["mem"]
         self.pack[:nb] = torch.cat([o["on"][:, None].sigmoid(), o["branch"].sigmoid(), o["new"], o["last"]], 1)
 
     def _graph(self, nb):
-        version = tuple(p._version for p in self.head.parameters())
-        if version != self.version:                                            # the weights changed: the graphs hold their old values
-            self.cache, self.version = {}, version
         if nb not in self.cache:
             keep = [t.clone() for t in (self.pts, self.th, self.kappa, self.mem)]
             side = torch.cuda.Stream()
@@ -133,14 +156,16 @@ class Stepper:
         order = np.argsort(frame, kind="stable")
         slot = np.empty(n, np.int64)
         slot[order] = np.arange(n) - (np.cumsum(count) - count)[frame[order]]
-        h = np.zeros((4, nb), np.int64)
-        h[0, :n], h[1, :n], h[1, n:], h[2, :n], h[3, :n], h[3, n:] = idx, intent, 1, frame, slot, count[0] + np.arange(nb - n)     # the rows added: copies of row 0
-        self.inp[:, :nb].copy_(torch.from_numpy(h))
+        h = self.h[:nb]
+        h[:] = 0
+        h[:n, 0], h[:n, 1], h[n:, 1], h[:n, 2], h[:n, 3], h[n:, 3] = idx, intent, 1, frame, slot, count[0] + np.arange(nb - n)     # the rows added: copies of row 0
+        self.inp[:nb].copy_(self.host_in[:nb], non_blocking=True)                  # (the copy out below waits for it and for the step)
         if self.graphs:
             self._graph(nb).replay()
         else:
             self._run(nb)
-        return self.pack[:n].detach().to("cpu", copy=True).numpy()                 # a copy: the traces keep rows of it
+        self.host_out[:n].copy_(self.pack[:n])
+        return self.o[:n].copy()                                                   # a copy: the traces keep rows of it
 
 
 _STEPPERS = {}
@@ -155,8 +180,9 @@ def stepper(head, B, rows):
 
 
 @torch.no_grad()
-def run_tracker(head, maps, feat, starts, d=DECODE):
-    """starts per frame [(x, y, heading)] -> per frame the traces [dict(pts [control points], parent, fork, rank)]"""
+def run_tracker(head, maps, feat, starts, d=DECODE, pm=None):
+    """starts per frame [(x, y, heading)] -> per frame the traces [dict(pts [control points], parent, fork, rank)]; pm = `head.sampled(maps, feat)` where made
+    already"""
     frame, p, th, traces, owner = [], [], [], [[] for _ in starts], []
     for f, s in enumerate(starts):
         for rank, (x, y, a) in enumerate(s):
@@ -168,7 +194,7 @@ def run_tracker(head, maps, feat, starts, d=DECODE):
     if not frame:
         return traces
     run = stepper(head, maps.shape[0], sum(max(len(s), d["traces"]) for s in starts))     # at most that many traces are alive at once
-    run.start(head.sampled(maps, feat), np.array(p), np.array(th))
+    run.start(head.sampled(maps, feat) if pm is None else pm, np.array(p), np.array(th))
     idx, intent, frame = np.arange(len(frame)), np.ones(len(frame), np.int64), np.array(frame)
     for k in range(d["steps"]):
         out = run.step(idx, intent, frame)
@@ -253,12 +279,10 @@ def nearest_aligned(tree, heads, x, h, radius, dot=0.85):
 
 def covered_by(tree, heads, x, u, radius, dot=SAME):
     """per point of x (n, 2) with direction u (n, 2): is a node of `tree` within radius whose heading has a dot product above `dot` with it?"""
-    lists = tree.query_ball_point(x, radius)
-    size = np.fromiter(map(len, lists), np.int64, len(lists))
     out = np.zeros(len(x), bool)
-    if size.sum():
-        ii = np.repeat(np.arange(len(x)), size)
-        qq = np.fromiter(itertools.chain.from_iterable(lists), np.int64, int(size.sum()))
+    if len(x):
+        near = tree.sparse_distance_matrix(cKDTree(x), radius, output_type="ndarray")     # the pairs (node, point) within radius, as arrays (no list per point)
+        qq, ii = near["i"], near["j"]
         out[ii[(heads[qq] * u[ii]).sum(1) > dot]] = True
     return out
 
@@ -268,12 +292,20 @@ def own_return(x, radius):
     None"""
     if len(x) <= OWN_BACK:
         return None
+    pairs = cKDTree(x).query_pairs(radius, output_type="ndarray")         # (p, 2), the earlier node first: nearly all are neighbours along the trace
+    j, m = pairs[:, 0], pairs[:, 1]
+    far = m - j >= OWN_BACK
+    j, m = j[far], m[far]
+    if not len(j):
+        return None
     h = RT.heading(x)
-    for m, js in enumerate(cKDTree(x).query_ball_point(x, radius)):
-        js = [j for j in js if j <= m - OWN_BACK and h[j] @ h[m] > 0.85]
-        if js:
-            return m, min(js, key=lambda j: np.linalg.norm(x[j] - x[m]))
-    return None
+    same = (h[j] * h[m]).sum(1) > 0.85
+    j, m = j[same], m[same]
+    if not len(j):
+        return None
+    first = int(m.min())
+    js = np.sort(j[m == first])
+    return first, int(js[np.argmin(np.linalg.norm(x[js] - x[first], axis=1))])
 
 
 def junction(x, heads, tree, H_, span, radius, part, last):
@@ -291,17 +323,50 @@ def junction(x, heads, tree, H_, span, radius, part, last):
     return int(j[pick]), int(q[pick])
 
 
-def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stub=0.0):
+def token_marks(pos, dirv, e_p, flags_p, valid, thr):
+    """the lane head's nodes of one frame (numpy: pos, dirv (K, 2), e_p (K,), flags_p (K, flags), valid (K,)) -> dict(split, merge), each (positions, headings) of
+    the valid nodes with existence 0.5 or more whose split / merge flag is `thr` or more"""
+    out = {}
+    for name, flag in (("split", QTH.SPLIT), ("merge", QTH.MERGE)):
+        k = valid & (e_p >= 0.5) & (flags_p[:, flag] >= thr)
+        out[name] = (pos[k].astype(float), dirv[k].astype(float))
+    return out
+
+
+def marked(x, heads, span, mark, tol, anchor):
+    """the point of a trace's spline x (with its headings), among the points `span`, that a mark lies on: per mark within `tol` m of the span and heading the
+    same (dot product above 0.8) its nearest point; of those the one nearest to the point `anchor` -> index into x, or None"""
+    pos, dirv = mark
+    j = np.arange(max(span.start, 0), min(span.stop, len(x)))
+    if not len(pos) or not len(j):
+        return None
+    d = np.linalg.norm(x[j][:, None] - pos[None], axis=2)
+    d[(heads[j] @ dirv.T) < 0.8] = np.inf
+    ok = np.flatnonzero(d.min(0) <= tol)
+    if not len(ok):
+        return None
+    at = j[d[:, ok].argmin(0)]
+    return int(at[np.argmin(np.abs(at - anchor))])
+
+
+def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stub=0.0, marks=None, mark=None, keep=None):
     """the traces of one frame -> one graph dict(pts, edges, lines): a trace that runs onto an accepted one shares its nodes (a merge), branches share the
     part before; a loose piece under 5 m is left out. loop: a trace that comes back onto its own way ends there with an edge onto it (a circle closes).
     `radius` says whether two traces are one lane; part: where they part or meet, the fork or merge is put where they are `part` m apart, looking at most
     REACH m back from a fork or on from a merge (None: where they are `radius` apart, at a control point; lanes part slowly, so that is metres past a fork
     and before a merge). bridge / stub: a piece between two accepted ways (it forks and merges) shorter than `bridge` m, or a piece that leaves an
-    accepted way and ends free (or comes from nowhere and merges) shorter than `stub` m, is left out: it adds two junctions, or one, for a few metres"""
-    pts, edges, n, lines = [], [], 0, []
-    P_, H_ = np.zeros((0, 2)), np.zeros((0, 2))
-    node_of_fork = {}
-    for i in sorted(range(len(traces)), key=lambda i: (traces[i]["rank"], i)):
+    accepted way and ends free (or comes from nowhere and merges) shorter than `stub` m, is left out: it adds two junctions, or one, for a few metres.
+    marks (`token_marks`) with the settings `mark` (tol, reach; needs `part`): a fork is put on the split mark that lies on the trace up to `reach` m before
+    it leaves the accepted way, a merge on the merge mark up to `reach` m after it has met one; without such a mark they stay where `part` puts them.
+    keep: a dict that takes the join's state. Given again with the same traces and more behind them (the second pass's, which all rank behind: the same
+    settings), only the new ones are joined on: the same graph as from all of them, without the first part's work a second time"""
+    assert marks is None or (mark is not None and part is not None), "marks come with their settings and with `part`"
+    far = 0 if marks is None else int(round(float(mark["reach"]) / NODE))
+    s = keep if keep else dict(edges=[], n=0, lines=[], P=np.zeros((0, 2)), H=np.zeros((0, 2)), node_of_fork={}, taken=0, rank=None)
+    edges, n, lines, P_, H_, node_of_fork = list(s["edges"]), s["n"], list(s["lines"]), s["P"], s["H"], dict(s["node_of_fork"])
+    assert s["taken"] <= len(traces) and all(s["rank"] is None or traces[i]["rank"] >= s["rank"] for i in range(s["taken"], len(traces))), "the new traces rank behind the joined ones"
+    tree = None
+    for i in sorted(range(s["taken"], len(traces)), key=lambda i: (traces[i]["rank"], i)):
         tr = traces[i]
         c = np.asarray(tr["pts"], float)
         if len(c) < 2:
@@ -309,7 +374,7 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
         dirs = RT.heading(c)
         cover = np.full(len(c), -1)
         if len(P_):
-            tree = cKDTree(P_)
+            tree = tree if tree is not None and tree.n == len(P_) else cKDTree(P_)      # the nodes only grow: the tree of the trace before, where that one added none
             cover = nearest_aligned(tree, H_, c, dirs, radius)
         lead = 0
         while lead < len(c) and cover[lead] >= 0:
@@ -331,10 +396,20 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
             heads = RT.heading(x)
             start, stop, reach = per * lead, len(x) if dst is None else per * (end - 1) + 1, int(round(REACH / NODE))
             fork = junction(x, heads, tree, H_, range(max(start - reach, 0), start), radius, part, True) if lead else None
+            if marks is not None and lead:
+                at = marked(x, heads, range(max(start - far, 0), start), marks["split"], mark["tol"], start if fork is None else fork[0])
+                onto = -1 if at is None else int(nearest_aligned(tree, H_, x[at : at + 1], heads[at : at + 1], radius)[0])
+                if onto >= 0:
+                    fork = (at, onto)
             if fork is not None:
                 start, src = fork[0] + 1, fork[1]
             after = per * (end - 1) + 1
             merge = junction(x, heads, tree, H_, range(after, min(after + reach, len(x))), radius, part, False) if dst is not None else None
+            if marks is not None and dst is not None:
+                at = marked(x, heads, range(after, min(after + far, len(x))), marks["merge"], mark["tol"], after if merge is None else merge[0])
+                onto = -1 if at is None else int(nearest_aligned(tree, H_, x[at : at + 1], heads[at : at + 1], radius)[0])
+                if onto >= 0:
+                    merge = (at, onto)
             if merge is not None:
                 stop, dst = merge
             inner = x[start:stop]
@@ -350,7 +425,6 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
         if back is None and (bridge or stub) and RT.arclength(inner)[-1] < (bridge if src is not None and dst is not None else stub if (src is None) != (dst is None) else 0):
             continue                                               # a short bridge or stub: left out
         first = n
-        pts.append(inner)
         edges += [(first + k, first + k + 1) for k in range(len(inner) - 1)]
         n += len(inner)
         if src is not None:
@@ -364,13 +438,15 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
         nearest = ((inner[None] - c[lead:end, None]) ** 2).sum(2).argmin(1)         # per control point of its own part: the node nearest to it
         node_of_fork.update({(i, k): first + int(m) for k, m in zip(range(lead, end), nearest)})
         lines.append(own.astype(np.float32))
-    return dict(pts=P_.astype(np.float32), edges=np.array(edges, np.int32).reshape(-1, 2), lines=lines)
+    if keep is not None:
+        keep.update(edges=edges, n=n, lines=lines, P=P_, H=H_, node_of_fork=node_of_fork, taken=len(traces), rank=max([s["rank"] or 0] + [t["rank"] for t in traces]))
+    return dict(pts=P_.astype(np.float32), edges=np.array(edges, np.int32).reshape(-1, 2), lines=list(lines))
 
 
 def cover_seeds(maps, graph, step=1.2, shortest=6.0, radius=DECODE["covered"]):
     """the second pass: a road cell with a travel direction that no trace covers within `radius` m is walked back against the direction to where it starts, to
-    the window edge or onto a trace -> seeds there. maps (OUT, 100, 100) of one frame, graph: the first pass joined"""
-    m = maps.cpu().numpy()
+    the window edge or onto a trace -> seeds there. maps (OUT, 100, 100) of one frame (a tensor, or numpy as `host_maps` gives it), graph: the first pass joined"""
+    m = maps if isinstance(maps, np.ndarray) else maps.cpu().numpy()
     on = 1 / (1 + np.exp(-m[RD.ON]))
     bins = 1 / (1 + np.exp(-m[RD.DIR]))
     off = np.clip(m[RD.OFF], -1.5, 1.5)
@@ -392,11 +468,13 @@ def cover_seeds(maps, graph, step=1.2, shortest=6.0, radius=DECODE["covered"]):
         order = np.arange(len(order))
     done_x, done_u, found = np.zeros((0, 2)), np.zeros((0, 2)), []
     handled = lambda x, u: bool(((((done_x - x) ** 2).sum(1) < 4.0) & (done_u @ u > 0.8)).any())  # noqa: E731
-    for q in order:
-        a = ang[k[q]]
-        x = np.array((i[q] + 0.5 - RT.HALF, j[q] + 0.5 - RT.HALF)) + off[:, i[q], j[q]]
-        if handled(x, U[k[q]]):
+    k, i, j = k[order], i[order], j[order]
+    X0, U0 = np.stack([i + 0.5 - RT.HALF, j + 0.5 - RT.HALF], 1) + off[:, i, j].T, U[k]
+    dead = np.zeros(len(k), bool)                                         # an earlier seed's way runs through the cell: marked when that way is made, for all cells left
+    for q in range(len(k)):
+        if dead[q]:
             continue
+        a, x = ang[k[q]], X0[q]
         path, fresh = [(x, a)], True
         for _ in range(110):
             u = np.array((np.cos(a), np.sin(a)))
@@ -419,30 +497,39 @@ def cover_seeds(maps, graph, step=1.2, shortest=6.0, radius=DECODE["covered"]):
             path.append((x, a))
             if covered(x, u):
                 break                                                      # it starts on a trace: the new one branches off there
-        done_x = np.concatenate([done_x, np.array([p[0] for p in path])])
-        done_u = np.concatenate([done_u, np.array([(np.cos(p[1]), np.sin(p[1])) for p in path])])
+        new_x, new_u = np.array([p[0] for p in path]), np.array([(np.cos(p[1]), np.sin(p[1])) for p in path])
+        done_x, done_u = np.concatenate([done_x, new_x]), np.concatenate([done_u, new_u])
+        rx, ru = X0[q + 1 :], U0[q + 1 :]
+        dead[q + 1 :] |= ((((new_x[None] - rx[:, None]) ** 2).sum(2) < 4.0) & (ru[:, None, 0] * new_u[None, :, 0] + ru[:, None, 1] * new_u[None, :, 1] > 0.8)).any(1)
         if fresh and step * len(path) >= shortest:
             found.append((float(path[-1][0][0]), float(path[-1][0][1]), float(path[-1][1])))
     return found
 
 
-def decode(head, maps, feat, d=DECODE):
-    """the delivered road graph of every frame of a batch (module docstring)"""
+def decode(head, maps, feat, d=DECODE, marks=None, pm=None, host=None):
+    """the delivered road graph of every frame of a batch (module docstring); marks: per frame the lane head's split and merge nodes (`token_marks`), which
+    a decode with `marks` needs. pm = `head.sampled(maps, feat)` and host = `host_maps` where the caller has them (`lane_replay.Roads`)"""
     assert sorted(d) == sorted(DECODE), f"decode {sorted(d)}: {sorted(DECODE)}"
-    first = run_tracker(head, maps, feat, seeds(maps, d), d)
+    assert (d["marks"] is None) == (marks is None), "a decode with `marks` reads the lane head's nodes, and only such a decode"
+    marks = [None] * len(maps) if marks is None else marks
+    kept = [{} for _ in range(len(maps))]                                 # the first pass's join, which the second pass's goes on from
+    joined = lambda f, t: join(t, d["radius"], d["loop"], d["part"], d["bridge"], d["stub"], marks[f], d["marks"], kept[f])  # noqa: E731
+    pm = head.sampled(maps, feat) if pm is None else pm                   # made once for both passes, and the maps copied to the host once
+    host = host if host is not None else host_maps(maps, *entry_peaks(maps, d["seed"]))
+    first = run_tracker(head, maps, feat, seeds(maps, d, host), d, pm)
     graphs = [None] * len(first)                                          # a frame without a second pass keeps the graph of the first
     if d["cover"]:
-        graphs = [join(t, d["radius"], d["loop"], d["part"], d["bridge"], d["stub"]) for t in first]
-        more = [cover_seeds(maps[f], g, radius=d["covered"]) for f, g in enumerate(graphs)]
+        graphs = [joined(f, t) for f, t in enumerate(first)]
+        more = [cover_seeds(host[0][f], g, radius=d["covered"]) for f, g in enumerate(graphs)]
         if any(more):
-            for f, second in enumerate(run_tracker(head, maps, feat, more, d)):
+            for f, second in enumerate(run_tracker(head, maps, feat, more, d, pm)):
                 n = len(first[f])
                 for t in second:
                     t["parent"] = None if t["parent"] is None else t["parent"] + n
                     t["rank"] += 1000
                 first[f] += second
                 graphs[f] = graphs[f] if not second else None
-    return [g if g is not None else join(t, d["radius"], d["loop"], d["part"], d["bridge"], d["stub"]) for g, t in zip(graphs, first)]
+    return [g if g is not None else joined(f, t) for f, (g, t) in enumerate(zip(graphs, first))]
 
 
 def _selftest():
@@ -476,6 +563,20 @@ def _selftest():
     g = join([main, side], part=0.1)
     fork = g["pts"][np.bincount(g["edges"][:, 0], minlength=len(g["pts"])) >= 2]
     assert len(fork) == 1 and -REACH <= fork[0][1] <= 3.0, fork
+    # marks: the fork of the lane that leaves slowly is put on the split mark 6 m before the place where `part` sees it, the merge on the merge mark after it;
+    # a mark off the trace, or one that heads another way, moves nothing
+    here = lambda y: (np.array([[0.0, y]]), np.array([[0.0, 1.0]]))  # noqa: E731
+    none = (np.zeros((0, 2)), np.zeros((0, 2)))
+    place = lambda g: tuple(float(g["pts"][np.bincount(g["edges"][:, k], minlength=len(g["pts"])) >= 2][0][1]) for k in (0, 1))  # noqa: E731
+    plain = place(join([main, bulge], part=0.3))
+    put = place(join([main, bulge], part=0.3, marks=dict(split=here(-24.0), merge=here(24.0)), mark=dict(tol=2.5, reach=24.0)))
+    assert abs(put[0] + 24.0) <= 0.5 and abs(put[1] - 24.0) <= 0.5 and plain[0] > -18.5 and plain[1] < 18.5, (plain, put)
+    for other in (dict(split=(np.array([[6.0, -24.0]]), np.array([[0.0, 1.0]])), merge=none), dict(split=(np.array([[0.0, -24.0]]), np.array([[1.0, 0.0]])), merge=none),
+                  dict(split=none, merge=none), dict(split=here(-50.0), merge=here(60.0))):
+        assert place(join([main, bulge], part=0.3, marks=other, mark=dict(tol=2.5, reach=24.0))) == plain, other
+    t = token_marks(np.array([[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]]), np.array([[0.0, 1.0]] * 3), np.array([0.9, 0.9, 0.2]), np.eye(8)[[QTH.SPLIT, QTH.MERGE, QTH.SPLIT]],
+                    np.ones(3, bool), 0.5)
+    assert t["split"][0].tolist() == [[0.0, 1.0]] and t["merge"][0].tolist() == [[2.0, 3.0]], t
     # the second pass: a straight road north in ideal maps, no trace -> one seed at its start, heading north
     m = torch.full((RD.OUT, 100, 100), -8.0)
     m[RD.OFF] = 0.0
@@ -484,6 +585,7 @@ def _selftest():
     m[RD.DIR.start + 4, 50, :] = 8.0
     found = cover_seeds(m, dict(pts=np.zeros((0, 2)), edges=np.zeros((0, 2), int)))
     assert len(found) == 1 and found[0][1] < -45 and abs(found[0][2] - np.pi / 2) < 0.05, found
+    torch.manual_seed(0)                                                   # (a head of random weights: unseeded, the traces of the stepper check below differed between runs)
     head = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=8).eval()
     out = decode(head, m[None], torch.zeros(1, 16, 100, 100))
     assert len(out) == 1 and set(out[0]) == {"pts", "edges", "lines"}
@@ -492,11 +594,14 @@ def _selftest():
     (x, y, a), = seeds(m[None], LANE_DECODE)[0]
     assert abs(x) < 1e-3 and abs(y) <= 0.5 and abs(a - np.pi / 2) < 0.05, (x, y, a)
     assert len(decode(head, m[None], torch.zeros(1, 16, 100, 100), LANE_DECODE)) == 1
+    assert len(decode(head, m[None], torch.zeros(1, 16, 100, 100), LANE_MARKS, [dict(split=none, merge=none)])) == 1 and sorted(LANE_MARKS) == sorted(DECODE)
     # the stepper: a frame in a batch of two gets the traces it gets alone (rows of another frame change nothing; the rows are numbered within their frame)
     start = [[(0.0, -40.0, np.pi / 2), (3.5, -40.0, np.pi / 2), (-3.5, -40.0, np.pi / 2)]]
     one = run_tracker(head, m[None], torch.zeros(1, 16, 100, 100), start, LANE_DECODE)[0]
     two = run_tracker(head, torch.stack([m, m]), torch.zeros(2, 16, 100, 100), start * 2, LANE_DECODE)
-    alike = lambda a, b: len(a) == len(b) and all(np.allclose(np.array(s["pts"]), np.array(t["pts"]), atol=1e-5) for s, t in zip(a, b))  # noqa: E731
+    # (the first 8 points: a head of random weights never ends a trace, and over 45 steps the rounding of another batch size grows past any fixed margin;
+    # rows mixed up between frames differ from the first step on)
+    alike = lambda a, b: len(a) == len(b) and all(len(s["pts"]) == len(t["pts"]) and np.allclose(np.array(s["pts"][:8]), np.array(t["pts"][:8]), atol=1e-4) for s, t in zip(a, b))  # noqa: E731
     assert len(one) == 3 and max(len(t["pts"]) for t in one) > 3 and alike(one, two[0]) and alike(one, two[1]), [len(t["pts"]) for t in one]
     # a circle of 50 m traced for 1.3 rounds closes on itself instead of being laid down twice
     angle = np.arange(0, 1.3 * 2 * np.pi, RD.STEP / 8.0)

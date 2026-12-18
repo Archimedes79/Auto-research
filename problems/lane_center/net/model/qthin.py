@@ -35,7 +35,8 @@ def soft_nms(tk, cfg):
     stronger = (ej > ei) | ((ej == ei) & (idx[None, None, :] < idx[None, :, None]))
     gate = stronger & ((d.detach() @ d.detach().transpose(1, 2)) > SAME) & valid[:, None, :]
     hit = torch.sigmoid((1.0 - r) / width) * gate
-    prot = tk["flags_p"].float()[..., [SPLIT, MERGE]].amax(-1)
+    flags = tk["flags_p"].float()
+    prot = torch.maximum(flags[..., SPLIT], flags[..., MERGE])              # (no index list: a tensor made on the host cannot be captured, `lane_replay`)
     x = gamma * hit.amax(-1) * (1.0 - protect * prot)
     # logit(e x exp(-x)) without leaving the log space (as `qmnms.matrix_nms_logit`); where nothing decays the logit stays as it is
     has = x > 1e-6

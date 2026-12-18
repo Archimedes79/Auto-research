@@ -233,9 +233,12 @@ class LabelOverflow(RuntimeError):
         self.token, self.pairs = token, pairs
 
 
+HOST_KEYS = ("cell", "valid", "pos", "dirv", "e_p", "flags_p", "s_p")
+
+
 def host_tokens(tk):
     """the token fields that the label step and the read-out writer read, as host arrays of the DETACHED tokens (a device sync)"""
-    return {k: tk[k].detach().cpu().numpy() for k in ("cell", "valid", "pos", "dirv", "e_p", "flags_p", "s_p")}
+    return {k: tk[k].detach().cpu().numpy() for k in HOST_KEYS}
 
 
 def tokens_np(tn, b):

@@ -36,6 +36,7 @@ from lane_center.evaluation import lane_dump as DU
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.prep import map_store as MST
 from lane_center.net.model import lane_net as LN
+from lane_center.net.model import lane_replay as LRP
 from lane_center.net.prep import lane_ptok_data as LP
 from lane_center.net.model import lane_readout as RO
 
@@ -148,7 +149,7 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
                gpu=torch.cuda.get_device_name(0) if dev == "cuda" else None)
     meta = dict(live=True, b_source=b_source, bs_b=bs, bs_head=HEAD_BS, device=dev, env=env, tokens_exact=all(exact), tokens_exact_frames=int(sum(exact)))
     if dev == "cuda":
-        ms, meta["cost"] = measure_cost(src, data, idx, store)
+        ms, meta["cost"] = measure_cost(src, data, idx, store, replay=bool(getattr(a, "replay", False)))
         for f, t in zip(frames, ms):
             f["ms"] = t
     return frames, meta
@@ -165,11 +166,17 @@ def _quiet_sample():
     return JTG.load1(), JTG.gpu_state(), JTG.gpu_others(apps, JTG.ancestors())
 
 
-def measure_cost(net, data, idx, store=None):
+def measure_cost(net, data, idx, store=None, replay=False):
     """the whole path (`lane_net.LaneNet.tokens` inside the bf16 autocast, then the head: the protocol of the recorded timing) on the frames `idx` of `data`,
     one frame per forward -> (ms per frame, dict(peak_MB, params_M, quiet, host)); the features (and, for a head with `amap`, the frame's map from the map
-    store) are on the GPU before the clock starts (`lane_cost.py` says what the numbers mean)"""
+    store) are on the GPU before the clock starts (`lane_cost.py` says what the numbers mean). replay (E488, a run's config key `replay`): the same path launched
+    as one CUDA graph (`lane_replay.Replay`), after the check that it gives the eager outputs bit for bit on the warm-up frames (the cost then holds `replay`
+    1 and `replay_checked`, the frames compared); the clock holds the copy of the frame into the graph's input"""
+    fast = None
+
     def forward(x, mp):
+        if fast is not None:
+            return fast(x)
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
             tk = net.tokens(x, float32=False)[1]
             out = net.head(LN.head_batch(tk, mp))
@@ -182,6 +189,12 @@ def measure_cost(net, data, idx, store=None):
     for i in idx[:WARMUP]:
         forward(xs(i), mps(i))
     torch.cuda.synchronize()
+    if replay:
+        assert store is None, "a network that reads a map per frame is not replayed"
+        fast = LRP.Replay(net, xs(idx[0]).shape)
+        off = {int(i): LRP.check(net, fast, xs(i)) for i in idx[:WARMUP]}
+        assert not any(off.values()), f"the replayed path is not the eager path: {dict((i, k) for i, k in off.items() if k)}"
+        torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     ms = [float(JTG.timed(lambda x=xs(i), mp=mps(i): forward(x, mp), True)[1]) for i in idx]
     peak = torch.cuda.max_memory_allocated() / 2**20
@@ -189,7 +202,8 @@ def measure_cost(net, data, idx, store=None):
     quiet, line = JTG.quiet_verdict(before[0], after[0], before[1], after[1])
     others = sorted(set(before[2]) | set(after[2]))
     params = sum(p.numel() for m in (net.b.pyr, net.b.nodes, net.head) + ((net.ctx,) if net.ctx is not None else ()) for p in m.parameters())      # D200: the context module too
-    return ms, dict(peak_MB=float(peak), params_M=params / 1e6, quiet=bool(quiet and not others), host=line + (f"; other compute processes {others}" if others else ""))
+    return ms, dict(peak_MB=float(peak), params_M=params / 1e6, quiet=bool(quiet and not others), host=line + (f"; other compute processes {others}" if others else ""),
+                    **({"replay": 1, "replay_checked": len(idx[:WARMUP])} if replay else {}))
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ write and read
@@ -251,7 +265,8 @@ def main(argv):
     os.makedirs(run_dir, exist_ok=True)
     if cfg.get("import_weights"):
         print(f"weights of {import_weights(cfg, run_dir)}", flush=True)
-    a = argparse.Namespace(run=cfg["name"], seed=cfg["seed"], split=os.environ.get("RESEARCH_SPLIT") or "val", live=True, bs=None, every=1, max=0, cpu=False)
+    a = argparse.Namespace(run=cfg["name"], seed=cfg["seed"], split=os.environ.get("RESEARCH_SPLIT") or "val", live=True, bs=None, every=1, max=0, cpu=False,
+                           replay=bool(cfg.get("replay")))
     path = DU.dump_path(a, BP.RUNS, 0)
     if os.path.exists(path):
         print(f"stored: {path}")
