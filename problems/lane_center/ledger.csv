@@ -210,3 +210,7 @@ E488,E488.champeager_s0,champeager,0,ok,graph.topo_F1,0.784089,MEASURED,,6747c01
 E488,E488.champreplay_s0,champreplay,0,ok,graph.topo_F1,0.784089,MEASURED,,6747c0194992,2026-12-18 02:25:10,2026-12-18 02:27:57,28e6878b464e / 5a92e34113f3,yes
 E488,E488.v2eager_s0,v2eager,0,ok,graph.topo_F1,0.801717,MEASURED,,6747c0194992,2026-12-18 02:28:07,2026-12-18 02:31:03,28e6878b464e / 5a92e34113f3,yes
 E488,E488.v2replay_s0,v2replay,0,ok,graph.topo_F1,0.801717,MEASURED,,6747c0194992,2026-12-18 02:31:04,2026-12-18 02:33:54,28e6878b464e / 5a92e34113f3,yes
+E489,E489.step_s0,step,0,ok,graph.topo_F1,0.808812,KEEP,"gain +0.0234 >= 0.01 and its interval [+0.0167, +0.0298] lies above 0",2ccbac2404a7,2026-12-18 10:06:19,2026-12-18 13:12:53,28e6878b464e / 5a92e34113f3,yes
+E489,E489.step_s1,step,1,ok,graph.topo_F1,0.802777,KEEP,"gain +0.0234 >= 0.01 and its interval [+0.0167, +0.0298] lies above 0",2ccbac2404a7,2026-12-18 13:14:26,2026-12-18 19:16:48,28e6878b464e / 5a92e34113f3,yes
+E489,E489.tracer_s0,tracer,0,ok,graph.topo_F1,0.803126,KEEP,"gain +0.0200 >= 0.01 and its interval [+0.0135, +0.0259] lies above 0",2ccbac2404a7,2026-12-18 10:06:19,2026-12-18 16:15:53,28e6878b464e / 5a92e34113f3,yes
+E489,E489.tracer_s1,tracer,1,ok,graph.topo_F1,0.801696,KEEP,"gain +0.0200 >= 0.01 and its interval [+0.0135, +0.0259] lies above 0",2ccbac2404a7,2026-12-18 16:16:23,2026-12-18 22:19:10,28e6878b464e / 5a92e34113f3,yes
