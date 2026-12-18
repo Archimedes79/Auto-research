@@ -251,7 +251,7 @@ joins the first pass with them before it looks for uncovered lanes). The outputs
 | reach 24, one junction a mark | 0.9223 | 0.762 | 0.712 / 0.820 | 0.013 | 8.8 |
 | reach 24, a mark only where the trace ran on one accepted piece from it | 0.9222 | 0.765 | 0.720 / 0.815 | 0.012 | 8.7 |
 
-So `thr` 0.5, `tol` 2.5, `reach` 24 (32 is 0.008 higher on these 300 frames with more duplicates: not shown, left). The rows of reach 18
+So `thr` 0.5, `tol` 2.5, `reach` 24 (32 is 0.008 higher on these 300 frames, with more duplicates: too little to tell on 300 frames, left). The rows of reach 18
 and 32 and of the two rejected variants ran on the code while it still held those variants as switches, the row of reach 24 again on the
 code as committed. Tried before the rule
 was in `join`, with a scratch prototype (its marks filtered by the token head's type output, which the committed rule does not use; dropping

@@ -60,17 +60,20 @@ the GPU, 02:22 to 02:35; every cost says QUIET (host load 0.9 to 1.4 against a l
 |---|---|---|---|
 | champion `E477.forkall` (seed 0's weights) | 21.21 (27.66) | **11.49** (11.58) | -9.71 ms: 54 % of the eager time |
 | base v2 `E479.a` (seed 0's weights) | 21.92 (24.01) | **13.28** (13.37) | -8.64 ms: 61 % |
-| peak memory of the timed forward (MB), champion / base v2 | 94.4 / 139.7 | 55.8 / 61.8 | as `torch.cuda.max_memory_allocated` reports it; a replay's intermediates live in the graph's private pool, which this may not count: not shown as a saving |
+| peak memory of the timed forward (MB), champion / base v2 | 94.4 / 139.7 | 55.8 / 61.8 | as `torch.cuda.max_memory_allocated` reports it; a replay's intermediates live in the graph's private pool, which this may not count (the section "What this card does not say" above assumed the opposite; neither was checked): not shown as a saving |
 
 - **The reading written before the numbers cannot be applied as written.** It holds the gain against "the spread between the two eager
   arms and their source records", and the source records are the arms `champ` and `v2`, seed 0: `E477.forkall_s0` reads 26.62 ms and is
   marked not quiet (GPU busy), `E479.a_s0` reads 43.49 ms and is marked QUIET (host load 2.4 against the limit 3.0; E479's own conclusion
-  did not use it as a speed). Against those the spread is 5 and 22 ms, more than any gain here. **A record flagged quiet read twice the
-  time: the flag does not catch a half-loaded host** (for the owner: the limit of 3.0 on two cores).
+  did not use it as a speed). As one spread over the four numbers that is 22 ms (43.49 against 21.21), more than either gain: by the letter
+  the replay would not count as faster, on the strength of one record that E479 had already set aside as a speed (and the card's own note,
+  "times compare only between quiet runs", takes the 26.62 out). **A record flagged QUIET read twice the time: the flag does not catch a
+  host loaded below its limit** (load 2.4 before and 2.0 after on two cores against the limit 3.0; that the load is what doubled the time
+  is my inference, the record holds the load and the time). For the owner: the limit.
 - **What stands is the like-for-like comparison:** the same weights in the same session, 21.21 to 11.49 ms and 21.92 to 13.28 ms: 9.7 and 8.6
   ms. As a spread I put in the place of the card's, after the numbers: the two eager arms and seed 1's quiet records (22.07
   `E477.forkall_s1`, 22.68 `E479.a_s1`, other weights of the same networks) lie within 1.5 ms. By that the replay is faster; by the card's
-  letter it is not decided.
+  letter it would not count.
 - **The hypothesis "at most half" is missed:** 54 % and 61 %. The loaded-host figures it came from (11.5 to 13.2 ms against 40 to 42 ms, 60
   frames, not stored) overstated the gain; one observation beside it: the replayed time was about the same on the loaded host and here
   (11.5 and 13.3 ms), the eager time was not.
