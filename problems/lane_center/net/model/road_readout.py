@@ -32,9 +32,13 @@ LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True, part=0.1, stub=12.0
 # the forks and merges on the lane head's nodes. A trace parts from an accepted lane metres after the true fork (two lanes that part slowly stay within `radius`
 # for a long way) and meets it metres before the true merge; the node head marks the place itself (its split / merge flag). marks: thr = the flag
 # probability of a mark, tol = m between a mark and the trace, reach = m a fork may move back along the trace, or a merge on, to a mark. Chosen on TRAIN
-# (300 frames, E486.tracer_s0, the problem's scorer, 2026-12-18): junction F1 0.576 without, 0.738 at reach 12, 0.783 at 18, 0.804 at 24, 0.810 at 32 and
-# 45; topo F1 0.917 without, 0.924 at 24, 0.922 at 45; tol 1.5 / 2.5 / 3.5 and thr 0.3 / 0.5 are alike. Read once on VAL (873 frames): junction F1
-# 0.435 -> 0.638, topo F1 0.838 -> 0.842
+# (300 frames, the traces of E486.tracer_s0 through `join`, the problem's scorer on graph_gt_train.pkl, 2026-12-18): junction F1 0.576 without, 0.783 at
+# reach 18, 0.808 at 24, 0.816 at 32 (parallel duplicates 0.006 / 0.012 / 0.016 / 0.020); topo F1 0.917 without, 0.925 at 24. `stub` and `bridge` measure a
+# piece as it is without the marks (a 3 m stub that a mark 20 m back made a 20 m piece beside its lane was kept: junction F1 0.804 and duplicates 0.022
+# at 24). A mark may place the junctions of several traces: with one junction a mark, or only where the trace ran on one accepted piece from the mark to
+# where it leaves, the junction F1 at 24 is 0.762 / 0.765 (precision 0.71 / 0.72 against 0.80): most second forks near a marked one are the same fork.
+# What that costs where the node head misses a second fork behind a marked one: the second lane is tied to the first fork and laid beside the first
+# for the metres between. VAL: PLAN_lane_tracer.md
 LANE_MARKS = dict(LANE_DECODE, marks=dict(thr=0.5, tol=2.5, reach=24.0))
 REACH = 9.0                                           # m a fork may move back, or a merge on, to where the lanes are `part` apart
 NODE = 0.5                                            # m between the nodes of the delivered graph
@@ -335,7 +339,8 @@ def token_marks(pos, dirv, e_p, flags_p, valid, thr):
 
 def marked(x, heads, span, mark, tol, anchor):
     """the point of a trace's spline x (with its headings), among the points `span`, that a mark lies on: per mark within `tol` m of the span and heading the
-    same (dot product above 0.8) its nearest point; of those the one nearest to the point `anchor` -> index into x, or None"""
+    same (dot product above 0.8) its nearest point; of those the one nearest to the point `anchor` -> index into x, or None. A mark may place the junctions
+    of several traces (see LANE_MARKS)"""
     pos, dirv = mark
     j = np.arange(max(span.start, 0), min(span.stop, len(x)))
     if not len(pos) or not len(j):
@@ -391,11 +396,13 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
         control = ([P_[src]] if src is not None else []) + list(own) + ([P_[dst]] if dst is not None else [])
         if len(control) < 2 or (src is None and dst is None and RT.arclength(np.asarray(control))[-1] < 5.0):
             continue
+        plain = None
         if part is not None and len(P_) and (lead or dst is not None):
             x, per = spline(c), int(round(RD.STEP / NODE))           # the trace's own spline: `per` points from one control point to the next
             heads = RT.heading(x)
             start, stop, reach = per * lead, len(x) if dst is None else per * (end - 1) + 1, int(round(REACH / NODE))
             fork = junction(x, heads, tree, H_, range(max(start - reach, 0), start), radius, part, True) if lead else None
+            own_start = start if fork is None else fork[0] + 1             # where its own part begins and ends without the marks
             if marks is not None and lead:
                 at = marked(x, heads, range(max(start - far, 0), start), marks["split"], mark["tol"], start if fork is None else fork[0])
                 onto = -1 if at is None else int(nearest_aligned(tree, H_, x[at : at + 1], heads[at : at + 1], radius)[0])
@@ -405,6 +412,7 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
                 start, src = fork[0] + 1, fork[1]
             after = per * (end - 1) + 1
             merge = junction(x, heads, tree, H_, range(after, min(after + reach, len(x))), radius, part, False) if dst is not None else None
+            own_stop = stop if merge is None else merge[0]
             if marks is not None and dst is not None:
                 at = marked(x, heads, range(after, min(after + far, len(x))), marks["merge"], mark["tol"], after if merge is None else merge[0])
                 onto = -1 if at is None else int(nearest_aligned(tree, H_, x[at : at + 1], heads[at : at + 1], radius)[0])
@@ -413,6 +421,8 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
             if merge is not None:
                 stop, dst = merge
             inner = x[start:stop]
+            if (own_start, own_stop) != (start, stop):                     # a mark moved an end: `stub` and `bridge` still measure the part of its own
+                plain = x[own_start:own_stop]
         else:
             x = spline(control)
             inner = x[(1 if src is not None else 0) : (len(x) - 1 if dst is not None else len(x))]
@@ -422,7 +432,8 @@ def join(traces, radius=DECODE["radius"], loop=False, part=None, bridge=0.0, stu
         back = own_return(inner, radius) if loop else None
         if back is not None:                                       # what follows is the way it has already gone: cut, and no merge of its end
             inner, dst = inner[: back[0]], None
-        if back is None and (bridge or stub) and RT.arclength(inner)[-1] < (bridge if src is not None and dst is not None else stub if (src is None) != (dst is None) else 0):
+        own_part = inner if plain is None else RT.resample(plain, NODE) if len(plain) >= 2 else plain
+        if back is None and (bridge or stub) and RT.arclength(own_part)[-1] < (bridge if src is not None and dst is not None else stub if (src is None) != (dst is None) else 0):
             continue                                               # a short bridge or stub: left out
         first = n
         edges += [(first + k, first + k + 1) for k in range(len(inner) - 1)]
@@ -603,6 +614,13 @@ def _selftest():
     eight = np.concatenate([np.stack([np.linspace(-20, 20, 81), np.zeros(81)], 1), np.stack([20 + 5 * np.sin(np.linspace(0, np.pi, 30)), 5 - 5 * np.cos(np.linspace(0, np.pi, 30))], 1),
                             np.stack([np.linspace(20, 0, 41), np.full(41, 10.0)], 1), np.stack([np.zeros(41), np.linspace(10, -10, 41)], 1)])
     assert own_return(RT.resample(eight, NODE), 0.9) is None and own_return(ring[:10], 0.9) is None
+    # a stub that the mark makes longer is still measured as it is without the mark: a trace on the main lane for 27 m, 3 m of its own at its end, a split mark
+    # 20 m behind -> left out with stub 12 as without the mark (and kept, tied to the mark, without `stub`)
+    spur = trace([(0, y) for y in range(-30, 0, 3)] + [(1.3, 0.0), (2.6, 3.0)], rank=1)
+    far_mark = dict(split=here(-20.0), merge=none)
+    lone = lambda **k: len(join([main, spur], part=0.3, **k)["lines"])  # noqa: E731
+    assert lone(stub=12.0) == 1 and lone(stub=12.0, marks=far_mark, mark=dict(tol=2.5, reach=24.0)) == 1, "a short stub stays out, with a mark behind it too"
+    assert lone() == 2 and lone(marks=far_mark, mark=dict(tol=2.5, reach=24.0)) == 2
     # the second pass: a straight road north in ideal maps, no trace -> one seed at its start, heading north
     m = torch.full((RD.OUT, 100, 100), -8.0)
     m[RD.OFF] = 0.0

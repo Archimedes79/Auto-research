@@ -37,6 +37,7 @@ class Replay:
         self.graph, (self.out, self.delivered) = captured(lambda: forward(net, self.x, bf16))
 
     def __call__(self, x):
+        assert tuple(x.shape) == tuple(self.x.shape), f"this replay was captured for inputs of shape {tuple(self.x.shape)}, not {tuple(x.shape)} (a copy would broadcast)"
         self.x.copy_(x)
         self.graph.replay()
         return self.delivered
@@ -71,7 +72,7 @@ def road_forward(net, x, seed):
 class Roads:
     """the tracer's graphs (`LaneNet.roads`) with the network part replayed as a CUDA graph, for inputs of one shape: `Roads(net, x.shape)(x, decode)`. The
     tracker's steps are graphs already (`road_readout.Stepper`); the seeds, the bookkeeping of the traces and the join stay on the host. The same graphs as
-    the eager path, node for node (`roads_check`)"""
+    the eager path, node for node (`roads_check`). The node stage is part of the captured graph whether or not the decode has marks"""
 
     def __init__(self, net, shape, seed=RR.DECODE["seed"]):
         assert net.road is not None and not net.training and next(net.parameters()).is_cuda, "the read-out of a network with a road head, in eval mode on a GPU"
@@ -81,6 +82,7 @@ class Roads:
 
     def __call__(self, x, d=RR.DECODE):
         assert d["seed"] == self.seed, "the seed threshold is part of the captured graph"
+        assert tuple(x.shape) == tuple(self.x.shape), f"this replay was captured for inputs of shape {tuple(self.x.shape)}, not {tuple(x.shape)} (a copy would broadcast)"
         self.x.copy_(x)
         self.graph.replay()
         o = self.o

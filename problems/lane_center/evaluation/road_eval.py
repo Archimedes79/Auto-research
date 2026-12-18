@@ -237,6 +237,8 @@ def evaluate(net, split="val", every=1, bs=8, workers=4, decode=None, graph="roa
             if replay:
                 if tuple(x.shape) not in fast:                                  # one captured graph per batch shape (the last batch is smaller)
                     fast[tuple(x.shape)] = LRP.Roads(net, x.shape, decode["seed"])
+                    off = LRP.roads_check(net, fast[tuple(x.shape)], x.to(dev), decode)     # its first batch against the eager path, before anything is kept
+                    assert not off, f"the replayed read-out differs from the eager one in the frames {off} of the first batch of shape {tuple(x.shape)}"
                 out = fast[tuple(x.shape)](x.to(dev), decode)
             else:
                 out = net.roads(x, decode)
@@ -259,12 +261,17 @@ def evaluate(net, split="val", every=1, bs=8, workers=4, decode=None, graph="roa
 def timing(net, data, idx, decode):
     """one frame per forward, the features on the GPU before the clock: ms of the lanes alone (`LaneNet.graph`) and of both outputs (`LaneNet.outputs`); not
     the quiet protocol of the record (`lane_predict.measure_cost`): a look at what the second output costs. roads: the tracer's graph alone (no token head),
-    roads_replay: the same graphs with the network part replayed (`lane_replay.Roads`)"""
+    roads_replay: the same graphs with the network part replayed (`lane_replay.Roads`). The frames are the first `TIMED` of the split; with a decode that
+    has marks, `both` runs the node stage twice (once for the lanes, once for the marks)"""
     xs = [data[i]["x"][None].float().cuda() for i in idx]
     out = {}
-    fast = LRP.Roads(net, xs[0].shape, decode["seed"])
-    for name, call in (("lanes_ms_median", net.graph), ("both_ms_median", lambda x: net.outputs(x, road_decode=decode)), ("roads_ms_median", lambda x: net.roads(x, decode)),
-                       ("roads_replay_ms_median", lambda x: fast(x, decode))):
+    calls = [("lanes_ms_median", net.graph), ("both_ms_median", lambda x: net.outputs(x, road_decode=decode)), ("roads_ms_median", lambda x: net.roads(x, decode))]
+    try:                                                                 # a capture that fails must not cost the finished evaluation: its error is written instead
+        fast = LRP.Roads(net, xs[0].shape, decode["seed"])
+        calls.append(("roads_replay_ms_median", lambda x: fast(x, decode)))
+    except RuntimeError as e:
+        out["roads_replay_error"] = repr(e)[:300]
+    for name, call in calls:
         for x in xs[:5]:
             call(x)
         ms = []
