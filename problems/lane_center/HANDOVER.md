@@ -10,7 +10,8 @@ was before the rebase is the tag `archive/lane/tracer-iii-pre-rebase`: E487's an
 there (`24e3e533` is `0eb104f8` on `main`, `33ad4ed6` is `1b2ae6d2`).
 
 **The night of 2026-12-18/19, other chats** (by the owner's words in their chats, as they told this chat): from 22:30 the road chat trains
-`road_v2_s0` / `_s1` on `main` (the road head on the frozen `E479.a` networks, outputs below `_scratch/road_v2/`); after them the clean-system
+`road_v2_s0` / `_s1` on `main` (the road head on the frozen `E479.a` networks; the run folders of these names in the run root; both ended
+00:49 with code 0, the numbers are in `PLAN_road_tokens.md`, section 14, and R16's row; the road chat's sentence); after them the clean-system
 chat runs its tests, fast-forwards `main` with core code (D233) and pushes; this chat shuts the PC down on that chat's note.
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,

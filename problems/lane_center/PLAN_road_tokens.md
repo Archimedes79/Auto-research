@@ -199,7 +199,7 @@ Read against `PLAN_pyramid.md` version 3 (sections 1, 5d, 5e, 7) and the code of
 - **The route executed (2026-12-02, after D209; scratch `temp/b_pyr_2026-12-02/e464_route.py`, `e464_mem.py`; 4 TRAIN and 4 VAL frames, nothing trained, nothing written to the run root).** The `tokens` step's own build from the lab reference body (code of main) and from the lab `no8n144x2` body (code of `lane/pyramid-on-sigma` at 8332167b) writes caches whose `meta.json` leads stage 2 and the predict step to that body (`b_run`, the sha check, `base_b`). The reference body's tokens by main's code and by the branch's code are bit-equal (44 arrays per split). Peak GPU memory of the step on 16 VAL frames: 0.47 GB reserved for either body, so the card sets `gpu_mb.tokens` 1200 (`problem.json` names none). **To check after the merge:** `lane/sigma-chain` and `lane/pyramid-on-sigma` are 35 commits behind main (merge base 5117ce14) and their `jlive_train` has neither `--head-init random` (E456) nor, on it, `--ctx attn` (E463), which every arm of E464 needs.
 - **E464 carded, not started (2026-12-03, the owner: "prepare the experiments so that they only need to be executed").** Card, code and checks are on the branch `lane/e464` (main plus `lane/pyramid`; nothing merged into main): `experiments/E464_pyramid_context/experiment.md` there. The card's question is the structure as a whole, not the attention alone (the no-8-m bodies differ in more than the attention, and the node phases of e293 freeze the pyramid: the built-in blocks see the lab pixel loss only). It does not follow the gate above in two points (no wait for the merge, no E461 conclusion): a start needs the owner's explicit decision on these and on the scratch, partly trained bodies, as a row in `DECISIONS.md`. Execution: `temp/b_pyr_2026-12-02/run_e464.sh` (missing lab bodies, copies, gates and sha256 into the card, check, start).
 
-## 14. After E473: where the road level stands, and the road output measured again on base v2 (2026-12-18, prepared, not started)
+## 14. After E473: where the road level stands, and the road output measured again on base v2 (prepared 2026-12-18, run in the night to 2026-12-19: the last five entries)
 Written by the chat "Experiment II Road and lane level", which follows the chat of sections 0 - 13 (that chat ended with the repository loss of 2026-12-08; its notes are
 `D:\Auto-research\archive\repo_loss_2026-12-08\notes\chat_II.md`, the map check's `...\notes\experimentalsystem.md`). The owner, 2026-12-18: "Prepare it".
 - **Closed since section 13.** E464 was dropped (D213). E473 (a road graph beside the lane graph with joint attention; tag `archive/lane/road-joint`, not in main): the lanes tie
@@ -221,8 +221,8 @@ Written by the chat "Experiment II Road and lane level", which follows the chat 
   of the lane tracer probe (`runs/lane_tracer_s0`, read only, one seed): its row `all` gives that run's `road_val.json` again (f1 0.9523, path_f 0.9128, turns found 0.7931
   of 7200). A by-product, the tracer chat's to read, seen after the limits below were written: far from TRAIN that probe finds 0.584 of the turns against 0.844 near, in
   city 1 alone 0.500 against 0.787 (167 of the 204 far frames lie there), and on the car's part 0.397 against 0.879 of the turns and 0.668 against 0.959 of the ways.
-- **Cost.** The run of 2026-12-01 took 1 h 38 min beside another training; the lane tracer's phases held 0.8 - 1.5 GB of the GPU. Here not yet timed on the GPU: the first log
-  rows of the run say it (`s_per_step`, `gpu_gb`). One seed after the other, not beside another training or the full tests (memory of the loader's workers).
+- **Cost.** The run of 2026-12-01 took 1 h 38 min beside another training; the lane tracer's phases held 0.8 - 1.5 GB of the GPU. Timed in the night's runs: "The runs"
+  below (the log holds the seconds a step and not the GPU memory). One seed after the other, not beside another training or the full tests (memory of the loader's workers).
 - **How it is read (fixed before the numbers; the limits are this chat's).** (1) A measure, not a comparison: both seeds, all / near / far, go into R16's row as the first
   run's did, the numbers of 2026-12-01 stay beside them as history (another pyramid, the old turn count). (2) F1 or path_f below 2026-12-01's (.931, .916) by more than 0.02 in
   both seeds is named a loss against the E441 pyramid and looked into before anything is built on these graphs. (3) Turns found far from TRAIN lower than near by more than
@@ -247,3 +247,43 @@ Written by the chat "Experiment II Road and lane level", which follows the chat 
   trainer that ends with an error other than a stop is started again, up to 4 tries (the lane-tracer probe's reads that failed with ENOMEM): a finished phase is kept, a
   started one resumes from its checkpoint, and the log names every try. The run names stay in the run root: by the clean-system chat's note, what `research` starts under
   the fence writes below `<runs>/<problem>/`, the data root and its own TMPDIR, not into a checkout (the earlier sentence here said `_scratch` alone).
+- **The runs (2026-12-18 22:30 to 2026-12-19 00:49, alone on the machine; the owner's "Tonight, then shut down").** `road_v2_s0` on main 31134c85, `road_v2_s1` on 910e2644
+  (between them the lane-tracer chat's E489 records: 16 files, none a `.py`, none below `autoresearch/`). Both ended with code 0 at the trainer's first try; 4 and 5 reads of
+  a ground-truth file failed with "out of memory on the read" and passed at the loader's second try. A seed took 70 and 69 min: pixel 18 / 17 min (about 0.2 s a step),
+  tracker 27 / 26 min (0.23), joint 23 / 23 min (0.25), read-out and split 3 min. The GPU memory is not in the log; `nvidia-smi` read 1.9 GB in seed 0's pixel phase, 0.9 GB
+  of it the desktop's, and was not read later. The first line of seed 1's log repeats the GPU and memory figures of the script's start. Each run folder (81 MB, in the run
+  root and not below `_scratch`) holds `model.pt`, `road_val.json`, `road_val.pkl` (the 873 delivered graphs by token), `road_val_split.json`, `run.log` and the phases'
+  checkpoints in `road/`.
+- **The numbers (VAL, 873 frames, road GT `9ad1d4ce30-r2`, `DECODE` as it stands; seed 0 / seed 1).** The head has 1.297 M parameters. Points right .944 / .938, covered
+  .943 / .941, lateral median 0.247 / 0.245 m, kinks above 8 degrees .030 / .030. `road_eval`'s look at the time (one frame per forward, not the quiet protocol): lanes
+  25.5 / 25.8 ms, both outputs 49.9 / 48.8 ms, the road graph alone 26.9 / 28.4 ms eager and 32.5 / 32.5 ms replayed. Far: the car at least 10 m from every TRAIN frame's
+  position in the same city. The car's part: the part of the true graph the car can drive from where it is (the recall side alone).
+
+  | part | frames | F1 | path_f | turns found (of) | wrong way | car's part: ways found | car's part: turns found (of) |
+  |---|---|---|---|---|---|---|---|
+  | all | 873 | .943 / .939 | .923 / .918 | .798 / .771 (8140) | .010 / .012 | .840 / .862 | .547 / .575 (666) |
+  | near | 669 | .955 / .951 | .942 / .937 | .856 / .820 (6666) | .007 / .009 | .942 / .932 | .831 / .766 (384) |
+  | far | 204 | .900 / .895 | .850 / .847 | .536 / .547 (1474) | .022 / .026 | .624 / .713 | .160 / .316 (282) |
+  | city 0 | 396 | .973 / .967 | .962 / .954 | .913 / .838 (3797) | .005 / .007 | .957 / .955 | .849 / .849 (119) |
+  | city 0 near | 359 | .976 / .970 | .968 / .959 | .919 / .846 (3426) | .003 / .007 | .955 / .953 | .849 / .849 (119) |
+  | city 0 far | 37 | .946 / .941 | .910 / .907 | .854 / .763 (371) | .017 / .013 | .982 / .982 | no turns |
+  | city 1 | 477 | .920 / .918 | .892 / .890 | .697 / .711 (4343) | .014 / .016 | .794 / .825 | .481 / .516 (547) |
+  | city 1 near | 310 | .934 / .933 | .916 / .915 | .789 / .792 (3240) | .011 / .011 | .934 / .920 | .823 / .728 (265) |
+  | city 1 far | 167 | .885 / .880 | .833 / .830 | .429 / .475 (1103) | .024 / .030 | .602 / .697 | .160 / .316 (282) |
+
+- **Read by the rule above.** (1) Into R16's row (`DESIGN.md`, the same commit). (2) No loss against the E441 pyramid: F1 .943 / .939 against .931, path_f .923 / .918
+  against .916. No gain is claimed either: another base, a rebuilt read-out, one seed then. (3) Place-bound, in both seeds: far from TRAIN the turns found are .536 / .547
+  against .856 / .820 near (-0.320 / -0.272; the limit is 0.10). It is not the city: in city 1 alone .429 / .475 against .789 / .792 (167 of the 204 far frames lie there);
+  city 0's 37 far frames read -0.065 / -0.083 on 371 turns. On the car's part far from TRAIN (all 282 of its turns lie in city 1): .160 / .316 of the turns and .624 / .713
+  of the ways, against .831 / .766 and .942 / .932 near. The points lose less: F1 -0.055 / -0.056, path_f -0.092 / -0.090. The fixed turn count did not change this
+  picture (far .556 on 2026-12-01 with the old count). The seeds differ in the turns far more than in the points (all .798 / .771, city 0 .913 / .838, the car's far turns
+  .160 / .316; F1 0.004 apart): a turn number of one seed is read with that spread. (4) The stored graphs are the two `road_val.pkl`.
+- **What it says (this chat's reading, no verdict).** The road output holds on base v2. Far from the places TRAIN drove it has the roads (9 of 10 points) and about half of
+  the connections through junctions, and on the roads the car itself can reach one in six to one in three. The same gap was read on the E441 pyramid (2026-12-01: turns
+  .556 far, .803 near, the old count) and on the lane-tracer probe, a head on the lane pieces (.584 far, .844 near, above): two bases and two truth graphs. Common to the
+  three are the TRAIN places and the head's design; which of the two it is (section 8: location memorisation) is not separated here. 669 of the 873 VAL frames are near a
+  TRAIN place, so a number over all of VAL is mostly a number of known places.
+- **Open, the owner's (nothing started).** Whether the lane score is place-bound in the same way is not known from these runs. A near / far reading of the stored lane
+  predictions of the champion and of base v2 with the same split (`val_far.json`; the diagnostic E458's card named) would say it; this chat found no such number in
+  `HANDOVER.md`, in `DESIGN.md` or in the tools. The predicted road graph against OpenStreetMap stays where the owner left it ("Nicht jetzt"). The four files in
+  `temp/road_level_2026-12-18/` are no longer read by a job; they go through `research rm` once it is in main.
