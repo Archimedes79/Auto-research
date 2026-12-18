@@ -83,3 +83,138 @@ step and peaked at 6.73 GB). `tracer` keeps more tokens than `step` once trained
 `gpu_mb` 8000: the peak plus a margin.
 The kill levels are E481's and E486's; the stored runs stay clear of them with and without the step (`gt_cov` at least 0.905 against 0.87,
 `n_valid` at least 230 against 150). One training at a time, nothing heavy beside it.
+
+## Conclusion
+2026-12-18, judged with `research judge lane_center E489 --write` (the records commit `a9b3e7ae`): **both arms KEEP against the champion over
+two seeds, no guard broken. By the card's reading: (1) `tracer` KEEPS base v2's score, and its tracer graph is not different from E486's;
+(2) `step` is CLEARLY BETTER than the champion (+0.0234; the line is 0.020) and NO BETTER THAN BASE V2 (mean topo F1 0.8058; the line is
+0.8117); its junction F1 holds the guard against the champion, which E487's broke, and lies 0.0109 below base v2's in the mean.** Four runs of 20,000 compiled steps, none killed or rolled back, 3.02 to 3.05 h
+each, one after the other from 10:06 to 22:15 (the last run's record closed at 22:19) in the order `step_s0`, `tracer_s0`, `step_s1`, `tracer_s1` (the card wished `tracer` first;
+the wait for the GPU has no order; no number depends on it). The second seeds were started by the card's rule: `step_s1` at 13:14 after its seed 0 read
+0.8088 with no guard broken, `tracer_s1` at 16:16 after its seed 0 KEPT. The card's `seeds` line went from [0] to [0, 1] at 13:14 (commit
+`6d631aff`; the snapshot holds [0]), before `tracer_s0` had finished: a start adds a seed only if the card lists it.
+
+| VAL, 873 frames, 22 scenes, seed 0 / 1 | champion `E477.forkall` | base v2 `E479.a` | **`tracer`** | **`step`** |
+|---|---|---|---|---|
+| **topo F1** | 0.7841 / 0.7807 | 0.8017 / 0.8017 | **0.8031 / 0.8017** | **0.8088 / 0.8028** |
+| topo P | 0.830 / 0.825 | 0.844 / 0.843 | 0.843 / 0.843 | 0.840 / 0.837 |
+| topo R | 0.743 / 0.741 | 0.764 / 0.764 | 0.766 / 0.764 | 0.780 / 0.771 |
+| **junction F1 (guard)** | 0.5149 / 0.5240 | 0.5491 / 0.5537 | **0.5604 / 0.5553** | **0.5431 / 0.5379** |
+| junction P | 0.472 / 0.486 | 0.520 / 0.518 | 0.531 / 0.527 | 0.475 / 0.478 |
+| junction R | 0.566 / 0.568 | 0.581 / 0.594 | 0.593 / 0.587 | 0.634 / 0.615 |
+| lanes found | 0.756 / 0.757 | 0.774 / 0.769 | 0.771 / 0.773 | 0.779 / 0.772 |
+| F1@1.0 | 0.879 / 0.878 | 0.887 / 0.886 | 0.887 / 0.886 | 0.889 / 0.884 |
+| heading error (deg) | 8.27 / 8.25 | 7.78 / 7.98 | 7.77 / 7.92 | 8.00 / 8.20 |
+| `vert100_dp` | 13.68 / 13.32 | 13.02 / 13.07 | 12.81 / 12.97 | 13.57 / 13.36 |
+| parallel duplicates | 0.0120 / 0.0113 | 0.0084 / 0.0089 | 0.0076 / 0.0090 | 0.0097 / 0.0098 |
+| parameters (M) | 2.323 | 2.950 | 2.950 | 2.950 |
+
+**The judge, against the champion, two seeds pooled (paired scene bootstrap, 2000 draws):**
+
+| arm | verdict | gain in topo F1 | 95 % | seed 0 / 1 | guards broken |
+|---|---|---|---|---|---|
+| `v2` (base v2 as stored, read beside) | KEEP | +0.0193 | +0.0127 .. +0.0255 | +0.0176 / +0.0210 | none |
+| `tracer` | KEEP | +0.0200 | +0.0135 .. +0.0259 | +0.0190 / +0.0210 | none |
+| `step` | KEEP | +0.0234 | +0.0167 .. +0.0298 | +0.0247 / +0.0221 | none |
+
+`verdict.json` warns for every arm: "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes". The intervals above, and
+those of the diagnostics below, are narrower than they should be; every label that rests on an interval carries that.
+
+- **Question 1, `tracer` against base v2: KEEPS, on each seed and in the mean.** Topo F1 +0.0014 / -0.0000 (mean +0.0007), junction F1
+  +0.0114 / +0.0016 (mean +0.0065); the card's lines were -0.010 for either. These are differences of the stored numbers: the judge
+  compares with the champion, so there is no interval against base v2. The hypothesis (topo F1 0.80 to 0.81, junction F1 at least 0.54)
+  holds on both seeds. The tracer's head learns in base v2's run without a cost to the lanes, as it did on the champion's recipe (E486).
+- **Question 2, `step`: CLEARLY BETTER than the champion and NO BETTER THAN BASE V2.** KEEP with a pooled gain of +0.0234 and no guard
+  broken, over two seeds: above the card's 0.020. The mean topo F1 0.8058 lies between 0.8017 and 0.8117: against base v2 +0.0071 /
+  +0.0010, inside the band 0.010. Its junction F1 stays above the champion's on both seeds (+0.0282 / +0.0139), where E487's fell 0.0175
+  below it. Against base v2 it is -0.0060 / -0.0158 (mean -0.0109): on seed 1 and in the mean further below than the 0.010 this card
+  allows `tracer` against base v2 (the card sets no such line for `step`; its guards are against the champion).
+- **Read together (the card: one seed each, an indication and no verdict):** d = junction F1 of `step` minus `tracer` is **-0.0174 on
+  seed 0 and -0.0174 on seed 1**: on either seed between the card's two lines (-0.030 and -0.010), which it calls "not told from one
+  seed"; neither FALLS nor DOES NOT FALL. The card has no rule for two seeds, and its zone was made so that a value there cannot be told
+  from E481's size (-0.010 over two seeds, the seeds 0.017 apart) or from more. What the numbers show beside that: the difference is in
+  precision (0.531 to 0.475, 0.527 to 0.478) while recall rises (0.593 to 0.634, 0.587 to 0.615), the pattern of E481 on the champion's
+  recipe. For that the step in the forward reads +0.0057 / +0.0011 topo F1 over `tracer` (mean +0.0034, inside the band): the hypothesis
+  ("adds less than E481's +0.014 on this base and costs junction precision") holds. `E487.all_s0` minus `step_s0` is -0.0042 topo F1
+  and -0.0457 junction F1, one seed each, from another snapshot: the card names three carriers for it (the turned items, their meeting
+  with the step, the seed) and cannot tell which.
+- **Predictions against the champion** (a hit within 0.010): `tracer` +0.020, read +0.0200 (+0.0190 / +0.0210): hit. `step` +0.028,
+  read +0.0234 (+0.0247 / +0.0221): hit, below the point. The judge's own hit marks use 0.025 for every arm and are not read.
+- **Nothing is adopted.** No arm enters `base.json`; whether base v2, with or without the tracer's loss, becomes the champion is the
+  owner's open point (HANDOVER).
+
+**The tracer's graph of each run** (`road_eval --decode marks --replay` on the run's `model.pt`, all 873 VAL frames, the problem's scorer
+through `road_score` against the delivered graphs of the same seed, the paired scene bootstrap; a diagnostic, no record; kept in
+`runs/E489.<run>/tracer_marks2/`):
+
+| | `tracer_s0` | `tracer_s1` | `step_s0` | `step_s1` | E486 s0 / s1 |
+|---|---|---|---|---|---|
+| **topo F1** | **0.8404** | **0.8404** | 0.8420 | 0.8351 | 0.8426 / 0.8361 |
+| topo P / R | 0.858 / 0.823 | 0.857 / 0.824 | 0.858 / 0.826 | 0.852 / 0.819 | |
+| **junction F1** | **0.6494** | **0.6404** | 0.6372 | 0.6558 | 0.6406 / 0.6459 |
+| junction P / R | 0.630 / 0.671 | 0.626 / 0.655 | 0.614 / 0.663 | 0.628 / 0.686 | 0.614 / 0.669, 0.623 / 0.671 |
+| lanes found | 0.818 | 0.819 | 0.822 | 0.814 | 0.820 / 0.812 |
+| F1@1.0 | 0.907 | 0.908 | 0.908 | 0.905 | 0.910 / 0.905 |
+| heading error (deg) | 7.17 | 7.25 | 7.14 | 7.32 | 7.50 / 7.23 |
+| parallel duplicates | 0.0116 | 0.0126 | 0.0113 | 0.0115 | 0.0128 / 0.0127 |
+| topo F1 minus the champion's lane graph | +0.056 (+0.043 .. +0.070) | +0.060 (+0.044 .. +0.075) | +0.058 (+0.044 .. +0.073) | +0.054 (+0.038 .. +0.069) | |
+| junction F1 minus the champion's | +0.135 (+0.094 .. +0.173) | +0.116 (+0.090 .. +0.144) | +0.122 (+0.090 .. +0.157) | +0.132 (+0.094 .. +0.173) | |
+| topo F1 minus base v2's lane graph | +0.039 (+0.029 .. +0.049) | +0.039 (+0.026 .. +0.049) | +0.040 (+0.029 .. +0.050) | +0.033 (+0.019 .. +0.045) | |
+| junction F1 minus base v2's | +0.100 (+0.070 .. +0.132) | +0.087 (+0.068 .. +0.108) | +0.088 (+0.058 .. +0.117) | +0.102 (+0.073 .. +0.130) | |
+| topo F1 minus the run's own lane graph | +0.037 (+0.026 .. +0.048) | +0.039 (+0.028 .. +0.048) | +0.033 (+0.022 .. +0.043) | +0.032 (+0.022 .. +0.042) | |
+| junction F1 minus the run's own | +0.089 (+0.064 .. +0.113) | +0.085 (+0.068 .. +0.103) | +0.094 (+0.061 .. +0.126) | +0.118 (+0.081 .. +0.156) | |
+| `road_eval`: all turns found (of 7200) | 0.800 | 0.791 | 0.798 | 0.792 | 0.795 / 0.802 |
+| `road_eval`, the car's part: ways / turns found (of 717) | 0.887 / 0.669 | 0.882 / 0.657 | 0.894 / 0.661 | 0.883 / 0.646 | 0.882 / 0.642, 0.887 / 0.674 |
+
+- **By the card's reading the tracer's graph of `tracer` is not different from E486's:** no number is UP (above 0.8526 or 0.6559) and none
+  DOWN (below 0.8261 or 0.6306), on either seed. The same holds for `step`'s graph, read beside (its junction F1 on seed 1, 0.65577, is
+  0.0001 under the UP line). The six graphs of three kinds of network (E486's two, these four) read topo F1 0.835 to 0.843 and junction
+  F1 0.637 to 0.656. What that allows: the wider network and the step in the forward did not move the tracer's graph by 0.010 on two
+  seeds; a smaller difference is not excluded. The comparison carries the lean towards E486 that the card names (`LANE_MARKS`' three
+  numbers were chosen on TRAIN traces of `E486.tracer_s0`), and `compile`, which E486's runs did not have. E487's graph (0.8311 /
+  0.5931, one seed, another snapshot) lies below all four.
+- **It stays above every lane graph:** above base v2's by +0.033 to +0.040 topo F1 and +0.087 to +0.102 junction F1, above the
+  run's own by +0.032 to +0.039 and +0.085 to +0.118, every interval above zero.
+
+**Time a frame.** `road_eval`'s timing block for all four networks one after the other on the quiet machine (22:19 to 22:29, load 0.8 to
+1.1, no other job on the GPU or the CPU but another chat's watcher of one `ps` and one `nvidia-smi` a minute; the graphs of this reading are byte for byte those of the first reading for the three runs that had one):
+
+| ms a frame, median | `tracer_s0` | `tracer_s1` | `step_s0` | `step_s1` | E486 s0 / s1 (another night) |
+|---|---|---|---|---|---|
+| the lanes alone (eager) | 25.0 | 24.6 | 24.8 | 24.7 | 23.7 / 23.6 |
+| the tracer's graph alone, eager | 43.7 | 43.9 | 44.1 | 43.5 | 42.3 / 41.7 |
+| the tracer's graph alone, replayed | 41.1 | 40.9 | 41.5 | 40.9 | 37.6 / 40.3 |
+| lanes and tracer in one call (eager) | 66.8 | 68.3 | 65.6 | 65.6 | 65.1 / 64.5 |
+
+No arm makes a frame faster, as the card said. The wider networks read about 1 ms more for the lanes, and for the tracer's graph 1.2 to
+2.4 ms more eager and 0.6 to 3.9 ms more replayed, than E486's networks did on another night: not a like-for-like comparison (HANDOVER, "Know"). The records' own `cost.ms_median` is a speed
+only for `tracer_s1` (22.19 ms, quiet: the one predict step that ran alone; the champion 21.21 and base v2 21.92 ms in E488); the other
+three predict steps ran beside the next training (48.4 to 51.7 ms, flagged not quiet).
+
+**Cost.** `stage2` 10,860 to 10,970 s a run (3.02 to 3.05 h; the card guessed 3.0 to 3.5 h), peak GPU 6.66 to 6.73 GB allocated; predict
+92 to 125 s, evaluate 97 to 113 s. The judge took 24 minutes (22:32 to 22:56) beside another chat's training.
+
+**What this does not say.** VAL has 22 scenes (the judge's warning above). VAL was read often before, and the tracer's graph of each run was read on it once more here. `compile` is in
+both arms and not in `E479.a` or E486: `tracer` against base v2 carries that difference too. `LANE_MARKS`' three numbers were chosen on
+TRAIN traces of `E486.tracer_s0`. The differences against base v2 and between the two arms are differences of stored numbers without an
+interval of their own. The tracer's graph is a diagnostic until the owner decides that a run may deliver it. TEST is not touched.
+
+**What follows** (this chat's judgements and proposals, not results; the owner decides, HANDOVER):
+- If the tracer's graph is to be delivered, `tracer` is a recipe that holds both in one run: base v2's lane score and the tracer's head.
+  For the tracer's graph alone this card found no gain from the widths inside its 0.010 lines: E486's narrower networks read the same.
+- The close-token step in the forward on this base: +0.003 topo F1 inside the band, junction F1 0.017 below `tracer`'s and below base
+  v2's, no difference in the tracer's graph by the card's lines. This chat sees no case for it here, and less motive for a learned layer
+  in its place (E485, not started).
+- Neither the widths nor the step moved the tracer's graph beyond the card's lines; what limits it is not known. A next reading that
+  costs no training: an error budget on stored outputs (the trained tracker on the target maps, the rule on true marks, true seeds);
+  then the pixel layer's own fork map as the marks: if it holds, the node stage leaves the read-out.
+
+**Critic of this conclusion** (an independent reader with the card, the verdict, the records and the diagnostics' files, 2026-12-18):
+REVISE, all six findings taken in. (1) The headline said the junction F1 "does not fall as E487's did": d reads "not told" by the card,
+and `step` is below base v2; now said so. (2) The read-together bullet named E481's size and the turned items as the cause; the card
+cannot tell either. (3) "The widths do not reach the tracer's graph" and three lines of "What follows" claimed more than a null inside
+0.010 on two seeds allows; reworded, with the lean towards E486 and `compile`. (4) The judge's warning on 22 scenes was missing. (5)
+Seven digits and two ranges corrected. (6) The time of the card's seeds line was not said. Checked and found right: the judge's table, the
+other entries of both tables and all 24 intervals, the question bullets' differences and predictions, the labels as the card words
+them, the time table, the quoted numbers of E486, E487, E481 and E488, the cost, the run order. Not checkable from files: the host's
+load during the quiet reading.

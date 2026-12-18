@@ -1,13 +1,17 @@
 # HANDOVER - lane_center (rewritten, not appended)
 
-**State 2026-12-18, morning.** The champion is `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.7841 / 0.7807 (seed 0 / 1),
+**State 2026-12-18, night.** The champion is `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.7841 / 0.7807 (seed 0 / 1),
 junction F1 0.515 / 0.524, 2.323 M parameters, 21.2 ms a frame (E488, quiet). `training/configs/base.json` holds its settings.
 
 **`main` holds everything below.** Branch `lane/tracer-iii` (worktree `.claude/worktrees/tracer-iii`) was rebased on `main` and fast-forwarded
 on 2026-12-18 after `research tests lane_center --all` (20 of 20 passed, the 333 mutants of this tree all killed) and both champion
-anchors (`E477.forkall_s0`, `_s1`: both agree at tolerance 0.0, 873 frames each). Nothing of it is pushed. E489 runs from this branch ("Next", item 2). The branch as it
+anchors (`E477.forkall_s0`, `_s1`: both agree at tolerance 0.0, 873 frames each). Nothing of it is pushed by this chat. E489 ran from this branch and is judged ("Next", item 2); its records and conclusion are on `main`. The branch as it
 was before the rebase is the tag `archive/lane/tracer-iii-pre-rebase`: E487's and E488's conclusions name their records commits by the ids
 there (`24e3e533` is `0eb104f8` on `main`, `33ad4ed6` is `1b2ae6d2`).
+
+**The night of 2026-12-18/19, other chats** (by the owner's words in their chats, as they told this chat): from 22:30 the road chat trains
+`road_v2_s0` / `_s1` on `main` (the road head on the frozen `E479.a` networks, outputs below `_scratch/road_v2/`); after them the clean-system
+chat runs its tests, fast-forwards `main` with core code (D233) and pushes; this chat shuts the PC down on that chat's note.
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,
 `ctx_append` "4,8" (E479 `a`): topo F1 0.8017 / 0.8017, junction F1 0.549 / 0.554, 2.950 M, 21.9 ms a frame (E488, quiet). Not in
@@ -57,24 +61,42 @@ intersections come from the stop / exit nodes there; without them they are at th
      precision (0.425), the pattern E481's close-token step showed (0.432); the card attributes nothing. The gap TRAIN - VAL in topo F1 is
      0.062 against base v2's 0.081, through a lower TRAIN score, not a higher VAL score. Its tracer graph (0.8311 / 0.5931)
      is below E486's. `stage2.backward`, `quarter` (turned items) and `compile` stay off by default; the compiled step trained 20,000
-     steps in 3.02 h (stored runs 3.31 to 3.80 h, an indication). **Card E489** (two arms on
-     base v2 with the tracer's loss: `tracer`, the close-token step at the delivery as in the base; `step`, the step in the forward, which is
-     E487's bundle without the turned items as E487's card names it; 3.0 to 3.5 h a run): the owner said on 2026-12-18 to start it after
-     the merge ("ja, starte den nächsten Schritt nach dem Merge"); started that day, seed 0 of both arms, one after the other on the GPU.
-     Its reading is on the card; a second seed only by the card's rule.
+     steps in 3.02 h (stored runs 3.31 to 3.80 h, an indication). Card E489 followed it.
+   - **E489 (2026-12-18, two seeds, judged; nothing adopted): base v2 with the tracer's loss keeps base v2's score, and the close-token
+     step in the forward adds nothing that counts on this base.** Arm `tracer` (the step at the delivery): topo F1 0.8031 / 0.8017,
+     junction F1 0.5604 / 0.5553; KEEP against the champion (+0.0200, +0.0135 .. +0.0259), no guard broken; against base v2 +0.0007 and
+     +0.0065 in the mean (KEEPS by the card). Arm `step` (the step in the forward: E487's bundle without the turned items): 0.8088 /
+     0.8028 and 0.5431 / 0.5379; KEEP (+0.0234, +0.0167 .. +0.0298): by the card CLEARLY BETTER than the champion and NO BETTER THAN BASE
+     V2 (+0.004 in the mean; junction F1 0.011 below base v2's). Its junction F1 is 0.0174 below `tracer`'s on both seeds (precision 0.53
+     to 0.48, recall up): E481's pattern; by the card's lines its size is not told. `E487.all_s0` is 0.046 below `step_s0` (one seed,
+     another snapshot: the turned items, their meeting with the step, or the seed; the card cannot tell which). **The tracer's graph is the same on all four networks** (a diagnostic): topo F1 0.8404 / 0.8404
+     and junction F1 0.6494 / 0.6404 (`tracer`), 0.8420 / 0.8351 and 0.6372 / 0.6558 (`step`): by the card's lines (0.010) not different
+     from E486's; neither base v2's widths nor the step moved it by that much. The judge warns of VAL's 22 scenes on every interval. Time on the quiet machine: lanes 24.6 to 25.0 ms eager, the tracer's graph
+     alone 43.5 to 44.1 ms eager and 40.9 to 41.5 ms replayed (E486's networks, another night: 23.7, 42, 38 to 40). A run takes 3.02 to
+     3.05 h. Card and conclusion: `experiments/E489_base_v2_tracer_with_without_step/`; the graphs: `runs/E489.<run>/tracer_marks2/`.
+   - **Proposed after E489** (told to the owner in the chat on 2026-12-18; not decided, nothing coded): (a) before any training an error
+     budget of the tracer's graph on stored outputs (the trained tracker on the target maps, the marks rule on true marks, true seeds);
+     (b) the pixel layer's own fork map as the marks, with a merge map beside it: if it holds, the node stage (13 of the network's 22 ms
+     in the last breakdown) leaves the read-out; (c) fewer tracker steps one after the other: several steps in one CUDA graph, or 6 m
+     steps after a check with ideal traces; (d) more scenes (the split holds 255 scenes; why not more of nuScenes is not known to this
+     chat) and an averaged copy of the weights (the training code has none); (e) to stop: the close-token step in the forward and the
+     learned layer in its place.
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
    road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 
 **Open with the owner.**
 - **The tracer's graph as a run's prediction** (item 2): a decision on `adapter.py`; without it the numbers above stay diagnostics.
 - **Whether a record's time is taken replayed** (E488), and whether base v2 becomes champion (topo F1 0.8017 against 0.7841; replayed 13.3 ms
-  against the champion's 21.2 ms eager and 11.5 ms replayed). A record flagged QUIET read twice the time
+  against the champion's 21.2 ms eager and 11.5 ms replayed). E489's `tracer` is base v2 with the tracer's head at the same lane score
+  (0.8031 / 0.8017, junction F1 0.5604 / 0.5553): the recipe to take if the tracer's graph is to be delivered. A record flagged QUIET read twice the time
   (`E479.a_s0`: 43.49 ms at host load 2.4, on 12 logical processors as counted on 2026-12-18; cause not known): the flag alone does not make a time a speed.
 - `problem.json` "tests_slow" additions (protected; the exact edit): after `"lane_center.net.tests.test_jlive_train"` add
   `, "lane_center.net.tests.test_backward", "lane_center.net.tests.test_replay E486.tracer_s0 10"` (the second needs the stored run and a
   GPU); still open from before: `lane_center.tools.tests.test_take_over`, `...test_own_lane`, the road-node test when the code of tag
   `archive/lane/road-joint` is back.
 - What follows E481 (TIE, junction guard broken by 0.0003): leave the fixed step, or code the learned layer (D228 1a / 1b); E485 is not started.
+  E489: on base v2 the step in the forward reads +0.003 topo F1 and -0.017 junction F1 against the arm without it, and the tracer's graph is
+  not different by the card's lines: this chat sees no case for it there.
 - `.private_patterns` to be written again (lost, so `push-check` does not look for private text).
 - The Write / Edit tools of a chat are refused by the pre-tool hook (`/home/ml/autoresearch/research/hook.py` is missing): files were
   written through the shell; protected files were not touched.
@@ -82,8 +104,9 @@ intersections come from the stop / exit nodes there; without them they are at th
 **GitHub.** Pushed on 2026-12-08 ("Push now", chat III) and 2026-12-09 ("push new versions to main", the lead): `main`, the tags
 (`archive/lane/*`, `autogt/*`, `lane_center/E484`, `E481`) and `lane/tracer` to its 12-08 tip. By the local `origin/main` (d40a2c5c; GitHub
 itself was not asked) everything up to the HANDOVER commit on the learned close-token layer is pushed. Not pushed: everything on `main` since then:
-E486's code, card, verdict and conclusion, the reproduction kit (`problems/lane_center/reproduce/`), E487, E488 and card E489 (merged
-2026-12-18); the tags `lane_center/E486`, `E487`, `E488`, `E489`.
+E486's code, card, verdict and conclusion, the reproduction kit (`problems/lane_center/reproduce/`), E487, E488 and E489 with its records
+and conclusion (merged 2026-12-18); the tags `lane_center/E486`, `E487`, `E488`, `E489`. In the night of 2026-12-18/19 the clean-system chat
+(D233) means to push `main` after its own merge, which would carry all of this: ask `origin/main` before relying on this paragraph.
 Rebuilding a PC: `autoresearch/env/REBUILD.md`.
 
 **Repository.** Deleted and restored on 2026-12-08. Not restored: E483's `verdict.json` and ledger rows, the tags `lane_center/E479`,
