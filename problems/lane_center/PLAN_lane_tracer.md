@@ -222,64 +222,92 @@ pixel loss from step 1, tracker loss from step 6000 over 2000 steps; off by defa
 
 ### Forks and merges on the lane head's nodes (`LANE_MARKS`, 2026-12-18)
 
-**Where the junction gap was.** Not in the number of junctions and not in the pyramid (E486 above): in their place. A trace parts from an
-accepted lane metres after the true fork and meets it metres before the true merge, and `part` can only look 9 m along the trace for the place
-where the two are 0.1 m apart. The same network has a second opinion on the place: the node head marks split and merge nodes (its flags).
+**Where much of the junction gap was: in the place of the junctions.** A trace parts from an accepted lane metres after the true fork and
+meets it metres before the true merge, and `part` can only look 9 m along the trace for the place where the two are 0.1 m apart. The same
+network has a second opinion on the place: the node head marks split and merge nodes (its flags). What speaks for "place" and not "number":
+on TRAIN the rule below leaves the junctions a frame about where they were (8.8 without, 7.9 with) while their precision goes from 0.54 to
+0.80 and their recall from 0.62 to 0.82. (The pyramid was ruled out by E486 above.)
 
 **Change** (`road_readout.join(..., marks=, mark=)`, `token_marks`, `marked`; `LaneNet.roads` and `road_eval --decode marks`; off by default):
 a fork is put on the split node that lies on the trace (within `tol` m, heading the same) up to `reach` m before the place where the trace
 leaves the accepted way; a merge on the merge node up to `reach` m after it has met one. Without such a node the junction stays where `part`
-puts it. The traces say which lanes there are and how they run; the node head says where two of them part or meet. The token head does not run.
+puts it. `stub` and `bridge` measure a piece as it is without the marks. The traces say which lanes there are and how they run; the node head
+says where two of them part or meet. The token head does not run.
 
-**Chosen on TRAIN** (300 frames, the traces of `E486.tracer_s0`, the problem's graph scorer against the lane pieces; `part` 0.1 and `stub` 12
-as before):
+**Chosen on TRAIN** (300 frames; the stored traces of `E486.tracer_s0` through `road_readout.join` as committed; the problem's graph scorer
+on `graph_gt_train.pkl`, the stored graph GT of TRAIN; `part` 0.1 and `stub` 12 as before. The marks of this table are the delivered tokens of
+the full forward; the committed read-out takes them from the node stage alone, and on VAL seed 0 the two score the same to 0.0001):
 
-| marks | topo F1 | junction F1 | note |
-|---|---|---|---|
-| none | 0.9171 | 0.576 | |
-| tol 1.5, reach 12 | 0.9206 | 0.729 | |
-| tol 2.5, reach 8 / 12 / 18 | - / - / 0.9237 | 0.653 / 0.738 / 0.783 | |
-| **tol 2.5, reach 24** | **0.9241** | **0.804** | junction P 0.781, R 0.829; parallel duplicates 0.022 |
-| tol 2.5, reach 32 / 45 | 0.9233 / 0.9217 | 0.810 / 0.811 | duplicates 0.046 at 45 |
+| marks | topo F1 | junction F1 | junction P / R | parallel duplicates | junctions a frame |
+|---|---|---|---|---|---|
+| none | 0.9171 | 0.576 | 0.538 / 0.619 | 0.006 | 8.8 |
+| tol 2.5, reach 18 | 0.9237 | 0.783 | 0.765 / 0.801 | 0.012 | 8.0 |
+| **tol 2.5, reach 24** | **0.9250** | **0.808** | 0.796 / 0.820 | 0.016 | 7.9 |
+| tol 2.5, reach 32 | 0.9254 | 0.816 | 0.807 / 0.825 | 0.020 | 7.9 |
+| reach 24, `stub` measured after the move (the first form of the rule) | 0.9239 | 0.804 | 0.781 / 0.829 | 0.022 | 8.2 |
+| reach 24, one junction a mark | 0.9223 | 0.762 | 0.712 / 0.820 | 0.013 | 8.8 |
+| reach 24, a mark only where the trace ran on one accepted piece from it | 0.9222 | 0.765 | 0.720 / 0.815 | 0.012 | 8.7 |
 
-No real change: `tol` 3.5, a flag threshold of 0.3, the stronger or the farther node where two lie on the trace, either flag for either end.
-Worse: a fork drawn at a node that no second trace leaves from (lanes found falls). So `thr` 0.5, `tol` 2.5, `reach` 24.
+So `thr` 0.5, `tol` 2.5, `reach` 24 (32 is 0.008 higher on these 300 frames with more duplicates: not shown, left). Tried before the rule
+was in `join`, with a scratch prototype (its marks filtered by the token head's type output, which the committed rule does not use; dropping
+that filter changed nothing): reach 8 / 12 give junction F1 0.653 / 0.738, reach 45 gives 0.811 with duplicates 0.046; no real change from
+`tol` 1.5 or 3.5, a flag threshold of 0.3, the stronger or the farther node where two lie on the trace, either flag for either end; worse:
+a fork drawn at a node that no second trace leaves from (lanes found falls).
 
-**VAL, read once per seed** (873 frames, the problem's scorer on the score GT, `road_eval --decode marks` then `road_score` against the
-champion's delivered graphs of the same seed; the paired scene bootstrap, 22 scenes). A diagnostic: the tracer's graph is not the run's
-prediction, and none of these numbers is a record.
+**The review** (an independent reviewer on synthetic inputs, 2026-12-18) found two weaknesses of the first form:
+1. *A stub made long.* A 3 m stub at the end of a trace was left out by `stub` 12; with a split mark 20 m behind it, it was kept as a 20 m
+   piece beside its lane, because the filter measured the piece after the mark had moved its fork. Corrected (the table's row; selftest).
+2. *A mark always beats `part`, and nothing checks that the accepted way at the mark is the one the trace leaves from.* Where the node head
+   misses a second fork behind a marked one, the second lane is tied to the first fork and laid beside the first lane for the metres
+   between. Two cures were tried on TRAIN (the last two rows) and both lose 0.04 junction F1: most second forks near a marked one are the
+   same fork. **Left as it is, a known weakness.**
 
-| | champion s0 | tracer s0, before | tracer s0, marks | champion s1 | tracer s1, before | tracer s1, marks |
-|---|---|---|---|---|---|---|
-| **topo F1** | 0.7841 | 0.8383 | **0.8423** | 0.7807 | 0.8321 | **0.8356** |
-| **junction F1** | 0.5149 | 0.4350 | **0.6380** | 0.5240 | 0.4250 | **0.6458** |
-| junction P / R | 0.472 / 0.566 | 0.402 / 0.473 | 0.602 / 0.678 | 0.486 / 0.568 | | 0.613 / 0.682 |
-| lanes found | 0.756 | 0.819 | 0.821 | 0.757 | | 0.813 |
-| F1@0.5 / @1.0 | 0.704 / 0.879 | | 0.746 / 0.910 | 0.705 / 0.878 | | 0.745 / 0.905 |
-| heading error (deg) | 8.27 | 7.58 | 7.68 | 8.25 | | 7.38 |
-| parallel duplicates | 0.0120 | 0.0066 | 0.0169 | 0.0113 | | 0.0173 |
+**VAL** (873 frames, the problem's scorer on the score GT, `road_eval --decode marks --replay` then `road_score` against the delivered graphs
+of the same seed; the paired scene bootstrap, 22 scenes). A diagnostic: the tracer's graph is not the run's prediction, and none of these
+numbers is a record. VAL was read with the chosen settings only, but not once: the first form of the rule on both seeds (seed 0 also
+through the prototype), then the form with the review's correction, which was chosen on TRAIN (the table shows the corrected form; the first
+form read topo F1 0.8423 / 0.8356, junction F1 0.6380 / 0.6458, duplicates 0.0169 / 0.0173).
 
-Against the champion: topo F1 **+0.058** (+0.045 .. +0.071) on seed 0 and **+0.055** (+0.037 .. +0.072) on seed 1; junction F1 **+0.123**
-(+0.081 .. +0.160) and **+0.122** (+0.081 .. +0.161). **The junction F1 is no longer behind the champion's: it is 0.12 above it on both
-seeds.** Against base v2 (`E479.a`, the strongest lane graph: 0.8017 / 0.8017 and 0.549 / 0.554): topo F1 +0.041 (+0.031 .. +0.050) and +0.034
-(+0.017 .. +0.048), junction F1 +0.089 (+0.059 .. +0.119) and +0.092 (+0.061 .. +0.124). The graphs and both comparisons are kept in
-`runs/E486.tracer_s{0,1}/tracer_marks/`. What it costs: the parallel duplicates rise from 0.007 to 0.017 (a fork moved back makes the two lanes run side by side for those
-metres; the champion has 0.012), and `road_eval`'s turns found fall a little (all turns 0.797 to 0.794 and 0.805 to 0.801; the car's part
-0.644 to 0.642 and 0.683 to 0.671 of 717; ways found on the car's part 0.883 to 0.883 and 0.891 to 0.886).
+| | champion s0 | E486's own lanes s0 | tracer s0, before | tracer s0, marks | champion s1 | E486's own lanes s1 | tracer s1, before | tracer s1, marks |
+|---|---|---|---|---|---|---|---|---|
+| **topo F1** | 0.7841 | 0.7894 | 0.8383 | **0.8426** | 0.7807 | 0.7870 | 0.8321 | **0.8361** |
+| **junction F1** | 0.5149 | 0.5407 | 0.4350 | **0.6406** | 0.5240 | 0.5419 | 0.4250 | **0.6459** |
+| junction P / R | 0.472 / 0.566 | | 0.402 / 0.473 | 0.614 / 0.669 | 0.486 / 0.568 | | 0.395 / 0.461 | 0.623 / 0.671 |
+| lanes found | 0.756 | | 0.819 | 0.820 | 0.757 | | 0.812 | 0.812 |
+| F1@0.5 / @1.0 | 0.704 / 0.879 | | 0.745 / 0.909 | 0.746 / 0.910 | 0.705 / 0.878 | | 0.743 / 0.904 | 0.745 / 0.905 |
+| heading error (deg) | 8.27 | | 7.58 | 7.50 | 8.25 | | 7.31 | 7.23 |
+| parallel duplicates | 0.0120 | | 0.0066 | 0.0128 | 0.0113 | | 0.0047 | 0.0127 |
+
+- **Against the champion's lane graph** (`E477.forkall`): topo F1 **+0.059** (+0.046 .. +0.071) on seed 0 and **+0.055** (+0.038 .. +0.072) on
+  seed 1; junction F1 **+0.126** (+0.084 .. +0.163) and **+0.122** (+0.081 .. +0.159).
+- **Against base v2** (`E479.a`, the strongest lane graph: 0.8017 / 0.8017 and 0.549 / 0.554): topo F1 +0.041 (+0.032 .. +0.050) and +0.034
+  (+0.018 .. +0.048), junction F1 +0.092 (+0.063 .. +0.120) and +0.092 (+0.062 .. +0.122).
+- **What is compared:** the tracer's graph of the E486 networks, its junctions placed by the same networks' node head, against the lane
+  graph that another network (the champion, base v2) delivers. Against the same networks' own lane graph (the columns "E486's own lanes") it
+  is +0.053 / +0.049 topo F1 and +0.100 / +0.104 junction F1 (differences of the stored numbers, no interval).
+- **What it costs:** the parallel duplicates rise from 0.007 / 0.005 to 0.013 (the champion has 0.012 / 0.011): a fork moved back makes the
+  two lanes run side by side for those metres. `road_eval`'s own measures hardly move (all turns found 0.797 to 0.795 and 0.805 to 0.802;
+  on the car's part ways found 0.883 to 0.882 and 0.891 to 0.887, turns 0.644 to 0.642 and 0.683 to 0.674 of 717).
+- **A third network, the first form of the rule only** (`lane_tracer_s0`, the head trained on the frozen champion): topo F1 0.8243 to 0.8274,
+  junction F1 0.421 to 0.607 (P 0.552, R 0.675), duplicates 0.008 to 0.024; against the champion +0.043 (+0.031 .. +0.056) and +0.093
+  (+0.069 .. +0.117). The rule is not a property of the E486 networks.
+
+The graphs and the comparisons are kept in `runs/E486.tracer_s{0,1}/tracer_marks/` (the first form) and `.../tracer_marks2/` (the corrected one).
 
 **What this is not.** One rule with three numbers, chosen on TRAIN frames of one seed's network; hand-written like the rest of the join (the
-end-to-end gap). The gap between TRAIN and VAL is as large as before (junction F1 0.80 against 0.64): the rule places junctions, it does not
-make the maps generalise. To count as the problem's result the tracer's graph must become a run's prediction, which the evaluator
-(`evaluation/adapter.py`, protected) does not read: the owner's decision (HANDOVER).
+end-to-end gap), with the known weakness above. The junction F1 on TRAIN is 0.81 and on VAL 0.64 (0.58 and 0.43 before): the rule places
+junctions, it does not make the maps or the node head generalise (both files are the stored graph GT of their split; I did not check that
+they were made the same way, so the gap is an indication). To count as the problem's result the tracer's graph must become a run's
+prediction, which the evaluator (`evaluation/adapter.py`, protected) does not read: the owner's decision (HANDOVER).
 
 ### Speed, second round (2026-12-18)
 
-**Where the time went** (60 VAL frames, one frame per call, on a host whose two cores were busy with another chat's tests, so every number here
-is too high; the quiet ones follow below): network 22 ms eager (pyramid 6, road head 2, node stage for the marks 13), tracing 41 ms (57
-steps at 0.7 ms: per step 0.16 ms only to read the version of 100 parameters, 0.13 ms for a copy from pageable memory), joins 18 ms (the
-second join did the first one's work again), second-pass seeds 9 - 12 ms.
+**Where the time went** (60 VAL frames, one frame per call, on a host whose two cores were busy with another chat's tests, so these parts are
+too high): network 22 ms eager (pyramid 6, road head 2, node stage for the marks 13), tracing 41 ms (57 steps at 0.7 ms: per step 0.16 ms
+only to read the version of 100 parameters, 0.13 ms for a copy from pageable memory), joins 18 ms (the second join did the first one's work
+again), second-pass seeds 9 - 12 ms. No such breakdown was taken after the changes.
 
-**Changes, each with the same graphs** (150 VAL frames one by one, then all 873 at batch 8: identical nodes and edges, 0.0000 mm):
+**Changes:**
 - `Stepper`: the weights' version is read once a tracker run, not once a step; the host's two copies of a step use page-locked memory.
 - `join(..., keep=)`: the second pass's join goes on from the first pass's state (its traces all rank behind); the tree of the accepted
   nodes is kept while no node is added.
@@ -287,15 +315,33 @@ second join did the first one's work again), second-pass seeds 9 - 12 ms.
   earlier seed's way runs through is marked when that way is made.
 - The maps are copied to the host once, and the maps a step reads are made once for both passes.
 - `lane_replay.Roads`: pyramid, road head, the step's maps, the entry maxima and the node stage replayed as one CUDA graph
-  (`road_eval --replay`; `test_replay` compares the graphs with the eager ones).
+  (`road_eval --replay`, which compares its first batch of every shape with the eager path before it keeps anything; `test_replay`).
 - `LaneNet.roads`: the tracer's graph without the token head, which it does not read.
 
-**Time on the loaded host, the same session** (`road_eval`'s medians over 100 VAL frames): the tracer's graph alone 88.0 ms before, 59.6 ms
-eager and **50.0 ms replayed** now; lanes and tracer together 118.7 ms before, 88.0 ms now (the lanes alone 31.9 ms in that session, 26 - 27 ms
-on a quiet GPU). The times on a quiet GPU are not taken yet.
+**The same graphs, as far as checked** (seed 0's network `E486.tracer_s0`; the reference is the read-out as it stood before these changes, an
+intermediate state of the same night with the first form of the marks rule): `LANE_MARKS` on 150 VAL frames one by one after every change,
+and all 873 at batch 8 replayed against eager: identical nodes and edges, 0.000 mm. `LANE_DECODE` (no marks): 150 frames, eager and replayed,
+again after the review's correction. `DECODE` (the default, no `part`, no `loop`): not checked. The joins were also compared old against new
+on 7200 random inputs by the reviewer (no difference). Seed 1's network: only the first batch of each shape, which `road_eval --replay` compares with the eager path before it goes on (passed).
+
+**Time on a quiet machine** (2026-12-18 02:37, nothing else running; `road_eval`'s medians over the first 100 VAL frames, one frame per call,
+`E486.tracer_s0`, the decode `LANE_MARKS`, so the node stage is in the tracer's time):
+
+| ms a frame, median | |
+|---|---|
+| the lanes alone (eager) | 23.7 |
+| the tracer's graph alone, eager | 42.3 |
+| **the tracer's graph alone, replayed** | **37.6** |
+| lanes and tracer in one call (eager; the node stage runs twice, once for the lanes and once for the marks) | 65.1 |
+
+Before this round, on a quiet GPU with `LANE_DECODE`: lanes 26.2 ms, both 75.5 ms. On the loaded host (two `road_eval` runs 40 minutes apart;
+their lanes medians, 31.91 and 31.88 ms, are the only control): the tracer's graph alone 88.0 ms before, 59.6 ms eager and 50.0 ms replayed
+after; both 118.7 and 88.0 ms. **The tracer's graph still costs more than the lane graph:** 37.6 ms against 21.2 ms for the champion's lanes
+eager and 11.5 ms replayed (E488).
 
 **Not done.** A tracker step is about 100 small kernels and 57 of them run one after the other with a round trip each: about 0.3 ms a step
-is the floor of this design (17 ms a frame). Fewer kernels a step (a compiled step) or longer steps (a retrained tracker) would go below it.
+is the floor of this design (17 ms a frame; an estimate, not measured after the changes). Fewer kernels a step (a compiled step) or longer
+steps (a retrained tracker) would go below it. `LaneNet.outputs` with a marks decode runs the node stage twice.
 
 ## What the rebuild could and could not check
 
