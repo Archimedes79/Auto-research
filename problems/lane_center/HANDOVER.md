@@ -4,8 +4,9 @@
 junction F1 0.515 / 0.524, 2.323 M parameters, 21.2 ms a frame (E488, quiet). `training/configs/base.json` holds its settings.
 
 **Branch `lane/tracer-iii` (worktree `.claude/worktrees/tracer-iii`, NOT merged into `main`):** everything of 2026-12-17 / 18 below is on it.
-It is not merged because `research tests lane_center --all` was not run (another chat's tests held the machine and share a mutant stamp);
-run it, then `git rebase main` and the fast-forward merge, then `research anchor lane_center <champion run>`.
+It is cut from the tip of `lane/tracer-joint` (34009b2e: E486, itself 11 commits ahead of `main` and not merged), so it merges after that
+branch or with it. It is not merged because `research tests lane_center --all` was not run (another chat's tests held the machine and
+share a mutant stamp); run it, then `git rebase main` and the fast-forward merge, then `research anchor lane_center <champion run>`.
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,
 `ctx_append` "4,8" (E479 `a`): topo F1 0.8017 / 0.8017, junction F1 0.549 / 0.554, 2.950 M, 21.9 ms a frame (E488, quiet). Not in
@@ -53,13 +54,16 @@ intersections come from the stop / exit nodes there; without them they are at th
      against the limit 0.01; base v2 0.5491); verdict INCONCLUSIVE from one seed, no second seed by the card's reading. The loss is junction
      precision (0.425), the pattern E481's close-token step showed (0.432); the card attributes nothing. Its tracer graph (0.8311 / 0.5931)
      is below E486's. `stage2.backward`, `quarter` (turned items) and `compile` stay off by default; the compiled step trained 20,000
-     steps in 3.02 h (stored runs 3.45 to 3.80 h, an indication). **Next card, not started:** the bundle without the turned items (named
-     by E487's card), and beside it an arm without the close-token step too (base v2 plus the tracer's loss): the owner decides.
+     steps in 3.02 h (stored runs 3.45 to 3.80 h, an indication). **Next card, written and checked, NOT started: E489** (two arms on
+     base v2 with the tracer's loss: `tracer`, the close-token step at the delivery as in the base; `step`, the step in the forward, which is
+     E487's bundle without the turned items as E487's card names it; about 3 h a run): `research start lane_center E489` when the owner
+     says so (it has no start authority yet).
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
    road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 
 **Open with the owner.**
 - **The tracer's graph as a run's prediction** (item 2): a decision on `adapter.py`; without it the numbers above stay diagnostics.
+- **E489** (item 2): start it or not.
 - **Whether a record's time is taken replayed** (E488), and whether base v2 becomes champion (topo F1 0.8017 against 0.7841; replayed 13.3 ms
   against the champion's 21.2 ms eager and 11.5 ms replayed). The quiet flag passed a record at twice the time (load 2.4 on two cores, limit 3.0).
 - Merge of `lane/tracer-iii` after `research tests lane_center --all` (not run, see the top).
