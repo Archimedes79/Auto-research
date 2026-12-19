@@ -243,7 +243,14 @@ to the chats that use the machine before it starts):
    the same frames (paired by frame, the scene bootstrap) beside the rule on the source's dump, and counts the links at a soft edge
    (difference 1), and an option `--flag F` for the rule's mark (default 0.5). Written: after the change the script repeats its stored VAL
    output of `E477.forkall_s0` (`probe/out/`) exactly, and `--layered` with the source's own TRAIN dump gives layer - base = 0 and layer -
-   rule = -(the rule's TRAIN bar numbers), 1.50 links a frame at a soft edge = the rule's cuts.
+   rule = -(the rule's TRAIN bar numbers), 1.50 links a frame at a soft edge = the rule's cuts (a pairing that the check added after the
+   code review now refuses).
+   **Code review** (`ar-critic`, mode code, 2026-12-19, commit 5c914666): **accept**, nothing to fix before the full tests. The formulas
+   checked index for index against the card and `stubs`; no host sync; nothing changes without the key. Twelve more mutants of its own:
+   the brute-force test kills all but `chord < SHORT`, which differs only at exactly 8 m. Six optional findings taken in: `--layered` checks
+   the pairing (the layered args are the source's plus `open_ends`, at `--flag`); `layered.py` writes `<out>.part`, checks it (NaN-aware,
+   also loaded as the predict step loads it) and only then renames it; the soft-edge count is a lower bound, with the links below the
+   dump's floor counted apart; the replay test asserts a finite wiring; `short` is the head's own class mask; a usage line corrected.
 5. **The setting `flag`, with the coded layer**, on the champion's two TRAIN networks (all 873 frames, the layer's read-out scored): 0.3 /
    0.5 / 0.7. Another value replaces 0.5 only when on both seeds lanes found stays within 0.003 and topo F1 within 0.002 of the network's
    own delivery and the mean junction F1 is more than 0.005 above that of 0.5 on the same frames. When 0.5 is itself outside those

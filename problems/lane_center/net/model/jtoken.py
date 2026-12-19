@@ -219,7 +219,7 @@ def open_ends(logp, cand, pnone, chord, flags, cfg):
     q = torch.sigmoid((P - t) / s) * cand.any(1) * k[:, :, None] * k[:, None, :]
     phi = torch.sigmoid(flags.to(P.dtype))
     merge, split = _marked(phi[..., FLAG_MERGE], q, flag, s), _marked(phi[..., FLAG_SPLIT], q, flag, s)
-    short = (chord <= SHORT).to(P.dtype)
+    short = cand[:, 0].to(P.dtype)                                             # the short class of the head's own gate (chord <= SHORT)
     has_in, has_out = q.amax(1), q.amax(2)                                     # (B, K): a predecessor, a successor
     goes_in = _max_of_others(q * has_in[:, :, None], 1)                        # the strongest other link into j whose source has a predecessor
     goes_out = _max_of_others(q * has_out[:, None, :], 2)                      # the strongest other link from i whose target has a successor

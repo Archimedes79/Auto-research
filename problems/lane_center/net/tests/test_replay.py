@@ -73,7 +73,10 @@ def ends_replayed(run, n):
         for k, x in enumerate(xs):
             off = LRP.check(net, fast, x)
             assert not off, f"{run} with open_ends, frame {k}, bf16 {bf16}: the replay differs from the eager path in {off}"
-    moved = sum(int(((LRP.forward(net, x, False)[0]["logp"][..., :-1].exp() - p[..., :-1].exp()).abs() > 0.1).sum()) for x, p in zip(xs, plain))  # links, not none
+    layered = [LRP.forward(net, x, bf16)[0]["logp"] for x in xs for bf16 in (True, False)]
+    assert all(bool(torch.isfinite(lp[..., :-1].exp()).all() and torch.isfinite(lp[..., -1]).all()) for lp in layered), "the layer gives a non-finite wiring"
+    # pairs whose probability fell by more than 0.1 (cuts in part included; not a count of cut links: task 6 of E490 counts those)
+    moved = sum(int(((LRP.forward(net, x, False)[0]["logp"][..., :-1].exp() - p[..., :-1].exp()).abs() > 0.1).sum()) for x, p in zip(xs, plain))
     assert moved, "the layer moves no link of these frames: nothing was compared"
     return moved
 
@@ -101,7 +104,8 @@ def main(argv):
     n = replayed(run, int(argv[1]) if len(argv) > 1 else 12)
     print(f"test_replay ok: {run}, {n} VAL frames, bf16 and float32: every output of the replayed path is the eager path's bit for bit")
     moved = ends_replayed(run, n)
-    print(f"test_replay ok: {run} with the open-end layer (E490), the same frames: the replay is the eager path bit for bit; the layer moves {moved} links by more than 0.1")
+    print(f"test_replay ok: {run} with the open-end layer (E490), the same frames: the replay is the eager path bit for bit, the wiring finite; {moved} pairs "
+          f"fall by more than 0.1")
     import numpy as np
     from lane_center.net.model import lane_net as LN
     from lane_center.net.prep import lane_tok_data as LT

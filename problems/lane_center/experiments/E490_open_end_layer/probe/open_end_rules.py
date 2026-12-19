@@ -4,10 +4,12 @@ network's dump (`layered.py`) against its source's and against the rule `cut` on
     research py lane_center <this file> <out dir> <run> [--split val|train] [--boot B] [--flag F]
     research py lane_center <this file> <out dir> <run> --layered <folder> [--split val|train] [--boot B] [--flag F]
 
---layered: <folder> (below the runs root) holds the live dump of the same split of a copy of <run>'s network with the layer in its head; both
-dumps must hold the same frames and the same kept nodes. Scored per frame: the source's delivery (base), the rule `cut` on it (rule), the
-layered network's delivery (layer); links cut a frame by each; the links at a soft edge (the card's difference 1: the source's delivered links
-where the layer's read-out and the rule disagree, or that the layer cuts in part, 0.05 < 1 - p'/p < 0.95). --flag: the rule's mark (default 0.5).
+--layered: <folder> (below the runs root) holds the live dump of the same split of a copy of <run>'s network with the layer in its head (its args
+are <run>'s plus `open_ends`, whose flag must be --flag); both dumps must hold the same frames and the same kept nodes. Scored per frame: the
+source's delivery (base), the rule `cut` on it (rule), the layered network's delivery (layer); links cut a frame by each; the links at a soft
+edge (the card's difference 1: the source's delivered links where the layer's read-out and the rule disagree, or that the layer cuts in part,
+0.05 < 1 - p'/p < 0.95), a lower bound: a link whose p' fell below the dump's floor (KEEP_P) is not in the layered dump, is read as a full cut
+and is counted apart (floor). --flag: the rule's mark (default 0.5).
 
 The rules act on the delivered graph of the dump (the run's own decode), at nodes with two or more links on a side and no merge (split) flag of at
 least 0.5 at the node or one link away (the dump holds the flags' probabilities). An OPEN END is a link from a node without a predecessor (into
@@ -154,19 +156,27 @@ def layered_frame(tok, f, v, tok2, f2, v2, frame, D, flag=FLAG):
     base = counts(pred, frame)
     L = list(zip(src.tolist(), dst.tolist()))
     Y = set(zip(np.asarray(pred2["links"]["src"]).astype(int).tolist(), np.asarray(pred2["links"]["dst"]).astype(int).tolist()))
+    assert Y <= set(L), f"frame {f['token']}: the layered network delivers a link its source does not (the layer only lowers p)"
     R = {e for e, k in zip(L, keep) if k}
     idx = np.flatnonzero(dv["keep"])
+    tp = lambda e: (int(idx[e[0]]), int(idx[e[1]]))  # noqa: E731
     pc = {(s, d): p for s, d, p in zip(f["cand"]["src"].tolist(), f["cand"]["dst"].tolist(), f["cand"]["p"].tolist())}
     pc2 = {(s, d): p for s, d, p in zip(f2["cand"]["src"].tolist(), f2["cand"]["dst"].tolist(), f2["cand"]["p"].tolist())}
-    part = {e for e in L if 0.05 < 1.0 - pc2.get((int(idx[e[0]]), int(idx[e[1]])), 0.0) / pc[(int(idx[e[0]]), int(idx[e[1]]))] < 0.95}
-    soft = len({e for e in L if (e in R) != (e in Y)} | part) + len(Y - set(L))
+    floor = {e for e in L if tp(e) not in pc2}                              # p' below the dump's floor (RO.KEEP_P): read as a full cut
+    part = {e for e in L if e not in floor and 0.05 < 1.0 - pc2[tp(e)] / pc[tp(e)] < 0.95}
+    soft = len({e for e in L if (e in R) != (e in Y)} | part)
     return dict(base=base, rule=base if keep.all() else counts(with_links(pred, keep), frame), layer=counts(pred2, frame), links=len(L),
-                rule_cut=int((~keep).sum()), layer_cut=len(set(L) - Y), soft=soft)
+                rule_cut=int((~keep).sum()), layer_cut=len(set(L) - Y), soft=soft, floor=len(floor))
 
 
 def layered_main(a, cfg, D, r, frames):
     """--layered: the layered network's dump against the source's dump `r` and against the rule `cut` on it -> the result dict"""
     r2 = DU.read_dump(argparse.Namespace(run=a.layered, seed=cfg["seed"], split=a.split, live=True, every=1), BP.RUNS, 0)
+    layer_cfg = r2["args"].get("open_ends")
+    if layer_cfg is None or {k: v for k, v in r2["args"].items() if k != "open_ends"} != r["args"]:
+        raise SystemExit(f"{a.layered} is not {a.run}'s network with open_ends in its args")
+    if layer_cfg["flag"] != a.flag:
+        raise SystemExit(f"{a.layered} carries the layer at flag {layer_cfg['flag']}: give the rule the same (--flag {layer_cfg['flag']}), not {a.flag}")
     RO.check_record(r2["fr"], r2["valid"])
     assert [f["token"] for f in r2["fr"]] == [f["token"] for f in r["fr"]], "the two dumps do not hold the same frames in the same order"
     res, t0 = [], time.time()
@@ -179,9 +189,10 @@ def layered_main(a, cfg, D, r, frames):
     scenes, nfr = [x["scene"] for x in res], len(res)
     per = lambda k: sum(x[k] for x in res) / nfr  # noqa: E731
     pick = lambda k: [x[k] for x in res]  # noqa: E731
-    return dict(run=a.run, layered=a.layered, split=a.split, frames=nfr, scenes=len(set(scenes)), decode=cfg["decode"], flag=a.flag,
+    return dict(run=a.run, layered=a.layered, split=a.split, frames=nfr, scenes=len(set(scenes)), decode=cfg["decode"], flag=a.flag, open_ends=layer_cfg,
                 scorer=numbers(pick("base")), links_per_frame=per("links"), rule_cut_per_frame=per("rule_cut"), layer_cut_per_frame=per("layer_cut"),
-                soft_per_frame=per("soft"), soft_total=sum(x["soft"] for x in res),
+                soft_per_frame=per("soft"), soft_total=sum(x["soft"] for x in res), floor_per_frame=per("floor"),
+                soft_note="a lower bound: a link whose p' fell below the dump's floor (floor_per_frame) is read as a full cut, never as a cut in part",
                 layer=paired(pick("layer"), pick("base"), scenes, a.boot), rule=paired(pick("rule"), pick("base"), scenes, a.boot),
                 layer_minus_rule=paired(pick("layer"), pick("rule"), scenes, a.boot))
 
@@ -245,7 +256,8 @@ def main(argv):
             json.dump(out, fh, indent=1)
         print("layer - base", json.dumps({k: round(v["diff"], 4) for k, v in out["layer"].items()}))
         print("layer - rule", json.dumps({k: round(v["diff"], 4) for k, v in out["layer_minus_rule"].items()}))
-        print(f"written {path}: cut a frame {out['layer_cut_per_frame']:.2f} (rule {out['rule_cut_per_frame']:.2f}), soft edge {out['soft_per_frame']:.3f} a frame")
+        print(f"written {path}: cut a frame {out['layer_cut_per_frame']:.2f} (rule {out['rule_cut_per_frame']:.2f}), soft edge at least {out['soft_per_frame']:.3f} "
+              f"a frame, below the dump's floor {out['floor_per_frame']:.3f}")
         return 0
     res, t0 = [], time.time()
     for i, f in enumerate(r["fr"]):

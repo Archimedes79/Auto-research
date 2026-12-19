@@ -834,7 +834,7 @@ def test_open_ends():
                "the flags read as probabilities": ("phi = torch.sigmoid(flags.to(P.dtype))", "phi = flags.to(P.dtype)"),
                "the flag columns swapped": ("_marked(phi[..., FLAG_MERGE], q, flag, s), _marked(phi[..., FLAG_SPLIT], q, flag, s)",
                                             "_marked(phi[..., FLAG_SPLIT], q, flag, s), _marked(phi[..., FLAG_MERGE], q, flag, s)"),
-               "long links cut too": ("short = (chord <= SHORT).to(P.dtype)", "short = torch.ones_like(chord).to(P.dtype)"),
+               "long links cut too": ("short = cand[:, 0].to(P.dtype)", "short = cand.any(1).to(P.dtype)"),
                "no predecessor test of the open end": ("x_in = q * short * (1.0 - has_in)[:, :, None] *", "x_in = q * short *"),
                "no successor test of the open end": ("x_out = q * short * (1.0 - has_out)[:, None, :] *", "x_out = q * short *"),
                "a going link without a predecessor": ("goes_in = _max_of_others(q * has_in[:, :, None], 1)", "goes_in = _max_of_others(q, 1)"),
