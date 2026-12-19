@@ -10,9 +10,11 @@ day: "write the card but optimize training speed and answer both questions and e
 the word for the design, the build and this card. The landing arm: the owner asked on 2026-12-19 "Why is placing a new node and a split a
 separate process?"; the agent answered that a step whose control point lands on the split was not built and asked "Start E492 as written
 and build the split-as-a-node step as the next card?"; the owner chose "Build it first". The agent then put it into this card as the arm
-`land2` in the place of `tok1` (the agent's choice of arms, not the owner's word). The runs start on the owner's go in the chat, asked
-for when the card, the tests and the timing stood; it is added here when it is given. The design is `PLAN_token_tracer.md`; the owner's
-sentences it is built from are quoted there.
+`land2` in the place of `tok1` (the agent's choice of arms, not the owner's word). The runs: on 2026-12-19, after the report on the
+landing step (which named `land2` in `tok1`'s place and the true end as a target point as the agent's choices), the agent asked "Start
+E492's runs (tok2, then land2) once the tests pass and the GPU is free?"; the owner chose "Start them". That is the go for the runs of
+this card, in that order, under those two conditions. The design is `PLAN_token_tracer.md`; the owner's sentences it is built from are
+quoted there.
 
 ```json card
 {
