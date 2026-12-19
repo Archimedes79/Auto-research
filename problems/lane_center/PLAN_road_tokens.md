@@ -615,3 +615,87 @@ script and its output `runs/lane_center/road_v2_s0/scripts/conf_fit.py`, `conf_f
   are not settled, and no interval is given. A shipped confidence needs scenes kept out of training and not used for choosing: where they come from is open
   (VAL is the choosing set). The bars of "how well it separates" are read on the links they are applied to. Right and wrong as in section 16, one tolerance
   (1 m), no second reader. Nothing is written into the output: the decode writes p = 1 on a delivered link today (`lane_readout.py`, an evaluator file).
+
+## 19. What the distance stands for: the kind of lane and the line of sight (2026-12-19; a diagnostic, no card, no verdict)
+The owner, 2026-12-19, on section 18: "I am not sure about near and far. Sometimes something can be near but not visible, or not important, e.g. there is the
+video where you are on an off street and try to estimate the intersection on the side, which is difficult to observe. In your road, detecting the ego road is
+maybe easy and important. So I am wondering whether far and near catches anything", and: "You do not know visibility of lane markings, do you?" By hand on the
+stored VAL dumps of the champion and base v2, both seeds, CPU, nothing trained, no code changed. Kept: `runs/lane_center/road_v2_s0/scripts/conf_role.py`,
+`conf_role_2026-12-19.txt`. Right, found, the groups and the halves as in sections 16 and 18.
+- **What is known about visibility and what is not.** Not known: whether a marking is painted, or can be seen. The lane GT holds where the map draws a
+  divider (`lines`), not the paint (no `segment_type` is read anywhere in `GtGenerator/`). Its `vis` / `occ` say that a camera covers the ground point and no
+  annotated vehicle or person box hides it; buildings are not in it (`GtGenerator/AGENTS.md`, 3b). Read here instead, all from the GT or the map and none of
+  them the marking: the **role** of the lane a link lies on (will drive, neighbours, can drive, rest: the nearest lane point that runs along the link, within
+  2.5 m of its middle); the **line of sight** (the metres of the straight line from the car to the place that do not lie on the map's drivable area, on a 1 m
+  grid: 0 - 2 m "on the road", more than 10 m "across a block"; a block is not always a building); the **junction** (inside an intersection polygon); the
+  **sector** (in front = the front camera's cone, behind, to the side); the **heading** of the link against the car's (with it or against it, oblique,
+  across); and, from the network's own output, the **own way** (the delivered links reached from the delivered link under the car, which exists in 843 - 848
+  of the 873 frames).
+- **The delivered links: the share that is right** (champion s0; the other three runs within .02 except where a range is given):
+
+  | from the car | will drive, sight on the road | will drive, sight off the road | neighbours, on the road | other lanes, on the road | other lanes, off the road | runs with the car's heading | runs across it | inside a junction |
+  |---|---|---|---|---|---|---|---|---|
+  | 0 - 10 m | .993 | - | .912 (.95 in the others) | .979 | .997 | .974 | - | .909 |
+  | 10 - 20 m | .993 | - | .973 | .977 | .986 | .987 | .859 | .897 |
+  | 20 - 30 m | .971 | .930 (.93 - .96) | .992 | .953 | .944 | .979 | .852 (.85 - .89) | .827 (.83 - .87) |
+  | 30 - 40 m | .944 | .847 (.82 - .88) | .977 | .928 | .880 | .955 | .800 | .753 |
+  | beyond 40 m | .965 (.953 - .965) | .534 (.534 - .571) | .980 | .878 (.878 - .899) | .730 | .884 (.884 - .902) | .613 (.611 - .628) | .628 (.63 - .67) |
+  | links a frame | 27.5 | 4.1 | 16.3 | 49.8 | 60.4 | 107.4 | 45.0 | 20.3 |
+
+  By the sector: in front .975 .968 .943 .925 .840, behind .985 .981 .959 .917 .827, to the side .947 .964 .916 .807 .615. By the sight line alone: on the road
+  .964 .972 .956 .931 .887; across a block (none within 20 m) .829 .769 .586, and that is half of the links beyond 40 m (28.8 of 56.7 a frame). By the GT's own
+  visibility: seen .971 .985 .964 .931 .788, hidden by a box .875 .970 .941 .874 .763: the boxes take 3 - 6 points, the fall with the distance stays. The
+  network's own way with the sight line on the road: .988 .982 .971 .954 .965 (17 links a frame); off the road beyond 40 m .58 - .65.
+- **The GT lanes: the share that is found today** (champion s0; metres a frame in the last row):
+
+  | from the car | will drive | will drive, sight on the road | neighbours | can drive | rest | lane runs with the car's heading | across | oblique | outside a junction | inside a junction |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | 0 - 10 m | .956 | .956 | .907 | .779 | .865 | .936 | .627 | .659 | .961 | .796 |
+  | 10 - 20 m | .944 | .943 | .909 | .753 | .841 | .924 | .705 | .704 | .945 | .742 |
+  | 20 - 30 m | .918 | .917 | .876 | .688 | .785 | .890 | .719 | .641 | .936 | .649 |
+  | 30 - 40 m | .846 | .864 | .871 | .653 | .725 | .844 | .660 | .547 | .886 | .554 |
+  | beyond 40 m | .725 | .867 | .881 | .623 | .679 | .815 | .620 | .449 | .757 | .531 |
+  | metres a frame | 96 | 86 | 52 | 32 | 364 | 331 | 153 | 59 | 342 | 201 |
+
+  The four runs: a lane across the car's heading is found .55 - .72 within 10 m and .62 - .64 beyond 40 m; the inside of a junction .77 - .81 within 10 m and
+  .53 - .58 beyond 40 m; the part of "will drive" whose sight line leaves the road, beyond 40 m, .51 - .54 (5.6 m a frame).
+- **What each input adds to the head's score** (logistic on logit C plus the inputs, fitted on the one half of the scenes, read on the other; AUROC and
+  log-loss of the delivered links; champion s0 / s1 / base v2 s0 / s1; the last column: at the bar where the kept links are right 96 %, the share of the
+  links kept and the share of "will drive" found):
+
+  | inputs | AUROC | log-loss | kept; will drive found |
+  |---|---|---|---|
+  | the score alone | .786 / .784 / .785 / .777 | .333 / .334 / .319 / .325 | .47 - .57; .42 - .51 |
+  | + distance (section 18) | .834 / .832 / .832 / .826 | .305 / .307 / .293 / .298 | .61 - .66; .67 - .74 |
+  | + metres to the side, ahead, behind (3 inputs in place of the distance) | .847 / .845 / .844 / .842 | .296 / .299 / .286 / .289 | .66 - .70; .74 - .79 |
+  | + own way | .799 / .793 / .796 / .792 | .327 / .330 / .315 / .318 | .51 - .60; .60 - .66 |
+  | + distance + own way | .832 / .830 / .831 / .826 | .307 / .308 / .294 / .298 | .61 - .66; .70 - .74 |
+  | + all without GT (distance, side / ahead / behind, own way, heading across, angle to the sight line, long, chord) | .865 / .865 / .863 / .863 | .283 / .285 / .272 / .273 | .72 - .74; .77 - .81 |
+  | + role, box, sight line, junction (GT; the network does not have them) | .849 / .847 / .844 / .844 | .294 / .297 / .285 / .287 | .67 - .70; .68 - .74 |
+  | + the same + distance | .853 / .851 / .848 / .848 | .293 / .295 / .283 / .285 | .67 - .70; .70 - .76 |
+
+  The distance takes .026 - .028 off the log-loss of the score; once role, box, sight line and junction are in, it takes .001 - .002 more, and its weight
+  falls from -0.46 .. -0.60 to -0.15 .. -0.34 per 10 m. In that fit the sight line weighs -0.56 .. -0.64 per 10 m off the road and the junction -0.34 .. -0.60;
+  the weights of the roles change sign between the two halves (will drive -0.4 against +0.6): the role as such does not say whether a link is right.
+- **Where the confidence of section 18 (score + distance) is still wrong** (what the links say -> how often they are right; the four runs). Beyond 30 m: sight
+  line on the road .84 - .86 -> .91 - .92; across a block .71 - .73 -> .62 - .64; in front .82 - .84 -> .88 - .89; to the side .73 - .75 -> .66 - .68; links
+  with the car's heading .85 - .87 -> .92 - .93; across it .74 - .75 -> .66 - .68. Within 30 m: across the heading .91 - .92 -> .85 - .87; oblique
+  .90 - .92 -> .84 - .88; inside a junction .90 - .92 -> .87 - .90.
+- **Read (this chat's reading).** (1) The owner's doubt holds: the distance is mostly a stand-in. With the kind of lane and the line of sight known it adds 5 - 8 %
+  of what it adds to the score alone. (2) On the lane the car will drive, with the sight line on the road, a link is right 94 - 99 % at every
+  distance, also beyond 40 m; the neighbours 96 - 99 % from 10 m on. That part is easy, as the owner supposes. (3) Hard at every distance: lanes that run
+  across the car's heading (links right .85 - .89 between 10 and 30 m, found .55 - .72 even within 20 m), the inside of a junction (found .77 - .81 within
+  10 m), the lanes the car could take but does not ("can drive", found .66 - .71). Hard only far: what lies across a block (.59 - .60 right beyond 40 m),
+  which includes the own route after a corner (.53 - .57). (4) The distance worked in section 18 because beyond 40 m half of the links lie across a block
+  and half lie to the side. It is wrong in both directions where the two part: too sure of near cross lanes (by .05 - .06) and of near junction links (by
+  .02 - .03), too unsure of far links that run with the car's heading (by .06). (5) What the network has without GT says it better than the distance: where
+  the link lies (to the side, ahead, behind) and which way it runs against the car. Thirteen inputs of that kind reach AUROC .863 - .865 (distance
+  .826 - .834), above the fit that is given role, box and sight line from the GT, and at 96 % right they keep .77 - .81 of the lane the car will drive
+  (distance .67 - .74). (6) The network's own way from the car does not help as an input: it runs on around corners, where it is as wrong as everything
+  else there.
+- **Not covered.** The markings: not in the GT (above); the nuScenes map may carry a paint type per divider segment, which the lane GT does not read
+  (unchecked). Buildings: the sight line over the drivable area is a stand-in, never compared with a picture. The junction: section 17 found turn paths that
+  differ from the map's curve without being wrong, so "hard" there is partly the GT's. Heading, sector and sight line overlap (a cross lane lies to the side
+  and behind a block): the tables do not separate them, the fits do only as far as a logistic can. Role "will drive" is the path the car really drives (not
+  causal). The fits share VAL's 22 scenes, 11 a half, no interval; "all without GT" has 13 inputs and is less settled than the 3 of section 18. The says / is
+  lines by class are the cross-fitted score + distance. No second reader has checked the script.

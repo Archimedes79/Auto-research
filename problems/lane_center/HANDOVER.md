@@ -169,6 +169,13 @@ every delete through `research rm` after an ar-critic cross-check and the owning
   drive found. At 96 % right the found length on the lanes the car will or can drive is .61 - .67 instead of .49 - .54 with the raw score. Fitted on the
   run's TRAIN dump it is not honest on VAL (says .99, is .94): the numbers must come from scenes not trained on, and where those come from is open. Boosted
   trees on the head's outputs separate better still (AUROC .85 - .86 against .83). Nothing is in the output yet: the decode writes p = 1.
+- The distance is mostly a stand-in (2026-12-19, the road chat, the same dumps; the owner: "I am wondering whether far and near catches anything";
+  `PLAN_road_tokens.md`, section 19). With the role of the lane, the sight line over the drivable area and the junction known (GT), the distance adds 5 - 8 %
+  of what it adds to the score alone. On the lane the car will drive with the sight line on the road a link is right 94 - 99 % at every distance, also beyond
+  40 m. Hard at every distance: lanes across the car's heading (found .55 - .72 within 20 m), the inside of a junction (found .77 - .81 within 10 m). Hard
+  only far: what lies across a block (.59 - .60 right beyond 40 m), the own route after a corner included. Score + distance is too sure of near cross lanes
+  and too unsure of far lanes straight ahead. Without GT: where a link lies (side, ahead, behind) and which way it runs say more than the distance (AUROC
+  .86 against .83). Whether a marking is painted or visible is not in the lane GT; buildings neither (the sight line is a stand-in).
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
   it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).
