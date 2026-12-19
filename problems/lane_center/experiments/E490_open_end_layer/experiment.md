@@ -387,4 +387,53 @@ name (`model` against `model.pt`): that trial copy was written before the code r
 is equal entry for entry, tensors bit for bit (checked).
 
 ## Conclusion
-None yet.
+**Verdict (2026-12-19, `research judge`, VAL 873 frames / 22 scenes, seeds 0 / 1, snapshot e36edbfe, records commit 4c54532f).** The standard
+lines, every arm against `champ` on topo F1 (band 0.01): `cut` TIE +0.0003 [+0.0001, +0.0005] (prediction 0.000: hit); `v2` KEEP +0.0193
+[+0.0127, +0.0255]; `v2cut` KEEP +0.0196 [+0.0131, +0.0257]; `geo` TIE, +0.0143 [+0.0105, +0.0181] but the junction F1 guard broken (worse by
+0.0103); `geocut` KEEP +0.0146 [+0.0108, +0.0184], no guard broken. The judge's warning stands: 22 scenes are too few to trust an interval.
+As the note says, the lines of `v2`, `geo` and their layered arms repeat E479's and E481's comparison; the layer's own reading follows.
+
+**The READING (the card's note, from the runs' records): Q1 WORKS, Q2 WORKS, Q3 CLEARS.**
+
+| pair, VAL | junction F1 | junction P / R | topo F1 | F1@1.0 | lanes found | dup_frac | vert / 100 m | reading |
+|---|---|---|---|---|---|---|---|---|
+| `cut` - `champ` s0 / s1 | +0.0500 / +0.0397 | +0.101 / +0.083, -0.009 / -0.010 | +0.0005 / +0.0002 | +0.0001 / +0.0003 | -0.0012 / -0.0009 | -0.0005 / -0.0002 | -0.79 / -0.65 | WORKS / WORKS |
+| `v2cut` - `v2` s0 / s1 | +0.0485 / +0.0503 | +0.105 / +0.105, -0.009 / -0.008 | +0.0003 / +0.0003 | +0.0001 / +0.0001 | -0.0009 / -0.0005 | -0.0002 / -0.0002 | -0.71 / -0.72 | WORKS / WORKS |
+| `geocut` - `cut`, mean | +0.0100 (seeds +0.0117 / +0.0082) | -0.029, +0.053 | **+0.0143** | +0.0053 | +0.0164 | +0.0017 | +0.27 | CLEARS |
+| `geocut` - `geo` s0 / s1 (reported, not read) | +0.0636 / +0.0669 | +0.108 / +0.113, -0.013 / -0.007 | +0.0003 / +0.0004 | +0.0003 / +0.0003 | -0.0014 / -0.0009 | -0.0008 / -0.0008 | -1.08 / -1.04 | |
+
+The six arms in numbers (seed 0 / 1): topo F1 `champ` 0.7841 / 0.7807, `cut` 0.7846 / 0.7809, `v2` 0.8017 / 0.8017, `v2cut` 0.8021 / 0.8020,
+`geo` 0.7979 / 0.7955, `geocut` 0.7982 / 0.7959; junction F1 0.5149 / 0.5240, 0.5649 / 0.5638, 0.5491 / 0.5537, 0.5975 / 0.6040, 0.5130 /
+0.5051, 0.5766 / 0.5720. Against the prediction: the layer did not fall 0.009 below its rule, it equals it (junction F1 `cut` +0.050 / +0.040
+against the rule's +0.050 / +0.039; `v2cut` +0.049 / +0.050 against +0.048 / +0.050; `geocut` - `geo` +0.064 / +0.067 against +0.064 / +0.067);
+`geocut` - `cut` came out as predicted (+0.010 junction F1, +0.014 topo F1, +0.016 lanes found against +0.010 / +0.014 / +0.017).
+
+**Validity checks: all passed.** (1) `champ`, `v2`, `geo` give their source runs' stored numbers again, to the fourth decimal (topo F1 0.7841 /
+0.7807, 0.8017 / 0.8017, 0.7979 / 0.7955; junction F1 0.5149 / 0.5240, 0.5491 / 0.5537, 0.5130 / 0.5051). (2) Per frame, the kept nodes,
+positions, p_none, node type probabilities and node flags of each layered arm's VAL dump equal its source network's bit for bit
+(`probe/open_end_rules.py --layered`, which stops otherwise; outputs `probe/out/E490.<arm>_s<seed>_val.json`); the delivered headings turn at
+9.4 to 13.5 nodes a frame (median of the frames' largest turn 1.0 to 6.6 degrees; difference 4); the heading error of the records falls by
+0.04 to 0.06 degrees. (3) Links cut a frame, layer / the rule on the same VAL dump: 1.49 / 1.45, 1.21 / 1.18 (champion), 1.25 / 1.23, 1.31 /
+1.30 (base v2), 2.06 / 2.06, 1.95 / 1.94 (E481.geo): 1.00 to 1.03 times the rule's, inside 0.5 to 1.5; layer - rule on VAL: junction F1 +0.0001
+to +0.0008 (precision within 0.0015, recall within 0.0009), topo F1, F1@1.0, lanes found and dup_frac within 0.0003, heading within 0.006
+degrees, vertices within 0.008 a 100 m. (4) Links at a soft edge: at least 0.32 to 0.53 a frame; links whose
+p' fell below the dump's floor, counted apart: 1.00 to 1.75 a frame.
+
+**Time a frame (median, the predict step; the twelve runs one at a time, the other chats' jobs held, the owner's LM Studio server idle on the
+GPU):** `champ` 23.1 / 21.7 ms, `cut` 22.7 / 23.3; `v2` 22.2 / 22.4, `v2cut` 24.0 / 24.0; `geo` 22.6 / 22.3, `geocut` 23.3 / 24.1. The layer
+costs -0.4 to +1.8 ms against its own network, +1.2 ms in the mean of the six pairs, while two runs of the same architecture differ by up to
+1.4 ms (`champ` s0 / s1): the bar of at most 1.0 ms (B5 of `tools/take_over.py`) is not shown met and not shown broken. An adoption waits
+for a timing on the quiet machine as E488's (`"replay": 1`, both arms in one session).
+
+**What was learned.** A fixed soft layer in the head, at the delivery of stored networks and with no training, cuts the short open ends
+beside a chain as its rule does on every network tried: junction F1 +0.040 to +0.067, junction precision +0.08 to +0.11 at a recall cost of
+0.007 to 0.013, topo F1, F1@1.0 and lanes found unmoved (within 0.0014), fewer vertices (-0.65 to -1.08 a 100 m). It removes the block on
+E481.geo: with the layer the close-token step in the training forward keeps its topo F1 gain over the champion (+0.0146, KEEP) with junction
+F1 above the champion's (0.577 / 0.572 against 0.515 / 0.524). The best arm on both numbers is `v2cut` (topo F1 0.8021 / 0.8020, junction F1
+0.598 / 0.604). The pattern and the rule's form were found on VAL frames; the TRAIN bar (task 3) gave the same size on frames not read for it.
+
+**What follows.** No adoption from this card without the owner (as D222); the candidates the owner may take up are `v2cut` (base v2 with the
+layer) and `geocut`; either needs the champion review (D171) and the quiet timing first. The trained alternative (a likelihood for the
+nearest accepted successor and a full none label at nodes without a true node) stays a card of its own. The missed junctions, which this
+layer leaves (recall -0.01), are E491: there the mirror rule (a second link where the node head marks a split or merge) adds recall on top of
+this layer (`../E491_missed_junctions/experiment.md`).
