@@ -147,6 +147,14 @@ every delete through `research rm` after an ar-critic cross-check and the owning
   On the lanes the car can drive from where it is (own lane, successors, lane changes; 23 % of the lane length), the lane output is not lower far from TRAIN
   (recall .85 - .88, precision .88 - .90 near and far), and its visible forks lose only 0.04 - 0.07 far: the far gap lies in what the car cannot drive into.
   Lanes hidden by a vehicle are found 0.75 - 0.83 against 0.86 - 0.90 visible (`PLAN_road_tokens.md`, section 15).
+- The lane head's own scores as a confidence (2026-12-19, the road chat, a diagnostic on the stored dumps of the champion and base v2; the owner: "Outputting
+  nothing is better or with lower confidece, than outputting wrong results"; `PLAN_road_tokens.md`, section 16): a delivered link that says 0.99 is right 92 %
+  of the time (right = both ends within 1 m of a lane and a GT way between them); two numbers fitted on other scenes make the number honest (gap 0.11 to 0.01).
+  The scores are not selective: 86 - 87 % of the delivered links are right, 93 % costs a fifth of the links and 0.16 of the found length, 96 % two fifths and
+  0.35. Below today's cut there is little (every candidate delivered: +0.02 to +0.03 found on the lanes the car will or can drive). Two thirds of the wrong
+  links have an end 1 - 2 m beside a lane, a quarter an end more than 2 m from every lane, a tenth a wrong direction or connection: the errors are in the
+  place, and no score of the head is trained on the place. Not checked: whether "1 - 2 m beside" is the network's miss or the GT's (no picture looked at).
+  The script: `runs/lane_center/road_v2_s0/scripts/conf_reading.py`.
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
   it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).

@@ -367,3 +367,112 @@ own lane and the regions that are more visible", wider than D202's own-lane read
 - **Not covered.** Buildings and the ground's own shape do not hide anything in this GT, so "visible" is too generous around corners, where the side roads of a
   junction lie; a lidar-based visibility would differ. Traffic rules are not in "drivable". One base pair, VAL's 22 scenes, no interval. The road graph is not read
   this way (its visibility would come from the lane GT's points).
+
+## 16. How honest the lane head's own scores are (2026-12-19; a diagnostic, no card, no verdict)
+The owner, 2026-12-19: "I am not interested into near far, but into detecting the roads where the vehicle can/will drive and neighboring lanes", then "Can you
+instead output a confidence instead? Outputting nothing is better or with lower confidece, than outputting wrong results. but high confidence and correct result
+is good?", "More than you do anyway", and to the question whether to read first how honest the existing scores are on stored outputs: "Yes, read the scores".
+By hand on the stored VAL dumps of `E477.forkall` (champion) and `E479.a` (base v2), both seeds, all 873 frames, CPU, nothing trained, nothing written into a
+run. The script and its raw output are kept: `runs/lane_center/road_v2_s0/scripts/conf_reading.py`, `conf_reading_2026-12-19.txt` (and `..._first_pass.txt`).
+- **Defined (this chat's choices; a smoke on 24 frames was seen before the full run, and after the first full run three readings were added: where the missed
+  lane length stands, the kinds of wrong links, a wider start of the ways).** The pool: every candidate link of a dump (p >= 0.05, `lane_readout.KEEP_P`) between
+  valid tokens; delivered = the run's own decode (`decode_variant`: link 0.3, long 0.2, keep 0.6, no none gate). A link is **right** when both ends lie within 1 m
+  of a GT lane point that runs along the link (cosine >= 0.5 with the chord) and the lane GT (`GtGenerator.load_lane`, points every 0.5 m) has a directed way from
+  the one to the other along pieces and successors, no longer than 1.3 x chord + 1.5 m; a lane change is no way. A GT point is **found** when the curve of a right
+  link passes within 1 m along its direction (stricter than section 15's "a delivered point within 1 m": a link with one end off finds nothing). Scores of a link:
+  **A** = the head's p; B = p / (p + p(none)) of its source and class; **C** = B x (1 - p_none) of both ends. The truth in the owner's groups: **will drive** = the
+  GT's tier 1 (the path the car really drives, 25 m back to 55 m ahead; known from the future, a label), **neighbours** = tier 2 (the same direction, beside it),
+  **can drive** = what else is reached from the lane under the car along pieces, successors and left / right neighbours, **rest**: 96 m, 52 m, 32 m and 364 m a
+  frame inside the 48 m square (17.7 %, 9.5 %, 5.9 %, 66.9 %). A link has the group of the GT point nearest its middle (within 2.5 m, else "off the lanes").
+  Halves: VAL's 22 scenes in sorted order, alternating (438 / 435 frames); a correction or a bar is fitted on one half and read on the other.
+- **The scores, seed 0 / seed 1.**
+
+  | | champion | base v2 |
+  |---|---|---|
+  | candidate links a frame; share right | 198 / 195; .799 / .798 | 189 / 187; .822 / .822 |
+  | delivered links a frame; share right | 167 / 165; .864 / .864 | 164 / 164; .874 / .873 |
+  | wrong delivered links a frame | 22.6 / 22.5 | 20.7 / 20.8 |
+  | found, all lanes; the three groups | .785 / .780; .851 / .849 | .800 / .798; .866 / .861 |
+  | AUROC (0.5 a coin, 1 perfect) of A; of C, all candidates | .832 / .830; .834 / .834 | .826 / .824; .828 / .828 |
+  | AUROC of C, the delivered links alone | .813 / .809 | .807 / .804 |
+  | links with A in 0.9 - 1.0: mean score, share right | .99, .92 / .99, .92 | .99, .92 / .99, .92 |
+  | links with A in 0.05 - 0.1: mean score, share right | .07, .39 / .07, .39 | .07, .42 / .07, .41 |
+  | gap between score and share right (ECE) of A, raw; after the correction | .112 / .111; .013 / .007 | .108 / .109; .010 / .011 |
+  | share of the delivered links with C >= 0.9 | .790 / .790 | .802 / .788 |
+
+  The correction is two numbers on the logit of the score (slope 0.28 - 0.43, a shift), fitted on the other half of the scenes; after it the links of the top
+  bin say .95 - .96 and are right .95 - .96.
+- **Today's output thinned at a bar on C** (links a frame, share right, wrong a frame, found on all lanes | on the three groups):
+
+  | bar | champion s0 | champion s1 | base v2 s0 | base v2 s1 |
+  |---|---|---|---|---|
+  | none (today) | 167, .864, 22.6, .785 \| .851 | 165, .864, 22.5, .780 \| .849 | 164, .874, 20.7, .800 \| .866 | 164, .873, 20.8, .798 \| .861 |
+  | 0.5 | 154, .891, 16.8, .738 \| .806 | 153, .890, 16.8, .737 \| .809 | 153, .896, 15.9, .760 \| .829 | 152, .895, 15.9, .755 \| .822 |
+  | 0.9 | 131, .927, 9.6, .615 \| .690 | 130, .927, 9.5, .618 \| .695 | 132, .929, 9.4, .640 \| .716 | 129, .928, 9.3, .629 \| .702 |
+  | 0.99 | 98, .961, 3.8, .428 \| .495 | 98, .958, 4.1, .430 \| .509 | 102, .960, 4.1, .451 \| .533 | 99, .960, 4.0, .447 \| .516 |
+  | 0.999 | 50, .980 | 59, .978 | 70, .978 | 65, .980 |
+
+  Every candidate delivered (A >= 0.05): 198 / 195 and 189 / 187 links a frame, .799 / .798 and .822 / .822 right, 39.9 / 39.4 and 33.6 / 33.3 wrong a frame,
+  found .830 / .825 and .836 / .833 on all lanes, .880 / .875 and .888 / .884 on the three groups.
+- **Where the lane length of a group stands** (share of its GT points; champion s0 / s1 / base v2 s0 / s1):
+
+  | | will drive | neighbours | can drive | rest |
+  |---|---|---|---|---|
+  | found by a right delivered link | .893 / .880 / .901 / .888 | .890 / .894 / .898 / .906 | .661 / .681 / .711 / .708 | .752 / .746 / .768 / .767 |
+  | a delivered link judged wrong passes within 1 m | .027 / .030 / .027 / .027 | .034 / .031 / .023 / .029 | .070 / .071 / .058 / .061 | .066 / .073 / .062 / .063 |
+  | a delivered link passes 1 - 2 m beside, along the lane | .052 / .054 / .047 / .056 | .048 / .048 / .055 / .038 | .134 / .143 / .131 / .127 | .087 / .091 / .087 / .085 |
+  | a right candidate below today's cut | .006 / .007 / .009 / .008 | .009 / .009 / .006 / .008 | .027 / .014 / .011 / .009 | .019 / .018 / .014 / .014 |
+  | a token within 2 m, no right link | .003 / .004 / .004 / .004 | .004 / .003 / .004 / .004 | .026 / .019 / .018 / .022 | .017 / .016 / .015 / .016 |
+  | nothing there | .018 / .025 / .013 / .017 | .015 / .014 / .015 / .016 | .081 / .071 / .070 / .073 | .058 / .056 / .053 / .055 |
+
+  The delivered links of a group, share right (wrong a frame): will drive .925 / .927 / .932 / .926 (2.2 - 2.4 of 32), neighbours .955 / .962 / .963 / .966
+  (0.6 - 0.8), can drive .760 / .748 / .789 / .770 (1.9 - 2.3), rest .864 / .863 / .869 / .873 (13.0 - 14.2); 2.5 - 3.0 delivered links a frame lie off the lanes.
+- **Why a delivered link is wrong** (share of the wrong ones): an end 1 - 2 m beside a lane .644 / .645 / .667 / .653; an end more than 2 m from every lane .250
+  / .252 / .241 / .252; an end on a lane that does not run along the link .061 / .057 / .060 / .059; both ends on lanes, no way between them .035 / .035 / .023 /
+  .025; an end 1 - 2 m past an open end of a lane .010 / .011 / .010 / .011. Of the wrong links with C >= 0.9 (9.6 / 9.5 / 9.4 / 9.3 a frame): 1 - 2 m beside
+  .813 / .816 / .807 / .792, more than 2 m .132 / .129 / .140 / .150. On the three groups (5.4 / 5.3 / 4.7 / 5.0 a frame): beside .755 / .731 / .761 / .765,
+  more than 2 m .146 / .172 / .170 / .160.
+- **The score against the position** (delivered links by the larger distance of an end to the nearest GT lane point: share of the links, mean A; champion s0, the
+  other three within 0.03): up to 0.25 m 40 %, .967; 0.25 - 0.5 m 30 %, .927; 0.5 - 0.75 m 11.5 %, .902; 0.75 - 1 m 6.4 %, .874; 1 - 1.5 m 6.2 %, .838;
+  1.5 - 2 m 2.6 %, .810; more 3.4 %, .716. **Hidden by a vehicle** (the GT's `occ` at the link's zone): the delivered links are right .831 / .826 / .839 / .840
+  against .893 / .893 / .900 / .901 where the lane is visible; their mean C is .896 / .900 / .906 / .898 against .916 / .914 / .922 / .916.
+- **Between scenes.** Share right of the delivered links: min .690 / .692 / .705 / .696, median .888 / .881 / .889 / .884, max .984 / .988 / .986 / .987. AUROC
+  of C inside a scene: min .57 - .61, median .81 - .83, max .93 - .95. A bar for 95 % right on "will drive", chosen on one half of the scenes: in the one half no
+  bar reaches it, in the other every candidate does (all four runs); for 90 % the bars are 0.61 - 0.82 and 0.05, read .919 - .928 right with .842 - .885 found.
+- **Ways from the car** (to every node the most confident chain of candidate links from a kept node within 5 m of the car and 2 m of its axis; the product of A
+  along it; right = the start lies on the GT path of the car and every link is right; 110 - 120 frames have no such start). Product >= 0.9: 7 - 8 nodes a
+  frame, right .953 / .969 / .950 / .960 (on "will drive" .969 / .984 / .964 / .974); >= 0.5: 12 a frame, .886 / .924 / .903 / .910; a product of 0.35 is
+  right .64 - .75 of the time. With the first pass's start (a kept node within 2.5 m of the car, right when within 1 m of the GT lane under it; 170 - 183
+  frames without one): >= 0.9 right .982 / .991 / .978 / .982.
+- **Cost on the three groups** (a wrong link costs k right ones; the best bar of the other half of the scenes): k = 2: bars 0.07 - 0.31, the net within 1 % of
+  today's cut; k = 5: bars 0.79 - 0.99, wrong links -38 to -44 %, right links -14 to -18 %, found .656 - .678 (today .849 - .866); k = 10: bars 0.96 - 0.99,
+  wrong -57 to -60 %, right -24 to -25 %, found .558 - .572.
+- **The nodes.** The head's 1 - p_none says "this token is a node of the graph", not "a lane is here" (the type none also holds the duplicate tokens,
+  `jtoken.py`): of the dropped tokens 55 - 57 % lie on a GT lane, and 78 - 81 % of those within 1 m of a delivered link; 4.8 - 5.7 a frame lie on a lane the
+  output does not have. Below 0.9 the score carries little (every bin is right .50 - .67, the top bin .92). Kept nodes within 0.25 m of a lane have .985,
+  at 1 - 1.5 m .92 - .93, beyond 2 m .82 - .85.
+- **Read (this chat's reading).** (1) The scores order right above wrong moderately, and their numbers are not honest: a link that says 0.99 is right 92 % of
+  the time, one that says 0.07 is right 39 - 42 %. Two numbers fitted on other scenes close the gap (0.11 to 0.01): an honest number needs no training.
+  (2) They are not selective enough for "sure means right". Four fifths of today's links stand above 0.9. From 86 - 87 % right to 93 % costs a fifth of the
+  links and 0.16 - 0.17 of the found length; to 96 % two fifths of the links and 0.35 of the found length (of 0.78 - 0.80). (3) "More than today" is not in the
+  head's list: every candidate delivered adds 0.035 - 0.045 found on all lanes and 0.02 - 0.03 on the three groups for 12.6 - 17.3 more wrong links a frame; on
+  the lane the car will drive 0.6 - 0.9 % of the length waits below the cut. (4) What the output gets wrong is the place, not the wiring: 64 - 67 % of the wrong
+  links have an end 1 - 2 m beside a lane, 24 - 25 % an end more than 2 m from every lane, 8 - 10 % a wrong direction or connection. On the lane the car will
+  drive 7.4 - 8.4 % of the length has output beside it and 1.3 - 2.5 % has nothing. The link score was trained on which token follows and says little about the
+  place (.97 within 0.25 m, .84 - .85 at 1 - 1.5 m). (5) The score hardly knows what is hidden: 0.06 less often right behind a vehicle, 0.02 less score.
+  (6) Scenes differ more than the score explains (.69 to .99 right): a bar set on some scenes does not hold on others, and 22 scenes make a bar with a
+  guarantee (Conformal Risk Control, `literature/OVERVIEW.md` F2) loose. (7) Along a way from the car the product of the raw link scores is close to honest at
+  the top and too low below it: a way confidence after the same kind of correction. (8) Champion and base v2 read the same; base v2 is right 0.01 more often
+  and finds 0.015 more.
+- **What it says for a loss (this chat's reading; nothing is decided).** Three confidences with different needs. (a) The number on today's links: a correction
+  after training, fitted on scenes the network did not train on; no loss. (b) Wrong wiring and lanes that are not there, about a third of the wrong links: the
+  none weight (0.25 today) and the existence loss act here. (c) The place, two thirds of the wrong links and four fifths of the confident wrong ones: no score
+  of the head is trained on it. Candidates: a score trained on "does this node lie within 1 m of a lane centre" (a quality target, Generalized Focal Loss
+  2006.04388), or the lateral scale of the sigma chain (`PLAN_sigma_chain.md`; code in main, off). E459 trained that scale: it ranked the misses (Spearman
+  0.42), but was 1.5 - 1.7 times too small on VAL while it fitted on TRAIN's batches. The pattern is the same as here: a confidence learned on TRAIN is too
+  sure on VAL and needs its correction from other scenes. E459's dumps are not stored, so whether that scale separates right from wrong links better than the
+  link score is not read.
+- **Not covered.** Whether "1 - 2 m beside" is the network's miss or the GT's (its lane centre, the map's place under the car): no picture was looked at; the
+  scenes with .69 - .79 right would show it. The rule for right and wrong is this chat's (1 m as the scorer's tolerance; the connection rule is new), and no
+  second reader has checked the script. One base pair, VAL's 22 scenes, no interval. "Will drive" uses the future path. The measure a run would report (per
+  group: found at a precision, the cost score) is not built.
