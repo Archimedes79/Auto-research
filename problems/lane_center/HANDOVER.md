@@ -153,8 +153,15 @@ every delete through `research rm` after an ar-critic cross-check and the owning
   The scores are not selective: 86 - 87 % of the delivered links are right, 93 % costs a fifth of the links and 0.16 of the found length, 96 % two fifths and
   0.35. Below today's cut there is little (every candidate delivered: +0.02 to +0.03 found on the lanes the car will or can drive). Two thirds of the wrong
   links have an end 1 - 2 m beside a lane, a quarter an end more than 2 m from every lane, a tenth a wrong direction or connection: the errors are in the
-  place, and no score of the head is trained on the place. Not checked: whether "1 - 2 m beside" is the network's miss or the GT's (no picture looked at).
+  place, and no score of the head is trained on the place. Whose miss the 1 - 2 m is: the next line.
   The script: `runs/lane_center/road_v2_s0/scripts/conf_reading.py`.
+- Whose miss the 1 - 2 m is (2026-12-19, the road chat, pictures of 15 frames by a written rule and counts; the owner: "Yes, show pictures";
+  `PLAN_road_tokens.md`, section 17; `runs/lane_center/road_v2_s0/pictures_conf_2026-12-19/`): mostly the network's, and a matter of range. Within 30 m of the
+  car .958 of the champion's links are right, beyond 30 m .786; 86 % of the wrong links lie beyond 30 m (the box reaches 68 m in its corners). No general
+  shift against the GT (mean 0.02 m); near the car the map's lines sit on the kerbs and painted lines within 0.1 - 0.3 m (by eye). A second network misses
+  the same spot to the same side every second time (by chance 8 %). Not clearly the network's: turn paths in junctions (.767 right inside against .878),
+  drivable area without a GT lane (10 % of the wrong links), scene-0100 (the car stands 40 frames; 13 % of the "beside" links). The score does not carry the
+  distance: C >= 0.99 is right .97 - .99 within 30 m and .90 beyond 40 m; within 30 m and C >= 0.99: 98.6 % right at 53 links a frame.
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
   it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).

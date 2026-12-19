@@ -476,3 +476,78 @@ run. The script and its raw output are kept: `runs/lane_center/road_v2_s0/script
   scenes with .69 - .79 right would show it. The rule for right and wrong is this chat's (1 m as the scorer's tolerance; the connection rule is new), and no
   second reader has checked the script. One base pair, VAL's 22 scenes, no interval. "Will drive" uses the future path. The measure a run would report (per
   group: found at a precision, the cost score) is not built.
+
+## 17. Whose miss the 1 - 2 m is: pictures and counts (2026-12-19; a diagnostic, no card, no verdict)
+The owner, 2026-12-19, to the question "Look at pictures of the worst scenes next, to see whose miss the 1 to 2 m is?": "Yes, show pictures". By hand on the
+stored VAL dumps of section 16 (the champion's seeds 0 and 1, base v2's seed 0), CPU, nothing trained. Kept: the script and its numbers
+`runs/lane_center/road_v2_s0/scripts/conf_pictures.py`, `conf_pictures_2026-12-19.txt`; the pictures `runs/lane_center/road_v2_s0/pictures_conf_2026-12-19/`
+(15 frames; `<name>_cam.jpg` = the front camera with the map's road edge and dividers, the GT lane centres and the champion's links drawn on the ground plane,
+`<name>_bev.png` = the top view: the champion in the whole box and in front of the car, base v2 in front of the car; `chosen.json`; `00_layout_check_*` is a
+smoke picture, not one of the 15).
+- **The frames, by a rule written before a picture was seen.** The 22 scenes ranked by the share of right delivered links of the champion's seed 0. The four
+  worst (scene-0221, -0269, -0015 in Singapore, -0100 in Boston): the frame with the most "beside" links whose middle lies in the front camera's view (5 - 35 m
+  ahead, |x| <= 0.6 y) and the frames at 1/4 and 3/4 of the scene; the median scene (-0038): the first rule and the frame at 1/2; the best (-0102): the first
+  rule. Kinds of a delivered link, from section 16's rule: right; **beside** (an end 1 - 2 m from the nearest lane); **far** (an end more than 2 m from every
+  lane); **wiring** (the ends on lanes, a wrong direction or no GT way). The script reproduces section 16 (166.5 / 164.8 / 164.1 links a frame, .8645 / .8637 /
+  .8739 right). Twelve of the 15 frames were looked at by this chat. The counts by distance, intersection, drivable area and score band were added after the
+  pictures, because the pictures pointed there.
+- **What the pictures show (by eye).** (1) On a clear road near the car the GT is right and the output lies on it. In seven frames of four Singapore scenes
+  with kerbs and painted lines in view (-0221 f25, f28; -0269 f10, f14, f29; -0015 f30; -0038 f36) the map's road edge lies on the kerbs and its divider on the
+  painted line within about 0.1 - 0.3 m, the GT lane centre runs in the middle of the lane, and the champion's links lie within a few decimetres of it.
+  (2) The wrong links of these frames are elsewhere: on cross roads 30 - 50 m beside or behind the car, parallel to the GT lanes and 1 - 2 m shifted (-0269
+  f10, f29); inside junctions, where the output's turn path differs from the curve the map draws by 1 - 2 m (-0015 f30, -0269 f14); and where the GT has no
+  lane: links into a side-road stub that the map has as drivable area without a lane (-0015 f10), short lines beside the mapped road (-0221 f28). (3) Two
+  frames show a miss of the network in front of the car. -0038 f36: a bay opens left of the lane (a dashed line; the map has the line and no lane in the
+  bay), and the champion's lane line drifts 1 - 1.5 m toward it over 30 m; base v2 does the same and draws a line in the bay. -0221 f25: the lane beside a row
+  of standing taxis and a bus is drawn 1 - 2 m toward the vehicles. (4) scene-0100 is a case of its own: the car stands at a red light for all 40 frames. The
+  output runs through the waiting vehicles (the car in front, a truck beside), the GT centres 0.7 - 1 m to the right, between them. The map's divider lies on
+  the visible double yellow line within 0.2 - 0.3 m, and the map's lanes are 4.6 m wide there. Whose miss this is, the picture does not settle.
+- **By the distance from the car** (the champion's seed 0, 145 371 delivered links, the middle of a link; the box reaches 68 m in its corners):
+
+  | from the car | links | right | beside | far | wiring | kept nodes: mean distance to their lane; share beyond 1 m |
+  |---|---|---|---|---|---|---|
+  | 0 - 10 m | 15 397 | .964 | .025 | .004 | .007 | 0.21 m; .021 |
+  | 10 - 20 m | 24 930 | .971 | .014 | .008 | .008 | 0.20 m; .010 |
+  | 20 - 30 m | 25 974 | .943 | .034 | .011 | .012 | 0.24 m; .027 |
+  | 30 - 40 m | 29 548 | .892 | .073 | .021 | .014 | 0.32 m; .060 |
+  | beyond 40 m | 49 522 | .722 | .184 | .076 | .017 | 0.55 m; .176 |
+
+  Within 30 m: 66 301 links (76 a frame), .958 right, 3.2 wrong a frame. Beyond 30 m: 79 070 links (91 a frame), .786 right, 19.4 wrong a frame: 86 % of
+  all wrong links, 87 % of the "beside" and 89 % of the "far". Inside the front camera's cone (|x| <= 0.6 y) .918 right, outside it .842; inside the cone by
+  distance .975, .968, .943, .925, .840.
+- **No general shift between the output and the GT.** The kept nodes against the lane they run along (within 2.5 m, left positive): mean +0.02 m, standard
+  deviation 0.54 m; Boston +0.01, Singapore +0.03; by scene -0.10 to +0.13. In the car's frame, on lanes that run the car's way, the mean by scene lies within
+  0.16 m, except scene-0100: 0.69 m to the left (6552 nodes), and 1.44 m forward on its crossing lanes (563 nodes). scene-0100 (0 m driven) holds 1648 of the
+  12 897 "beside" links (13 %); without it .872 of the links are right (.8645 with it). The scenes drive 0 - 208 m in their 39 - 40 frames (scene-0003 29 m,
+  -0271 47 m, -0221 49 m): a slow scene counts one place many times.
+- **The same places in two networks.** The signed offsets of the delivered curves at the same GT points correlate at 0.66 between the champion's two seeds
+  and at 0.67 between the champion and base v2. Where seed 0 is 1 m or more off, the other network is 1 m or more off to the same side at .52 (.52 base v2)
+  and within 0.5 m at .19 (.19); of all points the other is 1 m or more off at .08.
+- **Junctions, and road without a GT lane.** Links with the middle inside an intersection area: .767 right (17 718 links; beside .128, wiring .061), outside
+  .878. Of the "beside" links 15 % have the off end inside an intersection (of the kept nodes 10 % lie in one). The off end lies inside the map's drivable
+  area for 97 % of the "beside" links and for 40 % of the "far" ones (1984 links, 10 % of all wrong links: a road surface the GT has no lane on).
+- **The score against the distance** (the confidence C of section 16; links, share right):
+
+  | from the car | C below 0.9 | C 0.9 - 0.99 | C 0.99 and more |
+  |---|---|---|---|
+  | 0 - 10 m | 1842, .897 | 2342, .975 | 11 213, .973 |
+  | 10 - 20 m | 3269, .861 | 3883, .955 | 17 778, .994 |
+  | 20 - 30 m | 3950, .793 | 4479, .907 | 17 545, .985 |
+  | 30 - 40 m | 5275, .698 | 5828, .841 | 18 445, .963 |
+  | beyond 40 m | 16 239, .491 | 12 505, .723 | 20 778, .903 |
+
+  Within 30 m the links with C >= 0.99 are 53 a frame (70 % of the links there) and .986 right; with C >= 0.9 66 a frame (86 %) and .977 right.
+- **Read (this chat's reading).** (1) The 1 - 2 m is mostly the network's, and it is a matter of range, not a general offset of the GT: near the car the GT
+  sits in the lane and the output on it (.96 right within 30 m), the place gets worse with the distance (.72 right beyond 40 m, the nodes 0.55 m from their
+  lane instead of 0.2 m), and six of seven wrong links lie beyond 30 m, mostly on roads beside and behind the car. (2) The misses belong to the place, not
+  to one training: a second network misses the same spot to the same side every second time (by chance 8 %). A second seed or a retraining will not remove
+  them; what the network sees of the place decides. (3) Not clearly the network's: turn paths through a junction (the map's curve is one of many a driver may
+  take; a 1 m tolerance on it is strict), road the GT has no lane on (10 % of the wrong links), and scene-0100 (13 % of the "beside"). (4) In front of the car
+  the network does miss where the layout is unclear (a bay, a row of standing vehicles): two of the six scenes looked at show it. (5) For the confidence: the
+  score does not carry the distance. At the same score a far link is less often right (C >= 0.99: .97 - .99 within 30 m, .90 beyond 40 m; C 0.9 - 0.99: .91
+  - .98 against .72). A correction that takes the distance in is the cheap next step, and "sure and right" exists today near the car: within 30 m and with
+  C >= 0.99, 98.6 % right at 53 links a frame.
+- **Not covered.** The pictures are read by eye by one reader: 12 frames of six scenes; the overlay assumes flat ground; decimetres are estimates.
+  scene-0100 is not settled (the lidar or the scene's other frames could). The pull of standing vehicles is seen in two pictures and not counted (the boxes
+  were not read). No count by the owner's groups against the distance. The counts are the champion's seed 0. Right and wrong as in section 16; no second
+  reader has checked the scripts. VAL's 22 scenes, no interval.
