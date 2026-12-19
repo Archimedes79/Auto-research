@@ -13,7 +13,14 @@ is added a side and a node; the added links are the dump's candidates with their
 champion and base v2 have no position scale per node (the sigma head, `tok_sigma`, is off in both), so the scale-led form (div = k x sqrt(b_t^2 + b_j^2))
 needs a network trained with it.
 
-Variants: the grid FLAGS x LOS x DIVS, each scored per frame with the problem's scorer and paired against the run's own delivery on the same frames (the
+With --grid overlap, at lo 0.05 and div 2 m, a candidate is also passed over (the next best is taken) when its own curve (the read-out's Hermite curve
+with the candidate's handle scales), beyond TRIM m from both ends, lies within OV_R m of the delivered graph of record on more than a share `ov` of
+its points: a link drawn along a lane already drawn adds a duplicate, not an arm. The forms `_ends` / `_ends2` test against the curves of the
+delivered links at the candidate's two ends only (`end_curves`: a split's candidate t -> j against t's outgoing and j's incoming links, `_ends2`
+also the links one node further on): what a layer in the head can compute (E491's card). On TRAIN the duplicates that the whole-graph test
+finds run, of 71 in 200 frames, along a delivered long link at t (27) or into j (31), as curves, not along the straight polyline of the way on.
+
+Variants: the grid FLAGS x LOS x DIVS (or the overlap grid), each scored per frame with the problem's scorer and paired against the run's own delivery on the same frames (the
 scene bootstrap of E490's probe). On VAL the base numbers must equal the run's record and the script stops otherwise. A setting is chosen on TRAIN; a VAL
 number of a variant is a diagnostic only (VAL was read for the probe's form: E491's missed-junction diagnostic)."""
 import argparse
@@ -25,6 +32,7 @@ import sys
 import time
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from lane_center.evaluation import adapter as AD
 from lane_center.evaluation import jtoken_eval as JE
@@ -37,6 +45,8 @@ from lane_center.training import bflc_paths as BP
 KEYS = ("topo_F1", "topo_P", "topo_R", "junction_F1", "junction_P", "junction_R", "F1@1.0", "lanes_found", "dup_frac", "heading_err_deg", "vert100_dp")
 RECORD_KEYS = ("topo_F1", "topo_P", "topo_R", "junction_F1", "F1@1.0", "lanes_found", "dup_frac", "vert100_dp")
 FLAGS, LOS, DIVS = (0.5,), (0.05, 0.1, 0.15), (0.0, 1.0, 2.0, 3.0)
+OVS = (0.7, 0.5, 0.3)          # --grid overlap: lo 0.05, div 2 m and these largest overlap shares (beside no overlap test); `_ends`, `_ends2`: `end_curves`
+TRIM, OV_R = 4.0, 1.0          # the overlap test: the candidate's curve beyond TRIM m from both its ends, within OV_R m of the delivered graph
 WAY_ON = 30.0
 
 
@@ -96,8 +106,40 @@ def way_on(t, nxt, p_of, pos):
     return np.array(pts)
 
 
-def added_links(dv, tok, flag, lo, div):
-    """-> the indices into the dump's candidates of the links the rule adds (token index space)"""
+def overlap_share(dv, i, tree):
+    """the share of candidate i's curve (the read-out's Hermite curve with its handle scales, every 0.5 m), beyond TRIM m from both its ends, that lies
+    within OV_R m of the points of `tree` (a KD tree of delivered curves: a curve along a lane already drawn is a duplicate); 0 without such points"""
+    c, pos, dirv = dv["cand_all"], dv["pos_all"], dv["dirv_all"]
+    a, b = int(c["src"][i]), int(c["dst"][i])
+    pts = np.asarray(QT.hermite(pos[a], dirv[a], pos[b], dirv[b], float(c["a"][i]), float(c["b"][i]), 0.5), float)
+    far = (np.linalg.norm(pts - pos[a], axis=1) > TRIM) & (np.linalg.norm(pts - pos[b], axis=1) > TRIM)
+    if tree is None or not far.any():
+        return 0.0
+    return float((tree.query(pts[far])[0] <= OV_R).mean())
+
+
+def end_curves(dv, t, j, side, far_side, hops):
+    """the curves (the read-out's Hermite curves, every 0.25 m) of the delivered links at the candidate t -> j's two ends on its own side: t's delivered
+    links on `side` and j's on `far_side` (a split: t's outgoing and j's incoming links), with hops 2 also the links one node further on"""
+    rec, pos, dirv = dv["rec"], dv["pos_all"], dv["dirv_all"]
+    out = []
+    for start, nb in ((t, side), (j, far_side)):
+        front = [start]
+        for _ in range(hops):
+            nxt = []
+            for u in front:
+                for v in nb[u]:
+                    a, b = (u, v) if nb is dv["_succ"] else (v, u)
+                    l = dv["_lid"][(a, b)]
+                    out.append(np.asarray(QT.hermite(pos[a], dirv[a], pos[b], dirv[b], float(rec["a"][l]), float(rec["b"][l]), 0.25)))
+                    nxt.append(v)
+            front = nxt
+    return np.concatenate(out) if out else None
+
+
+def added_links(dv, tok, flag, lo, div, ov=None, tree=None, ov_way=None):
+    """-> the indices into the dump's candidates of the links the rule adds (token index space); ov: a candidate whose curve overlaps the delivered
+    graph by more than this share (`overlap_share`) is passed over"""
     keep = np.asarray(dv["keep"], bool)
     rec, c = dv["rec"], dv["cand_all"]
     rs, rd, rp = rec["src"].astype(int), rec["dst"].astype(int), rec["p"].astype(float)
@@ -117,6 +159,7 @@ def added_links(dv, tok, flag, lo, div):
     cs, cd, cp = c["src"].astype(int), c["dst"].astype(int), c["p"].astype(float)
     ok = keep[cs] & keep[cd] & (cp >= lo)
     have = set(zip(rs.tolist(), rd.tolist()))
+    dv = dict(dv, _succ=succ, _lid={(int(a), int(b)): l for l, (a, b) in enumerate(zip(rs, rd))})
     out = []
     for split in (True, False):
         col, ocol = (QT.FI["split"], QT.FI["merge"]) if split else (QT.FI["merge"], QT.FI["split"])
@@ -137,6 +180,16 @@ def added_links(dv, tok, flag, lo, div):
                     continue
                 if div > 0 and seg_dist(pos[j], way) <= div:
                     continue
+                if best is not None and cp[i] <= cp[best]:
+                    continue
+                if ov is not None:
+                    if ov_way is None:                                       # the whole delivered graph
+                        ref = tree
+                    else:                                                    # the delivered links at the candidate's two ends (`end_curves`)
+                        ec = end_curves(dv, t, j, side, far_side, 2 if ov_way == "ends2" else 1)
+                        ref = None if ec is None else cKDTree(ec)
+                    if overlap_share(dv, int(i), ref) > ov:
+                        continue
                 if best is None or cp[i] > cp[best]:
                     best = int(i)
             if best is not None:
@@ -151,10 +204,16 @@ def frame_variants(tok, f, v, frame, D, grid):
     idx = np.flatnonzero(dv["keep"])
     pos_all = np.zeros((len(dv["keep"]), 2))
     pos_all[idx] = np.asarray(base_pred["nodes"]["pos"], float).reshape(-1, 2)
-    dv = dict(dv, cand_all=f["cand"], pos_all=pos_all)
-    res = dict(base=counts(base_pred, frame))
-    for name, (flag, lo, div) in grid.items():
-        add = added_links(dv, tok, flag, lo, div)
+    dirv_all = np.zeros((len(dv["keep"]), 2))
+    dirv_all[idx] = np.asarray(base_pred["nodes"]["dirv"], float).reshape(-1, 2)
+    dv = dict(dv, cand_all=f["cand"], pos_all=pos_all, dirv_all=dirv_all)
+    with QT.lattice(AD.LATTICE):
+        graph, _ = QE.readout(base_pred, 0.5, 0.5)
+        res = dict(base=QE.graph_counts(graph, frame, lean=True))
+    dense = graph.dense(0.25).xy
+    tree = cKDTree(dense) if len(dense) else None
+    for name, (flag, lo, div, ov) in grid.items():
+        add = added_links(dv, tok, flag, lo, div, ov, tree, name.rsplit("_", 1)[1] if name.split("_")[-1] in ("ends", "ends2") else None)
         res[name + "_added"] = len(add)
         if not add:
             res[name] = res["base"]
@@ -172,6 +231,7 @@ def main(argv):
     ap.add_argument("--split", choices=("val", "train"), default="val")
     ap.add_argument("--boot", type=int, default=300)
     ap.add_argument("--frames", type=int, default=0, help="only N frames spread over the split: a smoke test")
+    ap.add_argument("--grid", choices=("base", "overlap"), default="base", help="base: FLAGS x LOS x DIVS; overlap: lo 0.05, div 2 m, with and without the overlap test")
     ap.add_argument("--only", default=None, help="one variant of the grid by its name (the setting chosen on TRAIN, for the one VAL reading)")
     ap.add_argument("--dump", default=None, help="read the dump from this folder (below the runs root) and the decode and seed from <run>: a TRAIN dump of "
                                                  "a copy of <run>'s network (E490's layered trial networks, whose weights are E490's runs' own)")
@@ -191,7 +251,11 @@ def main(argv):
         if AD.gt_splits(net) != "joint":
             raise SystemExit(f"{a.run}: the TRAIN ground truth is the joint one only, the run scores {AD.gt_splits(net)}")
         frames = {f.token: f for f in JE.frames_of("train", r["ds"])}
-    grid = {f"f{fl}_lo{lo}_d{dv}": (fl, lo, dv) for fl, lo, dv in itertools.product(FLAGS, LOS, DIVS)}
+    if a.grid == "base":
+        grid = {f"f{fl}_lo{lo}_d{dv}": (fl, lo, dv, None) for fl, lo, dv in itertools.product(FLAGS, LOS, DIVS)}
+    else:
+        grid = {"f0.5_lo0.05_d2.0": (0.5, 0.05, 2.0, None), **{f"f0.5_lo0.05_d2.0_ov{ov}": (0.5, 0.05, 2.0, ov) for ov in OVS},
+                **{f"f0.5_lo0.05_d2.0_ov{ov}_{m}": (0.5, 0.05, 2.0, ov) for ov in OVS[:2] for m in ("ends", "ends2")}}
     if a.only:
         if a.only not in grid:
             raise SystemExit(f"--only {a.only}: not a variant of the grid {sorted(grid)}")
@@ -217,7 +281,7 @@ def main(argv):
         out["variants"][name] = dict(added_per_frame=sum(x[name + "_added"] for x in res) / nfr, numbers=paired([x[name] for x in res], base, scenes, a.boot))
         d = out["variants"][name]["numbers"]
         print(name, f"added {out['variants'][name]['added_per_frame']:.2f}/frame", json.dumps({k: round(d[k]["diff"], 4) for k in ("topo_F1", "junction_F1", "junction_P", "junction_R", "lanes_found", "dup_frac")}), flush=True)
-    tag = f"{a.run}_{a.split}" + (f"_n{a.frames}" if a.frames else "") + (f"_{a.only}" if a.only else "") + ("_dump_" + os.path.basename(os.path.normpath(a.dump)) if a.dump else "")
+    tag = f"{a.run}_{a.split}" + ("_overlap" if a.grid == "overlap" else "") + (f"_n{a.frames}" if a.frames else "") + (f"_{a.only}" if a.only else "") + ("_dump_" + os.path.basename(os.path.normpath(a.dump)) if a.dump else "")
     path = os.path.join(a.out, tag + ".json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1)

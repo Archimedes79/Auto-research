@@ -152,6 +152,40 @@ Against the unlayered networks both together give junction F1 +0.109 / +0.102 (c
 and the link's +0.55 to +0.62), dup_frac +0.009 / +0.011 and +0.007 / +0.006: **the duplicates are the binding guard** (0.01) and the heading error rises by
 0.5 to 0.8 degrees. Where the added links duplicate a drawn lane and why their curves turn worse is the next thing to look at before a card.
 
+## Where the added links duplicate: the overlap test (TRAIN, 2026-12-19)
+
+Written on the owner's word "Write the card" (the answer to "Write E491's card for the second link as a layer, like E490?"), before the
+card, on TRAIN only: the dumps of E490's trial networks `_scratch/E490/nets/{cut,v2cut}_f0.5_s{0,1}` (the champion and base v2 with E490's
+cut; their weights are E490's runs' own), all 873 frames, against each network's own delivery.
+
+**What the added links are.** In 200 TRAIN frames of the champion with the cut (seed 0), 209 of the 223 added links are long links (94 %): the
+missing arm is a way through a crossing. A candidate PASSES OVER when the share of its own curve (the read-out's Hermite curve with the
+candidate's handle scales, every 0.5 m), beyond 4 m from both its ends, that lies within 1 m of the delivered graph exceeds `ov`. At `ov` 0.7
+71 of the 223 pass over; for 69 of them the delivered link nearest their far part is a long link, for 65 it runs the same way, and it is a
+link at the candidate's source (27) or into its target (31), or one node further (16 / 10). The straight polyline of the source's way on (the
+divergence test's) and of the target's chain on the candidate's side catch none of them (80 frames: dup_frac unchanged to the fourth digit):
+the duplicate is a second long link drawn beside a curved long link at one of its own ends, which the chords do not follow.
+
+**The forms** (`probe/second_link.py --grid overlap`; lo 0.05, div 2 m as chosen before; change against the network's own delivery; the four
+networks cut s0 / cut s1 / v2cut s0 / v2cut s1 and their mean):
+
+| test | links added a frame | junction F1 | topo F1 | dup_frac | mean jF1 / topo / dup |
+|---|---|---|---|---|---|
+| none | 1.18 / 1.18 / 0.86 / 0.87 | +0.0586 / +0.0533 / +0.0375 / +0.0334 | +0.0132 / +0.0126 / +0.0097 / +0.0100 | +0.0055 / +0.0057 / +0.0044 / +0.0047 | +0.0457 / +0.0114 / +0.0051 |
+| whole graph, 0.7 | 0.84 / 0.84 / 0.58 / 0.61 | +0.0531 / +0.0511 / +0.0359 / +0.0325 | +0.0121 / +0.0114 / +0.0096 / +0.0091 | +0.0028 / +0.0020 / +0.0017 / +0.0019 | +0.0432 / +0.0106 / +0.0021 |
+| whole graph, 0.5 | 0.58 / 0.59 / 0.41 / 0.43 | +0.0389 / +0.0381 / +0.0271 / +0.0233 | +0.0087 / +0.0084 / +0.0072 / +0.0065 | +0.0012 / +0.0007 / +0.0009 / +0.0010 | +0.0319 / +0.0077 / +0.0010 |
+| links at both ends, 0.7 | 1.01 / 1.01 / 0.72 / 0.74 | +0.0599 / +0.0550 / +0.0395 / +0.0345 | +0.0136 / +0.0128 / +0.0104 / +0.0101 | +0.0044 / +0.0049 / +0.0034 / +0.0039 | +0.0472 / +0.0117 / +0.0042 |
+| **links at both ends and one node further, 0.7** | 0.99 / 0.99 / 0.70 / 0.72 | +0.0600 / +0.0549 / +0.0402 / +0.0354 | +0.0136 / +0.0128 / +0.0104 / +0.0102 | +0.0041 / +0.0043 / +0.0028 / +0.0033 | **+0.0476 / +0.0118 / +0.0036** |
+| links at both ends and one node further, 0.5 | 0.89 / 0.88 / 0.63 / 0.65 | +0.0539 / +0.0515 / +0.0378 / +0.0328 | +0.0127 / +0.0122 / +0.0099 / +0.0092 | +0.0035 / +0.0033 / +0.0022 / +0.0029 | +0.0440 / +0.0110 / +0.0030 |
+
+(the whole graph at 0.3: +0.0154 / +0.0029 / +0.0002 in the mean.) The whole-graph test removes the most duplicates, but costs junction F1 on
+every network: it also passes over true arms that run near other lanes in a crossing. The test against the links at the candidate's own ends
+gains junction F1 and topo F1 on every network while it removes a fifth to a third of the added duplicates, and it is what a layer in the
+head can compute (a candidate's curve against a few curves at its two ends, not against every delivered curve). **Chosen (TRAIN, before
+any VAL read of an overlap form): the links at both ends and one node further, `ov` 0.7**, the form with the highest mean junction F1 and
+topo F1 of the grid. The duplicates stay the risk of the card: on VAL the form without the test added 1.3 to 1.9 times the duplicates it
+added on TRAIN (the tables above), and the test was chosen on TRAIN.
+
 ## Not excluding the crossings: what it would cost (2026-12-19)
 
 The owner: "Any way to not exclude the intersection areas?" What is excluded today is the label, not the score: the scorer's junctions are
