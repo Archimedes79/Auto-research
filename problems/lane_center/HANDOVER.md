@@ -130,5 +130,14 @@ A bundle of all refs is in `D:\Auto-research\archive\git_backup_2026-12-08\`.
   `test_jlive_train`'s, after 83 minutes; its line of `jlive_train.py` had got two more arguments). After a change of a mutated source count
   the matches of every mutant's text first (a loop over the three tests' `MUTANTS`, seconds). `research tests` also refuses while a new
   `.py` file is in no box and not in `not_drawn` of `training/architecture.json`: run the fast `research tests lane_center` after adding a file.
+- **Where work writes (D233, in the core since 2026-12-19; `autoresearch/REFERENCE.md`, "Scratch and the fence").** What `research` starts
+  (a step, `tests`, `py`, `anchor`) is fenced by the kernel: it writes only below `<runs>/lane_center/`, the data root, its own temp folder
+  (gone when it ends) and the caches of the home folder; a refused write reads `Permission denied`. A tool by hand with a relative `--out`
+  (`lane_tokcache summary`, `test_lane_net fixture`, `road_eval`, `road_score`, `jtoken_eval graphs`) lands in the checkout and is refused:
+  give it a path below the run root, or `research py lane_center --write <folder> -m ...`. An experiment's scratch is
+  `<runs>/lane_center/_scratch/E<n>/` (`research new` makes it); `temp/` of a checkout is retired for new work. Only
+  `research rm <absolute path> --why "..."` deletes scratch, in the introduction after `ar-critic` (mode delete) looked at it
+  (`--reviewed-by ar-critic`); `research new` refuses while a judged experiment's scratch waits. `tests`, `py` and `anchor` end when their
+  `research` command ends.
 - `git worktree` add / remove / prune only with WSL git.
 - Never remove a stray folder named `C:` with a Git Bash command or a glob: `C:/` is the whole drive.
