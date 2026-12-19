@@ -251,6 +251,10 @@ to the chats that use the machine before it starts):
    the pairing (the layered args are the source's plus `open_ends`, at `--flag`); `layered.py` writes `<out>.part`, checks it (NaN-aware,
    also loaded as the predict step loads it) and only then renames it; the soft-edge count is a lower bound, with the links below the
    dump's floor counted apart; the replay test asserts a finite wiring; `short` is the head's own class mask; a usage line corrected.
+   **Done** (2026-12-19, after the review's changes, rebased on main): the jlive_train mutants 190 of 190 killed (by hand, 83 min);
+   `research tests lane_center --all` 20 of 20 pass; `test_replay` (GPU, by hand) passes with the layer on; `research anchor lane_center
+   E477.forkall_s0` and `_s1` agree (no number differs at tolerance 0). A second trial network `nets/cut_f0.5_s1` was written with the
+   reviewed `layered.py`.
 5. **The setting `flag`, with the coded layer**, on the champion's two TRAIN networks (all 873 frames, the layer's read-out scored): 0.3 /
    0.5 / 0.7. Another value replaces 0.5 only when on both seeds lanes found stays within 0.003 and topo F1 within 0.002 of the network's
    own delivery and the mean junction F1 is more than 0.005 above that of 0.5 on the same frames. When 0.5 is itself outside those
