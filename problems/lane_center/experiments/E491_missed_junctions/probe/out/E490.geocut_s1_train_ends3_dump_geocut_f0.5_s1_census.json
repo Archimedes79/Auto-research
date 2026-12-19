@@ -1,0 +1,60 @@
+{
+ "run": "E490.geocut_s1",
+ "split": "train",
+ "chosen": {
+  "flag": 0.5,
+  "lo": 0.05,
+  "div": 2.0,
+  "ov": 0.7,
+  "form": "ends2"
+ },
+ "caps": {
+  "hops": 32,
+  "ends": 3
+ },
+ "frames": 873,
+ "totals": {
+  "rows_split": 8535,
+  "rows_merge": 8445,
+  "ways": 16980,
+  "ways_over_cap": 0,
+  "way_hops_max": 20,
+  "tested_ov": 1021,
+  "tested_ov_ends_over_cap": 12,
+  "both": 111,
+  "second_into": 20,
+  "added_ends_over_cap": 5,
+  "added_none": 846
+ },
+ "rows_split": {
+  "mean": 9.776632302405499,
+  "p99": 28.279999999999973,
+  "max": 34
+ },
+ "rows_merge": {
+  "mean": 9.673539518900343,
+  "p99": 29.0,
+  "max": 40
+ },
+ "added": {
+  "n": 692,
+  "split": 443,
+  "long": 647,
+  "p_below_0056": 40,
+  "p_below_007": 111,
+  "rank_max": 4,
+  "rank_above_4": 0,
+  "rank_above_8": 0,
+  "p_median": 0.11944925040006638
+ },
+ "graph_overlap_of_the_untested_form": {
+  "added": 846,
+  "passed_over": 299,
+  "along_long": 282,
+  "same_way": 273,
+  "at_t": 115,
+  "at_j": 120,
+  "at_t_or_j": 235,
+  "one_node_further": 105
+ }
+}

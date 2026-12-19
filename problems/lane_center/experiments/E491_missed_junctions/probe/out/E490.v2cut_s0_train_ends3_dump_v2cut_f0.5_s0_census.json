@@ -1,0 +1,60 @@
+{
+ "run": "E490.v2cut_s0",
+ "split": "train",
+ "chosen": {
+  "flag": 0.5,
+  "lo": 0.05,
+  "div": 2.0,
+  "ov": 0.7,
+  "form": "ends2"
+ },
+ "caps": {
+  "hops": 32,
+  "ends": 3
+ },
+ "frames": 873,
+ "totals": {
+  "rows_split": 8311,
+  "rows_merge": 8132,
+  "ways": 16443,
+  "ways_over_cap": 0,
+  "way_hops_max": 19,
+  "tested_ov": 879,
+  "tested_ov_ends_over_cap": 11,
+  "both": 125,
+  "second_into": 19,
+  "added_ends_over_cap": 7,
+  "added_none": 753
+ },
+ "rows_split": {
+  "mean": 9.520045819014891,
+  "p99": 28.0,
+  "max": 40
+ },
+ "rows_merge": {
+  "mean": 9.315005727376862,
+  "p99": 28.0,
+  "max": 36
+ },
+ "added": {
+  "n": 615,
+  "split": 422,
+  "long": 584,
+  "p_below_0056": 23,
+  "p_below_007": 79,
+  "rank_max": 3,
+  "rank_above_4": 0,
+  "rank_above_8": 0,
+  "p_median": 0.12485694140195847
+ },
+ "graph_overlap_of_the_untested_form": {
+  "added": 753,
+  "passed_over": 269,
+  "along_long": 258,
+  "same_way": 238,
+  "at_t": 111,
+  "at_j": 105,
+  "at_t_or_j": 216,
+  "one_node_further": 97
+ }
+}

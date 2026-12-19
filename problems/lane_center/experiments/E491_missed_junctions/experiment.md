@@ -14,28 +14,31 @@ word, as E490's "Only the cut" was; the start is the owner's word.
 {
  "id": "E491",
  "title": "the flag-led second link at the delivery: a marked split or merge with one delivered link gets its missing arm",
- "question": "on VAL, at the delivery of stored networks (no training), each with E490's cut: (1) does a fixed soft layer that delivers a second link at a node the node head marks as a split (merge) where the wiring delivers one link on that side (the most probable undelivered candidate of probability 0.05 or more whose far node lies more than 2 m from the node's way on, that makes no merge (split) the head does not mark, and whose curve does not run along the delivered curves at its own two ends) raise junction F1 of the champion with the cut (E490 `cut`) by at least 0.025 on each seed while topo F1 rises by at least 0.003, lanes found by at least 0.008, F1@1.0 falls by at most 0.003 and dup_frac rises by at most 0.008? (2) the same on base v2 with the cut (E490 `v2cut`)? (3) the same on E481.geo with the cut (E490 `geocut`)? (4) against the unlayered champion, does each layered arm keep the problem's guards, dup_frac above all?",
- "hypothesis": "the networks miss 41 to 43 % of the true junctions, 58 % of the missed are splits, and the misses are no matter of what the cameras see or of paint (seen and painted as often at hits as at misses) nor of the labels (a node within 3 m for 99.9 %, two or more links on the side for 85 %): at the kept node nearest a missed junction the node head's split or merge flag is 0.5 or more at 59 %, 93 % deliver exactly one link on the junction's side, and the missing arm is a long link through the crossing whose probability stays below the read-out's threshold. As a hard rule on the stored dumps (no ground truth in it; lo 0.05, div 2 m and the overlap test at 0.7 against the curves at the candidate's two ends, all chosen on TRAIN), on top of E490's cut, the second link gave on VAL junction F1 +0.060 / +0.062 (champion), +0.055 / +0.046 (base v2), +0.043 / +0.057 (E481.geo), topo F1 +0.006 to +0.009, lanes found +0.016 to +0.021, junction precision kept (-0.005 to +0.015), recall +0.10 to +0.13, dup_frac +0.004 to +0.0075, vertices per 100 m +0.5, heading +0.4 to +0.7 degrees; on TRAIN, frames the networks were trained on, junction F1 +0.035 to +0.060. A soft layer in the forward keeps most of it, about 0.008 less junction F1 than the rule; against the unlayered champion the champion's layered arm is a TIE on the score (topo F1 +0.008), the arms of base v2 and E481.geo KEEP as their cut arms did",
- "prediction": 0.008,
+ "question": "on VAL, at the delivery of stored networks (no training), each with E490's cut: (1) does a fixed soft layer that delivers a second link at a node the node head marks as a split (merge) where the wiring delivers one link on that side (the most probable undelivered candidate of probability 0.05 or more whose far node lies more than 2 m from the node's way on, that makes no merge (split) the head does not mark, and whose curve does not run along the delivered curves at its own two ends) raise junction F1 of the champion with the cut (E490 `cut`) by at least 0.025 on each seed while topo F1 rises by at least 0.003, lanes found by at least 0.008, F1@1.0 falls by at most 0.003, dup_frac rises by at most 0.008 and vertices per 100 m by at most 0.8? (2) the same on base v2 with the cut (E490 `v2cut`)? (3) the same on E481.geo with the cut (E490 `geocut`)? (4) against the unlayered champion, does each layered arm keep the problem's guards, dup_frac above all?",
+ "hypothesis": "the networks miss 41 to 43 % of the true junctions, 58 % of the missed are splits, and the misses are no matter of what the cameras see or of paint (seen and painted as often at hits as at misses) nor of the labels (a node within 3 m for 99.9 %, two or more links on the side for 85 %): at the kept node nearest a missed junction the node head's split or merge flag is 0.5 or more at 59 %, 93 % deliver exactly one link on the junction's side, and the missing arm is a long link through the crossing whose probability stays below the read-out's threshold. As a hard rule on the stored dumps (no ground truth in it; lo 0.05, div 2 m and the overlap test at 0.7 against the curves at the candidate's two ends, all chosen on TRAIN), on top of E490's cut, the second link gave on VAL junction F1 +0.060 / +0.062 (champion), +0.055 / +0.046 (base v2), +0.043 / +0.057 (E481.geo), topo F1 +0.006 to +0.009, lanes found +0.016 to +0.021, junction precision kept (-0.005 to +0.015), recall +0.10 to +0.13, dup_frac +0.004 to +0.0075, vertices per 100 m +0.5, heading +0.4 to +0.7 degrees; on TRAIN, frames the networks were trained on, junction F1 +0.035 to +0.060. A soft layer in the forward keeps most of it, about 0.008 less junction F1 than the rule; against the unlayered champion the champion's layered arm is a TIE on the score (topo F1 +0.007), the arms of base v2 and E481.geo KEEP as their cut arms did",
+ "prediction": 0.007,
  "kind": "compare",
  "control": "champ",
  "seeds": [0, 1],
  "arms": {
-  "champ": {"set": {"import_weights": "runs/E477.forkall_s{seed}", "gpu_mb": {"predict": 2000}}, "note": "the control: the champion's networks byte for byte, predicted and scored again on this code"},
-  "cut": {"set": {"import_weights": "runs/e490_cut_s{seed}", "gpu_mb": {"predict": 2000}}, "note": "E490's import, the champion's weights with `open_ends`: the reference of `cutlink`"},
-  "cutlink": {"set": {"import_weights": "runs/e491_cutlink_s{seed}", "gpu_mb": {"predict": 2000}}, "note": "E490's `cut` import with `second_links` added to its args"},
-  "v2cut": {"set": {"import_weights": "runs/e490_v2cut_s{seed}", "gpu_mb": {"predict": 2000}}, "note": "E490's import, base v2's weights with `open_ends`: the reference of `v2cutlink`"},
-  "v2cutlink": {"set": {"import_weights": "runs/e491_v2cutlink_s{seed}", "gpu_mb": {"predict": 2000}}, "note": "E490's `v2cut` import with `second_links` added"},
-  "geocut": {"set": {"import_weights": "runs/e490_geocut_s{seed}", "gpu_mb": {"predict": 2000}}, "note": "E490's import, E481.geo's weights with `open_ends`: the reference of `geocutlink`"},
-  "geocutlink": {"set": {"import_weights": "runs/e491_geocutlink_s{seed}", "gpu_mb": {"predict": 2000}}, "note": "E490's `geocut` import with `second_links` added"}
+  "champ": {"set": {"import_weights": "runs/E477.forkall_s{seed}", "replay": 1, "gpu_mb": {"predict": 2000}}, "note": "the control: the champion's networks byte for byte, predicted and scored again on this code"},
+  "cut": {"set": {"import_weights": "runs/e490_cut_s{seed}", "replay": 1, "gpu_mb": {"predict": 2000}}, "note": "E490's import, the champion's weights with `open_ends`: the reference of `cutlink`"},
+  "cutlink": {"set": {"import_weights": "runs/e491_cutlink_s{seed}", "replay": 1, "gpu_mb": {"predict": 2000}}, "note": "E490's `cut` import with `second_links` added to its args"},
+  "v2cut": {"set": {"import_weights": "runs/e490_v2cut_s{seed}", "replay": 1, "gpu_mb": {"predict": 2000}}, "note": "E490's import, base v2's weights with `open_ends`: the reference of `v2cutlink`"},
+  "v2cutlink": {"set": {"import_weights": "runs/e491_v2cutlink_s{seed}", "replay": 1, "gpu_mb": {"predict": 2000}}, "note": "E490's `v2cut` import with `second_links` added"},
+  "geocut": {"set": {"import_weights": "runs/e490_geocut_s{seed}", "replay": 1, "gpu_mb": {"predict": 2000}}, "note": "E490's import, E481.geo's weights with `open_ends`: the reference of `geocutlink`"},
+  "geocutlink": {"set": {"import_weights": "runs/e491_geocutlink_s{seed}", "replay": 1, "gpu_mb": {"predict": 2000}}, "note": "E490's `geocut` import with `second_links` added"}
  },
  "rule": {"max_seed_spread": 0.01},
  "kill": [],
- "note": "No training: predict and evaluate of stored networks. READING, written before the numbers, from the runs' records. The layer is read against its own network with the cut (`cutlink` against `cut`, `v2cutlink` against `v2cut`, `geocutlink` against `geocut`): WORKS = on each seed junction F1 at least 0.025 higher AND topo F1 at least 0.003 higher AND lanes found at least 0.008 higher AND F1@1.0 at most 0.003 lower AND dup_frac at most 0.008 higher AND vertices per 100 m at most 0.8 higher; FAILS = junction F1 less than 0.015 higher on a seed, or topo F1 lower on a seed, or one of the problem's guards broken against its own network; anything else is WEAKER THAN THE RULE. QUESTIONS 1 to 3 are the readings of `cutlink`, `v2cutlink`, `geocutlink`. QUESTION 4 is read from the judge's own lines against `champ`: KEEPS THE GUARDS = no guard broken. Expected there: `cutlink` TIE (topo F1 +0.008 against the band 0.01), `v2cut`, `v2cutlink`, `geocut`, `geocutlink` KEEP (as in E490); the guard at risk is dup_frac (at most 0.01 above the champion): by the rule +0.007 for `cutlink`, +0.001 for `v2cutlink`, +0.009 for `geocutlink`. Time a frame: each layered arm at most 1.0 ms above its cut network (the bar B5 of `tools/take_over.py`), read only when the runs were alone on the machine, one at a time; otherwise it is said to be not measured. The layer's settings were chosen on TRAIN before the start; the pattern and the rule's form were found on VAL frames, and the chosen rule was read once on VAL: a gain here is a result on frames read before. No adoption from this card without the owner (as D222)"
+ "note": "No training: predict and evaluate of stored networks. READING, written before the numbers, from the runs' records. The layer is read against its own network with the cut (`cutlink` against `cut`, `v2cutlink` against `v2cut`, `geocutlink` against `geocut`): WORKS = on each seed junction F1 at least 0.025 higher AND topo F1 at least 0.003 higher AND lanes found at least 0.008 higher AND F1@1.0 at most 0.003 lower AND dup_frac at most 0.008 higher (0.0005 to 0.0009 above the rule's +0.0071 to +0.0075 on the champion: room for the layer's soft edges, no more) AND vertices per 100 m at most 0.8 higher; FAILS = junction F1 less than 0.015 higher on a seed, or topo F1 lower on a seed, or one of the problem's guards broken against its own network (the guards of problem.json applied to the pair, on the two seeds pooled as the judge pools them); anything else is WEAKER THAN THE RULE. QUESTIONS 1 to 3 are the readings of `cutlink`, `v2cutlink`, `geocutlink`. QUESTION 4 is read from the judge's own lines against `champ`: KEEPS THE GUARDS = no guard broken. Expected there: `cutlink` TIE (topo F1 +0.007 against the band 0.01), `v2cut`, `v2cutlink`, `geocut`, `geocutlink` KEEP (as in E490); the guard at risk is dup_frac (at most 0.01 above the champion): by the rule +0.007 for `cutlink`, +0.001 for `v2cutlink`, +0.009 for `geocutlink`. Time a frame: every arm replays its timed forward as a CUDA graph (`replay` 1; E488: the champion 11.49 ms, p90 11.58 ms); each layered arm at most 1.0 ms above its cut network in the replayed median (the bar B5 of `tools/take_over.py`), read only when the costs of both runs of the pair say quiet; otherwise it is said to be not measured. Topo precision and recall are reported beside each pair, not a part of WORKS: by the rule topo P fell by 0.0047 to 0.0090 on every network and R rose by 0.018 to 0.022, the owner's question of wrong links (the card's section Why). The layer's settings were chosen on TRAIN before the start; the pattern and the rule's form were found on VAL frames, and the chosen rule was read once on VAL: a gain here is a result on frames read before. No adoption from this card without the owner (as D222)"
 }
 ```
 
-Card review (`ar-critic`, cards): not yet.
+Card review (`ar-critic`, cards): first look 2026-12-19 REVISE (15 findings: the both-sides case, the room, the time, a wrong sentence,
+the caps, the wording of R1 and R7, the candidate in its own end links, the edge at `lo`, the tests, task 3's stop, the account of the
+choice, the trained alternative, the wrong links, the memory, E490's scratch), taken in with the TRAIN census and the reproduction;
+second look: not yet.
 
 ## Why
 The diagnostic and the probe below ("Diagnostic", "Probe", "Where the added links duplicate"; scratch, no record; the scripts and their
@@ -70,15 +73,28 @@ layered networks; every base number equals the runs' records (the scripts check 
   100 m), with the cut and the link: champion topo F1 0.7925 / 0.7901, junction F1 0.6247 / 0.6255, dup_frac 0.0188 / 0.0186 (+0.0068 /
   +0.0073), vertices -0.26 / -0.11; base v2 0.8103 / 0.8097, 0.6522 / 0.6497, 0.0127 / 0.0125 (+0.0007 / +0.0012), -0.89 / -0.48; E481.geo
   0.8051 / 0.8022, 0.6191 / 0.6289, 0.0209 / 0.0197 (+0.0089 / +0.0084), +0.01 / +0.08. Without the overlap test (section "Probe") the
-  duplicates were +0.0094 / +0.0108 above the champion's for the champion and +0.0120 / +0.0123 for E481.geo (the guard broken), and junction
-  F1 and topo F1 were a little lower on every network.
+  duplicates were +0.0094 / +0.0108 above the champion's for the champion and +0.0120 / +0.0123 for E481.geo (the guard broken); topo F1 was
+  lower on all six and junction F1 on five (on the champion's seed 1 +0.0621 without the test against +0.0618 with it).
+- **Wrong links.** The owner, on the lane head's confidence (`HANDOVER.md`, 2026-12-19): "Outputting nothing is better or with lower
+  confidece, than outputting wrong results". The rule lowers topo precision on every network and raises recall: topo P -0.0090 / -0.0058
+  (champion, intervals -0.0146 to -0.0032), -0.0047 / -0.0047 (base v2), -0.0073 / -0.0063 (E481.geo), every interval below 0; topo R
+  +0.0220 / +0.0218, +0.0191 / +0.0183, +0.0194 / +0.0175. And a lifted link carries the layer's probability t + margin (0.33 short, 0.23
+  long), not the head's own 0.05 to 0.2: a confidence read from the delivered p (`PLAN_road_tokens.md`, sections 16 and 18) would read the
+  lifted ones as more certain than the head is. Whether the junctions are worth that is the owner's question before the coding step.
 - **TRAIN** (the dumps of E490's trial networks, the champion and base v2 with the cut, 873 frames, frames the networks were trained on):
   the chosen form junction F1 +0.0600 / +0.0549 / +0.0402 / +0.0354, topo F1 +0.0136 / +0.0128 / +0.0104 / +0.0102, dup_frac +0.0041 /
   +0.0043 / +0.0028 / +0.0033.
+- **How the overlap test came to be.** It was added after the VAL read of the form without it had broken the duplicates guard (the
+  champion's seed 1 +0.0110 against the cut alone; E481.geo above the champion, line above), and its form was then chosen on TRAIN. The two
+  forms against the curves at the candidate's ends tie at `ov` 0.7 on junction F1 (+0.0476 two deep against +0.0472 one deep) and topo F1
+  (+0.01175 against +0.01173); two deep won on the duplicates (+0.0036 against +0.00415), a criterion set after the grid had run, on TRAIN.
 - **It is the mirror of E490's cut.** The cut removes links at nodes the head does NOT mark (junction precision up, recall -0.01), the second
-  link adds them where it DOES mark (recall +0.10 to +0.13, precision kept). Tried before, none of which adds a second arm: `close_gaps`
-  (E420) lifts an OPEN pair, one that no other delivered link leaves or reaches, so never a second successor; the fork gate (E423) removes
-  second successors by the head's type softmax; the cut (E490); the positions (E424). Nodes inside the crossings, the other way to the
+  link adds them where it DOES mark (recall +0.10 to +0.13, precision kept). Tried before, none of which adds a second arm at the delivery:
+  `close_gaps` (E420) lifts an OPEN pair, one that no other delivered link leaves or reaches, so never a second successor; the fork gate
+  (E423) removes second successors by the head's type softmax; the cut (E490); the positions (E424). In the training, the champion itself
+  learns with `fork_loss` "all" (every GT successor of a fork in its row's likelihood) and still delivers one arm at 93 % of the missed
+  junctions; why the second arm stays low there (not proposed by the gate, missing among the 512 tokens, or proposed below the threshold;
+  61 % of the missed have no candidate of 0.05 or more) the diagnostic does not separate. Nodes inside the crossings, the other way to the
   missing arms, are the owner's decision on the node table (section "Not excluding the crossings").
 
 ## The layer
@@ -96,38 +112,56 @@ headings:
 - ELIGIBLE: e(t, j) = sigmoid((P - lo) / sigma_lo) x k_t x k_j x [the pair in the gate] x (1 - q(t, j));
 - NO UNMARKED MERGE: u(t, j) = max(1 - the largest q(i, j) over i != t, M(j));
 - DIVERGES: t's way on is v_0 = t, v_(h+1) = the node n with the largest P(v_h, n) q(v_h, n), with the weight W_h = q(v_0, v_1) ... q(v_(h-1),
-  v_h); its segment h (v_(h-1) -> v_h, h = 1 .. `LINK_HOPS` 32) counts while the segments before it are shorter than `WAY_ON` 30 m in all;
-  d(t, j) = 1 - the largest W_h x sigmoid((div - dist(pos_j, segment h)) / sigma_d) over the counted segments;
+  v_h), so where the delivered way ends W falls to about 0 and the strongest undelivered continuation does not count; its segment h
+  (v_(h-1) -> v_h, h = 1 .. `LINK_HOPS` 32) counts while the segments before it are shorter than `WAY_ON` 30 m in all; d(t, j) = 1 - the
+  largest W_h x sigmoid((div - dist(pos_j, segment h)) / sigma_d) over the counted segments. The 32 nodes on from every node come from
+  pointer doubling (five gathers: the 2nd successor, the 3rd and 4th, the 5th to 8th, the 9th to 16th, the 17th to 32nd), the log weights
+  and the lengths summed the same way;
 - NO OVERLAP: the candidate's curve is the read-out's Hermite curve from (pos_t, dirv_t) to (pos_j, dirv_j), its handles a, b times the chord
   (the head's scales for a long pair, 1/3 for a short one, as `lane_readout.cand_of`), at `LINK_PTS` 32 points; its FAR points lie more than
-  `TRIM` 4 m from both ends. The END LINKS are t's two strongest outgoing links (t, n) and, for each, n's two strongest outgoing links, and
-  j's two strongest incoming links (i, j) and, for each, i's two strongest incoming links: 12 links, weighted by their q (the outer ones by
-  their q times that of the inner link), each the polyline of its own Hermite curve at `LINK_EPTS` 16 points. near(x) = the largest weight
-  x sigmoid((`OV_R` 1 m - dist(x, polyline)) / sigma_d) over the end links; s(t, j) = the mean of near over the far points (0 without far
-  points); v(t, j) = sigmoid((ov - s) / sigma_ov);
+  `TRIM` 4 m from both ends. The END LINKS are, at t, the `LINK_ENDS` 3 strongest outgoing links (t, n) other than the candidate (its own q
+  taken as 0 before the ranking) and, for each, n's 3 strongest outgoing links, and at j the 3 strongest incoming links (i, j) other than
+  the candidate and, for each, i's 3 strongest incoming links: 24 links, weighted by their q (the outer ones by their q times that of the
+  inner link), each the polyline of its own Hermite curve at `LINK_EPTS` 16 points. near(x) = the largest weight x sigmoid((`OV_R` 1 m -
+  dist(x, polyline)) / sigma_d) over the end links; s(t, j) = the mean of near over the far points (0 without far points); v(t, j) =
+  sigmoid((ov - s) / sigma_ov);
 - BEST: m = P x e x u x d x v and b(t, j) = (m / the largest m of t's tested candidates)^gamma;
 - w_s(t, j) = o(t) x S(t) x e x u x d x v x b.
 
 **Merge side**, the mirror at a node t and a candidate i -> t: o'(t) over t's incoming q, the mark M(t), u'(i, t) = max(1 - the largest q(i,
-n) over n != t, S(i)), t's way back (the strongest delivered predecessors), as end links t's two strongest incoming links and their sources'
-two strongest incoming links and i's two strongest outgoing links and their targets' two strongest outgoing links, BEST over t's tested
-sources: w_m(i, t).
+n) over n != t, S(i)), t's way back (the strongest delivered predecessors), as end links t's 3 strongest incoming links and their sources'
+3 strongest incoming links and i's 3 strongest outgoing links and their targets' 3 strongest outgoing links (the candidate excluded), BEST
+over t's tested sources: w_m(i, t). Its eligibility e'(i, t) carries one more factor, (1 - w_s(i, t)): the rule runs the split side first,
+and its merge side does not test a pair the split side has added; it takes its next best source into t. On TRAIN (the census below) the
+merge side's own choice was a pair the split side had added in 114 to 199 rows a network, and in 19 to 36 of them the rule delivered a
+further source into t.
 
 **Tested pairs.** On each side the `LINK_ROWS` 64 nodes of the largest o(t) x S(t) x k_t (merge: o'(t) x M(t) x k_t), and of each node the
-`LINK_TOP` 8 candidates of the largest P x e x u; every other pair has w 0. These are hard indices, as the skip layer's 8 strongest links
-(D222), as are the way on's successors and the two strongest links of an end; between their changes the output is smooth.
+`LINK_TOP` 4 candidates of the largest P x e x u; every other pair has w 0. These are hard indices, as the skip layer's 8 strongest links
+(D222), as are the way on's successors and the 3 strongest links of an end; between their changes the output is smooth.
 
-**The lift.** w = 1 - (1 - w_s)(1 - w_m) for every pair (a pair both sides choose is lifted once). The pair's lift is Delta = w x (t + margin -
-P)+ in its class row (source, class). The row makes room from x_e = (1 - w_e) x [(1 - q_e) p_e + q_e (p_e - t_e - margin)+] of each of its
-pairs and x = p_none of its none slot: with X their sum and L the sum of the lifts, the lifts are scaled to L' = min(L, `LINK_ROOM` 0.5 x X)
-and every entry gives L' x_e / X. So every row stays a probability distribution, no entry gives more than half its room, a delivered link of
-the row keeps at least t + margin, at least half of the none slot stays, and at w = 1 a lifted pair reaches t + margin when the room
-suffices (its own room is 0).
+**The lift.** w = 1 - (1 - w_s)(1 - w_m) for every pair. The pair's lift is Delta = w x (t + margin - P)+ in its class row (source,
+class). The row makes room from x_e = (1 - w_e) x (p_e - q~_e (t_e + margin))+ of each of its pairs, with q~_e = sigmoid((P_e - t_e + 2
+margin) / sigma) (no k: a link at a node kept only in part is held back as well), and x = p_none of its none slot: with X their sum and L
+the sum of the lifts, the lifts are scaled to L' = min(L, `LINK_ROOM` 0.5 x X) and every entry gives L' x_e / X. So every row stays a
+probability distribution and no entry gives more than half its room. An entry at P >= t keeps at least 0.5 P + 0.5 x 0.9975 (t + margin),
+which is at least t + 0.014 (q~ >= sigmoid(6) there). An entry more than 4 margins below t gives up to half of itself. At least half of the
+none slot stays. At w = 1 a lifted pair reaches t + margin when the room suffices (its own room is 0). A lift needs w of 0.7 to 0.9 to
+reach t (by P and the class): a pair lifted in part mostly stays undelivered.
+
+**Compute.** The overlap is the largest work. On a side, 64 x 4 tested candidates x 32 points are held against 24 end links x 15 segments.
+That is 2.95 M point-segment pairs a frame, and 11.8 M at the dump's batch of 4 frames (`lane_predict.LIVE_BS`), about 47 MB a float32
+tensor. Estimated: at most about 0.3 GB above today's peak at the batch, within the arms' `gpu_mb` 2000 (E488: 94 MB peak in the
+champion's timed forward of one frame), so no chunking. The layer uses fixed shapes, top-k and gathers only: no value is read back and no
+index list is made on the host. So the replay can capture it: `lane_replay.Replay` is checked bit for bit against the eager path on the
+warm-up frames, and a run whose layer is not captured stops there. The time is estimated, not measured: 200 to 300 small kernels, 0.5 to
+1.5 ms a frame replayed at a few microseconds each in a graph. The bar B5 (1.0 ms) may fail on it.
 
 | setting | value | where it is from |
 |---|---|---|
 | `t_short`, `t_long`, `keep` | 0.3, 0.2, 0.6 | the read-out's thresholds (R7), as in the delivered layers and E490 |
-| `sigma`, `sigma_lo`, `gamma` | 0.01, 0.01, 16 | `close_gaps`; sigma is also the width of the flag's mark |
+| `sigma`, `gamma` | 0.01, 16 | `close_gaps`; sigma is also the width of the flag's mark |
+| `sigma_lo` | 0.002 | `lo` is the dumps' floor, so the rule never saw the edge. At 0.01 the edge gives 0.62 to 0.88 to the rule's additions at p 0.055 to 0.07, which are 12.5 to 17.5 % of them on TRAIN (census). At 0.002 e reaches 0.95 at p 0.056; 3.7 to 5.8 % of the additions lie below that |
 | `flag` | 0.5 | E490 and the probe |
 | `lo`, `div` | 0.05, 2.0 m | the probe, TRAIN (section "Probe"); 0.05 is the dumps' floor, so the floor bound the choice |
 | `ov` | 0.7 | TRAIN (section "Where the added links duplicate") |
@@ -135,20 +169,37 @@ suffices (its own room is 0).
 | `sigma_d` | 0.1 m | the width of the two distance tests |
 | `sigma_ov` | 0.02 | the width of the share test (one of 20 far points moves the share by 0.05) |
 
+Constants, not settings: `WAY_ON` 30 m, `TRIM` 4 m, `OV_R` 1 m (the probe's); `LINK_PTS` 32, `LINK_EPTS` 16, `LINK_ROOM` 0.5 (by hand);
+`LINK_HOPS` 32, `LINK_ROWS` 64, `LINK_TOP` 4, `LINK_ENDS` 3 (from the TRAIN census, difference 4).
+
 Where the layer is not the rule that was measured, known before the code:
 1. **Soft edges**, as E490's: where a P, a p_none, a flag, a distance or a share lies near its threshold the link is lifted in part. Counted
-   in task 3 as links at a soft edge (E490's definition, with "lifted" for "cut").
+   in task 3 as links at a soft edge (E490's definition, with "lifted" for "cut"). The edge at `lo` sits on the dumps' floor. A candidate at
+   0.049, which the rule never saw, gets e 0.38. The rule's additions at p below 0.056 (3.7 to 5.8 % on TRAIN) get e below 0.95 and may stay
+   below t.
 2. **Positions and headings.** The layer reads the head's input positions and headings (the tokens unmoved); the rule read the delivered
    ones (moved by the output snap; headings blended with the chords of the short links, `qsnap.chord_blend`). They enter the divergence
    test, the overlap test and the curves. Inside task 3's numbers.
 3. **Sampling.** 32 points a candidate curve (the rule: every 0.5 m) and the end links as 16-point polylines (the rule: their points every
-   0.25 m, the nearest point).
-4. **Caps.** 64 nodes a side, 8 candidates a node, two links an end and a ring; the rule has none. Counted in task 3: nodes of o S k (o' M k)
-   above 0.5 outside the 64; additions of the rule whose candidate is not among its node's 8; ends with more than two delivered links.
+   0.25 m, the nearest point). Test (18) holds the layer against a copy of the rule that samples as the layer does, so the sampling's effect
+   is in task 3's numbers alone.
+4. **Caps.** 64 nodes a side, 4 candidates a node, 32 segments of a way on, 3 links an end and a ring; the rule has none. The TRAIN census
+   (`probe/second_link.py --census`, the six networks with the cut, 873 frames each, `probe/out/*_census.json`):
+   - **Nodes.** The nodes a frame that pass the rule's row test are 9.3 to 9.8 a side in the mean and at most 43 (p99 27 to 31).
+   - **Candidates.** At every one of the rule's 4,407 additions, its choice was among its node's 4 most probable candidates after the
+     eligibility and merge tests and before the divergence and overlap tests (rank 4 is the largest, on two networks).
+   - **Ways on.** No way on reached 21 segments before its 30 m.
+   - **Ends.** An end or a ring with more than 3 delivered links: 0.7 to 2.0 % of the additions, 1.0 to 2.7 % of the candidates the
+     overlap test was asked about. With 2 links an end (the first draft) it was 4.1 to 8.0 % and 7.7 to 11.9 %, so 3.
+
+   Counted again in task 3 and on VAL: nodes of o S k (o' M k) above 0.5 outside the 64; additions of the rule whose candidate is not among
+   its node's 4; ends with more than 3 delivered links; ways that reach 32 segments before 30 m.
 5. **The room.** The rule adds a link and changes no other probability; the layer's lift comes out of its row. Counted in task 3: pairs
-   with w above 0.9 that stay below t; links of the source's delivery that the layered network loses.
-6. **Headings at short added links** (6 % of the added): the delivered heading is blended with the head's short links, so a short added
-   link turns the headings at its ends, and the room changes the short masses of its row; the rule kept the dumps' headings.
+   with w above 0.9 that stay below t; links of the source's delivery that the layered network loses (by the room's form none at P >= t:
+   test (16)).
+6. **Headings at short added links** (5 to 8 % of the added on TRAIN): the delivered heading is blended with the head's short links, so a
+   short added link turns the headings at its ends, and the room changes the short masses of its row; the rule kept the dumps' headings.
+7. **Both sides.** The merge side's (1 - w_s) is the rule's order exactly where w_s is 0 or 1.
 
 ## Arms and imported networks
 Seven arms, two seeds, 14 runs of predict and evaluate. `champ` imports `runs/E477.forkall_s{seed}`, `cut`, `v2cut`, `geocut` E490's imports
@@ -167,13 +218,16 @@ their hashes in this card.
 | `geocutlink` - `geocut` | +0.042 | +0.043 / +0.057 | +0.006 | +0.015 | +0.007 |
 
 The layer is predicted about 0.008 below its rule in junction F1. E490's layer gave its rule's numbers (+0.0500 / +0.0397 against +0.050 /
-+0.039), but this one has more differences (positions, sampling, caps, the room); task 3 allows 0.010. Against `champ`: topo F1 +0.008
++0.039), but this one has more differences (positions, sampling, caps, the room); task 3 allows 0.010. Against `champ`: topo F1 +0.007
 (`cutlink`, TIE), +0.026 (`v2cutlink`), +0.020 (`geocutlink`); dup_frac +0.006 / +0.001 / +0.008. Refuted: the reading FAILS of the card's note.
 
 ## How the verdict is read
 The standard rule on topo F1 with the problem's guards, per arm against `champ`; then the READING of the card's note, from the runs'
-records. Time a frame: each layered arm at most 1.0 ms above its cut network (B5), read only when the runs were alone on the machine, one at a
-time; otherwise it is said to be not measured and an adoption waits for it.
+records. Time a frame: every arm replays its timed forward as a CUDA graph (`replay` 1, as E488's replayed arms: the champion 11.49 ms,
+p90 11.58 ms, where its eager forward read 21.21 ms, bound by the launch of small kernels). Eager times could not decide the bar in E490
+(the layer -0.4 to +1.8 ms, two runs of one network 1.4 ms apart). Each layered arm at most 1.0 ms above its cut network in the replayed
+median (B5), read only when the costs of both runs of the pair say quiet; otherwise it is said to be not measured and an adoption waits
+for it. The dump, and so every score, is written by the unchanged batch path (E488), so the replay moves no number of the verdict.
 
 ## Validity checks (before any verdict is used)
 - `champ`, `cut`, `v2cut`, `geocut` give E490's records again (topo F1 0.7841 / 0.7807, 0.7846 / 0.7809, 0.8021 / 0.8020, 0.7982 / 0.7959;
@@ -184,6 +238,8 @@ time; otherwise it is said to be not measured and an adoption waits for it.
   0.98, base v2 0.75 / 0.74, E481.geo 0.94 / 0.86), and links of the cut network's delivery lost at most 0.05 a frame. Outside: the layer
   is not the rule that was measured, and the conclusion says so before anything else.
 - Counted per layered arm: links at a soft edge (difference 1).
+- Every run's cost holds `replay` 1 and `replay_checked` (the replayed forward equal to the eager one on the warm-up frames); a run
+  without them gives no time.
 
 ## What this card cannot show
 - **Fresh frames.** The pattern was found and the rule's form written on VAL frames, and the chosen rule was read once on VAL. TRAIN was the
@@ -193,8 +249,10 @@ time; otherwise it is said to be not measured and an adoption waits for it.
   of `PLAN_sigma_chain.md` unadopted), so `div` and the overlap radius are fixed metres. The scale-led form (div = k sqrt(b_t^2 + b_j^2),
   the radius from the two scales) needs a network trained with the sigma head: a card of its own after one exists.
 - **A KEEP for the champion.** Its arm is predicted a TIE on the score. What to do with the layer is the owner's decision, as D222 was.
-- **Whether the head can learn the second arm.** The layer is a fixed rule the training never runs (R1). A training in which the fork loss
-  asks for both arms of a true split, at the node the flag marks, is the trained alternative, a card after this one.
+- **Whether the head can learn the second arm.** The layer is a fixed rule the training never runs (R1). The champion already trains with
+  `fork_loss` "all", which asks for every GT successor of a fork, and still delivers one arm at 93 % of the missed junctions; a trained
+  alternative would first have to find where the second arm is lost (the pair gate, the 512 tokens, or a probability below the threshold),
+  a diagnostic of its own, then a card.
 - **The arms the head does not propose.** 61 % of the missed junctions have no candidate of 0.05 or more on that side; no read-out reaches
   them. They need the head to propose them (training) or nodes inside the crossings (the node table: the owner's decision).
 - **The heading error** rises by 0.4 to 0.7 degrees by the rule (the added long curves): reported, not read.
@@ -327,13 +385,15 @@ Written on the owner's word "Write the card" (the answer to "Write E491's card f
 card, on TRAIN only: the dumps of E490's trial networks `_scratch/E490/nets/{cut,v2cut}_f0.5_s{0,1}` (the champion and base v2 with E490's
 cut; their weights are E490's runs' own), all 873 frames, against each network's own delivery.
 
-**What the added links are.** In 200 TRAIN frames of the champion with the cut (seed 0), 209 of the 223 added links are long links (94 %): the
-missing arm is a way through a crossing. A candidate PASSES OVER when the share of its own curve (the read-out's Hermite curve with the
-candidate's handle scales, every 0.5 m), beyond 4 m from both its ends, that lies within 1 m of the delivered graph exceeds `ov`. At `ov` 0.7
-71 of the 223 pass over; for 69 of them the delivered link nearest their far part is a long link, for 65 it runs the same way, and it is a
-link at the candidate's source (27) or into its target (31), or one node further (16 / 10). The straight polyline of the source's way on (the
-divergence test's) and of the target's chain on the candidate's side catch none of them (80 frames: dup_frac unchanged to the fourth digit):
-the duplicate is a second long link drawn beside a curved long link at one of its own ends, which the chords do not follow.
+**What the added links are.** On the six TRAIN networks, the form without the overlap test adds 753 to 1029 links per 873 frames
+(the census, `probe/out/*_census.json`; the chosen form's additions are 92 to 95 % long links: the missing arm is a way through a crossing).
+A candidate PASSES OVER when more than `ov` of its own curve lies within 1 m of the delivered graph: the read-out's Hermite curve with the
+candidate's handle scales, every 0.5 m, beyond 4 m from both its ends. At `ov` 0.7 against the whole graph, 250 to 345 of those additions
+pass over (32 to 34 %). For 94 to 96 % of them, the delivered link that their far part runs along is a long link. For 88 to 91 % it runs the
+same way (cosine above 0.7). It is a link at the candidate's source or into its target for 73 to 81 %, and one node further for 27 to 37 %
+(the two overlap): the duplicate is a second long link drawn beside a long link at one of its own ends. Forms against the straight
+polylines of the way on and of the target's chain were tried in an earlier version of the script and removed from it. No kept output
+stands behind them, so they are no evidence here.
 
 **The forms** (`probe/second_link.py --grid overlap`; lo 0.05, div 2 m as chosen before; change against the network's own delivery; the four
 networks cut s0 / cut s1 / v2cut s0 / v2cut s1 and their mean):
@@ -352,8 +412,14 @@ every network: it also passes over true arms that run near other lanes in a cros
 gains junction F1 and topo F1 on every network while it removes a fifth to a third of the added duplicates, and it is what a layer in the
 head can compute (a candidate's curve against a few curves at its two ends, not against every delivered curve). **Chosen (TRAIN, before
 any VAL read of an overlap form): the links at both ends and one node further, `ov` 0.7**, the form with the highest mean junction F1 and
-topo F1 of the grid. The duplicates stay the risk of the card: on VAL the form without the test added 1.3 to 1.9 times the duplicates it
-added on TRAIN (the tables above), and the test was chosen on TRAIN.
+topo F1 of the grid. This is a tie with the form one deep on junction F1 (+0.0476 against +0.0472) and topo F1 (+0.01175 against +0.01173);
+two deep won on the duplicates (+0.0036 against +0.00415), a criterion set after the grid had run. The duplicates stay the risk of the card:
+on VAL the form without the test added 1.3 to 1.9 times the duplicates it added on TRAIN (the tables above), and the test was chosen on
+TRAIN after that VAL read.
+
+**Reproduced.** The four TRAIN outputs of this grid were written at 20:13 to 20:14, and the script was edited at 20:15 (a refactor of the
+end curves). The committed script, run again on the same four dumps (`_scratch/E491/second_link/repro`, 2026-12-19), writes the four
+outputs equal to the stored ones, json for json.
 
 ## Not excluding the crossings: what it would cost (2026-12-19)
 
@@ -380,74 +446,92 @@ there is no paint).
 
 ## Design delta
 - R1: one more fixed soft layer on the wiring, no parameter, not learned. New against the delivered layers and E490's: it reads the node
-  positions, headings and the head's handle scales (geometry enters the wiring), and it holds more named hard steps: the way on follows each
-  node's strongest delivered successor, the tested pairs are the 64 strongest nodes and 8 candidates a node, the end links the two
-  strongest, and the 30 m, 4 m and 1 m limits are hard in the positions. R1 says "A candidate that adds a rule step is no solution": D222
-  adopted two such layers on the owner's word against the agent's recommendation, E490's cut would be a third; whether this one satisfies
-  R1 is again the owner's call at an adoption.
-- R7: the read-out's three thresholds inside one more layer; three new hand-set values, `lo`, `div` and `ov`, chosen on TRAIN, and three
-  fixed lengths.
-- R3: the layer's time a frame; one more step in the delivery.
+  positions, headings and the head's handle scales (geometry enters the wiring), and it holds more named hard steps. The way on follows each
+  node's strongest delivered successor for at most 32 segments. The tested pairs are the 64 strongest nodes a side and 4 candidates a node.
+  The end links are the 3 strongest an end and a ring. The 30 m and 4 m limits are hard in the positions (the 1 m and 2 m distances are soft,
+  sigmoids of width `sigma_d`). R1 says "A candidate that adds a rule step is no solution": D222 adopted two such layers on the owner's
+  word against the agent's recommendation, and E490's cut would be a third. Whether this one satisfies R1 is again the owner's call at an
+  adoption.
+- R7: the read-out's three thresholds inside one more layer. New values: `lo`, `div` and `ov` chosen on TRAIN; `margin`, `sigma_lo`,
+  `sigma_d`, `sigma_ov` and `LINK_ROOM` set by hand; the caps `LINK_HOPS`, `LINK_ROWS`, `LINK_TOP` and `LINK_ENDS` set from the TRAIN census;
+  three fixed lengths (30 m, 4 m, 1 m).
+- R3: the layer's time a frame (estimated 0.5 to 1.5 ms replayed) and an estimated 0.3 GB more GPU memory at the dump's batch; one more step
+  in the delivery.
 `DESIGN.md` changes only at an adoption.
 
 ## Plan
-**Before the start**, in this order (scratch in `<runs root>/lane_center/_scratch/E491/`; each job on the GPU or with much memory is told
-to the chats that use the machine before it starts). E490's scratch stays until task 3 is done: its trial networks are the sources of
-task 2.
+**Before the start**, in this order (scratch in `<runs root>/lane_center/_scratch/E491/`). Each job on the GPU or with much memory is told
+to the chats that use the machine before it starts. The sources are E490's imports `runs/e490_{cut,v2cut,geocut}_s{0,1}`: E490 asserted
+their args and tensors equal to its trial networks', and the census and the reproduction above were made on those trial networks' dumps.
+E490's scratch (its trial networks and their dumps) is settled by D233 (ar-critic in mode delete, then `research rm`) before the coding
+step. As long as it stays, this branch cannot open a new card (`research new`), and neither can `main` after the merge.
 1. **Code**, on the owner's word (this worktree, branch `lane/open-ends`; the model code is shared: `ar-critic` in mode code before the
    start):
    - `net/model/jtoken.py`: `second_links`, `LINK_KEYS` and the constants `WAY_ON`, `TRIM`, `OV_R`, `LINK_HOPS`, `LINK_ROWS`, `LINK_TOP`,
-     `LINK_PTS`, `LINK_EPTS`, `LINK_ROOM`; `JTokenHead(links=None)`; `lane_net.build_head` reads `args.get("second_links")`; the forward
-     applies it after `open_ends` and before `fork_gate`, with the handle scales computed before the layers when it is on; the curves by
-     `qlinks.hermite_t` (a test holds it equal to the read-out's `qtargets.hermite` at the same points). `OUTPUT_LAYERS` and
+     `LINK_ENDS`, `LINK_PTS`, `LINK_EPTS`, `LINK_ROOM`; `JTokenHead(links=None)`; `lane_net.build_head` reads `args.get("second_links")`;
+     the forward applies it after `open_ends` and before `fork_gate`, with the handle scales computed before the layers when it is on; the
+     curves by `qlinks.hermite_t` (a test holds it equal to the read-out's `qtargets.hermite` at the same points). `OUTPUT_LAYERS` and
      `DELIVER_LAYERS` stay as they are, so no stored network and not D222's delivery changes. No new file.
-   - `net/model/lane_replay.py` needs no change if the layer is tensor work only (top-k and gather, no value read back, no index list made
-     on the host); `net/tests/test_replay.py` (GPU) gets a case with the layer on.
-   - Tests, each failing without the code, and textual mutants of the layer that the hand cases kill (the mark dropped on either side; the
-     one-link test dropped, o = q1; u without the merge mark; the way on along the first rather than the strongest successor; the 30 m
-     limit dropped; the divergence at the nodes only, not the segments; the overlap against t's end links only, j's only, without the
-     outer ring; the far points not trimmed; the room taken from all of the row's mass, as `close_gaps`; the delivered links' room not
-     held back; the merge side computed on the split side's result; the two sides' lifts added instead of combined): (1) a split marked at t
-     with one delivered link and an eligible diverging candidate: lifted to t + margin, the delivered link stays delivered, what the read-out
-     delivers elsewhere unchanged; (2) the mark at t, at its successor, at a predecessor: lifted; two links away, or below the setting: not;
-     (3) two delivered links at t: not; (4) the target has another delivered incoming link: not, unless it is marked merge; (5) the target
-     within `div` of a later segment of the way on: not; of another branch than the strongest: lifted; of a segment beyond 30 m: lifted; (6)
-     the candidate's curve along a long delivered link at t, at j, one node further: not; at a share below `ov`: lifted; a short candidate
-     (no far points) is never passed over by the overlap; (7) two eligible candidates: the more probable lifted, the other not; the more
-     probable passed over by the overlap: the other lifted; (8) to (12) the mirrors of (1) to (7) on the merge side (the same graph with
-     every link reversed, the flags swapped); (13) both sides choose the same pair: lifted once; (14) the room: every row a distribution,
-     the row's delivered link at least t + margin, at least half of the none slot left, the cap at `LINK_ROOM` binding: the lift scaled;
-     (15) against a brute-force form (loops over every pair, numpy) on random graphs at wide settings, each test alone moving the graphs;
-     (16) the read-out of the layer's output at the table's settings equals the hard rule (`added_links` with `end_curves` of
-     `probe/second_link.py`, written again in the test on the head's own positions and curves) on 300 random frames whose values keep 0.05
-     from every threshold, whose distances keep 0.3 m from `div` and `OV_R` and whose shares keep 0.05 from `ov`, with at least 15 per side
-     of the additions and of each near miss (a second delivered link, an unmarked merge, the way on, the overlap, a better candidate); (17) a
-     finite gradient, non-zero at the lifted pair's logit, at the flag logits and at the delivered link's logit (through o and W), with
-     their signs; (18) a frame without links, a pair of length 0, a way on that loops: finite; (19) without the key the state has no new
-     key and the forward takes today's path; the head applies the layer after `open_ends` and before `fork_gate`; `build_head` reads it; a
-     wrong set of settings is refused; no named set of `OUTPUT_LAYERS` / `DELIVER_LAYERS` holds it.
+   - `net/model/lane_replay.py` needs no change, since the layer is tensor work only. `net/tests/test_replay.py` (GPU) gets a case with
+     the layer on: replayed and eager equal bit for bit, the peak memory reported.
+   - Tests, each failing without the code, and textual mutants of the layer that the hand cases kill: the mark dropped on either side;
+     the one-link test dropped (o = q1); u without the merge mark; the way on along the first rather than the strongest successor; W_h = 1
+     along the whole way; the 30 m limit dropped; the divergence at the nodes only, not the segments; the overlap against t's end links
+     only, or j's only, or without the outer ring; the candidate kept in its own end links; the far points not trimmed; the room taken from
+     all of the row's mass, as `close_gaps`; q~ = q in the room; the merge side without (1 - w_s); the two sides' lifts added instead of
+     combined. The cases:
+     - (1) a split marked at t with one delivered link and an eligible diverging candidate: lifted to t + margin, the delivered link stays
+       delivered, what the read-out delivers elsewhere unchanged;
+     - (2) the mark at t, at its successor, at a predecessor: lifted; two links away, or below the setting: not;
+     - (3) two delivered links at t: not;
+     - (4) the target has another delivered incoming link: not, unless it is marked merge;
+     - (5) the target within `div` of a later segment of the way on: not; of another branch than the strongest: lifted; of a segment
+       beyond 30 m: lifted; beside the strongest undelivered continuation where the delivered way ends: lifted;
+     - (6) the candidate's curve along a long delivered link at t, at j, one node further: not; at a share below `ov`: lifted; a short
+       candidate (no far points) is never passed over by the overlap; a candidate whose own q is 0.5 is not passed over by itself;
+     - (7) two eligible candidates: the more probable lifted, the other not; the more probable passed over by the overlap: the other
+       lifted;
+     - (8) to (14) the mirrors of (1) to (7) on the merge side (the same graph with every link reversed, the flags swapped);
+     - (15) both sides choose the same pair: it is lifted once, and the merge side lifts its next best source into t, as the rule does;
+     - (16) the room: every row a distribution; a delivered entry at P = t, t + margin / 2 and 0.9 keeps at least t + 0.014 and stays
+       delivered; at least half of the none slot left; the cap at `LINK_ROOM` binding: the lift scaled;
+     - (17) against a brute-force form (loops over every pair, numpy) on random graphs at wide settings, each test alone moving the graphs;
+     - (18) the read-out of the layer's output at the table's settings equals the hard rule on 300 random frames. The rule is `added_links`
+       with `end_curves` of `probe/second_link.py`, written again in the test on the head's own positions and curves and sampled as the
+       layer samples (32 points a candidate, the end links as 16-point polylines). The frames' values keep 0.05 from every threshold, their
+       distances 0.3 m from `div` and `OV_R`, their shares 0.05 from `ov`. Each side has at least 15 of the additions, of each near miss (a
+       second delivered link, an unmarked merge, the way on, the overlap, a better candidate) and of the both-sides case;
+     - (19) a finite gradient, non-zero at the lifted pair's logit, at the flag logits and at the delivered link's logit (through o and
+       W), with their signs;
+     - (20) a frame without links, a pair of length 0, a way on that loops: finite;
+     - (21) without the key the state has no new key and the forward takes today's path; the head applies the layer after `open_ends`
+       and before `fork_gate`; `build_head` reads it; a wrong set of settings is refused; no named set of `OUTPUT_LAYERS` /
+       `DELIVER_LAYERS` holds it.
    - `research tests lane_center --all` (the jlive_train mutants run again after a change of `jtoken.py`: about 83 minutes, and the full
      tests need 10 GB or more of memory, never beside a training); `research anchor lane_center E477.forkall_s0` and `_s1`.
 2. **The trial networks and the layered mode of the probe** (written with task 1, before task 3): `probe/layered.py <source> <out folder>`
    (after E490's) writes the source's `model.pt` with `second_links` added at the table's settings, asserts every tensor and every other
    arg equal to the source's, writes `<out>.part`, checks it (NaN-aware, also loaded as the predict step loads it), renames it, and writes
-   `import.json` (both sha256, the added args). Trial copies of E490's trial networks `_scratch/E490/nets/{cut,v2cut,geocut}_f0.5_s{0,1}`
-   go to `_scratch/E491/nets/<arm>_s<seed>/` and go with the phase; each is dumped there on TRAIN (`jtoken_eval dump --run
-   _scratch/E491/nets/<name> --seed S --live --split train`, about 100 s each on the GPU). `probe/second_link.py` gets `--layered <dump>`:
-   the layered network's delivery against the source's TRAIN dump of the same frames (paired by frame; the pairing checked: the layered
-   args are the source's plus `second_links`), beside the rule on the source's dump, with the counts of the differences 1, 4 and 5.
-3. **The coded layer against its rule** on the six TRAIN networks (the rule on `geocut`'s TRAIN dumps is new here): junction F1 within
-   0.010 and lanes found within 0.002 of the rule's on each network; links added a frame between 0.5 and 1.5 times the rule's; links of the
-   source's delivery lost at most 0.05 a frame; the counts of the caps reported. A larger difference is explained in this card before the
-   start and never tuned away on VAL.
+   `import.json` (both sha256, the added args). From each of the six sources `runs/e490_*_s{0,1}` it writes a trial copy into
+   `_scratch/E491/nets/<arm>_s<seed>/`; these go with the phase. Each source and each trial copy is dumped there on TRAIN (`jtoken_eval
+   dump --run <folder> --seed S --live --split train`, about 100 s each on the GPU, twelve dumps). The rule on a source's new dump must
+   give the census and the stored overlap outputs again (the same weights as E490's trial networks). `probe/second_link.py` gets `--layered
+   <dump>`: the layered network's delivery against the source's TRAIN dump of the same frames (paired by frame; the pairing checked: the
+   layered args are the source's plus `second_links`), beside the rule on the source's dump, with the counts of the differences 1, 4, 5
+   and 7.
+3. **The coded layer against its rule** on the six TRAIN networks: junction F1 within 0.010 and lanes found within 0.002 of the rule's on
+   each network; links added a frame between 0.5 and 1.5 times the rule's; links of the source's delivery lost at most 0.05 a frame; the
+   counts of the caps reported. A larger difference is explained in this card, never tuned away on VAL or TRAIN. **A failed task 3 stops
+   the card**: no import, no run, until the owner decides.
 4. **The six imports** written by `probe/layered.py` into `<runs root>/lane_center/e491_*_s{0,1}`, their added args equal to those of task 3's
    trial copies; their hashes in this card.
 5. `git rebase main`; `research check lane_center E491` clean, the card critic's accept recorded above.
 
 **Runs:** 14 x (predict, evaluate), 3 to 6 minutes each (E490), one at a time on a machine that is otherwise idle: about 1 h 15 min, the GPU
-at 2 GB. No training. TEST is not touched.
+at 2 GB. Every arm replays its timed forward (`replay` 1); the dump and the scores come from the eager batch path. No training. TEST is not
+touched.
 
-**Cost before the start:** the coding step and its tests (the full tests above); task 3, six layered TRAIN dumps of the 873 frames (about
+**Cost before the start:** the coding step and its tests (the full tests above); tasks 2 and 3, twelve TRAIN dumps of the 873 frames (about
 100 s each on the GPU) and their scoring on the CPU (about 3 minutes each), told to the other chats like every GPU job.
 
 ## Conclusion

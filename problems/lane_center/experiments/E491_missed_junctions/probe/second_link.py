@@ -1,7 +1,7 @@
 """E491, a probe (no record): the flag-led second link, a read-out of a stored dump (TRAIN or VAL, CPU only) that adds the missing arm of a split or merge
 where the node head marks one and the decode of record delivers only one link on that side. No network change, no ground truth in the rule.
 
-    research py lane_center <this file> <out dir> <run> [--split val|train] [--boot B] [--frames N]
+    research py lane_center <this file> <out dir> <run> [--split val|train] [--boot B] [--frames N] [--grid base|overlap] [--dump <folder>] [--census]
 
 At a kept node t whose split flag is at least `flag` (at t or one delivered link away) and that delivers exactly one outgoing link: among t's outgoing candidates
 of the dump that are not delivered (both ends kept, p >= `lo`; the dump holds every candidate of p >= 0.05) the most probable one t -> j that
@@ -17,8 +17,14 @@ With --grid overlap, at lo 0.05 and div 2 m, a candidate is also passed over (th
 with the candidate's handle scales), beyond TRIM m from both ends, lies within OV_R m of the delivered graph of record on more than a share `ov` of
 its points: a link drawn along a lane already drawn adds a duplicate, not an arm. The forms `_ends` / `_ends2` test against the curves of the
 delivered links at the candidate's two ends only (`end_curves`: a split's candidate t -> j against t's outgoing and j's incoming links, `_ends2`
-also the links one node further on): what a layer in the head can compute (E491's card). On TRAIN the duplicates that the whole-graph test
-finds run, of 71 in 200 frames, along a delivered long link at t (27) or into j (31), as curves, not along the straight polyline of the way on.
+also the links one node further on): what a layer in the head can compute (E491's card).
+
+With --census (no scoring), at the chosen setting `CHOSEN`, the counts E491's card review asked for, into <tag>_census.json (`census_frame`, whose loop
+is the rule's again and is asserted to add the same links): the nodes a side that pass the row test, the chosen candidate's rank among its node's
+candidates before the divergence and overlap tests, the segments of the ways on, ends with more delivered links than `CAP_ENDS` (--cap-ends), the
+additions by side and class and below p 0.056 / 0.07, the merge rows whose own choice was a link the split side added (`both`; `second_into`: the rule
+then delivers a further source into t), and for the form without the overlap test, which delivered link a candidate that the whole-graph test (0.7)
+passes over runs along.
 
 Variants: the grid FLAGS x LOS x DIVS (or the overlap grid), each scored per frame with the problem's scorer and paired against the run's own delivery on the same frames (the
 scene bootstrap of E490's probe). On VAL the base numbers must equal the run's record and the script stops otherwise. A setting is chosen on TRAIN; a VAL
@@ -198,7 +204,169 @@ def added_links(dv, tok, flag, lo, div, ov=None, tree=None, ov_way=None):
     return sorted(set(out))
 
 
-def frame_variants(tok, f, v, frame, D, grid):
+CHOSEN = (0.5, 0.05, 2.0, 0.7, "ends2")      # flag, lo, div, ov and the overlap form chosen on TRAIN (E491's card)
+CAP_HOPS, CAP_ENDS = 32, 2                    # the card's layer: segments of a way on, links of an end it reads
+
+
+def census_frame(dv, tok, tree):
+    """the counts E491's card review asked for, on one frame, at the chosen setting: the rule's loop of `added_links` again with bookkeeping (its
+    additions are asserted equal to `added_links`'), the both-sides case, the caps of the card's layer and, for the form without the overlap test,
+    which delivered link a candidate that the whole-graph test passes over runs along"""
+    flag, lo, div, ov, form = CHOSEN
+    keep = np.asarray(dv["keep"], bool)
+    rec, c = dv["rec"], dv["cand_all"]
+    rs, rd, rp = rec["src"].astype(int), rec["dst"].astype(int), rec["p"].astype(float)
+    n = len(keep)
+    succ, pred = [[] for _ in range(n)], [[] for _ in range(n)]
+    p_of = {}
+    for a, b, q in zip(rs, rd, rp):
+        succ[a].append(int(b))
+        pred[b].append(int(a))
+        p_of[(int(a), int(b))] = p_of[(int(b), int(a))] = float(q)
+    fl = np.asarray(tok["flags_p"], float)
+    pos = np.asarray(dv["pos_all"], float)
+
+    def marked(t, col):
+        return max([fl[t, col]] + [fl[u, col] for u in succ[t] + pred[t]]) >= flag
+
+    cs, cd, cp = c["src"].astype(int), c["dst"].astype(int), c["p"].astype(float)
+    ok = keep[cs] & keep[cd] & (cp >= lo)
+    have = set(zip(rs.tolist(), rd.tolist()))
+    dvx = dict(dv, _succ=succ, _lid={(int(a), int(b)): l for l, (a, b) in enumerate(zip(rs, rd))})
+    out, split_added = [], set()
+    cnt = dict(rows_split=0, rows_merge=0, ways=0, ways_over_cap=0, way_hops_max=0, tested_ov=0, tested_ov_ends_over_cap=0, both=0,
+               second_into=0, added_ends_over_cap=0)
+    adds = []
+
+    def ends_over_cap(t, j, side, far_side):
+        nodes_t, nodes_j = [t] + side[t], [j] + far_side[j]
+        return any(len(side[u]) > CAP_ENDS for u in nodes_t) or any(len(far_side[u]) > CAP_ENDS for u in nodes_j)
+
+    def passes(i, t, j, way, side, far_side):
+        if far_side[j] and not marked(j, ocol):
+            return False
+        if div > 0 and seg_dist(pos[j], way) <= div:
+            return False
+        ec = end_curves(dvx, t, j, side, far_side, 2 if form == "ends2" else 1)
+        return overlap_share(dvx, int(i), None if ec is None else cKDTree(ec)) <= ov
+
+    for split in (True, False):
+        col, ocol = (QT.FI["split"], QT.FI["merge"]) if split else (QT.FI["merge"], QT.FI["split"])
+        own, other = (cs, cd) if split else (cd, cs)
+        side = succ if split else pred
+        far_side = pred if split else succ
+        for t in np.flatnonzero(keep):
+            t = int(t)
+            if len(side[t]) != 1 or not marked(t, col):
+                continue
+            cnt["rows_split" if split else "rows_merge"] += 1
+            way = way_on(t, side, p_of, pos)
+            cnt["ways"] += 1
+            cnt["way_hops_max"] = max(cnt["way_hops_max"], len(way) - 1)
+            cnt["ways_over_cap"] += int(len(way) - 1 > CAP_HOPS)
+            best, pre, shadow = None, [], None
+            for i in np.flatnonzero(ok & (own == t)):
+                j = int(other[i])
+                pair = (int(cs[i]), int(cd[i]))
+                if j == t:
+                    continue
+                if pair in have:
+                    if not split and pair in split_added and passes(i, t, j, way, side, far_side):
+                        if shadow is None or cp[i] > cp[shadow]:
+                            shadow = int(i)
+                    continue
+                if far_side[j] and not marked(j, ocol):
+                    continue
+                pre.append(int(i))                                           # what the layer's top candidates are ranked among (P x e x u)
+                if div > 0 and seg_dist(pos[j], way) <= div:
+                    continue
+                if best is not None and cp[i] <= cp[best]:
+                    continue
+                cnt["tested_ov"] += 1
+                cnt["tested_ov_ends_over_cap"] += int(ends_over_cap(t, j, side, far_side))
+                ec = end_curves(dvx, t, j, side, far_side, 2 if form == "ends2" else 1)
+                if overlap_share(dvx, int(i), None if ec is None else cKDTree(ec)) > ov:
+                    continue
+                if best is None or cp[i] > cp[best]:
+                    best = int(i)
+            if shadow is not None and (best is None or cp[shadow] > cp[best]):
+                cnt["both"] += 1                                             # the merge side's own choice is the split side's addition
+                cnt["second_into"] += int(best is not None)                  # ... and the rule delivers another source into t
+            if best is not None:
+                out.append(best)
+                have.add((int(cs[best]), int(cd[best])))
+                if split:
+                    split_added.add((int(cs[best]), int(cd[best])))
+                rank = 1 + sum(cp[k] > cp[best] for k in pre)
+                adds.append(dict(side="split" if split else "merge", long=bool(c["long"][best]), p=float(cp[best]), rank=int(rank)))
+                cnt["added_ends_over_cap"] += int(ends_over_cap(t, int(other[best]), side, far_side))
+    ref = added_links(dv, tok, flag, lo, div, ov, tree, form)
+    assert sorted(set(out)) == ref, "the census loop is not the rule's"
+    # the form without the overlap test: what the whole-graph test (0.7) passes over runs along
+    graph_ov = []
+    none = added_links(dv, tok, flag, lo, div)
+    if none and len(rs):
+        adj = [set() for _ in range(n)]
+        for a, b in zip(rs, rd):
+            adj[a].add(int(b))
+            adj[b].add(int(a))
+
+        def hops(s, goal):
+            seen, front = {s: 0}, [s]
+            for h in range(1, 13):
+                nxt = []
+                for u in front:
+                    for v in adj[u]:
+                        if v not in seen:
+                            seen[v] = h
+                            nxt.append(v)
+                front = nxt
+            return min((seen[x] for x in goal if x in seen), default=99)
+        pts_l, lid = [], []
+        for l, (a, b) in enumerate(zip(rs, rd)):
+            cv = QT.hermite(pos[a], dv["dirv_all"][a], pos[b], dv["dirv_all"][b], float(rec["a"][l]), float(rec["b"][l]), 0.25)
+            pts_l.append(cv)
+            lid += [l] * len(cv)
+        lt, lid = cKDTree(np.concatenate(pts_l)), np.array(lid)
+        for k in none:
+            a, b = int(c["src"][k]), int(c["dst"][k])
+            if overlap_share(dvx, k, tree) <= 0.7:
+                continue
+            pts = np.asarray(QT.hermite(pos[a], dv["dirv_all"][a], pos[b], dv["dirv_all"][b], float(c["a"][k]), float(c["b"][k]), 0.5))
+            far = (np.linalg.norm(pts - pos[a], axis=1) > TRIM) & (np.linalg.norm(pts - pos[b], axis=1) > TRIM)
+            dd, jj = lt.query(pts[far])
+            l0 = int(np.bincount(lid[jj[dd <= OV_R]]).argmax())
+            u, v = int(rs[l0]), int(rd[l0])
+            mid = len(pts[far]) // 2
+            tan = pts[far][min(mid + 1, len(pts[far]) - 1)] - pts[far][max(mid - 1, 0)]
+            lv = pos[v] - pos[u]
+            cos = float(tan @ lv / (np.linalg.norm(tan) * np.linalg.norm(lv) + 1e-9))
+            graph_ov.append(dict(long=bool(rec["long"][l0]), cos=cos, hop_t=hops(a, {u, v}), hop_j=hops(b, {u, v})))
+    return dict(cnt, adds=adds, added_none=len(none), graph_ov=graph_ov)
+
+
+def census(res):
+    """the census of the frames -> the numbers of the card"""
+    tot = {k: (max if k == "way_hops_max" else sum)(r[k] for r in res) for k in res[0] if isinstance(res[0][k], int)}
+    adds = [a for r in res for a in r["adds"]]
+    go = [g for r in res for g in r["graph_ov"]]
+    q = lambda xs, p: float(np.percentile(xs, p)) if len(xs) else 0.0  # noqa: E731
+    rows_s, rows_m = [r["rows_split"] for r in res], [r["rows_merge"] for r in res]
+    return dict(frames=len(res), totals=tot,
+                rows_split=dict(mean=float(np.mean(rows_s)), p99=q(rows_s, 99), max=int(max(rows_s))),
+                rows_merge=dict(mean=float(np.mean(rows_m)), p99=q(rows_m, 99), max=int(max(rows_m))),
+                added=dict(n=len(adds), split=sum(a["side"] == "split" for a in adds), long=sum(a["long"] for a in adds),
+                           p_below_0056=sum(a["p"] < 0.056 for a in adds), p_below_007=sum(a["p"] < 0.07 for a in adds),
+                           rank_max=int(max([a["rank"] for a in adds], default=0)), rank_above_4=sum(a["rank"] > 4 for a in adds),
+                           rank_above_8=sum(a["rank"] > 8 for a in adds), p_median=q([a["p"] for a in adds], 50)),
+                graph_overlap_of_the_untested_form=dict(added=int(sum(r["added_none"] for r in res)), passed_over=len(go),
+                                                        along_long=sum(g["long"] for g in go), same_way=sum(g["cos"] > 0.7 for g in go),
+                                                        at_t=sum(g["hop_t"] == 0 for g in go), at_j=sum(g["hop_j"] == 0 for g in go),
+                                                        at_t_or_j=sum(g["hop_t"] == 0 or g["hop_j"] == 0 for g in go),
+                                                        one_node_further=sum(g["hop_t"] == 1 or g["hop_j"] == 1 for g in go)))
+
+
+def frame_variants(tok, f, v, frame, D, grid, with_census=False):
     dv = RO.decode_variant(f, v, D.link_thr, D.keep_thr, D.none_gate, D.link_thr_long)
     base_pred = RO.frame_prediction(tok, dv, "rec", D.keep_thr)
     idx = np.flatnonzero(dv["keep"])
@@ -212,6 +380,8 @@ def frame_variants(tok, f, v, frame, D, grid):
         res = dict(base=QE.graph_counts(graph, frame, lean=True))
     dense = graph.dense(0.25).xy
     tree = cKDTree(dense) if len(dense) else None
+    if with_census:
+        return dict(census=census_frame(dv, tok, tree))
     for name, (flag, lo, div, ov) in grid.items():
         add = added_links(dv, tok, flag, lo, div, ov, tree, name.rsplit("_", 1)[1] if name.split("_")[-1] in ("ends", "ends2") else None)
         res[name + "_added"] = len(add)
@@ -225,6 +395,7 @@ def frame_variants(tok, f, v, frame, D, grid):
 
 
 def main(argv):
+    global CAP_ENDS
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("run")
@@ -232,10 +403,13 @@ def main(argv):
     ap.add_argument("--boot", type=int, default=300)
     ap.add_argument("--frames", type=int, default=0, help="only N frames spread over the split: a smoke test")
     ap.add_argument("--grid", choices=("base", "overlap"), default="base", help="base: FLAGS x LOS x DIVS; overlap: lo 0.05, div 2 m, with and without the overlap test")
+    ap.add_argument("--cap-ends", type=int, default=CAP_ENDS, help="with --census: the links of an end the layer reads (counts only)")
+    ap.add_argument("--census", action="store_true", help="no scoring: the counts of `census_frame` at the chosen setting (CHOSEN) into <tag>_census.json")
     ap.add_argument("--only", default=None, help="one variant of the grid by its name (the setting chosen on TRAIN, for the one VAL reading)")
     ap.add_argument("--dump", default=None, help="read the dump from this folder (below the runs root) and the decode and seed from <run>: a TRAIN dump of "
                                                  "a copy of <run>'s network (E490's layered trial networks, whose weights are E490's runs' own)")
     a = ap.parse_args(argv)
+    CAP_ENDS = a.cap_ends
     os.makedirs(a.out, exist_ok=True)
     net = os.path.join(BP.RUNS, a.run)
     cfg = json.load(open(os.path.join(net, "config.json"), encoding="utf-8"))
@@ -265,10 +439,20 @@ def main(argv):
     for n, i in enumerate(pick):
         f = r["fr"][i]
         fr = frames[f["token"]]
-        res.append(frame_variants(r["toks"][i], f, r["valid"][i], fr, D, grid))
+        res.append(frame_variants(r["toks"][i], f, r["valid"][i], fr, D, grid, a.census))
         res[-1]["scene"] = fr.scene
         if (n + 1) % 200 == 0:
             print(f"{a.run} {a.split}: {n + 1} frames, {time.time() - t0:.0f} s", flush=True)
+    if a.census:
+        tag = f"{a.run}_{a.split}" + (f"_n{a.frames}" if a.frames else "") + (f"_ends{a.cap_ends}" if a.cap_ends != 2 else "") + ("_dump_" + os.path.basename(os.path.normpath(a.dump)) if a.dump else "")
+        out = dict(run=a.run, split=a.split, chosen=dict(zip(("flag", "lo", "div", "ov", "form"), CHOSEN)), caps=dict(hops=CAP_HOPS, ends=a.cap_ends),
+                   **census([x["census"] for x in res]))
+        path = os.path.join(a.out, tag + "_census.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(out, fh, indent=1)
+        print(json.dumps({k: v for k, v in out.items() if k not in ("run", "split", "chosen", "caps")}))
+        print(f"written {path}: {len(res)} frames, {time.time() - t0:.0f} s")
+        return 0
     scenes, base, nfr = [x["scene"] for x in res], [x["base"] for x in res], len(res)
     out = dict(run=a.run, split=a.split, frames=nfr, scenes=len(set(scenes)), decode=cfg["decode"], way_on=WAY_ON, scorer=numbers(base), variants={})
     if a.split == "val" and not a.frames:
