@@ -12,7 +12,10 @@ there (`24e3e533` is `0eb104f8` on `main`, `33ad4ed6` is `1b2ae6d2`).
 **The night of 2026-12-18/19, other chats** (by the owner's words in their chats, as they told this chat): from 22:30 the road chat trains
 `road_v2_s0` / `_s1` on `main` (the road head on the frozen `E479.a` networks; the run folders of these names in the run root; both ended
 00:49 with code 0, the numbers are in `PLAN_road_tokens.md`, section 14, and R16's row; the road chat's sentence); after them the clean-system
-chat runs its tests, fast-forwards `main` with core code (D233) and pushes; this chat shuts the PC down on that chat's note.
+chat runs its tests, fast-forwards `main` with core code (D233) and pushes; this chat shuts the PC down on that chat's note. Done
+2026-12-19, 00:50 to 03:10, on the core's new tree: the core selftests, `research tests lane_center --all` 20 of 20 (the 333 mutants killed
+again), both champion anchors agree, `reproduce/mini.sh` ran inside the fence; `main` fast-forwarded and pushed (the clean-system chat's
+sentence).
 
 **Base v2** (D228: a take-over, not a champion) = the champion's recipe plus `stage2.node_d` 128, `head_d` 128, `head_ffn` 256,
 `ctx_append` "4,8" (E479 `a`): topo F1 0.8017 / 0.8017, junction F1 0.549 / 0.554, 2.950 M, 21.9 ms a frame (E488, quiet). Not in
@@ -98,16 +101,17 @@ intersections come from the stop / exit nodes there; without them they are at th
 - What follows E481 (TIE, junction guard broken by 0.0003): leave the fixed step, or code the learned layer (D228 1a / 1b); E485 is not started.
   E489: on base v2 the step in the forward reads +0.003 topo F1 and -0.017 junction F1 against the arm without it, and the tracer's graph is
   not different by the card's lines: this chat sees no case for it there.
-- `.private_patterns` to be written again (lost, so `push-check` does not look for private text).
+- `.private_patterns`: a file of 7 patterns lies in the main checkout again (dated 2026-12-14, copied in by the checkout chat); `push-check`
+  reads it and found nothing private on 2026-12-19. Whether it is the owner's whole list is for the owner to say.
 - The Write / Edit tools of a chat are refused by the pre-tool hook (`/home/ml/autoresearch/research/hook.py` is missing): files were
   written through the shell; protected files were not touched.
 
 **GitHub.** Pushed on 2026-12-08 ("Push now", chat III) and 2026-12-09 ("push new versions to main", the lead): `main`, the tags
-(`archive/lane/*`, `autogt/*`, `lane_center/E484`, `E481`) and `lane/tracer` to its 12-08 tip. By the local `origin/main` (d40a2c5c; GitHub
-itself was not asked) everything up to the HANDOVER commit on the learned close-token layer is pushed. Not pushed: everything on `main` since then:
-E486's code, card, verdict and conclusion, the reproduction kit (`problems/lane_center/reproduce/`), E487, E488 and E489 with its records
-and conclusion (merged 2026-12-18); the tags `lane_center/E486`, `E487`, `E488`, `E489`. In the night of 2026-12-18/19 the clean-system chat
-(D233) means to push `main` after its own merge, which would carry all of this: ask `origin/main` before relying on this paragraph.
+(`archive/lane/*`, `autogt/*`, `lane_center/E484`, `E481`) and `lane/tracer` to its 12-08 tip. Pushed on 2026-12-19 ("Implement it, push it,
+use it", the owner to the clean-system chat, after `research push-check`): `main` up to the commit that carries this sentence, so with
+E486's code, card, verdict and conclusion, the reproduction kit (`problems/lane_center/reproduce/`), E487, E488 and E489 with their records
+and conclusions, the road output of that night and the core's D233 change. Not pushed (the owner's word was for `main`): the tags
+`lane_center/E486`, `E487`, `E488`, `E489` and `archive/lane/tracer-iii-pre-rebase`. Ask `origin/main` before relying on this paragraph.
 Rebuilding a PC: `autoresearch/env/REBUILD.md`.
 
 **Repository.** Deleted and restored on 2026-12-08. Not restored: E483's `verdict.json` and ledger rows, the tags `lane_center/E479`,
