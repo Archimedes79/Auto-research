@@ -1,0 +1,34 @@
+{
+ "run": "E490.geocut_s1",
+ "problem": "lane_center",
+ "experiment": "E490",
+ "arm": "geocut",
+ "seed": 1,
+ "commit": "e36edbfe711920ddd0f70640b3b7e07b1198273a",
+ "tag": "lane_center/E490",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 87.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 2000,
+   "gpu_free_mb": 5037
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 90.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-19 15:59:57",
+ "host": "MM-I511600",
+ "started": "2026-12-19 15:59:58",
+ "ended": "2026-12-19 16:02:55"
+}
