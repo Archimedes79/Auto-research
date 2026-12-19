@@ -146,11 +146,17 @@ def frame_rules(tok, f, v, frame, D, flag=FLAG):
 
 def layered_frame(tok, f, v, tok2, f2, v2, frame, D, flag=FLAG):
     """one frame of a layered network's dump (tok2, f2, v2) against its source's (tok, f, v) -> dict(base, rule, layer = counts; links, rule_cut,
-    layer_cut = links cut; soft = the links at a soft edge)"""
+    layer_cut = links cut; soft = the links at a soft edge; turned = kept nodes whose delivered heading the layer changed, turn_deg = the
+    largest change). The nodes must be the source's bit for bit (the card's validity check 2), but for the heading: the delivered `dirv` is
+    blended with the chords of the head's short links (`qsnap.chord_blend`), so a cut link turns its ends' headings; the rule, cutting links
+    of the source's graph, keeps the source's headings"""
     dv, pred, pos, src, dst, lg, indeg, outdeg, um, us = delivered(tok, f, v, D, flag)
     dv2 = RO.decode_variant(f2, v2, D.link_thr, D.keep_thr, D.none_gate, D.link_thr_long)
-    assert np.array_equal(dv["keep"], dv2["keep"]) and all(np.array_equal(tok[k], tok2[k]) for k in ("pos", "dirv", "flags_p", "valid")), \
-        f"frame {f['token']}: the layered network's nodes are not its source's"
+    assert np.array_equal(dv["keep"], dv2["keep"]) and all(np.array_equal(tok[k], tok2[k]) for k in ("cell", "pos", "flags_p", "e_p", "s_p", "valid")) \
+        and all(np.array_equal(f[k], f2[k]) for k in ("pnone", "ptype")), f"frame {f['token']}: the layered network's nodes are not its source's"
+    kept = np.flatnonzero(dv["keep"])
+    h1, h2 = np.asarray(tok["dirv"], np.float64)[kept], np.asarray(tok2["dirv"], np.float64)[kept]
+    turn = np.degrees(np.arccos(np.clip((h1 * h2).sum(-1) / np.maximum(np.linalg.norm(h1, axis=-1) * np.linalg.norm(h2, axis=-1), 1e-12), -1.0, 1.0)))
     pred2 = RO.frame_prediction(tok2, dv2, "rec", D.keep_thr)
     keep = stubs(src, dst, um, us, indeg, outdeg, lg, True)
     base = counts(pred, frame)
@@ -166,7 +172,8 @@ def layered_frame(tok, f, v, tok2, f2, v2, frame, D, flag=FLAG):
     part = {e for e in L if e not in floor and 0.05 < 1.0 - pc2[tp(e)] / pc[tp(e)] < 0.95}
     soft = len({e for e in L if (e in R) != (e in Y)} | part)
     return dict(base=base, rule=base if keep.all() else counts(with_links(pred, keep), frame), layer=counts(pred2, frame), links=len(L),
-                rule_cut=int((~keep).sum()), layer_cut=len(set(L) - Y), soft=soft, floor=len(floor))
+                rule_cut=int((~keep).sum()), layer_cut=len(set(L) - Y), soft=soft, floor=len(floor),
+                turned=int((np.any(h1 != h2, -1)).sum()), turn_deg=float(turn.max()) if len(turn) else 0.0)
 
 
 def layered_main(a, cfg, D, r, frames):
@@ -193,6 +200,8 @@ def layered_main(a, cfg, D, r, frames):
                 scorer=numbers(pick("base")), links_per_frame=per("links"), rule_cut_per_frame=per("rule_cut"), layer_cut_per_frame=per("layer_cut"),
                 soft_per_frame=per("soft"), soft_total=sum(x["soft"] for x in res), floor_per_frame=per("floor"),
                 soft_note="a lower bound: a link whose p' fell below the dump's floor (floor_per_frame) is read as a full cut, never as a cut in part",
+                turned_per_frame=per("turned"), turn_deg_max=max(x["turn_deg"] for x in res),
+                turn_deg_median_of_frames=float(np.median([x["turn_deg"] for x in res if x["turned"]] or [0.0])),
                 layer=paired(pick("layer"), pick("base"), scenes, a.boot), rule=paired(pick("rule"), pick("base"), scenes, a.boot),
                 layer_minus_rule=paired(pick("layer"), pick("rule"), scenes, a.boot))
 

@@ -7,7 +7,9 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 whether to write the card for the open-end delivery layer, after the junction diagnostic of that day ("Start the diagnostic"). Tasks 1 to 3
 done on 2026-12-19 (the owner's word "rebase first, then run train bar"): both forms of the accepted card passed the TRAIN bar, and leading
 through added nothing over the cut. **Cut down to the form `cut`** on the owner's word "Only the cut" (2026-12-19), the answer to "Which
-form shall the coding step build?": that word is also the go for the coding step (task 4). **Not started:** the start is the owner's word.
+form shall the coding step build?": that word is also the go for the coding step (task 4). Tasks 5 to 7 done on 2026-12-19 (the owner's
+word "Run tasks 5 to 7"): `flag` stays 0.5, the coded layer equals its rule on all six TRAIN networks, the six imports are written. **Not
+started:** the start is the owner's word.
 
 ```json card
 {
@@ -129,7 +131,7 @@ largest-of over a node's other links is a maximum, not a choice of a link: nothi
 |---|---|---|
 | `t_short`, `t_long`, `keep` | 0.3, 0.2, 0.6 | the read-out's thresholds (R7), as in the two delivered layers |
 | `sigma` | 0.01 | `close_gaps`; also the width of the flag's mark |
-| `flag` | 0.5 | the rule's value; chosen on TRAIN before the start (task 5) |
+| `flag` | 0.5 | the rule's value; kept on TRAIN in task 5 (0.3 and 0.7 give the same numbers to 0.0001) |
 
 Where the layer is not the rule that was measured, known before the code:
 1. **Soft edges.** The rule acts on the read-out's graph (P at least t, p_none below `keep`, a flag at least 0.5); the layer on soft
@@ -141,13 +143,16 @@ Where the layer is not the rule that was measured, known before the code:
    holds the two columns.
 3. **Positions do not enter.** The class of a pair (short, long) is the head's own chord of the tokens, which is also the dumps' `long`:
    the output snap that moved the dumps' positions changes nothing here.
+4. **Headings** (found in task 6, not known before the code): the delivered heading is blended with the chords of the head's short links,
+   so the layer's cut turns the headings at the cut link's ends; the rule kept the source's. Its effect is inside task 6's numbers.
 
 ## Arms and imported networks
 Six arms, two seeds, 12 runs of predict and evaluate. `champ`, `v2`, `geo` import the stored networks as they are (as E472, E488).
 `<runs root>/lane_center/e490_cut_s{0,1}`, `e490_v2cut_s{0,1}`, `e490_geocut_s{0,1}`: the source network's `model.pt` with the one key
 `open_ends` added to its args, its value the dict of the layer's five settings (`jtoken.ENDS_KEYS`: sigma, flag, t_short, t_long, keep) at
 the values of the table after task 5, so `flag` is in the args and in the hash; every tensor equal to the source's (asserted by the writing
-script `probe/layered.py`; `import.json` with both sha256 and the added args in each folder; the hashes go into this card before the start).
+script `probe/layered.py`; `import.json` with both sha256 and the added args in each folder). Written in task 7, `flag` 0.5: the hashes
+are in "Tasks 5 to 7".
 
 ## Prediction (VAL, per seed, the layered arm against its own network)
 | pair | junction F1 | the rule gave (seed 0 / 1) | topo F1 | lanes found |
@@ -255,16 +260,16 @@ to the chats that use the machine before it starts):
    `research tests lane_center --all` 20 of 20 pass; `test_replay` (GPU, by hand) passes with the layer on; `research anchor lane_center
    E477.forkall_s0` and `_s1` agree (no number differs at tolerance 0). A second trial network `nets/cut_f0.5_s1` was written with the
    reviewed `layered.py`.
-5. **The setting `flag`, with the coded layer**, on the champion's two TRAIN networks (all 873 frames, the layer's read-out scored): 0.3 /
+5. **Done** (see "Tasks 5 to 7": `flag` stays 0.5). **The setting `flag`, with the coded layer**, on the champion's two TRAIN networks (all 873 frames, the layer's read-out scored): 0.3 /
    0.5 / 0.7. Another value replaces 0.5 only when on both seeds lanes found stays within 0.003 and topo F1 within 0.002 of the network's
    own delivery and the mean junction F1 is more than 0.005 above that of 0.5 on the same frames. When 0.5 is itself outside those
    limits, the value inside them with the highest mean junction F1 is taken; when none is inside, the card gets no runs. The table goes
    into this card. If another value replaces 0.5, the rule's numbers of task 6 and validity check 3 are taken with `--flag` at it.
-6. **The coded layer against its rule** on the six TRAIN dumps at the chosen setting, from trial copies at that setting (written by the same
+6. **Done** (see "Tasks 5 to 7": passes on all six). **The coded layer against its rule** on the six TRAIN dumps at the chosen setting, from trial copies at that setting (written by the same
    script with the same args as the final imports): junction F1 within 0.010 and lanes found within 0.002 of the rule's on each network;
    links cut a frame between 0.5 and 1.5 times the rule's; the links at a soft edge counted. A larger difference is explained in this card
    before the start and never tuned away on VAL.
-7. The six imports written by `probe/layered.py` at the chosen setting into `<runs root>/lane_center/e490_*_s{0,1}`, their added args
+7. **Done** (see "Tasks 5 to 7", the hashes there). The six imports written by `probe/layered.py` at the chosen setting into `<runs root>/lane_center/e490_*_s{0,1}`, their added args
    equal to those of task 6's trial copies, and their hashes in this card.
 8. `research check lane_center E490` clean, the card critic's accept recorded above.
 
@@ -310,6 +315,76 @@ The other four networks' TRAIN dumps, the same rules (the reference of task 6; n
 | E481.geo | 1 | 1.63, +0.063, +0.0001, -0.0009 | 0.96 / 0.67, +0.062, -0.0002, -0.0008 |
 
 The owner's decision on these numbers: "Only the cut" (2026-12-19; the agent had recommended it).
+
+## Tasks 5 to 7 (done 2026-12-19, on the owner's word "Run tasks 5 to 7")
+On `main` fa0617a0 plus the probe's fix below. Everything ran through `research py` from this worktree, inside the fence. The trial
+networks, their TRAIN dumps and the result files are in `<runs root>/lane_center/_scratch/E490/` (`nets/`, `task5/`, `task6/`, `logs/`).
+The ten dumps took 89 to 96 s each on the GPU, one at a time, after the other three chats were told. All 873 TRAIN frames, 212 scenes.
+Each number is the layer's read-out against its own network's delivery on the same frames, paired by frame, with 95 % intervals from the
+scene bootstrap.
+
+**A fix of the probe found on the way.** The first scoring stopped at the check that a layered network's nodes are its source's bit for
+bit. Only the field `dirv` differed, at a few nodes of 840 of 873 frames. The dumped `dirv` is the delivered heading, blended with the
+chords of the head's short links (`qsnap.chord_blend`, `lane_net.py`), so a cut link turns the headings at its ends, as validity check 2
+says. The check had held `dirv` among the node fields; it now holds `cell`, `pos`, `flags_p`, `e_p`, `s_p`, `valid` of the tokens and
+`pnone`, `ptype`, `keep` of the frame, and reports the turned headings beside. All of these were equal on all ten dumps. This is a fourth
+difference between the layer and the rule: the rule cuts links of the source's graph and keeps the source's headings, the layer's
+delivery re-blends them. Its effect is inside the "layer - rule" numbers of task 6 (heading error -0.008 to +0.003 degrees).
+
+**Task 5, the setting `flag`** (`probe/layered.py E477.forkall_s<seed> _scratch/E490/nets/cut_f<F>_s<seed> --flag F`, then
+`probe/open_end_rules.py ... --layered ... --flag F`):
+
+| flag | seed | junction F1 [95 %, scenes] | topo F1 | lanes found | links cut a frame |
+|---|---|---|---|---|---|
+| 0.3 | 0 | +0.0585 [+0.0510, +0.0663] | +0.0004 | -0.0007 | 1.54 |
+| 0.3 | 1 | +0.0463 [+0.0387, +0.0536] | +0.0003 | -0.0004 | 1.21 |
+| **0.5** | 0 | +0.0585 [+0.0510, +0.0663] | +0.0004 | -0.0007 | 1.54 |
+| **0.5** | 1 | +0.0464 [+0.0387, +0.0537] | +0.0004 | -0.0005 | 1.22 |
+| 0.7 | 0 | +0.0586 [+0.0510, +0.0666] | +0.0003 | -0.0007 | 1.55 |
+| 0.7 | 1 | +0.0463 [+0.0388, +0.0536] | +0.0004 | -0.0005 | 1.23 |
+
+All three values are inside the limits on both seeds (lanes found within 0.003, topo F1 within 0.002). The mean junction F1 is 0.0524 /
+0.0525 / 0.0525. No value is more than 0.005 above 0.5, so **`flag` stays 0.5**. The flag's probabilities lie mostly far from all three
+values, so the mark hardly depends on where it is set.
+
+**Task 6, the coded layer against its rule** at 0.5 (trial copies written by the same script with the same args as the imports):
+
+| network | junction F1 against its delivery | layer - rule: junction F1 [95 %] | lanes found | topo F1 | links cut a frame, layer / rule | at a soft edge a frame (lower bound) | below the dump's floor a frame | headings turned a frame (median of the frames' largest / largest, degrees) |
+|---|---|---|---|---|---|---|---|---|
+| champion seed 0 | +0.0585 | +0.0011 [+0.0003, +0.0020] | -0.0000 | +0.0001 | 1.54 / 1.50 = 1.02 | 0.37 | 1.29 | 10.1 (2.2 / 52) |
+| champion seed 1 | +0.0464 | -0.0001 [-0.0007, +0.0008] | 0.0000 | +0.0000 | 1.22 / 1.22 = 1.00 | 0.32 | 1.03 | 8.7 (1.1 / 50) |
+| base v2 seed 0 | +0.0546 | +0.0006 [-0.0002, +0.0014] | -0.0002 | +0.0000 | 1.43 / 1.41 = 1.01 | 0.34 | 1.22 | 8.3 (2.5 / 69) |
+| base v2 seed 1 | +0.0651 | +0.0008 [-0.0001, +0.0018] | -0.0001 | -0.0001 | 1.59 / 1.57 = 1.02 | 0.36 | 1.36 | 8.9 (2.2 / 51) |
+| E481.geo seed 0 | +0.0622 | +0.0007 [-0.0001, +0.0016] | +0.0000 | +0.0000 | 1.70 / 1.68 = 1.01 | 0.41 | 1.45 | 11.0 (4.7 / 67) |
+| E481.geo seed 1 | +0.0630 | +0.0001 [-0.0006, +0.0008] | 0.0000 | +0.0000 | 1.64 / 1.63 = 1.01 | 0.36 | 1.41 | 10.4 (4.2 / 46) |
+
+**The layer passes on all six networks**:
+- junction F1 within 0.0011 of the rule's (allowed 0.010);
+- lanes found within 0.0002 (allowed 0.002);
+- links cut a frame 1.00 to 1.02 times the rule's (allowed 0.5 to 1.5).
+
+Most cut links fall below the dump's floor (p' < 0.05): the layer cuts them fully. The links at a soft edge, 0.32 to 0.41 a frame, are a
+lower bound (the code review's finding 3). The headings change at 8 to 11 kept nodes a frame. The change is small at most of them, and up
+to 46 to 69 degrees at a node that lost a short link pointing sideways. The mean heading error falls by 0.036 to 0.050 degrees against the
+network's own delivery.
+
+**Task 7, the six imports** (`probe/layered.py <source> e490_<arm>_s<seed> --flag 0.5`, in `<runs root>/lane_center/`). Each holds
+`model.pt` and `import.json`. Every tensor and every other entry equals the source's (asserted by the script, also loaded as the predict
+step loads it). The added args are `open_ends = {sigma 0.01, flag 0.5, t_short 0.3, t_long 0.2, keep 0.6}`, equal to those of task 6's
+trial copies:
+
+| import | source (sha256, first 16) | model.pt sha256 |
+|---|---|---|
+| `e490_cut_s0` | `E477.forkall_s0` (af07b772a79ae52b) | 01a69465a2152637e2c3749ccc94b921fc242d0aceadb455191183f59269bbf6 |
+| `e490_cut_s1` | `E477.forkall_s1` (2c5381a503f1ecc1) | 65d1c50194e06edb675a50398cafb42d7a3838f56e6f0eb38296f3dff2c128df |
+| `e490_v2cut_s0` | `E479.a_s0` (ea4ab9ab7a5e41d5) | 48d2612c2fcc5963a7fb236f19cccfeabbd6a53010496cb2a8645a4bd6c431b8 |
+| `e490_v2cut_s1` | `E479.a_s1` (6d80b64270b12efb) | ddb51bfba54823c0a3c02f8021b8fde800a5d3fb41dcdf30e50beaba421df656 |
+| `e490_geocut_s0` | `E481.geo_s0` (f90a916c1cd85546) | 6390f913f5cebfcbce3ecae28b25dd3878d1dd5b2d648de06e0019e6051abb2e |
+| `e490_geocut_s1` | `E481.geo_s1` (7fc8e44ff142ee94) | c99225b9d7d7bbab1967d5daf84c2e7ce7e6df8d92d8e97a97226e448fb4487f |
+
+Five imports are byte for byte their trial copies. `e490_cut_s0` differs in its bytes from `nets/cut_f0.5_s0` only in the zip's folder
+name (`model` against `model.pt`): that trial copy was written before the code review, through a temporary `model.pt.part`. Its content
+is equal entry for entry, tensors bit for bit (checked).
 
 ## Conclusion
 None yet.
