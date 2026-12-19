@@ -747,6 +747,13 @@ def _t_thin():
         want = QTH.soft_nms(t0, cfg)
     assert all(torch.equal(t0[k], t1[k]) for k in t0 if k not in ("e", "e_p", "valid")) and all(torch.equal(t1[k], want[k]) for k in want)
     assert int(t1["valid"].sum()) < int(t0["valid"].sum()), "the toy's tokens thin"
+    # the tokens before the step (what a road head that reads the tokens is trained on and reads, `LaneNet.roads`), and the step made afterwards
+    with torch.no_grad():
+        raw = on.tokens(xx, nms=False)[1]
+        late = on.thinned(raw)
+    assert sorted(raw) == sorted(t0) and all(torch.equal(raw[k], t0[k]) for k in t0), "nms=False: the tokens of a network without the step"
+    assert sorted(late) == sorted(t1) and all(torch.equal(late[k], t1[k]) for k in t1), "`thinned` of them: the tokens `tokens` gives"
+    assert off.thinned(t0) is t0, "a network without the step thins nothing"
 
 
 def _chain_hand():

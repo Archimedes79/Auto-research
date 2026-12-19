@@ -60,13 +60,17 @@ def captured(run):
 
 def road_forward(net, x, seed):
     """the network part of the tracer's read-out (`LaneNet.roads`): pyramid, road head, the maps a tracker step reads, the entry heat with its maxima, and the
-    node stage's tokens (whose split and merge nodes a decode with `marks` reads) -> dict of device tensors"""
+    node stage's tokens (whose split and merge nodes a decode with `marks` reads; tok: as a road head that reads the tokens reads them in every step,
+    `RoadHead.token_cache` of the tokens before the close-token step of the delivery, None for another head) -> dict of device tensors"""
     with torch.no_grad():
         P = net.pyramid(x)
         maps, feat = net.road(P)
         heat, peak = RR.entry_peaks(maps, seed)
-        tk = net.mark_tokens(x, P)
-        return dict(maps=maps, feat=feat, pm=net.road.sampled(maps, feat), heat=heat, peak=peak, tk={k: tk[k] for k in LLD.HOST_KEYS})
+        reads = net.road.read is not None
+        raw = net.tokens(x, P=P, nms=not reads)[1]
+        tk = net.mark_tokens(x, P, net.thinned(raw) if reads else raw)
+        return dict(maps=maps, feat=feat, pm=net.road.sampled(maps, feat), heat=heat, peak=peak, tk={k: tk[k] for k in LLD.HOST_KEYS},
+                    tok=net.road.token_cache(raw) if reads else None)
 
 
 class Roads:
@@ -86,8 +90,8 @@ class Roads:
         self.x.copy_(x)
         self.graph.replay()
         o = self.o
-        marks = self.net.marks(None, None, d["marks"]["thr"], o["tk"]) if d["marks"] else None
-        return RR.decode(self.net.road, o["maps"], o["feat"], d, marks, o["pm"], RR.host_maps(o["maps"], o["heat"], o["peak"]))
+        marks = self.net.marks(None, None, d["marks"]["thr"], o["tk"]) if d["marks"] and not RR.own_source(d) else None
+        return RR.decode(self.net.road, o["maps"], o["feat"], d, marks, o["pm"], RR.host_maps(o["maps"], o["heat"], o["peak"]), o["tok"])
 
 
 def roads_check(net, fast, x, d):

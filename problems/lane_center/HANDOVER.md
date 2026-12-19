@@ -92,6 +92,14 @@ intersections come from the stop / exit nodes there; without them they are at th
      (as is 0.840 / 0.649): ideal maps 0.925 / 0.687, and with true seeds and marks 0.933 / 0.758; ideal traces at 3 m 0.973 / 0.894, at
      6 m 0.970 / 0.869. The maps hold the largest loss and all of the topo gap far from TRAIN (ideal maps: 0.925 near, 0.924 far); the
      junctions are lost in the tracker and the join; 6 m steps cost little on ideal traces. No step taken after it: the owner decides.
+   - **The token-reading tracer (2026-12-19, the owner: "Write the design [...] and then start to build it. Make it fast."):** design in
+     `PLAN_token_tracer.md` (nodes first, the tracer's step reads the node tokens near and far by soft attention, says point / end / split /
+     merge and where the fork and the merge lie; every hard step with its soft replacement; papers; time; entries and exits; the state of
+     the art). Built behind `stage2.tracer_read` (`tok2`, `tok1`, `tokonly2`; off by default), with the decode `LANE_OWN` (the step's own
+     fork and merge points as the marks). One step costs 0.43 ms (one read) or 0.60 ms (two) against 0.31 ms: no gain in time by itself.
+     The read-out hands the tracer the tokens BEFORE the delivery's close-token step (as the training saw them). Training: the roll-out is
+     bound by the number of small GPU kernels; rows as views and the compiled step take a step at batch 4 from 0.461 to 0.401 s (`tok2`).
+     **E492** (`tok2`, `tok1` against E489 `tracer`, stored): card written, a critic's findings worked in; see its folder for whether it runs.
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
    road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 

@@ -271,10 +271,11 @@ class LaneNet(nn.Module):
         with torch.autocast(device_type=next(self.b.parameters()).device.type, enabled=False):
             return self._pyr(x)
 
-    def tokens(self, x, K=None, f2=False, float32=True, P=None):
+    def tokens(self, x, K=None, f2=False, float32=True, P=None, nms=True):
         """pyramid + node stage + `live_tokens` -> (no, tk): the node-stage outputs and the K (default: the network's) live tokens, all with the graph of the
         node head (and of the pyramid with `train_pyr`). Device work only (asynchronous on a GPU: nothing is read back to the host). float32=False: B' follows
-        the caller's autocast (only the timing protocol of the record, `jtoken_eval.py timing`). P = `pyramid(x)` where it is made already"""
+        the caller's autocast (only the timing protocol of the record, `jtoken_eval.py timing`). P = `pyramid(x)` where it is made already. nms=False: without
+        the network's close-token step (`thinned` makes it afterwards): the tokens as a road head that reads them was trained on them"""
         dev = next(self.b.parameters()).device
         # float32, as the cache was made, also inside the trainer's autocast
         with torch.autocast(device_type=dev.type, enabled=False) if float32 else contextlib.nullcontext():
@@ -289,7 +290,7 @@ class LaneNet(nn.Module):
             tk = live_tokens(no, self.K if K is None else K, P["feat2"] if f2 else None)
             if self.nms is not None:                                        # in float32 as B' (the elliptical distances are small differences)
                 with torch.autocast(device_type=dev.type, enabled=False):
-                    tk = QTH.soft_nms(tk, self.nms)
+                    tk = QTH.soft_nms(tk, self.nms) if nms else tk
             levels = getattr(self.head, "append_levels", ())
             if levels:                                                      # E469: the coarse maps read at the tokens, which the head appends; a graph to the pyramid
                 tk = dict(tk, ctxa=PY.context_at(P, tk["pos"], levels))
@@ -306,6 +307,14 @@ class LaneNet(nn.Module):
             if road is not None:
                 tk = dict(tk, rtok=road["tok"])                             # the head's block 15 reads them (`lane_live_data.head_inputs`)
             return no, tk
+
+    def thinned(self, tk):
+        """the tokens of `tokens(..., nms=False)` after the network's close-token step: the tokens `tokens` gives, value for value (the step changes the
+        existence, its probability and `valid`; nothing that `tokens` adds after it reads those)"""
+        if self.nms is None:
+            return tk
+        with torch.autocast(device_type=tk["pos"].device.type, enabled=False):
+            return QTH.soft_nms(tk, self.nms)
 
     def fused(self, tk, out):
         """the fusion to the more certain neighbour (the sigma chain, `qfuse.fuse`) of the tokens `tk` on the head's output `out`: its short links (probability
@@ -367,10 +376,10 @@ class LaneNet(nn.Module):
         return dict(lanes=lanes, roads=self.roads(x, road_decode, P))
 
     @torch.no_grad()
-    def mark_tokens(self, x, P):
-        """the node stage's tokens as delivered without the token head: the tokens of `tokens`, moved by the output snap where the run has one (not with a
-        chain, whose snap follows the fusion). Device work only"""
-        tk = self.tokens(x, P=P)[1]
+    def mark_tokens(self, x, P, tk=None):
+        """the node stage's tokens as delivered without the token head: the tokens of `tokens` (tk, where made already), moved by the output snap where the
+        run has one (not with a chain, whose snap follows the fusion). Device work only"""
+        tk = self.tokens(x, P=P)[1] if tk is None else tk
         return dict(tk, pos=tk["snap_pos"], dirv=tk["snap_dirv"]) if "snap_pos" in tk else tk
 
     @torch.no_grad()
@@ -382,13 +391,16 @@ class LaneNet(nn.Module):
     @torch.no_grad()
     def roads(self, x, road_decode=RR.DECODE, P=None):
         """features -> the tracer's graph of every frame (`road_readout.decode`): pyramid, road head and tracker, and for a decode with `marks` the node
-        stage, whose split and merge nodes place the forks and merges. The token head does not run. Eval mode only. `lane_replay.Roads` gives the same graphs
-        with the network part replayed as a CUDA graph"""
+        stage, whose split and merge nodes place the forks and merges. A road head that reads the tokens (`road.READ`) reads the node stage's tokens in every
+        step, as it was trained on them: before the close-token step of the delivery, which the marks are read after. The token head does not run. Eval
+        mode only. `lane_replay.Roads` gives the same graphs with the network part replayed as a CUDA graph"""
         assert self.road is not None and not self.training, "the tracer's read-out of a network with a road head, in eval mode"
         P = self.pyramid(x) if P is None else P
         maps, feat = self.road(P)
-        marks = self.marks(x, P, road_decode["marks"]["thr"]) if road_decode["marks"] else None
-        return RR.decode(self.road, maps, feat, road_decode, marks)
+        nodes, reads = bool(road_decode["marks"]) and not RR.own_source(road_decode), self.road.read is not None
+        raw = self.tokens(x, P=P, nms=not reads)[1] if nodes or reads else None
+        marks = self.marks(x, P, road_decode["marks"]["thr"], self.mark_tokens(x, P, self.thinned(raw) if reads else raw)) if nodes else None
+        return RR.decode(self.road, maps, feat, road_decode, marks, tok=self.road.token_cache(raw) if reads else None)
 
     @torch.no_grad()
     def graph(self, x, decode=RO.D115, P=None):

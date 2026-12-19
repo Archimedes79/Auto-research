@@ -144,13 +144,15 @@ def turn_classes(a, options, roads, curves):
 def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0, ahead=(0.0, 1.0)):
     """`count` paths through the road graph, from a random place (more often at a road's start and just before a fork): pts (count, POINTS, 2) every 1 m,
     n (count,) the points of each, s0 (count,) where the trace begins on it, end (count,) the way truly ends there, dpos / davail / dpick (count, DECISIONS):
-    the forks along it (arclength, which of left / straight / right exist, the one taken), ok (count,) a usable path. A road comes once per path. `ego`: the
+    the forks along it (arclength, which of left / straight / right exist, the one taken), mpos (count, DECISIONS) the merges along it (the arclength where
+    another road comes in; 1e6 = none), ok (count,) a usable path. A road comes once per path. `ego`: the
     share of the paths that begin under the car instead (`car_start` with `ahead`; 0: none, and no further number is drawn)"""
     out = dict(pts=np.zeros((count, POINTS, 2), np.float32), n=np.full(count, 2, np.int64), s0=np.zeros(count, np.float32), end=np.zeros(count, bool),
                dpos=np.full((count, DECISIONS), 1e6, np.float32), davail=np.zeros((count, DECISIONS, 3), np.float32),
-               dpick=np.ones((count, DECISIONS), np.int64), ok=np.zeros(count, bool))
+               dpick=np.ones((count, DECISIONS), np.int64), ok=np.zeros(count, bool), mpos=np.full((count, DECISIONS), 1e6, np.float32))
     if not roads:
         return out
+    comes = np.bincount(np.array([b for a in succ for b in succ[a]], int), minlength=len(roads))      # per road: the roads that lead into it (two or more: a merge at its start)
     lens = np.array([arclength(r)[-1] for r in roads])
     forky = np.array([len(succ[a]) > 1 for a in range(len(roads))])
     p = lens + 20.0 * forky + 1e-3
@@ -167,7 +169,7 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0, ahead=(0.0
             s0 = rng.uniform(0, max(lens[a] - 1.0, 0.0))
         if ego > 0 and rng.random() < ego and car is not None:
             a, s0 = car
-        x, cur, dec, seen = roads[a], a, [], {a}
+        x, cur, dec, seen, mer = roads[a], a, [], {a}, []
         while arclength(x)[-1] < s0 + need and succ[cur]:
             options = succ[cur]
             fresh = [k for k, b in enumerate(options) if b not in seen]       # a road once per path: the graph can hold circles
@@ -181,7 +183,10 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0, ahead=(0.0
                 avail[cls] = 1
                 dec.append((arclength(x)[-1], avail, cls[pick]))
             b = options[pick]
-            x = np.concatenate([x, curves[(cur, b)][1:], roads[b][1:]])
+            x = np.concatenate([x, curves[(cur, b)][1:]])
+            if comes[b] > 1:
+                mer.append(arclength(x)[-1])                               # the way onto b ends where b starts: there the other ways come in
+            x = np.concatenate([x, roads[b][1:]])
             cur = b
         full = arclength(x)[-1]
         true_end = not succ[cur] and full < s0 + need
@@ -197,6 +202,8 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0, ahead=(0.0
         out["end"][i] = true_end and lo + POINTS >= len(s)
         for k, (pos, avail, pick) in enumerate([d for d in dec if d[0] - s_lo > -1.0][:DECISIONS]):
             out["dpos"][i, k], out["davail"][i, k], out["dpick"][i, k] = pos - s_lo, avail, pick
+        for k, pos in enumerate([m for m in mer if m - s_lo > -1.0][:DECISIONS]):
+            out["mpos"][i, k] = pos - s_lo
         out["ok"][i] = len(x) >= 4
     return out
 
@@ -284,6 +291,17 @@ def _selftest():
     forked = p["dpos"][:, 0] < 1e5
     assert forked.sum() > 20 and (p["davail"][forked, 0] == [0, 1, 1]).all() and set(p["dpick"][forked, 0]) == {1, 2}
     assert sample_paths([], {}, {}, 3, np.random.default_rng(0))["ok"].sum() == 0
+    assert (p["mpos"] > 1e5).all(), "a fork is no merge"
+    # two roads that run into a third: every path over the join carries the merge where the third begins (its start, 10 m of way after the first's end)
+    join = dict(roads=[line((0, -40), (0, -10)), line((-10, -40), (-10, -10)), line((0, 0), (0, 40))], conn=np.array([(0, 2), (1, 2)]),
+                curves=[line((0, -10), (0, 0)), line((-10, -10), (0, 0))])
+    jr, js, jc = road_graph(join)
+    pj = sample_paths(jr, js, jc, 200, np.random.default_rng(1))
+    over = pj["n"] > 60                                                 # a path that reaches the third road
+    at = pj["mpos"][:, 0]
+    assert over.sum() > 20 and (at[over] < 1e5).all() and (pj["mpos"][:, 1:] > 1e5).all() and (pj["dpos"] > 1e5).all(), "one merge per path over the join, no fork"
+    here = np.array([pj["pts"][i, int(round(at[i]))] for i in np.flatnonzero(over)])
+    assert np.abs(here - (0.0, 0.0)).max() < 1.0, ("the merge lies where the third road begins", np.abs(here).max())
     # the lane form: touching pieces get a one-point way, a gap a straight one, a successor outside the frame none
     a = dict(id="a", pts=line((0, -20), (0, 0)), succ=["b", "c", "gone"])
     b = dict(id="b", pts=line((0, 0), (0, 20)), succ=[])

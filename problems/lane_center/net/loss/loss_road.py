@@ -7,7 +7,8 @@
 TRACKER. Each path starts a trace at s0 (position and heading disturbed with `noise`); `steps` control points are predicted, with the intent of the branch the
 path took at the last fork behind it. Losses: the Catmull-Rom curve through the points close to the path (2.0) and along it (1.0), every step moves one STEP
 forward on it (0.5), "goes on" while the path goes on (1.0), the branches at a fork (1.5), no jerk of the heading (SMOOTH), and the pixel loss (PIXEL).
-Tested by net/tests/test_road.py.
+A head that reads the node tokens (`road.READ`) adds: another lane merges here (1.5), where the fork and the merge lie along the way (1.0), and the point
+after the first of two reads on the path (1.0). Tested by net/tests/test_road.py and test_jlive_tracer.py.
 """
 import torch
 import torch.nn.functional as F
@@ -16,8 +17,10 @@ from lane_center.net.model.road import DIR, ENTRY, FORK, OFF, ON, STEP, normal, 
 from lane_center.net.prep import road_targets as RT
 
 WEIGHTS = dict(on=1.0, off=0.5, dir=4.0, entry=0.5, fork=0.5)
-TRACK = dict(curve=2.0, head=1.0, progress=0.5, on=1.0, branch=1.5, smooth=1.5, pixel=0.7)
+TRACK = dict(curve=2.0, head=1.0, progress=0.5, on=1.0, branch=1.5, smooth=1.5, pixel=0.7,
+             merge=1.5, at=1.0, first=1.0)                      # a head that reads the tokens (`road.READ`): another lane merges here, where the fork and the merge lie, the point of the first read
 START_NOISE = dict(across=0.7, along=0.5, heading=0.12, keep_curve=0.7)
+GRID = True                 # a batch whose frames all have their paths rolls out with its rows as the grid (`road.spread`); False only in the test that compares the two
 
 
 def focal(logit, g):
@@ -68,8 +71,12 @@ def project(q, path, s_path, n, expect, window=6.0):
     return (q - near).norm(dim=-1), sj, tang
 
 
-def tracker_loss(head, maps, feat, batch, steps, noise=True):
-    """-> (loss, parts, info); batch on the host or the device: pts (B, count, P, 2), n, s0, end, dpos, davail, dpick, ok (B, count, ...)"""
+def tracker_loss(head, maps, feat, batch, steps, noise=True, tok=None):
+    """-> (loss, parts, info); batch on the host or the device: pts (B, count, P, 2), n, s0, end, dpos, davail, dpick, ok (B, count, ...). A head that reads
+    the tokens: tok = `head.token_cache` of the frames' node tokens, and the batch's mpos (the merges along each path). Its further terms: `merge` (another
+    lane merges within 1.5 m of the reached place), `at` (where the fork and the merge lie along the way, only at a step whose label says there is one: a
+    line has no target points, R14, a fork and a merge have theirs), `first` (the point after the first of two reads lies on the path)"""
+    reads = getattr(head, "read", None) is not None
     dev = maps.device
     B, count = batch["ok"].shape
     keep = batch["ok"].reshape(-1).nonzero()[:, 0]
@@ -78,8 +85,10 @@ def tracker_loss(head, maps, feat, batch, steps, noise=True):
         return zero, {}, {}
     frame = torch.arange(B).repeat_interleave(count)[keep.cpu()]
     slot, most = slots(frame, B)
+    # every frame has all its paths (9 of 10 batches): the rows are the (frame, path) grid in order, and a step spreads and gathers them as views
+    # (`road.spread`: the same numbers and gradients, without the indexed writes and reads)
+    layout = (None if GRID and len(frame) == B * most else slot.to(dev, non_blocking=True), most)
     frame = frame.to(dev, non_blocking=True)
-    layout = (slot.to(dev, non_blocking=True), most)
     pick = lambda k: batch[k].flatten(0, 1)[keep].to(dev, non_blocking=True)  # noqa: E731
     path, n, s0, end, dpos, davail, dpick = (pick(k) for k in ("pts", "n", "s0", "end", "dpos", "davail", "dpick"))
     N = len(n)
@@ -108,12 +117,21 @@ def tracker_loss(head, maps, feat, batch, steps, noise=True):
     p1 = p0 - STEP * unit(th)
     pts = [p1 - STEP * unit(th - kappa), p1, p0]
     mem = torch.zeros(N, head.hidden, device=dev)
-    ons, branches = [], []
+    ons, branches, more = [], [], dict(merge=[], fork_at=[], merge_at=[], first=[])
+    # a head that reads the tokens: the maps a step samples are made once for the roll-out, as the read-out makes them once for a frame (a head of before
+    # makes them in every step, as it did)
+    pm = head.sampled(maps, feat) if reads and head.meas is not None else None
     for k in range(steps):
         passed = dpos <= (s0 + STEP * k + 1.5)[:, None]
         last = (passed.long() * torch.arange(1, dpos.shape[1] + 1, device=dev)).max(1).values
         intent = torch.where(last > 0, dpick.gather(1, (last - 1).clamp_min(0)[:, None])[:, 0], torch.ones_like(last))
-        o = head.step(maps, feat, frame, torch.stack(pts[-3:], 1), th, kappa, mem, intent, layout)
+        if reads:
+            o = head.step(maps, feat, frame, torch.stack(pts[-3:], 1), th, kappa, mem, intent, layout, pm, tok=tok)
+            for name, held in more.items():
+                if o[name] is not None:
+                    held.append(o[name])
+        else:
+            o = head.step(maps, feat, frame, torch.stack(pts[-3:], 1), th, kappa, mem, intent, layout)
         pts[-2], pts[-1] = o["prev"], o["last"]
         pts.append(o["new"])
         th, kappa, mem = o["th"], o["kappa"], o["mem"]
@@ -152,4 +170,27 @@ def tracker_loss(head, maps, feat, batch, steps, noise=True):
     with torch.no_grad():                                                   # tensors: read (and waited for) only when printed
         info = dict(lateral=(dist.clamp_max(12.0) * w).sum() / w.sum().clamp_min(1), advance=(advance * wp).sum() / wp.sum().clamp_min(1),
                     forks_found=((branch.sigmoid() > 0.5) & (label > 0.5)).sum() / label.sum().clamp_min(1))
+    if reads:
+        mpos = pick("mpos")
+        at_s = s.detach()                                                   # the arclength each new point truly reached: what a fork or merge is measured from
+        merge = torch.stack(more["merge"], 1)
+        m_off, f_off = mpos[:, None] - at_s[..., None], dpos[:, None] - at_s[..., None]      # (N, steps, decisions): m from the new point on to each merge / fork
+        m_near, f_near = (mpos[:, None] - reached[..., None]).abs() <= 1.5, (dpos[:, None] - reached[..., None]).abs() <= 1.5
+        m_label = m_near.any(2).float()
+        each = F.binary_cross_entropy_with_logits(merge, m_label, pos_weight=torch.full((), 4.0, device=dev), reduction="none")
+        parts["merge"] = (each * exists).sum() / exists.sum().clamp_min(1)
+        bound = 0.9 * STEP / 2                                              # inside the output's bound (JBOUND x tanh): a trace off its nominal arclength has targets beyond it, which would sit where the tanh is flat
+        want_m = (m_off * m_near).sum(2) / m_near.sum(2).clamp_min(1)       # (two in one window: their mean)
+        want_f = (f_off * f_near).sum(2) / f_near.sum(2).clamp_min(1)
+        wm, wf = (m_near.any(2) & exists).float(), (f_near.any(2) & exists).float()
+        err = (F.smooth_l1_loss(torch.stack(more["merge_at"], 1), want_m.clamp(-bound, bound), reduction="none", beta=0.5) * wm).sum() \
+            + (F.smooth_l1_loss(torch.stack(more["fork_at"], 1), want_f.clamp(-bound, bound), reduction="none", beta=0.5) * wf).sum()
+        parts["at"] = err / (wm.sum() + wf.sum()).clamp_min(1)
+        if more["first"]:
+            d1, _, _ = project(torch.stack(more["first"], 1), path, s_path, n, reached)
+            w1 = (exists & (reached <= total[:, None])).float()
+            parts["first"] = (F.smooth_l1_loss(d1.clamp_max(12.0), torch.zeros_like(d1), reduction="none", beta=0.5) * w1).sum() / w1.sum().clamp_min(1)
+        with torch.no_grad():
+            info.update(merges_found=((merge.sigmoid() > 0.5) & (m_label > 0.5)).sum() / m_label.sum().clamp_min(1),
+                        at_error=((torch.stack(more["fork_at"], 1) - want_f).abs() * wf).sum() / wf.sum().clamp_min(1))
     return sum(TRACK[k] * v for k, v in parts.items()), parts, info

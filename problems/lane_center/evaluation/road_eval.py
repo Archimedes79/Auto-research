@@ -292,7 +292,8 @@ def main(argv):
     p.add_argument("--every", type=int, default=1)
     p.add_argument("--out", default=None)
     p.add_argument("--workers", type=int, default=4)
-    p.add_argument("--decode", default=None, choices=("marks",), help="marks: `road_readout.LANE_MARKS` (a lane tracer's forks and merges on the lane head's split and merge nodes)")
+    p.add_argument("--decode", default=None, choices=("marks", "own"), help="marks: `road_readout.LANE_MARKS` (a lane tracer's forks and merges on the lane head's split and merge nodes); "
+                   "own: `LANE_OWN` (on the points the tracer itself reports: a head that reads the tokens)")
     p.add_argument("--replay", action="store_true", help="the graphs from `lane_replay.Roads` (the network part replayed as a CUDA graph; the same graphs)")
     p.add_argument("--bs", type=int, default=8)
     a = p.parse_args(argv)
@@ -301,7 +302,7 @@ def main(argv):
     assert net.road is not None, f"{path} holds no road head"
     graph = (LN.load_checkpoint(path).get("road_train") or {}).get("graph") or "road"       # what its head was trained on
     assert a.decode is None or graph == "lane", "--decode marks is the read-out of a lane tracer"
-    result, graphs = evaluate(net, a.split, a.every, bs=a.bs, workers=a.workers, graph=graph, decode=RR.LANE_MARKS if a.decode else None, replay=a.replay)
+    result, graphs = evaluate(net, a.split, a.every, bs=a.bs, workers=a.workers, graph=graph, decode=dict(marks=RR.LANE_MARKS, own=RR.LANE_OWN).get(a.decode), replay=a.replay)
     result["replay"], result["bs"] = bool(a.replay), a.bs
     result["model"] = dict(path=a.model, sha256=BP.file_sha256(path))
     out = BP.resolve(a.out) if a.out else os.path.dirname(path)

@@ -793,7 +793,7 @@ def runs(T, w, tmp):
               centre_width=lambda v: 0.5,                                                                                                                                            # E478
               gt_intersections=lambda v: "outline",
               tracer_weight=lambda v: (v or 0.0) + 1.0, tracer_start=lambda v: (v or 0) + 5, tracer_ramp=lambda v: (v or 0) + 5, tracer_ego=lambda v: (v or 0.0) + 0.1,      # the lane tracer
-              tracer_signature=lambda v: "other-l9")                                                                                                                                  # D221
+              tracer_signature=lambda v: "other-l9", tracer_read=lambda v: "tok1" if v == "tok2" else "tok2")                                                                       # D221; the tracer's token read
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
     for k in ch:
         refuses(lambda: T.check_start(dict(cfg, **{k: ch[k](cfg.get(k))}), folder), "of another run")      # (get: an unset centre_width, node_d, head_d, head_ffn or ctx_append is no key of the args)
@@ -1553,6 +1553,8 @@ def tracer_run(T, w, tmp, e271):
     refuses(lambda: T.parse_args(cli(w, "x", 1) + ["--tracer-weight", "1.0"]), "only with --b-init")
     refuses(lambda: T.parse_args(one_cli(e271, "x", 3, ["--tracer-weight", "1.0", "--tracer-start", "9"])), "--tracer-start")
     refuses(lambda: T.parse_args(one_cli(e271, "x", 3, ["--tracer-weight", "1.0", "--tracer-start", "2", "--gt-splits", "parting"])), "stored lane GT")
+    refuses(lambda: T.parse_args(one_cli(e271, "x", 3, ["--tracer-read", "tok2"])), "--tracer-read needs --tracer-weight")
+    refuses(lambda: T.parse_args(one_cli(e271, "x", 3, arm + ["--tracer-read", "tok2", "--token-nms", "dir14"])), "--tracer-read with --token-nms")
     assert not [k for k in T.resolve(T.parse_args(one_cli(e271, "x", 3)), tmp) if k.startswith("tracer_")], "a run without the tracer keeps no key of it"
     tb = tracer_batch(w)
     calls = []
@@ -1591,6 +1593,13 @@ def tracer_run(T, w, tmp, e271):
     r = torch.load(os.path.join(tmp, "tr_rs", "model.pt"), weights_only=False)
     for k in ("state", "b_state", "road_state"):
         assert all(torch.equal(m[k][x], r[k][x]) for x in m[k]), f"the resumed run with the tracer is not the straight run ({k})"
+    # a head whose step reads the node tokens (--tracer-read): its loss reaches the node head through them (logged at the first step with the tracker's loss), model.pt carries the reading head
+    spy_groups(T, tmp, one_cli(e271, "trr", 3, arm + ["--tracer-read", "tok2"]), tb, [], tokens=True)
+    mr = torch.load(os.path.join(tmp, "trr", "model.pt"), weights_only=False)
+    assert mr["road_args"]["read"]["reads"] == 2 and LN.LaneNet.from_checkpoint(os.path.join(tmp, "trr", "model.pt"))[0].road.read is not None, mr["road_args"]
+    log = open(os.path.join(tmp, "trr", "train.log"), encoding="utf-8").read()
+    assert "through the tokens its step reads" in log and "its step reads the node tokens (--tracer-read tok2" in log, log[-2000:]
+    assert "through the tokens its step reads" not in open(os.path.join(tmp, "tr", "train.log"), encoding="utf-8").read(), "a head without the read has no such line"
 
 
 def e457(T, w, tmp):

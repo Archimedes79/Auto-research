@@ -40,6 +40,9 @@ LANE_DECODE = dict(DECODE, covered=1.5, loop=True, car=True, part=0.1, stub=12.0
 # What that costs where the node head misses a second fork behind a marked one: the second lane is tied to the first fork and laid beside the first
 # for the metres between. VAL: PLAN_lane_tracer.md
 LANE_MARKS = dict(LANE_DECODE, marks=dict(thr=0.5, tol=2.5, reach=24.0))
+# the same with the forks and merges on the points the tracer itself reports (a head that reads the tokens, `road.READ`): no rule reads the node head for
+# them. thr = the probability of "another lane merges here"; tol and reach as LANE_MARKS, NOT tuned for this source yet
+LANE_OWN = dict(LANE_DECODE, marks=dict(thr=0.5, tol=2.5, reach=24.0, source="tracer"))
 REACH = 9.0                                           # m a fork may move back, or a merge on, to where the lanes are `part` apart
 NODE = 0.5                                            # m between the nodes of the delivered graph
 SAME = np.cos(np.radians(40))
@@ -107,19 +110,28 @@ class Stepper:
         self.pts, self.th, self.kappa = torch.zeros(rows, 3, 2, device=dev), torch.zeros(rows, device=dev), torch.zeros(rows, device=dev)
         self.mem = torch.zeros(rows, head.hidden, device=dev)
         self.inp = torch.zeros(rows, 4, dtype=torch.long, device=dev)          # idx, intent, frame, slot of the rows of the next step
-        self.pack = torch.zeros(rows, 8, device=dev)                           # per row: goes on, left / straight / right, new point, corrected last point
+        self.cols = 8 if head.read is None else 11                             # a head that reads the tokens: + another lane merges here, the fork and the merge along the way (m)
+        self.pack = torch.zeros(rows, self.cols, device=dev)                   # per row: goes on, left / straight / right, new point, corrected last point
+        self.tok = None                                                        # the node tokens of the frames as such a head's step reads them (`RoadHead.token_cache`)
         # the host's side of the two copies of a step, in page-locked memory on a GPU (a copy from or to pageable memory took 0.1 ms of the step's 0.7)
-        self.host_in, self.host_out = torch.zeros(rows, 4, dtype=torch.long), torch.zeros(rows, 8)
+        self.host_in, self.host_out = torch.zeros(rows, 4, dtype=torch.long), torch.zeros(rows, self.cols)
         if self.graphs:
             self.host_in, self.host_out = self.host_in.pin_memory(), self.host_out.pin_memory()
         self.h, self.o = self.host_in.numpy(), self.host_out.numpy()
         self.version = None
 
-    def start(self, pm, p, th):
-        """the maps of the frames (`RoadHead.sampled`) and the rows to start from: points p (n, 2), headings th (n,), numpy"""
+    def start(self, pm, p, th, tok=None):
+        """the maps of the frames (`RoadHead.sampled`) and the rows to start from: points p (n, 2), headings th (n,), numpy; tok = `RoadHead.token_cache` of the
+        frames for a head that reads the tokens. Both are copied into tensors of the stepper's own: a graph reads the tensors it was captured with"""
         if self.pm is None:
             self.pm = torch.zeros_like(pm)
         self.pm.copy_(pm)
+        assert (tok is None) == (self.head.read is None), "the node tokens come with a head that reads them, and only with such a head"
+        if tok is not None:
+            if self.tok is None:
+                self.tok = {k: torch.zeros_like(v) for k, v in tok.items()}
+            for k, v in tok.items():
+                self.tok[k].copy_(v)
         version = tuple(p._version for p in self.head.parameters())            # read here, once a run of the tracker (a step is no place for it: 100 parameters)
         if version != self.version:                                            # the weights changed: the graphs hold their old values
             self.cache, self.version = {}, version
@@ -130,10 +142,15 @@ class Stepper:
     def _run(self, nb):
         """the step of the first nb rows of `inp`: gather their state, step, write the new state and what the host reads"""
         idx, intent, frame, slot = self.inp[:nb, 0], self.inp[:nb, 1], self.inp[:nb, 2], self.inp[:nb, 3]
-        o = self.head.step(None, None, frame, self.pts[idx], self.th[idx], self.kappa[idx], self.mem[idx], intent, (slot, nb), pm=self.pm)
+        if self.tok is None:
+            o = self.head.step(None, None, frame, self.pts[idx], self.th[idx], self.kappa[idx], self.mem[idx], intent, (slot, nb), pm=self.pm)
+            more = []
+        else:
+            o = self.head.step(None, None, frame, self.pts[idx], self.th[idx], self.kappa[idx], self.mem[idx], intent, (slot, nb), pm=self.pm, tok=self.tok)
+            more = [o["merge"][:, None].sigmoid(), o["fork_at"][:, None], o["merge_at"][:, None]]
         self.pts[:nb] = torch.stack([o["prev"], o["last"], o["new"]], 1)
         self.th[:nb], self.kappa[:nb], self.mem[:nb] = o["th"], o["kappa"], o["mem"]
-        self.pack[:nb] = torch.cat([o["on"][:, None].sigmoid(), o["branch"].sigmoid(), o["new"], o["last"]], 1)
+        self.pack[:nb] = torch.cat([o["on"][:, None].sigmoid(), o["branch"].sigmoid(), o["new"], o["last"]] + more, 1)
 
     def _graph(self, nb):
         if nb not in self.cache:
@@ -153,7 +170,8 @@ class Stepper:
         return self.cache[nb]
 
     def step(self, idx, intent, frame):
-        """the next step of the rows `idx` of the step before (numpy), with their `intent` and `frame` -> (n, 8) numpy: on, branch (3), new (2), last (2)"""
+        """the next step of the rows `idx` of the step before (numpy), with their `intent` and `frame` -> (n, 8) numpy: on, branch (3), new (2), last (2); of a
+        head that reads the tokens (n, 11): + merges here (probability), the fork and the merge along the way (m from the new point)"""
         n = len(idx)
         nb = max(MIN_ROWS, 1 << (n - 1).bit_length()) if self.graphs else n
         count = np.bincount(frame, minlength=self.B)
@@ -184,9 +202,11 @@ def stepper(head, B, rows):
 
 
 @torch.no_grad()
-def run_tracker(head, maps, feat, starts, d=DECODE, pm=None):
+def run_tracker(head, maps, feat, starts, d=DECODE, pm=None, tok=None):
     """starts per frame [(x, y, heading)] -> per frame the traces [dict(pts [control points], parent, fork, rank)]; pm = `head.sampled(maps, feat)` where made
-    already"""
+    already. A head that reads the tokens (tok = `head.token_cache`) says where its forks and merges lie: its traces also carry `own`, dict(split, merge) of
+    lists (point, heading): a split where two or more branches leave, a merge where the step says another lane comes in (the mark threshold of the decode,
+    0.5 without one)"""
     frame, p, th, traces, owner = [], [], [], [[] for _ in starts], []
     for f, s in enumerate(starts):
         for rank, (x, y, a) in enumerate(s):
@@ -198,14 +218,24 @@ def run_tracker(head, maps, feat, starts, d=DECODE, pm=None):
     if not frame:
         return traces
     run = stepper(head, maps.shape[0], sum(max(len(s), d["traces"]) for s in starts))     # at most that many traces are alive at once
-    run.start(head.sampled(maps, feat) if pm is None else pm, np.array(p), np.array(th))
+    run.start(head.sampled(maps, feat) if pm is None else pm, np.array(p), np.array(th), tok)
     idx, intent, frame = np.arange(len(frame)), np.ones(len(frame), np.int64), np.array(frame)
+    says = (d["marks"] or {}).get("thr", 0.5)
     for k in range(d["steps"]):
         out = run.step(idx, intent, frame)
         on, br, new, last = out[:, 0], out[:, 1:4], out[:, 4:6], out[:, 6:8]
         alive, outside = (on >= d["on"]).tolist(), (np.abs(new) >= RT.HALF).any(1).tolist()
         want = br > d["branch"]
         count, only, intent_of = want.sum(1).tolist(), want.argmax(1).tolist(), intent.tolist()
+        if tok is not None:                                                # where this step's forks and merges lie: on the way through the new point
+            u = new - last
+            u = u / np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-9)
+            for n in np.flatnonzero((np.array(alive) & ((want.sum(1) >= 2) | (out[:, 8] >= says)))).tolist():
+                own = traces[owner[n][0]][owner[n][1]].setdefault("own", dict(split=[], merge=[]))
+                if count[n] >= 2:
+                    own["split"].append((new[n] + out[n, 9] * u[n], u[n].copy()))
+                if out[n, 8] >= says:
+                    own["merge"].append((new[n] + out[n, 10] * u[n], u[n].copy()))
         keep, clones = [], []
         for n in range(len(owner)):
             if not alive[n]:
@@ -517,23 +547,41 @@ def cover_seeds(maps, graph, step=1.2, shortest=6.0, radius=DECODE["covered"]):
     return found
 
 
-def decode(head, maps, feat, d=DECODE, marks=None, pm=None, host=None):
+def own_source(d):
+    """does the decode put the forks and merges on the tracer's own points (`marks` with source "tracer") instead of the lane head's nodes?"""
+    return d["marks"] is not None and d["marks"].get("source") == "tracer"
+
+
+def own_marks(traces):
+    """the marks of one frame's traces in the form of `token_marks`: where the tracer itself says its forks and merges lie (`run_tracker`, `own`)"""
+    out = {}
+    for name in ("split", "merge"):
+        found = [m for t in traces for m in t.get("own", {}).get(name, ())]
+        out[name] = (np.array([m[0] for m in found], float).reshape(-1, 2), np.array([m[1] for m in found], float).reshape(-1, 2))
+    return out
+
+
+def decode(head, maps, feat, d=DECODE, marks=None, pm=None, host=None, tok=None):
     """the delivered road graph of every frame of a batch (module docstring); marks: per frame the lane head's split and merge nodes (`token_marks`), which
-    a decode with `marks` needs. pm = `head.sampled(maps, feat)` and host = `host_maps` where the caller has them (`lane_replay.Roads`)"""
+    a decode with `marks` needs, unless its source is "tracer" (LANE_OWN): then the forks and merges are put on the points the tracer itself reports.
+    pm = `head.sampled(maps, feat)` and host = `host_maps` where the caller has them (`lane_replay.Roads`); tok = `head.token_cache` of the frames' node
+    tokens for a head that reads them"""
     assert sorted(d) == sorted(DECODE), f"decode {sorted(d)}: {sorted(DECODE)}"
-    assert (d["marks"] is None) == (marks is None), "a decode with `marks` reads the lane head's nodes, and only such a decode"
+    own = own_source(d)
+    assert not own or head.read is not None, "the tracer's own fork and merge points are those of a head that reads the tokens"
+    assert (d["marks"] is None or own) == (marks is None), "a decode with `marks` reads the lane head's nodes (not with the source `tracer`), and only such a decode"
     marks = [None] * len(maps) if marks is None else marks
     kept = [{} for _ in range(len(maps))]                                 # the first pass's join, which the second pass's goes on from
-    joined = lambda f, t: join(t, d["radius"], d["loop"], d["part"], d["bridge"], d["stub"], marks[f], d["marks"], kept[f])  # noqa: E731
+    joined = lambda f, t: join(t, d["radius"], d["loop"], d["part"], d["bridge"], d["stub"], own_marks(t) if own else marks[f], d["marks"], kept[f])  # noqa: E731
     pm = head.sampled(maps, feat) if pm is None else pm                   # made once for both passes, and the maps copied to the host once
     host = host if host is not None else host_maps(maps, *entry_peaks(maps, d["seed"]))
-    first = run_tracker(head, maps, feat, seeds(maps, d, host), d, pm)
+    first = run_tracker(head, maps, feat, seeds(maps, d, host), d, pm, tok)
     graphs = [None] * len(first)                                          # a frame without a second pass keeps the graph of the first
     if d["cover"]:
         graphs = [joined(f, t) for f, t in enumerate(first)]
         more = [cover_seeds(host[0][f], g, radius=d["covered"]) for f, g in enumerate(graphs)]
         if any(more):
-            for f, second in enumerate(run_tracker(head, maps, feat, more, d, pm)):
+            for f, second in enumerate(run_tracker(head, maps, feat, more, d, pm, tok)):
                 n = len(first[f])
                 for t in second:
                     t["parent"] = None if t["parent"] is None else t["parent"] + n
@@ -647,6 +695,31 @@ def _selftest():
     # rows mixed up between frames differ from the first step on)
     alike = lambda a, b: len(a) == len(b) and all(len(s["pts"]) == len(t["pts"]) and np.allclose(np.array(s["pts"][:8]), np.array(t["pts"][:8]), atol=1e-4) for s, t in zip(a, b))  # noqa: E731
     assert len(one) == 3 and max(len(t["pts"]) for t in one) > 3 and alike(one, two[0]) and alike(one, two[1]), [len(t["pts"]) for t in one]
+    # a head that reads the tokens: its traces carry the forks and merges it reports, and a decode with the source `tracer` puts the junctions on them (no
+    # node marks are given); a head that does not read them is refused such a decode, and a reading head its step without the tokens
+    torch.manual_seed(0)
+    reader = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=8, read=dict(tok_d=12, reads=2, maps=True)).eval()
+    with torch.no_grad():
+        reader.out[-1].bias[5:9] = 3.0                                     # every step: all three branches leave, and another lane merges
+    yk = torch.arange(-48.0, 49.0, 2.0)
+    tk = dict(tok=torch.randn(1, len(yk), 12), e=torch.full((1, len(yk)), 3.0), flags=torch.zeros(1, len(yk), 8), pos=torch.stack([torch.zeros_like(yk), yk], 1)[None],
+              dirv=torch.tensor([[[0.0, 1.0]]]).repeat(1, len(yk), 1))
+    cache = reader.token_cache(tk)
+    read = run_tracker(reader, m[None], torch.zeros(1, 16, 100, 100), start, LANE_OWN, tok=cache)[0]
+    said = own_marks(read)
+    assert len(said["split"][0]) > 3 and len(said["merge"][0]) > 3 and said["split"][1].shape == said["split"][0].shape, {k: v[0].shape for k, v in said.items()}
+    first = next(t for t in read if "own" in t)
+    assert np.abs(np.linalg.norm(first["own"]["split"][0][1]) - 1.0) < 1e-6 and np.linalg.norm(first["own"]["split"][0][0] - first["pts"][1]) <= RD.JBOUND + 1e-4, first["own"]["split"][0]
+    assert own_marks([up, turn])["split"][0].shape == (0, 2) and own_source(LANE_OWN) and not own_source(LANE_MARKS) and not own_source(LANE_DECODE)
+    assert len(decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN, tok=cache)) == 1 and sorted(LANE_OWN) == sorted(DECODE)
+    assert len(decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_MARKS, [dict(split=none, merge=none)], tok=cache)) == 1
+    for call in (lambda: decode(head, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN), lambda: decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN),
+                 lambda: decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN, [dict(split=none, merge=none)], tok=cache)):
+        try:
+            call()
+            raise SystemExit("a decode that does not fit its head was run")
+        except AssertionError:
+            pass
     # a circle of 50 m traced for 1.3 rounds closes on itself instead of being laid down twice
     angle = np.arange(0, 1.3 * 2 * np.pi, RD.STEP / 8.0)
     round_ = trace(list(8.0 * np.stack([np.cos(angle), np.sin(angle)], 1)))

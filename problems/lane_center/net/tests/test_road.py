@@ -87,6 +87,20 @@ def test_network():
     assert back.road is not None and all(torch.equal(v, back.road.state_dict()[k]) for k, v in road.state_dict().items())
     assert all(same_lanes(p, q) for p, q in zip(back.graph(x, DECODE), want)), "a checkpoint with a road head gives the same lanes"
     assert LN.LaneNet.from_checkpoint(path, K=64)[0].road is None
+    # a road head that reads the node tokens gets them as it was trained on them: before the close-token step of the delivery (the marks are read after it)
+    with torch.no_grad():
+        d = plain.tokens(x)[1]["tok"].shape[-1]
+    reader = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=16, read=dict(tok_d=d, reads=2, maps=True))
+    thin = LN.LaneNet(b, head, K=64, road=reader, nms=dict(along=3.0, side=2.0, width=0.1, gamma=12.0, protect=0.0)).eval()
+    with torch.no_grad():
+        raw, late = thin.tokens(x, nms=False)[1]["e"], thin.tokens(x)[1]["e"]
+    assert torch.equal(raw, plain.tokens(x)[1]["e"]) and not torch.equal(raw, late), "the toy's tokens thin at the delivery"
+    seen, cache = [], reader.token_cache
+    reader.token_cache = lambda tk: seen.append(tk["e"]) or cache(tk)
+    for decode in (RR.LANE_OWN, RR.LANE_MARKS):
+        assert len(thin.roads(x, decode)) == 2
+    assert len(seen) == 2 and all(torch.equal(e, raw) for e in seen), "the tracer's read-out reads the tokens before the close-token step"
+    del reader.token_cache
 
 
 class _Frames(torch.utils.data.Dataset):
@@ -191,7 +205,7 @@ def test_data_and_evaluation():
         a = data[1]
         torch.manual_seed(7)
         b = data[1]
-        assert set(a) == {"x", "row", "i", "maps", "pts", "n", "s0", "end", "dpos", "davail", "dpick", "ok"} and a["maps"].shape == (RT.CHANNELS, 100, 100)
+        assert set(a) == {"x", "row", "i", "maps", "pts", "n", "s0", "end", "dpos", "davail", "dpick", "mpos", "ok"} and a["maps"].shape == (RT.CHANNELS, 100, 100)
         assert a["pts"].shape == (6, RT.POINTS, 2) and torch.equal(a["pts"], b["pts"]), "the same seed draws the same paths"
         assert "pts" not in RT.RoadData("train", paths=0)[0] and "maps" not in RT.RoadData("val", truth=False)[0]
         model, out = os.path.join(_TMP, "run", "model.pt"), os.path.join(_TMP, "eval")
@@ -245,7 +259,8 @@ def test_losses():
     maps, feat = head(P)
     px, pp = LR.pixel_loss(maps, batch["maps"])
     tr, tp, info = LR.tracker_loss(head, maps, feat, batch, 6)
-    assert torch.isfinite(px) and torch.isfinite(tr) and set(pp) == set(LR.WEIGHTS) and set(tp) == set(LR.TRACK) - {"pixel"}, (px, tr, tp.keys())
+    # (a head without the token read has none of the read's terms: merge, at, first)
+    assert torch.isfinite(px) and torch.isfinite(tr) and set(pp) == set(LR.WEIGHTS) and set(tp) == set(LR.TRACK) - {"pixel", "merge", "at", "first"}, (px, tr, tp.keys())
     (px + tr).backward()
     dead = [n for n, p in head.named_parameters() if p.grad is None or float(p.grad.abs().sum()) == 0.0]
     assert not dead, dead

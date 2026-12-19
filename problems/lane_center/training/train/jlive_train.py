@@ -134,7 +134,7 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append", "compile",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width",
-          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter")
+          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
@@ -142,7 +142,7 @@ RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
                        node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=None,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None,
-                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None)
+                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
 K = 512                     # tokens per frame, as the cache
@@ -255,6 +255,8 @@ def parse_args(argv=None):
     ap.add_argument("--tracer-start", type=int, default=6000, dest="tracer_start", help="the first step with the tracker's loss")
     ap.add_argument("--tracer-ramp", type=int, default=2000, dest="tracer_ramp", help="the steps over which the tracker's loss grows from 0 to its weight")
     ap.add_argument("--tracer-ego", type=float, default=0.15, dest="tracer_ego", help="the share of the tracer's training paths that begin under the car")
+    ap.add_argument("--tracer-read", default=None, dest="tracer_read", choices=sorted(JTR.READS), help="with --tracer-weight: the tracker's step also reads the lane head's node tokens by attention "
+                    "(PLAN_token_tracer.md; `jlive_tracer.READS`): tok2 = the pixel maps and two reads of the tokens, tok1 = one read, tokonly2 = the tokens alone, two reads")
     ap.add_argument("--backward", type=float, default=0.0, help="E487: the share of the training items that come turned back to front with every lane driven the other way (`lane_live_data.backward`; 0 = off)")
     ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
@@ -265,6 +267,9 @@ def parse_args(argv=None):
         f"--tracer-start {a.tracer_start} in (0, --steps], --tracer-ramp {a.tracer_ramp} >= 0, --tracer-ego {a.tracer_ego} in [0, 1]"
     assert not a.tracer_weight or (a.gt_splits == "joint" and a.gt_intersections == "map" and not a.gt_table), \
         "--tracer-weight: the tracer's targets are the stored lane GT's (without --gt-splits, --gt-intersections, --gt-table)"
+    assert a.tracer_weight or not a.tracer_read, "--tracer-read needs --tracer-weight (it is the step of the tracer's head)"
+    assert not (a.tracer_read and a.token_nms), ("--tracer-read with --token-nms is not built: the tracer would read the thinned tokens in the training and, as `LaneNet.roads` "
+                                                 "gives them to it, the tokens before the close-token step at the delivery")
     assert a.gt_intersections == "map" or (a.b_init and a.gt_splits == "joint" and not a.gt_table), \
         "--gt-intersections outline is built for the one run (--b-init) on the stored splits, without --gt-table"
     assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
@@ -362,6 +367,8 @@ def resolve(a, runs):
     else:                                                                                       # a run without the tracer keeps the args of before the option
         for k in ("tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego"):
             out.pop(k)
+    if not a.tracer_read:                                                                       # a tracer that does not read the tokens keeps the args of before the option
+        out.pop("tracer_read")
     for k in ("node_d", "head_d", "head_ffn", "ctx_append"):                                    # E469: so does a run without the widths and the appended context
         if out[k] is None:
             out.pop(k)
@@ -449,7 +456,7 @@ def build(args, runs):
     joint = Joint(b, head, K, train_nodes=bool(args["train_nodes"]), train_pyr=bool(args.get("train_pyr")), nms=args.get("token_nms"), out_snap=args.get("output_snap"), ctx=ctx,
                   chain=LN.chain_of(args))
     if args.get("tracer_weight"):                                                               # the lane tracer in the one run: its head at its own seeded start, the other modules' start untouched
-        joint.road = JTR.head(args["seed"], joint.b.pyr.w)
+        joint.road = JTR.head(args["seed"], joint.b.pyr.w, args.get("tracer_read"), b_args.get("node_d") or 64)
     joint.e271_tensors = n_e271 if args.get("b_init") == "e271" else None                        # E457: the tensors that the E271 head gave the pyramid (logged)
     if args.get("assign_map") and any(k.startswith("amap_enc.") for k in new):                 # D172: the map encoder starts as B''s (trained in its stage 0), the assigner geometric
         joint.head.amap_enc.load_state_dict(joint.b.menc.state_dict())
@@ -934,11 +941,17 @@ def make_loss(run, joint, args, hook):
             loss = loss + hw * loss_a
             info.update(asg=float(loss_a), asg_acc=acc_a, asg_labelled=n_lab)
         if tracer_w > 0:                                                                        # the lane tracer on the step's own pyramid: its loss trains the pyramid too
-            loss_t, info_t = JTR.loss(m.road, Pyr, b["tracer"], i, steps, args["tracer_start"], args["tracer_ramp"])
+            loss_t, info_t = JTR.loss(m.road, Pyr, b["tracer"], i, steps, args["tracer_start"], args["tracer_ramp"], tk)
             if not math.isfinite(float(loss_t)):
                 raise Kill(f"step {i}: the tracer's loss is not finite ({float(loss_t)})")
             loss = loss + tracer_w * loss_t
             info.update(info_t)
+            if args.get("tracer_read") and tn and info_t.get("tr_part") and not st.get("read"):       # the first step with the tracker's loss: does it reach the node head through the tokens its step reads (the point of the read)?
+                n_r = _norm(torch.autograd.grad(tracer_w * loss_t, nodes, retain_graph=True, allow_unused=True))
+                if not (math.isfinite(n_r) and n_r > 0):
+                    raise Kill(f"step {i}: the tracer's loss gives B''s node head no gradient (norm {n_r}) although its step reads the node tokens (--tracer-read {args['tracer_read']})")
+                run.log(f"step {i}: the tracer's loss gives B''s node head a gradient of norm {n_r:.4g} through the tokens its step reads (> 0)")
+                st["read"] = True
         info.update(gate, **({"shield": float(shielded)} if shield_n else {}), **({"head_w": hw} if token_ramp else {}))                   # E457: the gate rows, the shield (1 while it holds) and the head's weight of this step
         st["tokens"] = st["tokens"] or sum(float(x["n_valid"]) for x in lb["lab"]) > 0                  # E457: a node head at its init makes no valid token (its existence is 0.018, the bar 0.05): the head's loss is an empty sum, no check of it can pass yet
         gb = None
@@ -1041,7 +1054,10 @@ def compile_step(joint):
     head's self-attention layers (`Module.compile`: the state dict keeps its names, so checkpoints and model.pt are as without it) and, with dynamic shapes
     (the GT points of a batch vary), the pixel loss's coverage and vertex terms (`losses.sparse_terms`), its cell targets, its dice and focal BCE, and the curve
     loss's Hermite samples. Not `curves.lane_terms`: its Python loop over chunks recompiles for every size. Not the head's forward: its Python step counter.
-    Measured on a champion step: GPU kernel time 418 -> 236 ms, wall 665 -> 478 ms on a loaded machine"""
+    Measured on a champion step: GPU kernel time 418 -> 236 ms, wall 665 -> 478 ms on a loaded machine.
+    The tracker's step of a road head that reads the tokens (2026-12-19): a roll-out is some hundred small kernels a step, 12 steps a batch, and its backward
+    as many again; compiled, the tracker's loss of a batch takes 127 instead of 156 ms (one read) and 168 instead of 204 ms (two). The step of a head without
+    the read stays as it was (the recipe of the runs that have it)"""
     from torch._functorch import config as functorch_config
     from lane_center.net.loss import losses as GL
     from lane_center.net.prep import targets as TG
@@ -1053,6 +1069,9 @@ def compile_step(joint):
     fused = lambda f: torch.compile(f, dynamic=True)  # noqa: E731
     GL.sparse_terms, TG.cell_targets = fused(GL.sparse_terms), fused(TG.cell_targets)
     LQG.dice, LQG.focal_bce, LCV.hermite = fused(LQG.dice), fused(LQG.focal_bce), fused(LCV.hermite)
+    road = getattr(joint, "road", None)
+    if road is not None and road.read is not None:
+        road.step = fused(road.step)             # an attribute of this object: the state dict and the checkpoint are as without it
 
 
 def train(a, runs=T.RUNS, ckpt_every=500):
@@ -1090,7 +1109,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
                 f"{a.pyr_shield} steps; the node gate on {GATE_N} VAL frames every {GATE_EVERY} steps; the relative kill rules are off (the card's own kill list)")
     if a.tracer_weight:
         run.log(f"+ the lane tracer in the one run (weight {a.tracer_weight}): a road head of {n_par(joint.road.parameters())} parameters on the step's pyramid ({'/'.join(f'{x:g}' for x in JTR.LEVELS)} m), its pixel loss from step 1, "
-                f"the tracker's loss from step {a.tracer_start}, ramped over {a.tracer_ramp} steps; lane GT form {args['tracer_signature']}, {a.tracer_ego} of the paths from under the car")
+                f"the tracker's loss from step {a.tracer_start}, ramped over {a.tracer_ramp} steps; lane GT form {args['tracer_signature']}, {a.tracer_ego} of the paths from under the car"
+                + (f"; its step reads the node tokens (--tracer-read {a.tracer_read}: {JTR.READS[a.tracer_read]}), and its loss trains the node head through them" if a.tracer_read else ""))
     if a.centre_width is not None:
         run.log(f"the pixel loss's centre-line target at sigma {a.centre_width} m (E478; without --centre-width: 1 m)")
     if a.token_nms or a.deliver_nms or a.output_snap:
