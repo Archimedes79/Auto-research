@@ -31,7 +31,7 @@ word, as E490's "Only the cut" was; the start is the owner's word.
  },
  "rule": {"max_seed_spread": 0.01},
  "kill": [],
- "note": "No training: predict and evaluate of stored networks. READING, written before the numbers, from the runs' records. The layer is read against its own network with the cut (`cutlink` against `cut`, `v2cutlink` against `v2cut`, `geocutlink` against `geocut`): WORKS = on each seed junction F1 at least 0.025 higher AND topo F1 at least 0.003 higher AND lanes found at least 0.008 higher AND F1@1.0 at most 0.003 lower AND dup_frac at most 0.008 higher (0.0006 / 0.0005 above the rule's +0.0074 / +0.0075 on the champion, seed 0 / 1: room for the layer's soft edges, no more) AND vertices per 100 m at most 0.8 higher; FAILS = junction F1 less than 0.015 higher on a seed, or topo F1 lower on a seed, or one of the problem's guards broken against its own network (the guards of problem.json applied to the pair, on the two seeds pooled as the judge pools them); anything else is WEAKER THAN THE RULE. QUESTIONS 1 to 3 are the readings of `cutlink`, `v2cutlink`, `geocutlink`. QUESTION 4 is read from the judge's own lines against `champ`: KEEPS THE GUARDS = no guard broken. Expected there: `cutlink` TIE (topo F1 +0.007 against the band 0.01), `v2cut`, `v2cutlink`, `geocut`, `geocutlink` KEEP (as in E490); the guard at risk is dup_frac (at most 0.01 above the champion): by the rule +0.007 for `cutlink`, +0.001 for `v2cutlink`, +0.009 for `geocutlink`. Time a frame: every arm replays its timed forward as a CUDA graph (`replay` 1; E488: the champion 11.49 ms, p90 11.58 ms); each layered arm at most 1.0 ms above its cut network in the replayed median on both seeds (the bar B5 of `tools/take_over.py`); a difference nearer the bar than the larger seed spread of the two arms (|s0 - s1| replayed) is said to be undecided; read only when the costs of both runs of the pair say quiet, otherwise it is said to be not measured; task 1's measurement stands beside it. Topo precision and recall are reported beside each pair, not a part of WORKS: by the rule topo P fell by 0.0047 to 0.0090 on every network and R rose by 0.018 to 0.022, the owner's question of wrong links (the card's section Why). The layer's settings were chosen on TRAIN before the start; the pattern and the rule's form were found on VAL frames, and the chosen rule was read once on VAL: a gain here is a result on frames read before. No adoption from this card without the owner (as D222)"
+ "note": "No training: predict and evaluate of stored networks. READING, written before the numbers, from the runs' records. The layer is read against its own network with the cut (`cutlink` against `cut`, `v2cutlink` against `v2cut`, `geocutlink` against `geocut`): WORKS = on each seed junction F1 at least 0.025 higher AND topo F1 at least 0.003 higher AND lanes found at least 0.008 higher AND F1@1.0 at most 0.003 lower AND dup_frac at most 0.008 higher (0.0006 / 0.0005 above the rule's +0.0074 / +0.0075 on the champion, seed 0 / 1: room for the layer's soft edges, no more) AND vertices per 100 m at most 0.8 higher; FAILS = junction F1 less than 0.015 higher on a seed, or topo F1 lower on a seed, or one of the problem's guards broken against its own network (the guards of problem.json applied to the pair, on the two seeds pooled as the judge pools them); anything else is WEAKER THAN THE RULE. QUESTIONS 1 to 3 are the readings of `cutlink`, `v2cutlink`, `geocutlink`. QUESTION 4 is read from the judge's own lines against `champ`: KEEPS THE GUARDS = no guard broken. Expected there: `cutlink` TIE (topo F1 +0.007 against the band 0.01), `v2cut`, `v2cutlink`, `geocut`, `geocutlink` KEEP (as in E490); the guard at risk is dup_frac (at most 0.01 above the champion): by the rule +0.007 for `cutlink`, +0.001 for `v2cutlink`, +0.009 for `geocutlink`. Time a frame: every arm replays its timed forward as a CUDA graph (`replay` 1; E488: the champion 11.49 ms, p90 11.58 ms); each layered arm at most 1.0 ms above its cut network in the replayed median on both seeds (the bar B5 of `tools/take_over.py`); a difference nearer the bar than the larger seed spread of the two arms (|s0 - s1| replayed) is said to be undecided; read only when the costs of all four runs of the two arms say quiet, otherwise it is said to be not measured; task 1's measurement stands beside it. Topo precision and recall are reported beside each pair, not a part of WORKS: by the rule topo P fell by 0.0047 to 0.0090 on every network and R rose by 0.018 to 0.022, the owner's question of wrong links (the card's section Why). The layer's settings were chosen on TRAIN before the start; the pattern and the rule's form were found on VAL frames, and the chosen rule was read once on VAL: a gain here is a result on frames read before. No adoption from this card without the owner (as D222)"
 }
 ```
 
@@ -39,7 +39,9 @@ Card review (`ar-critic`, cards): first look 2026-12-19 REVISE (15 findings: the
 the caps, the wording of R1 and R7, the candidate in its own end links, the edge at `lo`, the tests, task 3's stop, the account of the
 choice, the trained alternative, the wrong links, the memory, E490's scratch), taken in with the TRAIN census and the reproduction;
 second look 2026-12-19 REVISE (the room's bound, the batch of the memory estimate, the basis of the time estimate; four
-SHOULD and eight trivial), taken in; third look: not yet.
+SHOULD and eight trivial), taken in; third look 2026-12-19 REVISE (test (18)'s conditions for near-equal candidates and the caps,
+the near tie as a soft edge; seven trivial), taken in. The accept is asked for once task 1 has written its time and memory into the card
+(task 5).
 
 ## Why
 The diagnostic and the probe below ("Diagnostic", "Probe", "Where the added links duplicate"; scratch, no record; the scripts and their
@@ -80,7 +82,7 @@ layered networks; every base number equals the runs' records (the scripts check 
   confidece, than outputting wrong results". The rule lowers topo precision on every network and raises recall: topo P -0.0090 / -0.0058
   (champion, intervals -0.0146 to -0.0032), -0.0047 / -0.0047 (base v2), -0.0073 / -0.0063 (E481.geo), every interval below 0; topo R
   +0.0220 / +0.0218, +0.0191 / +0.0183, +0.0194 / +0.0175. And a lifted link carries the layer's probability t + margin (0.33 short, 0.23
-  long), not the head's own 0.05 to 0.2: a confidence read from the delivered p (`PLAN_road_tokens.md`, sections 16 and 18) would read the
+  long), not the head's own 0.05 to 0.2: a confidence read from the delivered p (`PLAN_road_tokens.md` on `main`, sections 16 and 18) would read the
   lifted ones as more certain than the head is. Whether the junctions are worth that is the owner's question before the coding step.
 - **TRAIN** (the dumps of E490's trial networks, the champion and base v2 with the cut, 873 frames, frames the networks were trained on):
   the chosen form junction F1 +0.0600 / +0.0549 / +0.0402 / +0.0354, topo F1 +0.0136 / +0.0128 / +0.0104 / +0.0102, dup_frac +0.0041 /
@@ -149,8 +151,8 @@ probability distribution and no entry gives more than half its room. An entry ke
 P >= t it never falls below t: between t and about t + 0.029 it gives nothing (q~ >= sigmoid(6) there, so its room is 0), and above that
 it keeps at least 0.9975 (t + margin), which is t + 0.029 or more. An entry more than 4 margins below t gives up to half of itself. At
 least half of the none slot stays. At w = 1 a lifted pair reaches t + margin when the room suffices (its own room is 0). A pair lifted in
-part reaches t when w >= (t - P) / (t + margin - P): 0.83 for a long pair at `lo`, 0.73 at the median added p 0.12, 0.25 just below t,
-0.89 for a short pair at `lo`.
+part reaches t when w >= (t - P) / (t + margin - P), a little more for its own share of the room: 0.83 for a long pair at `lo`, 0.73 (about
+0.76 with its share) at the median added p 0.12, 0.25 at P = t - 0.01, 0.89 for a short pair at `lo`.
 
 **Compute.** The overlap is the largest work. On a side, 64 x 4 tested candidates x 32 points are held against 24 end links x 15 segments:
 2.95 M point-segment pairs a frame. In the dump the head runs at `HEAD_BS` 8 frames (`evaluation/lane_predict.py`; `LIVE_BS` 4 is the
@@ -183,7 +185,9 @@ Where the layer is not the rule that was measured, known before the code:
 1. **Soft edges**, as E490's: where a P, a p_none, a flag, a distance or a share lies near its threshold the link is lifted in part. Counted
    in task 3 as links at a soft edge (E490's definition, with "lifted" for "cut"). The edge at `lo` sits on the dumps' floor. A candidate at
    0.049, which the rule never saw, gets e 0.38. The rule's additions at p below 0.056 (3.7 to 5.8 % on TRAIN) get e below 0.95 and may stay
-   below t.
+   below t. And where two tested candidates of a node have nearly equal m, BEST is soft too: at gamma 16, above a ratio of about 0.97 the
+   second is lifted to t as well, and the layer delivers two links where the rule delivers one (3 of 291 additions on TRAIN, the champion
+   with the cut, seed 0, every third frame: the critic's count). Counted in task 3 as a soft edge.
 2. **Positions and headings.** The layer reads the head's input positions and headings (the tokens unmoved); the rule read the delivered
    ones (moved by the output snap; headings blended with the chords of the short links, `qsnap.chord_blend`). They enter the divergence
    test, the overlap test and the curves. Inside task 3's numbers.
@@ -234,7 +238,7 @@ records. Time a frame: every arm replays its timed forward as a CUDA graph (`rep
 p90 11.58 ms, where its eager forward read 21.21 ms, bound by the launch of small kernels). Eager times could not decide the bar in E490
 (the layer -0.4 to +1.8 ms, two runs of one network 1.4 ms apart). Each layered arm at most 1.0 ms above its cut network in the replayed
 median on both seeds (B5); a difference nearer the bar than the larger seed spread of the two arms is undecided; read only when the costs
-of both runs of the pair say quiet, otherwise it is said to be not measured and an adoption waits for it. The estimate is 1.5 to 3 ms
+of all four runs of the two arms say quiet, otherwise it is said to be not measured and an adoption waits for it. The estimate is 1.5 to 3 ms
 (section "The layer", Compute): B5 is more likely failed than met, and task 1's measurement is in this card before the start. The dump, and so every score, is written by the unchanged batch path (E488), so the replay moves no number of the verdict.
 
 ## Validity checks (before any verdict is used)
@@ -505,16 +509,19 @@ step. As long as it stays, this branch cannot open a new card (`research new`), 
      - (8) to (14) the mirrors of (1) to (7) on the merge side (the same graph with every link reversed, the flags swapped);
      - (15) both sides choose the same pair: it is lifted once, and the merge side lifts its next best source into t, as the rule does;
        a pair with w_s 0.5 whose merge side is otherwise fully on (one candidate) is lifted with w 0.75 (combined), not 1 (added);
-     - (16) the room: every row a distribution; a delivered entry at P = t and at t + margin / 2 keeps P exactly, one at 0.9 keeps at
-       least 0.9975 (t + margin), and all three stay delivered; at least half of the none slot left; the cap at `LINK_ROOM` binding: the
-       lift scaled;
+     - (16) the room: every row a distribution; a delivered entry at P = t and at t + margin / 2 keeps P exactly (its logp passed through
+       where it gives and gets nothing), one at 0.9 keeps at least (P + q~(t + margin)) / 2 (0.565 for a long pair, which a `LINK_ROOM`
+       above 0.5 breaks), and all three stay delivered; at least half of the none slot left; the cap at `LINK_ROOM` binding: the lift
+       scaled;
      - (17) against a brute-force form (loops over every pair, numpy) on random graphs at wide settings, each test alone moving the graphs;
      - (18) the read-out of the layer's output at the table's settings equals the hard rule on 300 random frames. The rule is `added_links`
        with `end_curves` of `probe/second_link.py`, written again in the test on the head's own positions and curves and sampled as the
        layer samples (32 points a candidate, the end links as 16-point polylines). The frames' values keep 0.05 from every threshold, their
        distances 0.5 m (5 sigma_d) from `div` and `OV_R`, their shares 0.1 (5 sigma_ov) from `ov`, and every row has room of at least
-       twice its lifts. Each side has at least 15 of the additions, of each near miss (a
-       second delivered link, an unmarked merge, the way on, the overlap, a better candidate) and of the both-sides case;
+       twice its lifts. The best tested candidate of a node has an m at least 1.25 times the next one's (b of the others at most 0.03); a
+       way on's delivered successors lie 0.05 apart in P (the layer ranks P x q); the frames lie within the caps (at most 3 delivered links
+       an end and a ring, 4 candidates a node, 64 rows a side, ways under 32 segments). Each side has at least 15 of the additions, of each
+       near miss (a second delivered link, an unmarked merge, the way on, the overlap, a better candidate) and of the both-sides case;
      - (19) a finite gradient, non-zero at the lifted pair's logit, at the flag logits and at the delivered link's logit (through o and
        W), with their signs;
      - (20) a frame without links, a pair of length 0, a way on that loops: finite;
@@ -536,7 +543,7 @@ step. As long as it stays, this branch cannot open a new card (`research new`), 
 3. **The coded layer against its rule** on the six TRAIN networks: junction F1 within 0.010 and lanes found within 0.002 of the rule's on
    each network; links added a frame between 0.5 and 1.5 times the rule's; links of the source's delivery lost at most 0.05 a frame; the
    counts of the caps reported; dup_frac of the layer minus the rule's on each network. dup_frac is the binding guard: WORKS leaves
-   0.0006 / 0.0005 above the rule on the champion, so a difference above 0.0005 here foresees WEAKER THAN THE RULE on VAL, and whether to go
+   0.0006 / 0.0005 above the rule on the champion and 0.0005 / 0.0009 on E481.geo, so a difference above 0.0005 here foresees WEAKER THAN THE RULE on VAL, and whether to go
    on is then the owner's call. A larger difference is explained in this card, never tuned away on VAL or TRAIN. **A failed task 3 stops
    the card**: no import, no run, until the owner decides.
 4. **The six imports** written by `probe/layered.py` into `<runs root>/lane_center/e491_*_s{0,1}`, their added args equal to those of task 3's
@@ -544,7 +551,7 @@ step. As long as it stays, this branch cannot open a new card (`research new`), 
 5. `git rebase main`; `research check lane_center E491` clean, the card critic's accept recorded above.
 
 **Runs:** 14 x (predict, evaluate), 3 to 6 minutes each (E490), one at a time on a machine that is otherwise idle: about 1 h 15 min, the GPU
-at 2 GB. Every arm replays its timed forward (`replay` 1); the dump and the scores come from the eager batch path. No training. TEST is not
+at 2 GB for the four unlayered arms and at the peak task 1 measures for the three layered ones (their `gpu_mb` set from it). Every arm replays its timed forward (`replay` 1); the dump and the scores come from the eager batch path. No training. TEST is not
 touched.
 
 **Cost before the start:** the coding step and its tests (the full tests above); tasks 2 and 3, twelve TRAIN dumps of the 873 frames (about
