@@ -120,6 +120,24 @@ Rebuilding a PC: `autoresearch/env/REBUILD.md`.
 experiment are on `main`; open branch `lane/tracer`; retired ones are tags `archive/lane/<name>` (`autoresearch/REFERENCE.md`, "Git refs").
 A bundle of all refs is in `D:\Auto-research\archive\git_backup_2026-12-08\`.
 
+**`temp/` of the main checkout (retired, D233) after the clean-up of 2026-12-19** (the owner's "Clear old scratch" to the clean-system chat;
+every delete through `research rm` after an ar-critic cross-check and the owning chat's word, recorded in `temp/deleted.jsonl` and
+`<runs>/lane_center/_scratch/deleted.jsonl`: 1,932 files, 2.4 GB). Left, 53 MB:
+- 18 probe scripts that committed texts cite and git does not hold: the top-level `iii_train_gap.py`, `iii_sym_diag.py`, `iii_smoke.py`,
+  `iii_smoke489.sh`, `iii_tj.py`, `iii_traces.py`, `iii_marks.py`, `iii_rule2.py`, `iii_rule3.py`, `iii_r3.sh`, `iii_rprof.py`,
+  `iii_sprof.py`, `iii_rref.py`, `rev_harness.py`, `rev_marks.py`, and `e486_parity/step.py`, `e486_parity/smoke.py`,
+  `lane_tracer_e486/clean.sh`. The lane-tracer chat moves them into the experiments' tracked `probe/` folders (E486, E487) and corrects
+  the lines that point into `temp/` (`PLAN_lane_tracer.md` 242; E487's card 33, 34, 66, 80, 140; E489's card 72). The outputs those
+  texts rest on were copied beside their runs before the delete (`E486.tracer_s0/speed_check/` and `traces_train_s0.pkl`,
+  `lane_tracer_s0/marks_fast/`, `E487.all_s0/probe_out/`, `E489.<run>_s0/probe_out/`, `road_v2_s0` / `_s1` `scripts/`).
+- `from_old_checkout/` (rescued 2026-12-09), not touched, open with the owner. By the cross-check five subfolders hold files that are in
+  no git ref: `spline_probe_2026-12-05` (E478's card cites four of its files by sha256: its place is that experiment's `probe/`),
+  `osm_2026-12-06` (the scripts behind `PLAN_road_tokens.md` 206-209), `gt_from_recording_2026-12-05` and `lane_events_recovered` (the
+  owner's side work), `free_points_2026-12-04` (a probe of the owner's design of that day); a byte-identical copy of the five lies in
+  `D:\Auto-research\archive\git_backup_2026-12-07\local_only\temp\`. The other four (`restore_2026-12-08`, `learned_nms`, `critic_e485`,
+  `lane_tracer_2026-12-08`) may go by the cross-check (`learned_nms/probe_dense.json` is the only stored output behind E485's card line
+  46; `probe_layer.py dense` on `lane/learned-nms` makes it again).
+
 **Know.**
 - VAL has 22 scenes: a scene bootstrap below about 30 is narrow.
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
