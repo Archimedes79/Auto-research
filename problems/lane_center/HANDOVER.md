@@ -140,6 +140,9 @@ every delete through `research rm` after an ar-critic cross-check and the owning
 
 **Know.**
 - VAL has 22 scenes: a scene bootstrap below about 30 is narrow.
+- 669 of VAL's 873 frames are within 10 m of a TRAIN frame's position (2026-12-19, the road chat, a diagnostic on the stored counts; `PLAN_road_tokens.md`,
+  section 14). Far from TRAIN the junction F1 of the champion and of base v2 is 0.17 to 0.23 lower than near; topo F1 is 0.02 to 0.03 lower; base v2's
+  junction gain over the champion (+0.04 near) is not seen far (+0.020 / -0.020). The split: `runs/lane_center/road_v2_s0/scripts/val_far.json`.
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
   it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).

@@ -199,7 +199,7 @@ Read against `PLAN_pyramid.md` version 3 (sections 1, 5d, 5e, 7) and the code of
 - **The route executed (2026-12-02, after D209; scratch `temp/b_pyr_2026-12-02/e464_route.py`, `e464_mem.py`; 4 TRAIN and 4 VAL frames, nothing trained, nothing written to the run root).** The `tokens` step's own build from the lab reference body (code of main) and from the lab `no8n144x2` body (code of `lane/pyramid-on-sigma` at 8332167b) writes caches whose `meta.json` leads stage 2 and the predict step to that body (`b_run`, the sha check, `base_b`). The reference body's tokens by main's code and by the branch's code are bit-equal (44 arrays per split). Peak GPU memory of the step on 16 VAL frames: 0.47 GB reserved for either body, so the card sets `gpu_mb.tokens` 1200 (`problem.json` names none). **To check after the merge:** `lane/sigma-chain` and `lane/pyramid-on-sigma` are 35 commits behind main (merge base 5117ce14) and their `jlive_train` has neither `--head-init random` (E456) nor, on it, `--ctx attn` (E463), which every arm of E464 needs.
 - **E464 carded, not started (2026-12-03, the owner: "prepare the experiments so that they only need to be executed").** Card, code and checks are on the branch `lane/e464` (main plus `lane/pyramid`; nothing merged into main): `experiments/E464_pyramid_context/experiment.md` there. The card's question is the structure as a whole, not the attention alone (the no-8-m bodies differ in more than the attention, and the node phases of e293 freeze the pyramid: the built-in blocks see the lab pixel loss only). It does not follow the gate above in two points (no wait for the merge, no E461 conclusion): a start needs the owner's explicit decision on these and on the scratch, partly trained bodies, as a row in `DECISIONS.md`. Execution: `temp/b_pyr_2026-12-02/run_e464.sh` (missing lab bodies, copies, gates and sha256 into the card, check, start).
 
-## 14. After E473: where the road level stands, and the road output measured again on base v2 (prepared 2026-12-18, run in the night to 2026-12-19: the last five entries)
+## 14. After E473: where the road level stands, and the road output measured again on base v2 (prepared 2026-12-18, run in the night to 2026-12-19; the lane score read near / far on 2026-12-19)
 Written by the chat "Experiment II Road and lane level", which follows the chat of sections 0 - 13 (that chat ended with the repository loss of 2026-12-08; its notes are
 `D:\Auto-research\archive\repo_loss_2026-12-08\notes\chat_II.md`, the map check's `...\notes\experimentalsystem.md`). The owner, 2026-12-18: "Prepare it".
 - **Closed since section 13.** E464 was dropped (D213). E473 (a road graph beside the lane graph with joint attention; tag `archive/lane/road-joint`, not in main): the lanes tie
@@ -283,9 +283,39 @@ Written by the chat "Experiment II Road and lane level", which follows the chat 
   .556 far, .803 near, the old count) and on the lane-tracer probe, a head on the lane pieces (.584 far, .844 near, above): two bases and two truth graphs. Common to the
   three are the TRAIN places and the head's design; which of the two it is (section 8: location memorisation) is not separated here. 669 of the 873 VAL frames are near a
   TRAIN place, so a number over all of VAL is mostly a number of known places.
-- **Open, the owner's (nothing started).** Whether the lane score is place-bound in the same way is not known from these runs. A near / far reading of the stored lane
-  predictions of the champion and of base v2 with the same split (`val_far.json`; the diagnostic E458's card named) would say it; this chat found no such number in
-  `HANDOVER.md`, in `DESIGN.md` or in the tools. The predicted road graph against OpenStreetMap stays where the owner left it ("Nicht jetzt"). 
+- **The lane score near and far from TRAIN (2026-12-19, the owner: "Yes, go ahead"; a diagnostic, no card, no verdict).** Whether the lane score is place-bound
+  as the road graph's turns are. No network ran: each run's evaluation stores the scorer's counts of every frame (`eval/suite/quant/<id>/`, `Evaluation.store.RunStore`),
+  and the counts of a part are pooled by the scorer's own reduce (`adapter.LaneGraph.reduce`, as for all of VAL). The split is `val_far.json` above. The row of all
+  873 frames gives each run's recorded topo F1 to 1e-9 (0.784089 / 0.780710 / 0.801717 / 0.801727). No rule was fixed before these numbers: they are read as a
+  measure. "Same scenes": the 10 scenes that hold near and far frames (272 near, 126 far). VAL holds 3833 true junctions near and 848 far. Champion `E477.forkall`
+  / base v2 `E479.a`, seed 0 / seed 1:
+
+  | part | frames | topo F1 champion | topo F1 base v2 | junction F1 champion | junction F1 base v2 |
+  |---|---|---|---|---|---|
+  | all | 873 | .784 / .781 | .802 / .802 | .515 / .524 | .549 / .554 |
+  | near | 669 | .787 / .786 | .807 / .808 | .554 / .558 | .593 / .598 |
+  | far | 204 | .770 / .757 | .780 / .776 | .347 / .384 | .367 / .364 |
+  | city 0 near | 359 | .808 / .815 | .832 / .836 | .636 / .653 | .702 / .704 |
+  | city 0 far | 37 | .742 / .728 | .786 / .770 | .491 / .553 | .566 / .586 |
+  | city 1 near | 310 | .763 / .754 | .778 / .775 | .483 / .473 | .494 / .504 |
+  | city 1 far | 167 | .785 / .773 | .777 / .779 | .286 / .303 | .278 / .269 |
+  | same scenes near | 272 | .778 / .777 | .794 / .795 | .496 / .517 | .514 / .537 |
+  | same scenes far | 126 | .724 / .713 | .739 / .734 | .388 / .445 | .427 / .425 |
+
+  Position and lanes, near / far: F1 at 1 m champion .882 / .882 and .866 / .864, base v2 .892 / .891 and .867 / .866; lanes found champion .766 / .767 and
+  .715 / .711, base v2 .787 / .784 and .714 / .701.
+- **Read (this chat's reading).** (1) The score itself is not clearly place-bound: far minus near is -0.017 / -0.029 (champion) and -0.027 / -0.032 (base v2)
+  over all, none inside city 1 (+0.022 / +0.019, -0.001 / +0.004; 167 of the 204 far frames), but -0.054 / -0.064 and -0.055 / -0.061 inside the same scenes. What
+  lies far is new places and also other scenes, and this reading does not separate the two. (2) Junctions are place-bound in every cut: junction F1 far minus near
+  -0.207 / -0.174 and -0.226 / -0.234; drawn by scenes (2000 draws) the gap lies between 0.07 and 0.38 (5 - 95 %) for all four networks; inside city 1 -0.20 /
+  -0.17 and -0.22 / -0.24; inside the same scenes -0.11 / -0.07 and -0.09 / -0.11, lower far in 6 and 7 (champion) and 5 and 7 (base v2) of the 8 such scenes with at
+  least 24 true junctions on each side (scene 1, 10 near frames, reads higher far in all four). It is the road graph's pattern (its turns found -0.32 / -0.27 far): what fails
+  away from the places TRAIN drove is the connection through the junction, in both outputs. (3) Base v2's gain over the champion lies near TRAIN: junction F1
+  +0.039 / +0.040 near and +0.020 / -0.020 far, topo F1 +0.020 / +0.022 near and +0.010 / +0.019 far, F1 at 1 m +0.010 / +0.009 and +0.001 / +0.002, lanes found
+  +0.021 / +0.017 and -0.001 / -0.010 (seed 0 against seed 0). The champion's own seeds differ by 0.037 in far junction F1 and 0.013 in far topo F1: far, neither a
+  gain nor a loss of base v2 can be told from two seeds. (4) 669 of the 873 VAL frames are near a TRAIN place: the problem's score is mostly a score of known places,
+  and a junction gain on all of VAL is mostly a gain there. D228 (base v2 as a take-over) is not touched by this; what follows from it is the owner's.
+- **Open, the owner's.** The predicted road graph against OpenStreetMap stays where the owner left it ("Nicht jetzt").
 - **Where the scripts are (2026-12-19).** `temp/` is retired (D233) and its old scratch is cleared on the owner's word to the clean-system chat ("Clear old scratch").
   Before that, the four files named above (`run_road_v2.sh`, `near_far.py`, `road_split.py`, and `val_far.json`, the near / far split by token) were copied unchanged
   (sha256 checked) into `road_v2_s0/scripts/` and `road_v2_s1/scripts/` of the run root, beside the numbers they made; the paths in `temp/` above are where they ran.
