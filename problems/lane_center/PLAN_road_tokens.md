@@ -551,3 +551,67 @@ smoke picture, not one of the 15).
   scene-0100 is not settled (the lidar or the scene's other frames could). The pull of standing vehicles is seen in two pictures and not counted (the boxes
   were not read). No count by the owner's groups against the distance. The counts are the champion's seed 0. Right and wrong as in section 16; no second
   reader has checked the scripts. VAL's 22 scenes, no interval.
+
+## 18. A confidence from the score and the distance from the car (2026-12-19; a diagnostic, no card, no verdict)
+The owner, 2026-12-19, to the question "Fit a confidence that takes the distance from the car in, on the stored outputs?": "Yes, fit it". By hand on the stored
+VAL dumps of the champion and base v2, both seeds, the delivered links (164 - 167 a frame), CPU, no network trained, nothing changed in the code. Kept: the
+script and its output `runs/lane_center/road_v2_s0/scripts/conf_fit.py`, `conf_fit_2026-12-19.txt`. It reproduces section 16 (right .8645 / .8637 / .8739 /
+.8730; found today .785 / .780 / .800 / .798 on all lanes, .851 / .849 / .866 / .861 on the three groups, .893 / .880 / .901 / .888 on "will drive").
+- **The confidences** (every input is an output of the network or the place of the link, no GT; each is fitted on the links of the one half of the VAL scenes
+  and read on the other, section 16's halves). **C**: the head's own (section 16). **fixed**: 2 numbers on logit C (section 16's correction). **+distance**: 4
+  numbers, logit(confidence) = a + b logit C + c d + e d logit C, d = the distance of the link's middle from the car. **+sector**: 9 numbers (also d squared,
+  inside the front camera's cone, cone x d, long link, chord length). **trees**: boosted trees on 16 inputs (p, p(none), the two node scores, the place, the
+  length, the handles, how many links meet at each end): what these inputs hold at most, not a proposal.
+- **The four numbers** (the two halves; champion s0 | s1 | base v2 s0 | s1): a 2.66, 2.30 | 2.55, 2.23 | 2.80, 2.44 | 2.69, 2.80; b 0.27, 0.54 | 0.33, 0.49 |
+  0.25, 0.44 | 0.28, 0.35; c per 10 m -0.60, -0.46 | -0.55, -0.47 | -0.59, -0.48 | -0.56, -0.54; e between -0.03 and +0.01 (nothing: three numbers carry
+  it). Every 10 m farther from the car takes about 0.5 off the log-odds (the odds times 0.6).
+- **Honest at every distance** (the gap between what the links say and how often they are right, ECE; champion s0 / s1 / base v2 s0 / s1):
+
+  | | all delivered links | the worst of the five distance rings |
+  |---|---|---|
+  | C | .077 / .077 / .076 / .077 | .147 / .146 / .145 / .143 (beyond 40 m) |
+  | fixed | .013 / .009 / .010 / .012 | .093 / .090 / .089 / .091 (beyond 40 m; .05 - .07 within 30 m) |
+  | +distance | .009 / .010 / .007 / .010 | .027 / .029 / .022 / .026 (beyond 40 m; .003 - .015 within 40 m) |
+  | +sector | .011 / .011 / .007 / .010 | .032 / .026 / .024 / .027 |
+  | trees | .025 / .024 / .022 / .023 | .053 / .053 / .046 / .048 |
+
+  `fixed` is honest only on the average: it is too unsure near the car and too sure far from it. With the distance in, a link that says 0.95 - 0.98 is right
+  .97 - .99 in every ring within 40 m and .91 beyond; one that says 0.7 - 0.9 is right .79 - .86 in every ring (champion s0).
+- **What a bar on `+distance` delivers** (champion s0 / s1 / base v2 s0 / s1; today: 167 / 165 / 164 / 164 links a frame, 22.6 / 22.5 / 20.7 / 20.8 wrong):
+
+  | confidence | links a frame | they say; they are right | wrong a frame | found: the three groups | found: will drive |
+  |---|---|---|---|---|---|
+  | >= 0.90 | 105 / 103 / 106 / 105 | .966; .961 / .958 / .962 / .960 | 4.1 / 4.3 / 4.0 / 4.2 | .641 / .627 / .656 / .658 | .710 / .687 / .719 / .724 |
+  | >= 0.95 | 77 / 77 / 79 / 78 | .979; .976 / .974 / .976 / .974 | 1.8 / 2.0 / 1.9 / 2.0 | .483 / .483 / .502 / .499 | .548 / .536 / .561 / .556 |
+  | >= 0.98 | 41 / 44 / 45 / 43 | .990; .983 / .984 / .983 / .986 | 0.7 / 0.7 / 0.8 / 0.6 | .263 / .281 / .285 / .267 | .304 / .317 / .328 / .298 |
+
+  `fixed` at >= 0.95: 66 / 65 / 73 / 70 links a frame, right .965 / .962 / .970 / .968, found on "will drive" .367 / .354 / .400 / .369; at >= 0.98 it says
+  .988 and is right .960 - .966. By scene, the links with `+distance` >= 0.95 are right min .865 / .881 / .856 / .869, median .990 / .990 / .989 / .986 (C >=
+  0.95: min .78 - .79, median .95 - .96).
+- **How well it separates** (the ranking alone: the lowest bar at which the kept links are right at the target, the bar read on the same links; the share of
+  the links kept, and the found length on the three groups; today .849 - .866):
+
+  | kept links right at | C | +distance | trees |
+  |---|---|---|---|
+  | 0.93 | .77 - .80 of the links, found .674 - .710 | .81 - .84, found .783 - .819 | .84 - .87, found .795 - .826 |
+  | 0.96 | .58 - .63, found .494 - .536 | .61 - .66, found .612 - .674 | .69 - .71, found .664 - .688 |
+  | 0.98 | .29 - .39, found .266 - .333 | .36 - .38, found .374 - .405 | .48 - .52, found .469 - .500 (three runs) |
+
+  AUROC of the delivered links: C .804 - .813, +distance .826 - .834, +sector .833 - .840, trees .848 - .860. `trees` at >= 0.98 says .994 - .995 and is
+  right .975 - .981 at 77 - 82 links a frame, 1.5 - 2.0 wrong a frame, found on "will drive" .539 - .552.
+- **Fitted on TRAIN it is not honest.** The same two fits on the run's own TRAIN dump (873 frames; there .960 / .964 of the links are right, on VAL .8645 /
+  .874), read on VAL (champion s0 / base v2 s0): the links with confidence >= 0.95 say .991 and are right .936 / .937; ECE .091 / .086 for `+distance` and
+  .087 / .083 for `fixed`, worse than the raw C (.077). The order carries over (AUROC .848 / .844), the level does not.
+- **Read (this chat's reading).** (1) Three numbers on top of the head's score make the confidence honest near and far: the score, a level, and 0.5 log-odds
+  less every 10 m. No training of the network. (2) It also separates better, because it stops trading near links against far ones: at 96 % right the found
+  length on the lanes the car will or can drive is .61 - .67 instead of .49 - .54 (today's output: .85 - .87 at 86 - 87 % right). (3) What "sure and right"
+  is today: 77 - 79 links a frame at 97.5 % right, 2 wrong a frame instead of 21 - 23, covering .54 - .56 of the lane the car will drive; the other links stay
+  in the output with a lower, honest number. More certainty than that costs length fast (at 98 %: .30 - .33 of "will drive"). (4) The numbers must come from
+  scenes the network was not trained on: fitted on TRAIN the confidence is as dishonest as before. This is E459's finding again (a scale that fits TRAIN is
+  too small on VAL), and it decides where a shipped confidence gets its numbers. (5) The head's outputs hold more than the four numbers use: at 98 % right the trees keep
+  .48 - .52 of the links against .36 - .38. A small learned confidence on these inputs is the next lever before any change of the loss; which inputs carry
+  it is not read. (6) What no fit on these inputs can do: know a place the network sees badly. The scenes still differ (min .86 - .88 right at >= 0.95).
+- **Not covered.** The fit and the reading share VAL's 22 scenes, 11 a half; the two halves give different numbers (b 0.27 against 0.54), so the numbers
+  are not settled, and no interval is given. A shipped confidence needs scenes kept out of training and not used for choosing: where they come from is open
+  (VAL is the choosing set). The bars of "how well it separates" are read on the links they are applied to. Right and wrong as in section 16, one tolerance
+  (1 m), no second reader. Nothing is written into the output: the decode writes p = 1 on a delivered link today (`lane_readout.py`, an evaluator file).

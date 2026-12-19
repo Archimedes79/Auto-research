@@ -162,6 +162,13 @@ every delete through `research rm` after an ar-critic cross-check and the owning
   the same spot to the same side every second time (by chance 8 %). Not clearly the network's: turn paths in junctions (.767 right inside against .878),
   drivable area without a GT lane (10 % of the wrong links), scene-0100 (the car stands 40 frames; 13 % of the "beside" links). The score does not carry the
   distance: C >= 0.99 is right .97 - .99 within 30 m and .90 beyond 40 m; within 30 m and C >= 0.99: 98.6 % right at 53 links a frame.
+- A confidence from the score and the distance (2026-12-19, the road chat, a fit by hand on the stored dumps of the champion and base v2, both seeds, on one
+  half of the VAL scenes and read on the other; the owner: "Yes, fit it"; `PLAN_road_tokens.md`, section 18): logit(confidence) = a + b logit C + c d with a
+  2.2 - 2.8, b 0.25 - 0.54, c -0.5 per 10 m from the car. It is honest at every distance (gap .01, in the worst ring .02 - .03; the two-number fix of section
+  16: .09 beyond 40 m). Links with confidence >= 0.95: 77 - 79 a frame, 97.5 % right, 2 wrong a frame (today 21 - 23), .54 - .56 of the lane the car will
+  drive found. At 96 % right the found length on the lanes the car will or can drive is .61 - .67 instead of .49 - .54 with the raw score. Fitted on the
+  run's TRAIN dump it is not honest on VAL (says .99, is .94): the numbers must come from scenes not trained on, and where those come from is open. Boosted
+  trees on the head's outputs separate better still (AUROC .85 - .86 against .83). Nothing is in the output yet: the decode writes p = 1.
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
   it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).
