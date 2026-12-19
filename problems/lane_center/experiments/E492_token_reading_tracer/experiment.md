@@ -66,8 +66,8 @@ quoted there.
   weights); the stride in `_moved` and in the first read's point; in the loss the schedule of places, the labels on it, `progress`, `at`
   and `first` as PLAN_token_tracer.md says ("The step that lands"). A head with a fixed stride takes the code of before the landing step
   in every one of these places: the head of before, `tok2`, `tok1` and `tokonly2` have the start weights, the loss, every loss part,
-  every logged number and every gradient of the commit before it (f1c3fd83) bit for bit on the CPU, with and without the start noise
-  (a piped script, run again after the last change of the loss; in no file). The read-out is not changed: a landing step reports the
+  every logged number and every gradient of the commit before it (34ac9b8c; it was f1c3fd83 before the branch was rebased on `main`)
+  bit for bit on the CPU, with and without the start noise (a piped script, run again after the last change of the loss; in no file). The read-out is not changed: a landing step reports the
   offsets 0, so its marks are its new control points; what the read-out assumes of a 3 m stride is listed in the plan.
 - The landing loss is tested against a second, independent making of its labels (`test_a_step_that_lands`): a made-up trace that
   stands on the schedule's places and gives the right answers has no `on`, `branch`, `merge`, `progress`, `at` or `first` loss (below
@@ -94,7 +94,7 @@ quoted there.
   nothing the node head answers, the windows against their definition, no token of another frame is read; the faster row layout gives the
   same loss bit for bit on the CPU and the same gradients to rounding, for every kind of head. That test asked the gradients bit for
   bit until a critic ran it in fresh processes: it failed 2 of 13 times, for the head of before and for `tok1`, and the committed test of
-  f1c3fd83 1 of 6 times; the difference is 1e-7 of the largest entry, 3e-16 in float64, and either layout twice in one process gives the
+  that commit 1 of 6 times; the difference is 1e-7 of the largest entry, 3e-16 in float64, and either layout twice in one process gives the
   same bits. The cause was not found; the reason this card's draft gave for the landing head alone was wrong); on the GPU the replayed
   read-out against the eager one for the three fixed-stride forms and both decodes on VAL frames (no frame differs; before the token
   fix above), and for the landing head on the network of a 150-step run (12 VAL frames, both decodes: the network part replayed against
