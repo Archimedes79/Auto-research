@@ -105,6 +105,12 @@ for bit on the CPU; this part also serves the head of before); (2) with `compile
 | `tok1` | 0.395 | 0.347 |
 | the same runs before the tracker's loss starts | 0.246 | 0.248 |
 
+What these numbers rest on: the four runs' logs are kept in `probe/` (`time_<arm>_<before|after>.train.log`). The trainer's own clock
+line over steps 51 to 100 reads `tok2` 0.457 -> 0.390 and `tok1` 0.396 -> 0.354 s a step, within 3 % of the table. The medians of the
+table, the row before the tracker's loss and the kernel counts and the ms table of PLAN_token_tracer.md ("Training speed") were taken
+by scripts piped into the chat (a hook on the optimiser's step; a profiler) and are in no file. "Before" was the same commit with the
+grid layout and the compiled step switched off in the piped script: no committed state runs it again.
+
 Peak GPU memory at batch 4: 3.26 GB. Batch 8 could not be timed: another program of the owner held 7 GB of the GPU. Estimated for batch 8
 from the tracker's loss alone on 8 frames x 24 paths (forward and backward; the head of before 135 ms, `tok1` 183 -> 127 ms, `tok2`
 231 -> 168 ms) and E489's logged 0.53 to 0.54 s a step: `tok1` about 0.53 s, `tok2` about 0.57 s a step, 3.0 and 3.2 h a run. An estimate
