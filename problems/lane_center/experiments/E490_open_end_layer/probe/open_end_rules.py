@@ -1,6 +1,13 @@
-"""E490, tasks 1 and 3: the card's open-end rules on a stored dump of a network (TRAIN or VAL), CPU only, no record.
+"""E490, tasks 1 and 3: the card's open-end rules on a stored dump of a network (TRAIN or VAL), CPU only, no record; tasks 5 and 6: a layered
+network's dump (`layered.py`) against its source's and against the rule `cut` on the source's dump.
 
-    research py lane_center <this file> <out dir> <run> [--split val|train] [--boot B]
+    research py lane_center <this file> <out dir> <run> [--split val|train] [--boot B] [--flag F]
+    research py lane_center <this file> <out dir> <run> --layered <folder> [--split val|train] [--boot B] [--flag F]
+
+--layered: <folder> (below the runs root) holds the live dump of the same split of a copy of <run>'s network with the layer in its head; both
+dumps must hold the same frames and the same kept nodes. Scored per frame: the source's delivery (base), the rule `cut` on it (rule), the
+layered network's delivery (layer); links cut a frame by each; the links at a soft edge (the card's difference 1: the source's delivered links
+where the layer's read-out and the rule disagree, or that the layer cuts in part, 0.05 < 1 - p'/p < 0.95). --flag: the rule's mark (default 0.5).
 
 The rules act on the delivered graph of the dump (the run's own decode), at nodes with two or more links on a side and no merge (split) flag of at
 least 0.5 at the node or one link away (the dump holds the flags' probabilities). An OPEN END is a link from a node without a predecessor (into
@@ -96,11 +103,11 @@ def reroute(pos, src, dst, lg, at_merge, at_split):
     return src, dst, keep
 
 
-def frame_rules(tok, f, v, frame, D):
-    """-> dict(base=counts, <rule>=counts, <rule>_cut, <rule>_led) of one frame"""
+def delivered(tok, f, v, D, flag):
+    """the delivered graph of one dump frame and what the rules read of it -> (dv, pred, pos, src, dst, lg, indeg, outdeg, um, us): um / us the nodes
+    with two or more links on a side and no merge (split) flag of at least `flag` at the node or one link away"""
     dv = RO.decode_variant(f, v, D.link_thr, D.keep_thr, D.none_gate, D.link_thr_long)
     pred = RO.frame_prediction(tok, dv, "rec", D.keep_thr)
-    base = counts(pred, frame)
     nd, lk = pred["nodes"], pred["links"]
     pos, flags = np.asarray(nd["pos"], float).reshape(-1, 2), np.asarray(nd["flags"], float)
     src, dst = np.asarray(lk["src"]).astype(int), np.asarray(lk["dst"]).astype(int)
@@ -110,8 +117,16 @@ def frame_rules(tok, f, v, frame, D):
     def hood(t):
         return np.unique(np.r_[t, src[dst == t], dst[src == t]])
 
-    um = [t for t in np.flatnonzero(indeg >= 2) if flags[hood(t), QT.FI["merge"]].max() < FLAG]
-    us = [t for t in np.flatnonzero(outdeg >= 2) if flags[hood(t), QT.FI["split"]].max() < FLAG]
+    um = [t for t in np.flatnonzero(indeg >= 2) if flags[hood(t), QT.FI["merge"]].max() < flag]
+    us = [t for t in np.flatnonzero(outdeg >= 2) if flags[hood(t), QT.FI["split"]].max() < flag]
+    return dv, pred, pos, src, dst, lg, indeg, outdeg, um, us
+
+
+def frame_rules(tok, f, v, frame, D, flag=FLAG):
+    """-> dict(base=counts, <rule>=counts, <rule>_cut, <rule>_led) of one frame"""
+    dv, pred, pos, src, dst, lg, indeg, outdeg, um, us = delivered(tok, f, v, D, flag)
+    lk = pred["links"]
+    base = counts(pred, frame)
     out = dict(base=base, links=len(src))
     for name in RULES:
         if name == "ends":
@@ -125,6 +140,50 @@ def frame_rules(tok, f, v, frame, D):
         out[name] = base if not cut and not led else counts(p2, frame)
         out[name + "_cut"], out[name + "_led"] = cut, led
     return out
+
+
+def layered_frame(tok, f, v, tok2, f2, v2, frame, D, flag=FLAG):
+    """one frame of a layered network's dump (tok2, f2, v2) against its source's (tok, f, v) -> dict(base, rule, layer = counts; links, rule_cut,
+    layer_cut = links cut; soft = the links at a soft edge)"""
+    dv, pred, pos, src, dst, lg, indeg, outdeg, um, us = delivered(tok, f, v, D, flag)
+    dv2 = RO.decode_variant(f2, v2, D.link_thr, D.keep_thr, D.none_gate, D.link_thr_long)
+    assert np.array_equal(dv["keep"], dv2["keep"]) and all(np.array_equal(tok[k], tok2[k]) for k in ("pos", "dirv", "flags_p", "valid")), \
+        f"frame {f['token']}: the layered network's nodes are not its source's"
+    pred2 = RO.frame_prediction(tok2, dv2, "rec", D.keep_thr)
+    keep = stubs(src, dst, um, us, indeg, outdeg, lg, True)
+    base = counts(pred, frame)
+    L = list(zip(src.tolist(), dst.tolist()))
+    Y = set(zip(np.asarray(pred2["links"]["src"]).astype(int).tolist(), np.asarray(pred2["links"]["dst"]).astype(int).tolist()))
+    R = {e for e, k in zip(L, keep) if k}
+    idx = np.flatnonzero(dv["keep"])
+    pc = {(s, d): p for s, d, p in zip(f["cand"]["src"].tolist(), f["cand"]["dst"].tolist(), f["cand"]["p"].tolist())}
+    pc2 = {(s, d): p for s, d, p in zip(f2["cand"]["src"].tolist(), f2["cand"]["dst"].tolist(), f2["cand"]["p"].tolist())}
+    part = {e for e in L if 0.05 < 1.0 - pc2.get((int(idx[e[0]]), int(idx[e[1]])), 0.0) / pc[(int(idx[e[0]]), int(idx[e[1]]))] < 0.95}
+    soft = len({e for e in L if (e in R) != (e in Y)} | part) + len(Y - set(L))
+    return dict(base=base, rule=base if keep.all() else counts(with_links(pred, keep), frame), layer=counts(pred2, frame), links=len(L),
+                rule_cut=int((~keep).sum()), layer_cut=len(set(L) - Y), soft=soft)
+
+
+def layered_main(a, cfg, D, r, frames):
+    """--layered: the layered network's dump against the source's dump `r` and against the rule `cut` on it -> the result dict"""
+    r2 = DU.read_dump(argparse.Namespace(run=a.layered, seed=cfg["seed"], split=a.split, live=True, every=1), BP.RUNS, 0)
+    RO.check_record(r2["fr"], r2["valid"])
+    assert [f["token"] for f in r2["fr"]] == [f["token"] for f in r["fr"]], "the two dumps do not hold the same frames in the same order"
+    res, t0 = [], time.time()
+    for i, f in enumerate(r["fr"]):
+        fr = frames[f["token"]]
+        res.append(layered_frame(r["toks"][i], f, r["valid"][i], r2["toks"][i], r2["fr"][i], r2["valid"][i], fr, D, a.flag))
+        res[-1]["scene"] = fr.scene
+        if (i + 1) % 100 == 0:
+            print(f"{a.layered} {a.split}: {i + 1} frames, {time.time() - t0:.0f} s", flush=True)
+    scenes, nfr = [x["scene"] for x in res], len(res)
+    per = lambda k: sum(x[k] for x in res) / nfr  # noqa: E731
+    pick = lambda k: [x[k] for x in res]  # noqa: E731
+    return dict(run=a.run, layered=a.layered, split=a.split, frames=nfr, scenes=len(set(scenes)), decode=cfg["decode"], flag=a.flag,
+                scorer=numbers(pick("base")), links_per_frame=per("links"), rule_cut_per_frame=per("rule_cut"), layer_cut_per_frame=per("layer_cut"),
+                soft_per_frame=per("soft"), soft_total=sum(x["soft"] for x in res),
+                layer=paired(pick("layer"), pick("base"), scenes, a.boot), rule=paired(pick("rule"), pick("base"), scenes, a.boot),
+                layer_minus_rule=paired(pick("layer"), pick("rule"), scenes, a.boot))
 
 
 def numbers(recs):
@@ -159,6 +218,8 @@ def main(argv):
     ap.add_argument("run")
     ap.add_argument("--split", choices=("val", "train"), default="val")
     ap.add_argument("--boot", type=int, default=300)
+    ap.add_argument("--flag", type=float, default=FLAG)
+    ap.add_argument("--layered", default=None)
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     net = os.path.join(BP.RUNS, a.run)
@@ -172,15 +233,29 @@ def main(argv):
         if AD.gt_splits(net) != "joint":
             raise SystemExit(f"{a.run}: the TRAIN ground truth is the joint one only, the run scores {AD.gt_splits(net)}")
         frames = {f.token: f for f in JE.frames_of("train", r["ds"])}
+    if a.layered:
+        out = layered_main(a, cfg, D, r, frames)
+        if a.split == "val":
+            rec = record_of(a.run)
+            off = {k: (out["scorer"][k], rec[k]) for k in RECORD_KEYS if rec is None or rec.get(k) is None or abs(out["scorer"][k] - rec[k]) > 1e-9}
+            if off:
+                raise SystemExit(f"{a.run}: the base numbers are not the record's: {off}")
+        path = os.path.join(a.out, f"{os.path.basename(os.path.normpath(a.layered))}_{a.split}.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(out, fh, indent=1)
+        print("layer - base", json.dumps({k: round(v["diff"], 4) for k, v in out["layer"].items()}))
+        print("layer - rule", json.dumps({k: round(v["diff"], 4) for k, v in out["layer_minus_rule"].items()}))
+        print(f"written {path}: cut a frame {out['layer_cut_per_frame']:.2f} (rule {out['rule_cut_per_frame']:.2f}), soft edge {out['soft_per_frame']:.3f} a frame")
+        return 0
     res, t0 = [], time.time()
     for i, f in enumerate(r["fr"]):
         fr = frames[f["token"]]
-        res.append(frame_rules(r["toks"][i], f, r["valid"][i], fr, D))
+        res.append(frame_rules(r["toks"][i], f, r["valid"][i], fr, D, a.flag))
         res[-1]["scene"] = fr.scene
         if (i + 1) % 100 == 0:
             print(f"{a.run} {a.split}: {i + 1} frames, {time.time() - t0:.0f} s", flush=True)
     scenes, base, nfr = [x["scene"] for x in res], [x["base"] for x in res], len(res)
-    out = dict(run=a.run, split=a.split, frames=nfr, scenes=len(set(scenes)), decode=cfg["decode"], flag=FLAG, lo=LO, hi=HI, side=SIDE,
+    out = dict(run=a.run, split=a.split, frames=nfr, scenes=len(set(scenes)), decode=cfg["decode"], flag=a.flag, lo=LO, hi=HI, side=SIDE,
                scorer=numbers(base), links_per_frame=sum(x["links"] for x in res) / nfr, rules={})
     if a.split == "val":
         rec = record_of(a.run)

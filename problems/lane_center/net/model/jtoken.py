@@ -17,7 +17,8 @@ Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m},
 + b^c_j on the allowed pairs of `jtok.pair_geometry`, plus one learned none slot per class: p^c(.|i) = softmax over {allowed keys} + {none}. Two
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
-`fork_gate`; `refine_positions` writes the delivered node positions `pos`. The champion delivers with the first two (D222, `DELIVER_LAYERS`).
+`open_ends` (E490, its own args key `open_ends`), `fork_gate`; `refine_positions` writes the delivered node positions `pos`. The champion delivers with the
+first two (D222, `DELIVER_LAYERS`).
 With `road_fuse` (D200, off unless a run's args hold ctx 'road'; `context.RoadFuse`) the head also reads the road tokens of the 4 m grid (batch key `rtok`, (B, 625, 64),
 no GT) in one zero-initialised cross-attention layer before layer 1 (`rfuse`).
 With `amap` (D172, off unless a run's args hold `assign_map`) the head also reads the map of the frame (AMAP_INPUTS) and gives every token a distribution over
@@ -45,6 +46,9 @@ NEG = -1e4                                                                  # th
 SKIP_KEYS = ("sigma", "hops", "m", "t_short", "t_long", "keep")             # E399: the settings of the soft skip-link layer (`skip_suppress`)
 GAP_KEYS = ("sigma", "sigma_lo", "gamma", "lo", "lo_long", "t_short", "t_long", "keep")    # E420: the settings of the soft gap-closing layer (`close_gaps`)
 FORK_KEYS = ("sigma", "sigma_rel", "tau", "sigma_f", "t_short", "t_long", "keep")          # E423: the settings of the soft fork gate (`fork_gate`)
+ENDS_KEYS = ("sigma", "flag", "t_short", "t_long", "keep")                 # E490: the settings of the soft open-end layer (`open_ends`)
+# E490: the columns of the split and the merge flag in B''s 8 flags (`lane_tokcache.FLAGS` = `qtargets.FLAGS`; a test holds them)
+FLAG_SPLIT, FLAG_MERGE = 2, 3
 # the share a fully covered link keeps in `skip_suppress`: the loss of a head that trains with the layer stays finite
 SKIP_FLOOR = 1e-3
 # the largest share of a source's old mass `close_gaps` moves to its lifted links: at least half of the none slot stays
@@ -189,6 +193,45 @@ def close_gaps(logp, cand, pnone, chord, cfg):
     return torch.cat([lp, none[..., None]], -1)
 
 
+def _marked(phi, q, flag, s):
+    """E490: phi (B, K) a flag's probability, q (B, K, K) the soft delivered strength -> (B, K) the soft mark of a node by that flag at itself or one delivered
+    link away: the largest of mu(u), q(n, u) mu(n) and q(u, n) mu(n) over all n, with mu = sigmoid((phi - flag) / s)"""
+    mu = torch.sigmoid((phi - flag) / s)
+    return torch.maximum(mu, torch.maximum((q * mu[:, :, None]).amax(1), (q * mu[:, None, :]).amax(2)))
+
+
+def open_ends(logp, cand, pnone, chord, flags, cfg):
+    """E490: the soft open-end layer (no parameter, differentiable, no hard choice). Arguments as `skip_suppress`, flags (B, K, 8) the LOGITS of B''s flags (the
+    head's input; the token fields' flags_p are their sigmoid); cfg: sigma, flag, t_short, t_long, keep. With q the soft delivered strength of `close_gaps`, a
+    node has a predecessor by in(u) = max_k q(k, u) and a successor by out(u) = max_n q(u, n), and is marked as a merge (split) by `_marked` of its merge
+    (split) flag. A SHORT link a -> j is an open end beside a chain by x = q(a, j) (1 - in(a)) (1 - M(j)) x the largest q(i, j) in(i) over the other sources
+    i of j (another link into j comes from a node that has a predecessor); the mirror on the outgoing side, x' = q(i, b) (1 - out(b)) (1 - S(i)) x the
+    largest q(i, j) out(j) over the other targets j of i. Both sides read the same input. p'(i -> j) = p x (1 - (1 - SKIP_FLOOR) c), c = 1 - (1 - x)(1 - x');
+    the removed mass goes to the source's none slot of the class, so every row stays a probability distribution and no none slot falls. The hard rule it
+    stands for (`experiments/E490_open_end_layer/probe/open_end_rules.py`, `stubs` short only): a short link from a node without a predecessor into a node
+    without a merge mark that another link reaches from a node with a predecessor is cut, and the mirror"""
+    K = cand.shape[-1]
+    p = logp[..., :K].exp() * cand
+    P = p.sum(1)
+    t = torch.where(chord > SHORT, float(cfg["t_long"]), float(cfg["t_short"])).to(P.dtype)
+    s, flag = float(cfg["sigma"]), float(cfg["flag"])
+    k = torch.sigmoid((float(cfg["keep"]) - pnone.to(P.dtype)) / s)
+    q = torch.sigmoid((P - t) / s) * cand.any(1) * k[:, :, None] * k[:, None, :]
+    phi = torch.sigmoid(flags.to(P.dtype))
+    merge, split = _marked(phi[..., FLAG_MERGE], q, flag, s), _marked(phi[..., FLAG_SPLIT], q, flag, s)
+    short = (chord <= SHORT).to(P.dtype)
+    has_in, has_out = q.amax(1), q.amax(2)                                     # (B, K): a predecessor, a successor
+    goes_in = _max_of_others(q * has_in[:, :, None], 1)                        # the strongest other link into j whose source has a predecessor
+    goes_out = _max_of_others(q * has_out[:, None, :], 2)                      # the strongest other link from i whose target has a successor
+    x_in = q * short * (1.0 - has_in)[:, :, None] * (1.0 - merge)[:, None, :] * goes_in
+    x_out = q * short * (1.0 - has_out)[:, None, :] * (1.0 - split)[:, :, None] * goes_out
+    c = 1.0 - (1.0 - x_in) * (1.0 - x_out)
+    p2 = p * (1.0 - (1.0 - SKIP_FLOOR) * c)[:, None]
+    lp = torch.where(cand, p2.clamp_min(1e-30).log(), logp[..., :K])
+    none = torch.logaddexp(logp[..., K], (p - p2).sum(-1).clamp_min(1e-30).log())  # the old none mass plus what was cut
+    return torch.cat([lp, none[..., None]], -1)
+
+
 def fork_gate(logp, cand, ptype, chord, cfg):
     """E423: the soft fork gate (no parameter, differentiable, never decreasing in a pair's own probability): a source takes a SECOND successor only as far as
     the head's own type softmax calls it a fork. ptype (B, K, 7); cfg: sigma, sigma_rel, tau, sigma_f, t_short, t_long, keep. With s_ij = P_ij / t (the
@@ -243,7 +286,7 @@ class JTokenHead(nn.Module):
     only in the features: `rfuse` changes `x` before layer 1, `sigma_head` reads `xn` after layer 3 and adds an output; no input width is shared"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False, road_fuse=False, sigma=0, tok_d=TOK, append_levels=(), append_in=0):
+                 amap_detach=False, road_fuse=False, sigma=0, tok_d=TOK, append_levels=(), append_in=0, ends=None):
         super().__init__()
         assert sigma in (0, 1, 2), sigma
         self.amap = bool(amap)
@@ -251,12 +294,13 @@ class JTokenHead(nn.Module):
         self.amap_detach = bool(amap_detach)
         if self.amap:                                                       # D172: the assignment of every token to the map's pieces (`assign_map`)
             self.amap_enc, self.amap_asg = QA.MapEncoder(d=d), QA.Assigner(d=d)
-        for cfg, keys in ((skip, SKIP_KEYS), (gap, GAP_KEYS), (fork, FORK_KEYS), (refine, POS_KEYS)):
+        for cfg, keys in ((skip, SKIP_KEYS), (gap, GAP_KEYS), (ends, ENDS_KEYS), (fork, FORK_KEYS), (refine, POS_KEYS)):
             assert cfg is None or sorted(cfg) == sorted(keys), (cfg, keys)
         self.dq = dq
         # the soft layers of the output, no parameter, in this order; None = off
         self.skip = None if skip is None else dict(skip)                     # E399: the skip-link layer on the final wiring (`skip_suppress`)
         self.gap = None if gap is None else dict(gap)                        # E420: the gap-closing layer (`close_gaps`)
+        self.ends = None if ends is None else dict(ends)                     # E490: the open-end layer (`open_ends`)
         self.fork = None if fork is None else dict(fork)                     # E423: the fork gate (`fork_gate`)
         self.refine = None if refine is None else dict(refine)               # E424: the position layer (`refine_positions`): the output then holds `pos`
         self.proj = nn.Linear(tok_d, d)
@@ -369,6 +413,8 @@ class JTokenHead(nn.Module):
             logp = skip_suppress(logp, cand, pt[..., 0], chord, self.skip)
         if self.gap is not None:                                            # E420
             logp = close_gaps(logp, cand, pt[..., 0], chord, self.gap)
+        if self.ends is not None:                                           # E490
+            logp = open_ends(logp, cand, pt[..., 0], chord, b["flags"], self.ends)
         if self.fork is not None:                                           # E423
             logp = fork_gate(logp, cand, pt, chord, self.fork)
         scale = 0.05 + 1.2 * self.sc_o(F.gelu(self.sc_i(xn)[:, :, None] + self.sc_j(xn)[:, None] + self.sc_g(g))).float().sigmoid()

@@ -21,7 +21,8 @@ build_head after seed_all(2)) and orders the data as --seed 2, also through a sh
 champion (the default path against RECORDED numbers: the forward, the loss and the gradient sums of a seeded head at two head steps and of the stored E373 head;
 the 20 smoke steps of the champion recipe; one step on the real TRAIN cache starts as E373 did); the soft output layers, each against a brute-force or hand case
 (skip_suppress, close_gaps, fork_gate, refine_positions: off = the head bit for bit, build_head) and layers_train (the loss behind the wiring layers and every
-gradient finite, the none slot never emptied); fork_data (P2: the cached batches with the successor groups and stage 1's --fork-loss all). The tests of the
+gradient finite, the none slot never emptied); open_ends (E490: hand cases of both sides with textual mutants, a brute-force form, the read-out against the hard
+rule it stands for, the flag columns, the head's order); fork_data (P2: the cached batches with the successor groups and stage 1's --fork-loss all). The tests of the
 removed switches (E376 pos_loss max, E379 distillation, E381 noise, E392 rounds, E395 position head) are in the tag v1.
 """
 import contextlib
@@ -655,6 +656,302 @@ def test_fork_gate():
     must_fail(JK.JTokenHead, fork=dict(tau=0.05))
     print("fork_gate: a second successor only at a fork (mass to none), one successor untouched, rows stay distributions, never falls with the pair's own "
           "probability, gradient to the fork probability, brute force on a random graph, head, build_head: ok")
+
+
+# E490: the settings of `open_ends` at the read-out's thresholds (the card's table)
+ENDS_CFG = dict(sigma=0.01, flag=0.5, t_short=0.3, t_long=0.2, keep=0.6)
+_logit = lambda v: math.log(v / (1.0 - v))  # noqa: E731
+
+
+def _ends_frame(links, K, long=(), marks=None, pnone=None, turn=lambda e: e, cols=("merge", "split")):
+    """one frame for `open_ends` from hand-set links {(i, j): p} (each written as turn((i, j))): long = the pairs of the long class (chord 12 m, else 3 m),
+    marks {(node, 0 | 1): flag probability} of the flag cols[0] / cols[1] (every other flag 0.01), pnone {node: p_none} (else 0) -> logp, cand, pnone, chord,
+    flag logits"""
+    from lane_center.net.prep import qtargets as QT
+    p, cand, chord = torch.zeros(1, 2, K, K), torch.zeros(1, 2, K, K, dtype=torch.bool), torch.full((1, K, K), 3.0)
+    for e, v in links.items():
+        (i, j), c = turn(e), int(e in long)
+        p[0, c, i, j], cand[0, c, i, j], chord[0, i, j] = v, True, 12.0 if c else 3.0
+    logp = torch.cat([p.clamp_min(1e-30).log(), (1 - p.sum(-1, keepdim=True)).clamp_min(1e-30).log()], -1)
+    fl, pn = torch.full((1, K, 8), _logit(0.01)), torch.zeros(1, K)
+    for (u, w), v in (marks or {}).items():
+        fl[0, u, QT.FI[cols[w]]] = _logit(v)
+    for u, v in (pnone or {}).items():
+        pn[0, u] = v
+    return logp, cand, pn, chord, fl
+
+
+def _ends_cases(mod):
+    """the hand cases of `open_ends` (E490) on `mod` (jtoken or a textual mutant of it) at ENDS_CFG, both sides: the incoming side as written, the outgoing side
+    on the same graph with every link reversed and the split flag in place of the merge flag (raises AssertionError where a case fails)"""
+    # the chain 0 -> 1 -> 2 -> 4 and the open end 3 -> 2 beside it (reversed: 2 -> 3 beside 4 -> 2 -> 1 -> 0); one row of either holds at most 0.9
+    base = {(0, 1): 0.8, (1, 2): 0.5, (3, 2): 0.4, (2, 4): 0.8}
+    end = (3, 2)
+    for side, cols in (("in", ("merge", "split")), ("out", ("split", "merge"))):
+        turn = (lambda e: e) if side == "in" else (lambda e: (e[1], e[0]))  # noqa: E731
+
+        def run(links, K=5, long=(), cfg=ENDS_CFG, **kw):
+            logp, cand, pn, chord, fl = _ends_frame(links, K, long, turn=turn, cols=cols, **kw)
+            out = mod.open_ends(logp, cand, pn, chord, fl, cfg).exp()[0]
+            assert torch.allclose(out.sum(-1), torch.ones(2, K), atol=1e-5), (side, "every row stays a distribution")
+            got = {e: float(out[int(e in long)][turn(e)]) for e in links}
+            moved = {e: v for e, v in got.items() if abs(v - links[e]) > 1e-4}
+            return got, moved, out, logp.exp()[0]
+
+        def cut(why, links=base, long=(), **kw):
+            got, moved, out, before = run(links, long=long, **kw)
+            assert got[end] < 0.002 * links[end] and set(moved) == {end}, (side, why, "the open end alone is cut", got)
+            c, (i, _) = int(end in long), turn(end)
+            assert abs(float(out[c, i, -1] - before[c, i, -1]) - (links[end] - got[end])) < 1e-5, (side, why, "its mass goes to its source's none slot")
+
+        def stays(why, links=base, **kw):
+            assert not run(links, **kw)[1], (side, why, "nothing moves", run(links, **kw)[0])
+
+        cut("(1) an open end beside a chain")
+        for u in (2, 1, 3, 4):                                                # (2) the mark at the node, at a predecessor (also the open end's source), a successor
+            stays(f"(2) the mark at node {u}", marks={(u, 0): 0.9})
+        cut("(2) the mark two links away", marks={(0, 0): 0.9})
+        cut("(2) the mark below the setting", marks={(2, 0): 0.4})
+        stays("(2) the mark above the setting (0.6: a flag read as a probability)", marks={(2, 0): 0.6})
+        stays("(2) the setting is read", marks={(2, 0): 0.4}, cfg=dict(ENDS_CFG, flag=0.3))
+        cut("(2) the other side's flag does not mark", marks={(2, 1): 0.9})
+        stays("(3) the open end's source has a predecessor", links={**base, (5, 3): 0.8}, K=6)
+        cut("(3) that predecessor not kept", links={**base, (5, 3): 0.8}, K=6, pnone={5: 0.99})
+        stays("(4) the open end long", long=(end,))
+        cut("(4) the going link long", long=((1, 2),))
+        stays("(5) no other link goes on", links={e: v for e, v in base.items() if e != (0, 1)})
+        stays("(6) the chain's predecessor not kept", pnone={0: 0.99})
+        stays("(6) the chain's node not kept", pnone={1: 0.99})
+        # (19) both sides read the same input: the open node 3 also has a short link to 5, which has no successor, beside its going link 3 -> 2; the rule
+        # cuts both (one side each); a side computed on the other side's result keeps one of them (reversed: 2 -> 3 and 5 -> 3, the other order)
+        got, moved, _, _ = run({**base, (3, 5): 0.4}, K=6)
+        assert set(moved) == {end, (3, 5)} and max(got[end], got[(3, 5)]) < 0.002 * 0.4, (side, "(19) both links of the open node are cut", got)
+
+
+def _ends_brute(p, cand, pn, chord, phi, cfg, sides=("in", "out")):
+    """`open_ends` on one frame by hand: p (2, K, K) link probabilities per class, pn (K,) the none probability of the node type, phi (K, 8) the flags'
+    probabilities; loops over every node and pair -> (2, K, K + 1) with the none slot; `sides`: the sides that act (a check that each one is exercised)"""
+    from lane_center.net.prep import qtargets as QT
+    K = cand.shape[-1]
+    sg = lambda x: 1 / (1 + np.exp(-np.clip(x, -60, 60)))  # noqa: E731
+    s = cfg["sigma"]
+    P, any_ = (p * cand).sum(0), cand.any(0)
+    k = sg((cfg["keep"] - pn) / s)
+    q = np.array([[sg((P[i, j] - (cfg["t_long"] if chord[i, j] > 8 else cfg["t_short"])) / s) * any_[i, j] * k[i] * k[j] for j in range(K)] for i in range(K)])
+
+    def mark(name):
+        mu = sg((phi[:, QT.FI[name]] - cfg["flag"]) / s)
+        return [max([mu[u]] + [q[n, u] * mu[n] for n in range(K)] + [q[u, n] * mu[n] for n in range(K)]) for u in range(K)]
+    M, S = mark("merge"), mark("split")
+    has_in, has_out = [max(q[:, u]) for u in range(K)], [max(q[u, :]) for u in range(K)]
+    out = np.zeros(p.shape[:2] + (K + 1,))
+    for i in range(K):
+        for j in range(K):
+            short = float(chord[i, j] <= 8)
+            x = q[i, j] * short * (1 - has_in[i]) * (1 - M[j]) * max(q[n, j] * has_in[n] for n in range(K) if n != i) * ("in" in sides)
+            y = q[i, j] * short * (1 - has_out[j]) * (1 - S[i]) * max(q[i, n] * has_out[n] for n in range(K) if n != j) * ("out" in sides)
+            out[:, i, j] = p[:, i, j] * cand[:, i, j] * (1 - (1 - JK.SKIP_FLOOR) * (1 - (1 - x) * (1 - y)))
+    out[..., K] = 1 - out[..., :K].sum(-1)
+    return out
+
+
+def _ends_rule(P, kept, chord, phi, flag):
+    """the hard rule `open_ends` stands for (E490's probe/open_end_rules.py: `stubs` short only, at the nodes whose flag hood stays below `flag`), written again
+    on the read-out graph: P (K, K) the probability of every pair in its class, kept (K,) bool, chord (K, K), phi (K, 8) -> (delivered, cut on the incoming
+    side, cut on the outgoing side, near): each (K, K) bool, near = per side the counts of the links one condition short of a cut (`pred`: its far node has a
+    predecessor (successor), `mark`: a neighbour's flag marks the node, `long`: the link is long, `nogo`: no other link of the node goes on)"""
+    from lane_center.net.prep import qtargets as QT
+    K = len(kept)
+    link = (P >= np.where(chord > 8, ENDS_CFG["t_long"], ENDS_CFG["t_short"])) & kept[:, None] & kept[None, :]
+    src, dst = np.nonzero(link)
+    lg = chord[src, dst] > 8
+    cuts, near = [], {}
+    for name, end, far, deg in (("merge", dst, src, link.sum(0)), ("split", src, dst, link.sum(1))):
+        cut, n = np.zeros((K, K), bool), dict(pred=0, mark=0, long=0, nogo=0)
+        for u in range(K):
+            ln = np.flatnonzero(end == u)
+            hood = np.unique(np.r_[u, src[dst == u], dst[src == u]])
+            free = phi[hood, QT.FI[name]].max() < flag
+            if len(ln) > 1 and free:
+                on = deg[far[ln]] >= 1
+                if on.any():
+                    off = ln[~on & ~lg[ln]]
+                    cut[src[off], dst[off]] = True
+            if len(ln) > 1:                                                   # the near misses, each with every other condition of a cut met
+                on = deg[far[ln]] >= 1
+                goes = np.array([on[np.arange(len(ln)) != r].any() for r in range(len(ln))])
+                own = phi[u, QT.FI[name]] < flag
+                n["pred"] += int((on & ~lg[ln] & goes).sum()) if free else 0
+                n["mark"] += int((~on & ~lg[ln] & goes).sum()) if own and not free else 0
+                n["long"] += int((~on & lg[ln] & goes).sum()) if free else 0
+                n["nogo"] += int((~on & ~lg[ln] & ~goes).sum()) if free else 0
+        cuts.append(cut)
+        near[name] = n
+    return link, cuts[0], cuts[1], near
+
+
+def _ends_random(n, K, seed):
+    """n random frames of K nodes whose every value keeps 0.05 from its threshold (a pair's probability from its class threshold, p_none from keep, the merge
+    and split flags from 0.5); at most two delivered links per source and class -> logp, cand, pnone, chord, flag logits, phi (numpy)"""
+    from lane_center.net.prep import qtargets as QT
+    rng = np.random.RandomState(seed)
+    p, cand, chord = np.zeros((n, 2, K, K)), np.zeros((n, 2, K, K), bool), np.full((n, K, K), 3.0, np.float32)
+    for f in range(n):
+        lg = rng.rand(K, K) < 0.3
+        chord[f][lg] = 12.0
+        pick = rng.rand(K, K) < 0.4
+        pick[:, rng.rand(K) < 0.3] = False                                     # nodes without a predecessor and without a successor: open ends, and
+        pick[rng.rand(K) < 0.3, :] = False                                     # nodes none of whose sources (targets) goes on
+        for i in range(K):
+            for c, t in ((0, ENDS_CFG["t_short"]), (1, ENDS_CFG["t_long"])):
+                js = [j for j in rng.permutation(K) if j != i and pick[i, j] and lg[i, j] == bool(c)]
+                total = 0.0
+                for r, j in enumerate(js):
+                    v = rng.uniform(t + 0.05, t + 0.12) if r < 2 and rng.rand() < 0.7 else min(rng.uniform(0.0, t - 0.05), max(0.97 - total, 0.0))
+                    p[f, c, i, j], cand[f, c, i, j], total = v, True, total + v
+    pn = np.where(rng.rand(n, K) < 0.85, rng.uniform(0.0, 0.55, (n, K)), rng.uniform(0.65, 0.999, (n, K)))
+    phi = rng.uniform(0.01, 0.45, (n, K, 8))
+    for name in ("merge", "split"):
+        hit = rng.rand(n, K) < 0.25
+        phi[..., QT.FI[name]][hit] = rng.uniform(0.55, 0.95, int(hit.sum()))
+    pt = torch.from_numpy(p.astype(np.float32))
+    logp = torch.cat([pt.clamp_min(1e-30).log(), (1 - pt.sum(-1, keepdim=True)).clamp_min(1e-30).log()], -1)
+    return logp, torch.from_numpy(cand), torch.from_numpy(pn.astype(np.float32)), torch.from_numpy(chord), torch.from_numpy(np.log(phi / (1 - phi)).astype(np.float32)), phi
+
+
+def test_open_ends():
+    """E490 the soft open-end layer: the hand cases of both sides (an open end beside a chain is cut, its mass to none; a merge / split mark at the node or one
+    link away, a source with a predecessor, a long open end, no going chain, a node not kept: nothing moves) and the textual mutants they kill; against a
+    brute-force form on random graphs; the read-out of its output = the hard rule it stands for on random graphs that keep 0.05 from every threshold; rows stay
+    distributions and no none slot falls; finite gradients with the right signs, also into the flags; the flag columns and their sigmoid; an empty frame and a
+    pair of length 0; the head: off = bit for bit, after close_gaps and before fork_gate, build_head, wrong settings refused"""
+    from lane_center.net.prep import lane_tokcache as LC
+    from lane_center.net.prep import qtargets as QT
+    _ends_cases(JK)
+    mutants = {"no merge mark": ("* (1.0 - merge)[:, None, :] * goes_in", "* goes_in"),
+               "no split mark": ("* (1.0 - split)[:, :, None] * goes_out", "* goes_out"),
+               "the mark at the node only": ("return torch.maximum(mu, torch.maximum((q * mu[:, :, None]).amax(1), (q * mu[:, None, :]).amax(2)))", "return mu"),
+               "the flags read as probabilities": ("phi = torch.sigmoid(flags.to(P.dtype))", "phi = flags.to(P.dtype)"),
+               "the flag columns swapped": ("_marked(phi[..., FLAG_MERGE], q, flag, s), _marked(phi[..., FLAG_SPLIT], q, flag, s)",
+                                            "_marked(phi[..., FLAG_SPLIT], q, flag, s), _marked(phi[..., FLAG_MERGE], q, flag, s)"),
+               "long links cut too": ("short = (chord <= SHORT).to(P.dtype)", "short = torch.ones_like(chord).to(P.dtype)"),
+               "no predecessor test of the open end": ("x_in = q * short * (1.0 - has_in)[:, :, None] *", "x_in = q * short *"),
+               "no successor test of the open end": ("x_out = q * short * (1.0 - has_out)[:, None, :] *", "x_out = q * short *"),
+               "a going link without a predecessor": ("goes_in = _max_of_others(q * has_in[:, :, None], 1)", "goes_in = _max_of_others(q, 1)"),
+               "a going link without a successor": ("goes_out = _max_of_others(q * has_out[:, None, :], 2)", "goes_out = _max_of_others(q, 2)"),
+               "no outgoing side": ("c = 1.0 - (1.0 - x_in) * (1.0 - x_out)", "c = x_in"),
+               "the outgoing side on the incoming side's result": (
+                   "    x_out = q * short * (1.0 - has_out)[:, None, :] * (1.0 - split)[:, :, None] * goes_out",
+                   "    q = q * (1.0 - x_in)\n    has_out = q.amax(2)\n    goes_out = _max_of_others(q * has_out[:, None, :], 2)\n"
+                   "    x_out = q * short * (1.0 - has_out)[:, None, :] * (1.0 - split)[:, :, None] * goes_out"),
+               "the incoming side on the outgoing side's result": (
+                   "    x_in = q * short * (1.0 - has_in)[:, :, None] * (1.0 - merge)[:, None, :] * goes_in",
+                   "    x_o = q * short * (1.0 - has_out)[:, None, :] * (1.0 - split)[:, :, None] * goes_out\n    q2 = q * (1.0 - x_o)\n    has_in = q2.amax(1)\n"
+                   "    goes_in = _max_of_others(q2 * has_in[:, :, None], 1)\n    x_in = q2 * short * (1.0 - has_in)[:, :, None] * (1.0 - merge)[:, None, :] * goes_in"),
+               "the cut mass not in none": ("none = torch.logaddexp(logp[..., K], (p - p2).sum(-1).clamp_min(1e-30).log())", "none = logp[..., K]")}
+    for name, edit in mutants.items():
+        try:
+            must_fail(_ends_cases, _mutant(edit))
+        except RuntimeError as e:
+            raise AssertionError(f"the mutant '{name}' survives the hand cases") from e
+    # (12) against the brute-force form on random graphs at wide settings
+    rng = np.random.RandomState(9)
+    K = 7
+    soft = dict(ENDS_CFG, sigma=0.2, flag=0.4)
+    for f in range(3):
+        cand = torch.zeros(1, 2, K, K, dtype=torch.bool)
+        pick = rng.rand(K, K)
+        cand[0, 0] = torch.from_numpy((pick < 0.4) & ~np.eye(K, dtype=bool))
+        cand[0, 1] = torch.from_numpy((pick > 0.75) & ~np.eye(K, dtype=bool))
+        chord = torch.from_numpy(np.where(pick > 0.75, 12.0, 3.0).astype(np.float32))[None]
+        logp = JK.wiring_logp(torch.from_numpy(rng.randn(1, 2, K, K).astype(np.float32) * 2), torch.from_numpy(rng.randn(1, 2, K).astype(np.float32)), cand)
+        pn, fl = torch.from_numpy(rng.rand(1, K).astype(np.float32) * 0.8), torch.from_numpy(rng.randn(1, K, 8).astype(np.float32) * 2)
+        got = JK.open_ends(logp, cand, pn, chord, fl, soft).exp()[0].numpy()
+        p = (logp.exp()[0, :, :, :K] * cand[0]).numpy().astype(np.float64)
+        args = (p, cand[0].numpy(), pn[0].numpy().astype(np.float64), chord[0].numpy(), torch.sigmoid(fl[0]).numpy().astype(np.float64), soft)
+        want = _ends_brute(*args)
+        assert np.abs(got[..., :K] - want[..., :K])[cand[0].numpy()].max() < 1e-5 and np.abs(got[..., K] - want[..., K]).max() < 1e-5, (f, np.abs(got - want).max())
+        for side in ("in", "out"):                                            # each side alone moves the random graph
+            assert np.abs(_ends_brute(*args, sides=(side,))[..., :K] - p).max() > 1e-3, (f, side, "the random graph exercises this side")
+    # (13), (14) the read-out of the layer = the hard rule; every row a distribution, no none slot falls
+    logp, cand, pn, chord, fl_r, phi = _ends_random(300, 10, seed=8)
+    K = 10
+    out = JK.open_ends(logp, cand, pn, chord, fl_r, ENDS_CFG).exp()
+    assert torch.allclose(out.sum(-1), torch.ones(()), atol=1e-5) and bool((out[..., K] >= logp.exp()[..., K] - 1e-6).all()), "rows stay distributions, no none falls"
+    P0, P1 = ((x[..., :K] * cand).sum(1).numpy() for x in (logp.exp(), out))
+    kept, ch, t = pn.numpy() < ENDS_CFG["keep"], chord.numpy(), np.where(chord.numpy() > 8, ENDS_CFG["t_long"], ENDS_CFG["t_short"])
+    count = {s: dict(cut=0, pred=0, mark=0, long=0, nogo=0) for s in ("merge", "split")}
+    for f in range(len(P0)):
+        link, cut_in, cut_out, near = _ends_rule(P0[f], kept[f], ch[f], phi[f], ENDS_CFG["flag"])
+        after = (P1[f] >= t[f]) & kept[f][:, None] & kept[f][None, :]
+        assert np.array_equal(after, link & ~cut_in & ~cut_out), (f, np.argwhere(after != (link & ~cut_in & ~cut_out)))
+        for s, cut in (("merge", cut_in), ("split", cut_out)):
+            count[s]["cut"] += int(cut.sum())
+            for k, v in near[s].items():
+                count[s][k] += v
+    assert all(v >= 15 for c in count.values() for v in c.values()), ("the random graphs hold every case on both sides (cuts and each near miss)", count)
+    n_in, n_out = count["merge"]["cut"], count["split"]["cut"]
+    # (15) a finite gradient with its signs: the open end, the going link and its predecessor (logits of the wiring), the merge flag at the node
+    soft = dict(ENDS_CFG, sigma=0.1)
+    c5 = torch.zeros(1, 2, 5, 5, dtype=torch.bool)
+    z = torch.full((1, 2, 5, 5), -3.0)
+    for (i, j), v in {(0, 1): 1.4, (1, 2): 0.6, (3, 2): 0.4, (2, 4): 1.4}.items():
+        c5[0, 0, i, j], z[0, 0, i, j] = True, v
+    z.requires_grad_(True)
+    fl = torch.full((1, 5, 8), _logit(0.01))
+    fl[0, 2, JK.FLAG_MERGE] = 0.0
+    fl.requires_grad_(True)
+    o = JK.open_ends(JK.wiring_logp(z, torch.zeros(1, 2, 5), c5), c5, torch.zeros(1, 5), torch.full((1, 5, 5), 3.0), fl, soft)
+    o.exp()[0, 0, 3, 2].backward()
+    g = z.grad[0, 0]
+    assert torch.isfinite(z.grad).all() and torch.isfinite(fl.grad).all() and float(g[3, 2]) != 0.0, "a finite gradient, non-zero at the open end"
+    assert float(g[1, 2]) < 0 and float(g[0, 1]) < 0 and float(fl.grad[0, 2, JK.FLAG_MERGE]) > 0, ("a stronger chain cuts more, a merge flag less", g, fl.grad[0, 2])
+    lr = logp.clone().requires_grad_(True)
+    JK.open_ends(lr, cand, pn, chord, fl_r, ENDS_CFG)[..., :K].exp().mul(cand).sum().backward()
+    assert torch.isfinite(lr.grad).all(), "a finite gradient at the table's settings"
+    # (16) the flag columns are those of the token fields, whose flags_p is the sigmoid of the head's input `flags`
+    assert (JK.FLAG_MERGE, JK.FLAG_SPLIT) == (QT.FI["merge"], QT.FI["split"]) == (LC.FLAGS.index("merge"), LC.FLAGS.index("split"))
+    torch.manual_seed(0)
+    no = {k: torch.randn(2, *s, 50, 50) for k, s in dict(pos=(2,), off=(2,), dir_raw=(2,), flags=(8,), tok=(4,)).items()}
+    no.update({k: torch.randn(2, 50, 50) for k in ("e", "s", "uout", "uin")})
+    tk = LC.select_tokens(no, None, 7)
+    assert torch.equal(tk["flags_p"], tk["flags"].sigmoid()), "the dumps' flags_p = the sigmoid of the head's flags"
+    # (17) a pair of length 0 and a frame without links
+    logp0, cand0, pn0, chord0, fl0 = _ends_frame({(0, 1): 0.8, (1, 2): 0.5, (3, 2): 0.4, (2, 4): 0.8}, 5)
+    chord0[0, 3, 2] = 0.0
+    o0 = JK.open_ends(logp0, cand0, pn0, chord0, fl0, ENDS_CFG)
+    assert torch.isfinite(o0[..., :5][cand0]).all() and float(o0.exp()[0, 0, 3, 2]) < 0.001, "a pair of length 0 is short"
+    empty = torch.cat([torch.full((1, 2, 5, 5), -1e4), torch.zeros(1, 2, 5, 1)], -1).log_softmax(-1)
+    oe = JK.open_ends(empty, torch.zeros(1, 2, 5, 5, dtype=torch.bool), pn0, chord0, fl0, ENDS_CFG)
+    assert torch.isfinite(oe).all() and torch.allclose(oe.exp(), empty.exp()), "a frame without links stays as it is"
+    # (18) the head: off = bit for bit and no new state key; the layer after close_gaps and before fork_gate; build_head; wrong settings refused
+    wide = dict(sigma=0.3, flag=0.5, t_short=0.05, t_long=0.05, keep=0.9)
+    gap = JK.OUTPUT_LAYERS["soft_output"]["close_gaps"]
+    fork = dict(JK.OUTPUT_LAYERS["soft_output"]["fork_gate"], sigma=0.3, tau=0.3)
+    heads = []
+    for kw in (dict(), dict(ends=wide), dict(gap=gap, ends=wide, fork=fork)):
+        torch.manual_seed(13)
+        heads.append(JK.JTokenHead(**kw).eval())
+    plain, ended, three = heads
+    assert list(plain.state_dict()) == list(ended.state_dict()) == list(three.state_dict())
+    assert all(torch.equal(a, b) for a, b in zip(plain.state_dict().values(), ended.state_dict().values()))
+    b = JK.synthetic_batch(2, 64, seed=5)
+    with torch.no_grad():
+        o0, o1, o3 = plain(b), ended(b), three(b)
+    pt = o0["types"].softmax(-1)
+    one = JK.open_ends(o0["logp"], o0["cand"], pt[..., 0], o0["chord"], b["flags"], wide)
+    assert torch.equal(o0["types"], o1["types"]) and torch.allclose(o1["logp"], one), "the head applies the layer to its wiring"
+    assert (one.exp() - o0["logp"].exp()).abs().max() > 1e-3, "the head's case exercises the layer"
+    g1 = JK.close_gaps(o0["logp"], o0["cand"], pt[..., 0], o0["chord"], gap)
+    want = JK.fork_gate(JK.open_ends(g1, o0["cand"], pt[..., 0], o0["chord"], b["flags"], wide), o0["cand"], pt, o0["chord"], fork)
+    assert torch.allclose(o3["logp"], want), "close_gaps, then open_ends, then fork_gate"
+    assert LN.build_head(dict(open_ends=ENDS_CFG)).ends == ENDS_CFG and LN.build_head({}).ends is None
+    assert all("open_ends" not in v for v in list(JK.OUTPUT_LAYERS.values()) + list(JK.DELIVER_LAYERS.values())), "no stored delivery changes"
+    must_fail(JK.JTokenHead, ends=dict(flag=0.5))
+    print(f"open_ends: an open end beside a chain is cut on either side (its mass to none), nothing else moves at a mark, a predecessor, a long open end, no "
+          f"going chain, a node not kept, both sides at once; {len(mutants)} textual mutants fail; brute force, each side exercised; the read-out = the hard rule "
+          f"on 300 random frames ({n_in} / {n_out} cut; near misses per side {[{k: v for k, v in c.items() if k != 'cut'} for c in count.values()]}); rows "
+          f"stay distributions, no none falls; gradients; the flag columns; length 0 and an empty frame; the head's order, build_head: ok")
 
 
 def test_refine_positions():
@@ -1658,7 +1955,8 @@ def test_append():
     print("append (E469): off = the champion's tensors, on = zero at the start and read after, the widths of the run's args: ok")
 
 
-TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_refine_positions, test_layers_train, test_wiring_logp,
+TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_open_ends, test_refine_positions, test_layers_train,
+         test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
          test_live_inputs, test_append, test_sigma_head, test_sigma_with_road_fuse, test_head_seed, test_champion, test_curve, test_fork_data]
 if __name__ == "__main__":

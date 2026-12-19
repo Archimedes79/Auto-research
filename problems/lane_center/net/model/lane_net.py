@@ -78,8 +78,8 @@ def to_device(b, dev):
 
 
 def build_head(args, width=48):
-    """the head of a run's args (live_inputs and the soft output layers skip_suppress (E399), close_gaps (E420), fork_gate (E423), refine_positions (E424):
-    absent = the default; the architecture `arch`; E469: node_d, ctx_append): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer.
+    """the head of a run's args (live_inputs and the soft output layers skip_suppress (E399), close_gaps (E420), open_ends (E490), fork_gate (E423),
+    refine_positions (E424): absent = the default; the architecture `arch`; E469: node_d, ctx_append): the one place that builds it, for the trainer, `load_model` and the stage-2 trainer.
     width = the width of B''s pyramid (read with ctx_append only: the channels of the appended levels)"""
     levels = tuple(args.get("ctx_append") or ())
     d, heads, layers, ffn = arch(args)
@@ -87,7 +87,7 @@ def build_head(args, width=48):
     return JK.JTokenHead(d=d, heads=heads, layers=layers, ffn=ffn, skip=args.get("skip_suppress"), gap=args.get("close_gaps"), fork=args.get("fork_gate"), refine=args.get("refine_positions"),
                          live_inputs=bool(args.get("live_inputs", ARCH_DEFAULTS["live_inputs"])), amap=bool(args.get("assign_map")),
                          amap_detach=bool(args.get("assign_detach")), road_fuse=args.get("ctx") == "road", sigma=sigma,
-                         tok_d=args.get("node_d") or JK.TOK, append_levels=levels, append_in=PY.context_channels(levels, width))
+                         tok_d=args.get("node_d") or JK.TOK, append_levels=levels, append_in=PY.context_channels(levels, width), ends=args.get("open_ends"))
 
 
 def chain_of(args):

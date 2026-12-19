@@ -1,6 +1,7 @@
 """The lane path replayed as a CUDA graph (`lane_replay`, E488) gives the eager path's outputs bit for bit, and the close-token step's flag pick is the one of
 before its index list went (`qthin.soft_nms`). The first part runs on the CPU; the replay needs a GPU and a stored run (default: the champion's seed 0).
 A run with a road head: the tracer's graphs with the network part replayed (`lane_replay.Roads`) are the eager ones (`LaneNet.roads`), node for node.
+The same run with the open-end layer in its head (E490): replay = eager, and the layer moves links.
 
     python -P -m lane_center.net.tests.test_replay [run [frames]]"""
 import os
@@ -55,6 +56,28 @@ def replayed(run, n):
     return len(xs)
 
 
+def ends_replayed(run, n):
+    """E490: the network of `run` with the open-end layer in its head (`jtoken.open_ends` at the card's settings, as a layered import's args give it): the
+    replay is the eager path bit for bit, and the layer changes the head's wiring"""
+    import numpy as np
+    from lane_center.net.model import lane_net as LN
+    from lane_center.net.model import lane_replay as LRP
+    from lane_center.net.prep import lane_tok_data as LT
+    td = LT.TokData("val", res=2.0, feats=True, tables=False)
+    net = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, run, "model.pt"))[0].cuda()
+    xs = [td[int(i)]["x"][None].cuda() for i in np.linspace(0, len(td) - 1, n).astype(int)]
+    plain = [LRP.forward(net, x, False)[0]["logp"].clone() for x in xs]
+    net.head.ends = dict(sigma=0.01, flag=0.5, t_short=0.3, t_long=0.2, keep=0.6)
+    for bf16 in (True, False):
+        fast = LRP.Replay(net, xs[0].shape, bf16)
+        for k, x in enumerate(xs):
+            off = LRP.check(net, fast, x)
+            assert not off, f"{run} with open_ends, frame {k}, bf16 {bf16}: the replay differs from the eager path in {off}"
+    moved = sum(int(((LRP.forward(net, x, False)[0]["logp"][..., :-1].exp() - p[..., :-1].exp()).abs() > 0.1).sum()) for x, p in zip(xs, plain))  # links, not none
+    assert moved, "the layer moves no link of these frames: nothing was compared"
+    return moved
+
+
 def roads_replayed(net, xs):
     """the tracer's graphs of a network with a road head: replayed against eager, with and without the marks; another frame, another graph"""
     from lane_center.net.model import lane_replay as LRP
@@ -77,6 +100,8 @@ def main(argv):
     run = argv[0] if argv else "E477.forkall_s0"
     n = replayed(run, int(argv[1]) if len(argv) > 1 else 12)
     print(f"test_replay ok: {run}, {n} VAL frames, bf16 and float32: every output of the replayed path is the eager path's bit for bit")
+    moved = ends_replayed(run, n)
+    print(f"test_replay ok: {run} with the open-end layer (E490), the same frames: the replay is the eager path bit for bit; the layer moves {moved} links by more than 0.1")
     import numpy as np
     from lane_center.net.model import lane_net as LN
     from lane_center.net.prep import lane_tok_data as LT
