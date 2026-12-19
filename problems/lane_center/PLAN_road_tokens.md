@@ -285,5 +285,7 @@ Written by the chat "Experiment II Road and lane level", which follows the chat 
   TRAIN place, so a number over all of VAL is mostly a number of known places.
 - **Open, the owner's (nothing started).** Whether the lane score is place-bound in the same way is not known from these runs. A near / far reading of the stored lane
   predictions of the champion and of base v2 with the same split (`val_far.json`; the diagnostic E458's card named) would say it; this chat found no such number in
-  `HANDOVER.md`, in `DESIGN.md` or in the tools. The predicted road graph against OpenStreetMap stays where the owner left it ("Nicht jetzt"). The four files in
-  `temp/road_level_2026-12-18/` are no longer read by a job; they go through `research rm` once it is in main.
+  `HANDOVER.md`, in `DESIGN.md` or in the tools. The predicted road graph against OpenStreetMap stays where the owner left it ("Nicht jetzt"). 
+- **Where the scripts are (2026-12-19).** `temp/` is retired (D233) and its old scratch is cleared on the owner's word to the clean-system chat ("Clear old scratch").
+  Before that, the four files named above (`run_road_v2.sh`, `near_far.py`, `road_split.py`, and `val_far.json`, the near / far split by token) were copied unchanged
+  (sha256 checked) into `road_v2_s0/scripts/` and `road_v2_s1/scripts/` of the run root, beside the numbers they made; the paths in `temp/` above are where they ran.
