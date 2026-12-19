@@ -319,3 +319,51 @@ Written by the chat "Experiment II Road and lane level", which follows the chat 
 - **Where the scripts are (2026-12-19).** `temp/` is retired (D233) and its old scratch is cleared on the owner's word to the clean-system chat ("Clear old scratch").
   Before that, the four files named above (`run_road_v2.sh`, `near_far.py`, `road_split.py`, and `val_far.json`, the near / far split by token) were copied unchanged
   (sha256 checked) into `road_v2_s0/scripts/` and `road_v2_s1/scripts/` of the run root, beside the numbers they made; the paths in `temp/` above are where they ran.
+
+## 15. The lanes the car can drive, and what is visible (2026-12-19; a diagnostic, no card, no verdict)
+The owner, 2026-12-19, after section 14's near / far reading: "Hmm, I think i am more interested in all roads that could be driven by the host and what is visible"
+(this chat's reading: the lane output measured on the part of the truth the car can drive from where it is, split by what the cameras see; it is D201's region, "the
+own lane and the regions that are more visible", wider than D202's own-lane reading of 15 and 30 m). By hand on the stored dumps of `E477.forkall` and `E479.a`
+(the run's decode, `adapter.LaneSubject`, read as the scorer reads it, `own_lane.delivered_raw`), CPU, nothing written; the code was piped in and is not kept.
+- **Defined (this chat's choices, before the numbers).** The truth is the lane GT of the frame (`GtGenerator.load_lane`, its pieces every 0.5 m, connectors included,
+  inside 48 m). **Drivable**: every point reached from the GT lane under the car (points within 2.5 m of the car whose tangent has cosine >= 0.7 with forward) along
+  the pieces, to their successors, and by a lane change to a left or right neighbour (the GT's `left` / `right`, the same direction, within 6 m); no distance
+  limit, no traffic rule (a change across a solid line counts). **Visible**: the GT's own `vis` (a camera sees the ground point and no annotated vehicle, pedestrian
+  or two-wheeler box hides it); **hidden**: its `occ` (in view, behind a box); **at the car**: in no view and within 5 m (the cameras' blind ring); **out of view**:
+  the rest. Buildings are no boxes in this GT: a point behind a house counts as visible. **Found**: a delivered point within 1 m whose direction has cosine >= 0.5 with
+  the GT's (no 1:1 matching). **Precision**: a delivered point is right when a GT point of any lane within 1 m runs its way; "on the drivable part" = within 2.5 m of a
+  drivable GT point. **Fork**: a piece end with two or more successors on the drivable part; complete when every branch has a delivered point within 1 m 3 m into it;
+  "visible" when the fork and those branch points are all visible. Cross-check: on all lanes this recall is 0.837 / 0.838 / 0.849 / 0.847 against the scorer's
+  R@1.0 of 0.865 / 0.865 / 0.874 / 0.873 (another truth form, the direction check, no 1:1 matching): the numbers compare inside this reading only.
+- **The truth alone.** The drivable part is 23 % of the lane length inside the square (107 km of 474 km over 873 frames, 123 m a frame). Of it 65.5 % is visible,
+  23.1 % hidden by a box, 9.5 % at the car, 1.9 % out of view. Near TRAIN 62.7 % visible and 26.3 % hidden; far 78.2 % and 8.7 %: the places far from TRAIN have
+  fewer vehicles in the way. 491 forks lie on the drivable part (376 near, 115 far); fork and branches all visible: 53 % (near 49.5 %, far 64.3 %).
+- **The networks, seed 0 / seed 1** (near 669 frames, far 204):
+
+  | measure | champion near | champion far | base v2 near | base v2 far |
+  |---|---|---|---|---|
+  | recall, all lanes | .841 / .841 | .821 / .824 | .855 / .853 | .824 / .823 |
+  | recall, drivable | .855 / .848 | .873 / .878 | .871 / .864 | .880 / .869 |
+  | drivable, visible | .883 / .868 | .863 / .871 | .896 / .887 | .875 / .865 |
+  | drivable, hidden by a box | .748 / .752 | .826 / .813 | .770 / .772 | .807 / .793 |
+  | drivable, at the car | .957 / .967 | .965 / .962 | .975 / .955 | .958 / .940 |
+  | precision, on the drivable part | .882 / .882 | .898 / .892 | .891 / .890 | .903 / .893 |
+  | precision, off the drivable part | .885 / .884 | .847 / .840 | .892 / .893 | .853 / .852 |
+  | forks complete, fork and branches visible (186 near, 74 far) | .812 / .844 | .757 / .770 | .855 / .817 | .797 / .757 |
+
+  Over all 873 frames: recall on the drivable part .858 / .854 (champion) and .873 / .865 (base v2), visible .878 / .869 and .891 / .882, hidden by a box .754 /
+  .756 and .772 / .773; precision on it .885 / .884 and .893 / .890; visible forks complete .796 / .823 and .838 / .800 (260 forks). The forks not all visible
+  read higher (.84 to .90) because that group holds the forks in the blind ring at the car: the split mixes visibility with distance.
+- **Read (this chat's reading).** (1) On the part the car can drive the lane output is not place-bound: far from TRAIN its recall (.869 - .880) and precision
+  (.892 - .903) are as high as near (.848 - .871, .882 - .891) or higher. What drops far is the part the car cannot drive: precision off it .840 - .853 against .884
+  - .893, and recall on all lanes 0.02 - 0.03 lower. (2) The forks the car can drive into, seen whole, lose 0.04 - 0.07 far (74 forks there, a small number), where
+  junction F1 over all junctions lost 0.17 - 0.23 (section 14): most of that gap lies in junctions the car cannot drive into. (3) Visibility costs more than the
+  place: lanes hidden by a vehicle are found 0.75 - 0.83 of the time against 0.86 - 0.90 visible, and they are found better far (.79 - .83) than near (.75 - .77):
+  no sign that hidden lanes are filled in from a memory of the place. (4) Base v2 against the champion on the drivable part: recall +0.016 / +0.016 near and
+  +0.007 / -0.009 far, precision +0.009 / +0.008 near and +0.005 / +0.001 far (seed against seed). (5) The road head's graph is place-bound on the car's part
+  (section 14: ways .624 / .713 far against .942 / .932 near, turns .160 / .316); the lane graph from the same pyramid is not, on a wider definition of that part.
+  Other measures (the road head's paths and turns, the lanes' points and forks): this chat reads it as a weakness of the road head's read-out, not of the pyramid,
+  and has not checked it further.
+- **Not covered.** Buildings and the ground's own shape do not hide anything in this GT, so "visible" is too generous around corners, where the side roads of a
+  junction lie; a lidar-based visibility would differ. Traffic rules are not in "drivable". One base pair, VAL's 22 scenes, no interval. The road graph is not read
+  this way (its visibility would come from the lane GT's points).
