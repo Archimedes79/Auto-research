@@ -83,7 +83,8 @@ sentences it is built from are quoted there.
   `test_road.test_network`, `test_lane_net`). A critic found the mismatch on 2026-12-19, before any run. A training WITH the step in the
   forward (`token_nms`) is refused together with `tracer_read`.
 - The run says whether the read does what it is for: at the first step with the tracker's loss the trainer logs the norm of that loss's
-  gradient on the node head and stops the run if it is zero. On an untrained network (step 20 of the timing runs): 0.0008 to 0.0017,
+  gradient on the node head and stops the run if it is zero. On an untrained network (step 20 of the timing runs): 0.0008 to 0.0017
+  in the four runs of the first timing, 0.0021 to 0.0029 in the nine later ones (0.0029 with the code as committed, `land2`),
   against 14.4 from the token head's loss at step 4: the tracer's pull on the node head through the token is weak there. The run's own
   line at step 6000 is the number that counts.
 - Tests on this code (2026-12-19): the selftests of `road`, `road_targets` (the merge target on a known join), `road_readout` (a reading
@@ -171,8 +172,13 @@ The landing step costs what `tok2` costs, within the 3 to 5 % two runs of one ar
 stride reaches and the stride logged (one more projection and one more look-up of the path a roll-out). The tracker's loss alone on
 8 frames x 24 paths, forward and backward, before those changes: eager 189 / 191 ms (`tok2`) against 192 / 187 ms (`land2`), with the
 compiled step 167 against 154 ms; 9,074 against 9,273 kernel launches. The six logs are in `probe/` (`time_<arm><c|d|e>.train.log`);
-the medians and the loss-alone numbers were printed by piped scripts and are in no file. A first pair of runs that hour read 0.424
-(`tok2`) and 0.556 (`land2`) on the clock line; the three pairs above did not repeat that gap, and the loss alone shows none.
+the medians and the loss-alone numbers were printed by piped scripts and are in no file. Three runs before these (20:11 to 20:20,
+logs `probe/time_land2.train.log`, `time_tok2.train.log`, `time_land2b.train.log`) read 0.494 (`land2`), 0.424 (`tok2`) and 0.556
+(`land2` again) on the clock line: two `land2` runs slower than `tok2`. Both were slow over steps 11 to 50 as well, where the step is
+compiled (2.29 and 1.63 s a step, against 1.11 to 1.23 in the seven other runs), which points at the machine and proves nothing; the
+three pairs above did not repeat the gap, and the loss alone shows none. The runs `land2`, `land2b`, `land2c` and `land2d` ran the
+landing code before the critic's changes (a head of 1,254,531 parameters; as committed 1,254,692): that code is in no commit.
+`probe/time_land2e.config.json` holds the full arguments of such a run; the script that timed them was piped and is in no file.
 
 Peak GPU memory at batch 4: 3.26 GB (both arms). Batch 8 could not be timed: another program of the owner held 7 GB of the GPU. Estimated
 for batch 8 from the tracker's loss alone on 8 frames x 24 paths (forward and backward; the head of before 135 ms, `tok1` 183 -> 127 ms,
@@ -200,9 +206,11 @@ from E489's trained network with a control trained the same way (about half the 
   a trace finding its lane (the sideways error falls alike in `tok2`: 1.7 -> 0.9 m): it does NOT show that the stride learns to land.
   What shows that so far is the test alone (the stride gets a gradient; a trace on the places has no loss). The run's own
   `tr_stride_error` says it: about 0.5 to 0.8 m if the stride stays at 3 m, lower if it lands.
-- The replayed read-out against the eager one on that network (12 VAL frames, both decodes, about 2,270 nodes a frame): the network
-  part replayed against eager, no frame differs node for node; the step as a CUDA graph against the step run eagerly, the same edges
-  in every frame, nodes within 8 mm. Its control points lie 2.2 to 3.0 m apart (median 2.95): the long strides of a trained head are
+- The replayed read-out against the eager one on that network (the piped script loaded `time_land2e`'s `model.pt` and printed its
+  head's 1,254,692 parameters; that file stays in the experiment's scratch until the first `land2` run's `road_eval --replay` has
+  repeated the check, since such a run cannot be made again bit for bit; 12 VAL frames, both decodes, about 2,270 nodes a frame):
+  the network part replayed against eager, no frame differs node for node; the step as a CUDA graph against the step run eagerly,
+  the same edges in every frame, nodes within 8 mm. Its control points lie 2.2 to 3.0 m apart (median 2.95): the long strides of a trained head are
   not in this check.
 - Runs: 20,000 compiled steps, batch 8, as E489 (3.02 to 3.05 h a run there). Seed 0 of `tok2`, then of `land2`; the second seeds by the
   card's rule. One training at a time.
