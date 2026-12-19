@@ -1,0 +1,203 @@
+"""E490, tasks 1 and 3: the card's open-end rules on a stored dump of a network (TRAIN or VAL), CPU only, no record.
+
+    research py lane_center <this file> <out dir> <run> [--split val|train] [--boot B]
+
+The rules act on the delivered graph of the dump (the run's own decode), at nodes with two or more links on a side and no merge (split) flag of at
+least 0.5 at the node or one link away (the dump holds the flags' probabilities). An OPEN END is a link from a node without a predecessor (into
+the node: incoming side), or to a node without a successor (outgoing side); a chain GOES ON when another link of that side comes from a node that
+has a predecessor (goes to one that has a successor). No ground truth enters a rule.
+  cut_all   every open end beside a chain cut, both sides, long links too (the diagnostic's pass 2 `stubs_both`: a check of this script)
+  cut       the form `cut`: SHORT open ends beside a chain cut (a link of the short class, chord <= 8 m), both sides, nothing led through
+  ends      the form `ends`: an open node between the two ends of a short going link (15 to 85 % along it, within 1 m of its line) is led through
+            (i -> a -> j in place of i -> j), the other short open ends are cut; both sides (the diagnostic's pass 4 `reroute_stubs_both`)
+The functions `stubs`, `reroute`, `counts`, `with_links` and `paired` are those of the diagnostic (`../diagnostic/junction_causes4.py`), unchanged
+but for the short-only filter of `stubs`. Every number is a change against the network's own delivery on the same frames. On VAL the base numbers
+must equal the run's record and the script stops otherwise; VAL was read for the rules' form, so a VAL number of a rule is a diagnostic only."""
+import argparse
+import glob
+import json
+import os
+import sys
+import time
+
+import numpy as np
+
+from lane_center.evaluation import adapter as AD
+from lane_center.evaluation import jtoken_eval as JE
+from lane_center.evaluation import lane_dump as DU
+from lane_center.evaluation import qgraph_eval as QE
+from lane_center.net.model import lane_readout as RO
+from lane_center.net.prep import qtargets as QT
+from lane_center.training import bflc_paths as BP
+
+KEYS = ("topo_F1", "topo_P", "topo_R", "junction_F1", "junction_P", "junction_R", "F1@1.0", "lanes_found", "dup_frac", "heading_err_deg", "vert100_dp")
+RECORD_KEYS = ("topo_F1", "topo_P", "topo_R", "junction_F1", "F1@1.0", "lanes_found", "dup_frac", "vert100_dp")
+RULES = ("cut_all", "cut", "ends")
+FLAG = 0.5                     # a side is marked when its flag is at least this at the node or one link away
+LO, HI, SIDE = 0.15, 0.85, 1.0  # `ends`: between = this share along the going link, within this many m of its line
+
+
+def counts(pred, frame):
+    with QT.lattice(AD.LATTICE):
+        graph, _ = QE.readout(pred, 0.5, 0.5)
+        return QE.graph_counts(graph, frame, lean=True)
+
+
+def with_links(pred, keep):
+    lk, n = pred["links"], len(pred["links"]["src"])
+    return dict(pred, links={k: (v[keep] if isinstance(v, np.ndarray) and len(v) == n else v) for k, v in lk.items()})
+
+
+def stubs(src, dst, at_merge, at_split, indeg, outdeg, lg, short_only):
+    """mask over the links: at a node of `at_merge` the incoming links from nodes without a predecessor are removed where another incoming link
+    comes from a node that has one; the mirror at a node of `at_split`. short_only: only links of the short class are removed"""
+    keep = np.ones(len(src), bool)
+    for nodes, end, far, deg in ((at_merge, dst, src, indeg), (at_split, src, dst, outdeg)):
+        for t in nodes:
+            ln = np.flatnonzero(end == t)
+            if len(ln) > 1:
+                on = deg[far[ln]] >= 1
+                if on.any():
+                    off = ~on & ~lg[ln] if short_only else ~on
+                    keep[ln[off]] = False
+    return keep
+
+
+def reroute(pos, src, dst, lg, at_merge, at_split):
+    """the diagnostic's `reroute` with stubs: at a node j of `at_merge` with a short link from a node i' without a predecessor and a link i -> j
+    from a node that has one (the nearest such i): when i' lies between i and j and that link is short, i -> j becomes i -> i'; otherwise the link
+    i' -> j is removed. The mirror at a node of `at_split` -> (src, dst, keep)"""
+    src, dst = src.copy(), dst.copy()
+    keep = np.ones(len(src), bool)
+    n = len(pos)
+    for nodes, merge in ((at_merge, True), (at_split, False)):
+        end, far = (dst, src) if merge else (src, dst)
+        deg = np.bincount(dst, minlength=n) if merge else np.bincount(src, minlength=n)
+        for t in nodes:
+            ln = np.flatnonzero((end == t) & keep)
+            opens = [x for x in ln if not lg[x] and deg[far[x]] == 0]
+            for o in opens:
+                goes = [x for x in np.flatnonzero((end == t) & keep) if deg[far[x]] >= 1]
+                if not goes:
+                    break
+                g = goes[int(np.argmin([np.linalg.norm(pos[far[x]] - pos[far[o]]) for x in goes]))]
+                a, b, c = pos[far[g]], pos[t], pos[far[o]]
+                d = b - a
+                length = float(np.linalg.norm(d))
+                if length < 1e-6:
+                    continue
+                d = d / length
+                frac, side = float((c - a) @ d) / length, float(abs((c - a) @ np.array([-d[1], d[0]])))
+                if LO < frac < HI and side <= SIDE and not lg[g]:
+                    end[g] = far[o]
+                    deg[far[o]] += 1
+                else:
+                    keep[o] = False
+    return src, dst, keep
+
+
+def frame_rules(tok, f, v, frame, D):
+    """-> dict(base=counts, <rule>=counts, <rule>_cut, <rule>_led) of one frame"""
+    dv = RO.decode_variant(f, v, D.link_thr, D.keep_thr, D.none_gate, D.link_thr_long)
+    pred = RO.frame_prediction(tok, dv, "rec", D.keep_thr)
+    base = counts(pred, frame)
+    nd, lk = pred["nodes"], pred["links"]
+    pos, flags = np.asarray(nd["pos"], float).reshape(-1, 2), np.asarray(nd["flags"], float)
+    src, dst = np.asarray(lk["src"]).astype(int), np.asarray(lk["dst"]).astype(int)
+    lg = np.asarray(lk["long"]).astype(bool)
+    indeg, outdeg = np.bincount(dst, minlength=len(pos)), np.bincount(src, minlength=len(pos))
+
+    def hood(t):
+        return np.unique(np.r_[t, src[dst == t], dst[src == t]])
+
+    um = [t for t in np.flatnonzero(indeg >= 2) if flags[hood(t), QT.FI["merge"]].max() < FLAG]
+    us = [t for t in np.flatnonzero(outdeg >= 2) if flags[hood(t), QT.FI["split"]].max() < FLAG]
+    out = dict(base=base, links=len(src))
+    for name in RULES:
+        if name == "ends":
+            s2, d2, keep = reroute(pos, src, dst, lg, um, us)
+            led = int((s2 != src).sum() + (d2 != dst).sum())
+            p2 = with_links(dict(pred, links=dict(lk, src=s2.astype(lk["src"].dtype), dst=d2.astype(lk["dst"].dtype))), keep)
+        else:
+            keep, led = stubs(src, dst, um, us, indeg, outdeg, lg, name == "cut"), 0
+            p2 = with_links(pred, keep)
+        cut = int((~keep).sum())
+        out[name] = base if not cut and not led else counts(p2, frame)
+        out[name + "_cut"], out[name + "_led"] = cut, led
+    return out
+
+
+def numbers(recs):
+    return {k: float(v) for k, v in QE.graph_numbers(recs).items() if k in KEYS}
+
+
+def paired(a, b, scenes, B, seed=0):
+    """a - b per number with a 95 % interval over resampled scenes (the paired scene bootstrap of the diagnostic; the judge's own is the system's)"""
+    by = {}
+    for i, s in enumerate(scenes):
+        by.setdefault(s, []).append(i)
+    names, rng, draws = sorted(by), np.random.default_rng(seed), []
+    na, nb = numbers(a), numbers(b)
+    for _ in range(B):
+        ids = [i for s in rng.choice(len(names), len(names)) for i in by[names[s]]]
+        xa, xb = numbers([a[i] for i in ids]), numbers([b[i] for i in ids])
+        draws.append([xa[k] - xb[k] for k in KEYS])
+    lo, hi = np.percentile(np.array(draws), [2.5, 97.5], axis=0) if B else (np.full(len(KEYS), np.nan),) * 2
+    return {k: dict(a=na[k], b=nb[k], diff=na[k] - nb[k], lo=float(lo[i]), hi=float(hi[i])) for i, k in enumerate(KEYS)}
+
+
+def record_of(run):
+    for path in glob.glob(os.path.join(BP.ROOT, "experiments", "*", "runs", run, "result.json")):
+        nums = json.load(open(path, encoding="utf-8")).get("numbers", {})
+        return {k: nums.get("graph." + k) for k in KEYS}
+    return None
+
+
+def main(argv):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("run")
+    ap.add_argument("--split", choices=("val", "train"), default="val")
+    ap.add_argument("--boot", type=int, default=300)
+    a = ap.parse_args(argv)
+    os.makedirs(a.out, exist_ok=True)
+    net = os.path.join(BP.RUNS, a.run)
+    cfg = json.load(open(os.path.join(net, "config.json"), encoding="utf-8"))
+    r = DU.read_dump(argparse.Namespace(run=a.run, seed=cfg["seed"], split=a.split, live=True, every=1), BP.RUNS, 0)
+    RO.check_record(r["fr"], r["valid"])
+    D = RO.Decode(**cfg["decode"])
+    if a.split == "val":
+        frames = {f.token: f for f in AD.frames_of("val", AD.gt_splits(net))}
+    else:
+        if AD.gt_splits(net) != "joint":
+            raise SystemExit(f"{a.run}: the TRAIN ground truth is the joint one only, the run scores {AD.gt_splits(net)}")
+        frames = {f.token: f for f in JE.frames_of("train", r["ds"])}
+    res, t0 = [], time.time()
+    for i, f in enumerate(r["fr"]):
+        fr = frames[f["token"]]
+        res.append(frame_rules(r["toks"][i], f, r["valid"][i], fr, D))
+        res[-1]["scene"] = fr.scene
+        if (i + 1) % 100 == 0:
+            print(f"{a.run} {a.split}: {i + 1} frames, {time.time() - t0:.0f} s", flush=True)
+    scenes, base, nfr = [x["scene"] for x in res], [x["base"] for x in res], len(res)
+    out = dict(run=a.run, split=a.split, frames=nfr, scenes=len(set(scenes)), decode=cfg["decode"], flag=FLAG, lo=LO, hi=HI, side=SIDE,
+               scorer=numbers(base), links_per_frame=sum(x["links"] for x in res) / nfr, rules={})
+    if a.split == "val":
+        rec = record_of(a.run)
+        out["record"] = rec
+        off = {k: (out["scorer"][k], rec[k]) for k in RECORD_KEYS if rec is None or rec.get(k) is None or abs(out["scorer"][k] - rec[k]) > 1e-9}
+        if off:
+            raise SystemExit(f"{a.run}: the base numbers are not the record's: {off}")
+    for name in RULES:
+        out["rules"][name] = dict(cut_per_frame=sum(x[name + "_cut"] for x in res) / nfr, led_per_frame=sum(x[name + "_led"] for x in res) / nfr,
+                                  numbers=paired([x[name] for x in res], base, scenes, a.boot))
+        print(name, json.dumps({k: round(v["diff"], 4) for k, v in out["rules"][name]["numbers"].items()}), flush=True)
+    path = os.path.join(a.out, f"{a.run}_{a.split}.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, indent=1)
+    print(f"written {path}: {nfr} frames, {time.time() - t0:.0f} s")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

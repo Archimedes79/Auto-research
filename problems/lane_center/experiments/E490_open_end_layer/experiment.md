@@ -6,6 +6,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 **Written on the owner's word** in the chat "Experiment III Bottom-up detection algorithm" on 2026-12-18: "Write the card", to the question
 whether to write the card for the open-end delivery layer, after the junction diagnostic of that day ("Start the diagnostic"). **Not
 started, no code yet:** the coding step and the start are each the owner's word; the tasks under "Before the start" come first.
+Tasks 1 to 3 are done (2026-12-19, the owner's word "rebase first, then run train bar"): both forms pass the TRAIN bar; see "Tasks 1 to 3".
 
 ```json card
 {
@@ -67,20 +68,30 @@ link away. VAL, change against the network's own delivery, mean of the two seeds
 |---|---|---|---|---|---|---|---|
 | champion (0.5195) | every open end cut, incoming side | 1.28 cut | +0.041 (+0.045 / +0.037) | +0.085 / -0.010 | -0.0002 | -0.0022 (-0.0019 / -0.0024) | -0.67 |
 | | every open end cut, both sides | 1.53 cut | +0.051 (+0.055 / +0.046) | +0.107 / -0.012 | +0.0003 | -0.0039 (-0.0035 / -0.0043) | -0.80 |
+| | **short open ends cut, both sides (`cut`; task 1)** | 1.32 cut | **+0.045 (+0.050 / +0.039)** | +0.091 / -0.009 | +0.0003 | -0.0011 (-0.0011 / -0.0010) | -0.72 |
 | | led through only, incoming side | 0.66 led | +0.020 | +0.039 / -0.004 | -0.0000 | -0.0001 | -0.29 |
 | | led through, other short open ends cut, incoming side | 0.66 led, 0.49 cut | +0.038 (+0.042 / +0.034) | +0.076 / -0.008 | -0.0000 | -0.0006 | -0.57 |
 | | **the same, both sides (`ends`)** | 0.71 led, 0.60 cut | **+0.044 (+0.050 / +0.039)** | +0.090 / -0.009 | +0.0003 | -0.0009 (worse seed -0.0010) | -0.65 |
 | | the same, both sides, the flags ignored | | +0.040 | +0.098 / -0.024 | +0.0002 | -0.0013 | -0.83 |
 | base v2 (0.5514) | every open end cut, both sides | 1.41 cut | +0.051 (+0.050 / +0.052) | +0.113 / -0.013 | +0.0004 | -0.0020 (-0.0026 / -0.0013) | -0.77 |
+| | **short open ends cut, both sides (`v2cut`; task 1)** | 1.27 cut | +0.049 (+0.048 / +0.050) | +0.103 / -0.008 | +0.0002 | -0.0006 (-0.0009 / -0.0003) | -0.71 |
 | | led through and cut, both sides (`v2ends`) | 0.72 led, 0.55 cut | +0.048 (+0.048 / +0.049) | +0.103 / -0.008 | +0.0002 | -0.0005 | -0.66 |
-| E481.geo (0.5090) | led through and cut, both sides (`geoends`) | 1.06 led, 0.93 cut | +0.064 (+0.063 / +0.066) | +0.109 / -0.010 | +0.0000 | -0.0009 | -0.92 |
+| E481.geo (0.5090) | every open end cut, both sides (task 1) | 2.20 cut | +0.069 (+0.067 / +0.071) | +0.121 / -0.014 | +0.0001 | -0.0031 (-0.0034 / -0.0027) | -1.14 |
+| | **short open ends cut, both sides (`geocut`; task 1)** | 2.00 cut | +0.065 (+0.064 / +0.067) | +0.111 / -0.010 | +0.0002 | -0.0010 (-0.0013 / -0.0006) | -1.06 |
+| | led through and cut, both sides (`geoends`) | 1.06 led, 0.93 cut | +0.064 (+0.063 / +0.066) | +0.109 / -0.010 | +0.0000 | -0.0009 | -0.92 |
 
-"Every open end cut" removes long links from open ends too. The arm `cut` removes short ones only; that rule is not measured yet (task 1),
-and neither is any cut-only rule on E481.geo. So what leading through adds over the simple form is open: in this table the cut-only rule
-has the higher junction F1 and the led-through rule the smaller loss of lanes found, with fewer links touched.
+"Every open end cut" removes long links from open ends too; the form `cut` removes short ones only. Its rule, measured in task 1 (the rows
+marked so, from `probe/open_end_rules.py`, which repeats the diagnostic's two rules to the last digit), gives 0.002 to 0.006 less
+junction F1 than cutting every open end and loses about a third of the lanes found that it loses. Leading through adds nothing over it
+that the scorer sees:
+`ends` minus `cut`, per seed on the three networks, junction F1 -0.0011 to 0.0000, lanes found 0.0000 to +0.0003, topo F1 -0.0002 to
+0.0000 (TRAIN, champion: junction F1 -0.0004 / -0.0001, lanes found 0.0000 / 0.0000). The node led through lies within 1 m of the link it
+replaces, so the scored graph hardly differs whether the chain runs through it or past it. What leading through changes is how many links
+are touched (champion 0.71 led and 0.60 cut against 1.32 cut a frame) and the vertices per 100 m (+0.05 to +0.15 against `cut`).
 
 E481.geo delivers about one false junction a frame more than the champion, of this kind. With the led-through rule in both, its junction F1
 is +0.0117 / +0.0074 against the champion's (without: -0.0019 / -0.0189, the guard break of its record) and its topo F1 gain stays +0.014.
+With the short-only cut in both: junction F1 +0.0116 / +0.0083, topo F1 +0.0135 / +0.0149, lanes found +0.0179 / +0.0153.
 
 Ceiling from the same diagnostic: with the ground truth choosing which link stays at every false junction, topo F1 moves by +0.0084
 (champion seed 0). So no clean-up of junctions can be a KEEP on the score; this layer's worth is junction F1, and question 3.
@@ -164,18 +175,20 @@ Nine arms, two seeds, 18 runs of predict and evaluate. `champ`, `v2`, `geo` impo
 ## Prediction (VAL, per seed, the layered arm against its own network)
 | pair | junction F1 | the rule gave (seed 0 / 1) | topo F1 | lanes found |
 |---|---|---|---|---|
-| `cut` - `champ` | +0.035 | not measured (with long open ends: +0.055 / +0.046) | 0.000 +- 0.001 | -0.002 |
+| `cut` - `champ` | +0.036 | +0.050 / +0.039 | 0.000 +- 0.001 | -0.001 |
 | `ends` - `champ` | +0.035 | +0.050 / +0.039 | 0.000 +- 0.001 | -0.001 |
-| `v2cut` - `v2` | +0.038 | not measured (with long open ends: +0.050 / +0.052) | 0.000 +- 0.001 | -0.002 |
+| `v2cut` - `v2` | +0.040 | +0.048 / +0.050 | 0.000 +- 0.001 | -0.001 |
 | `v2ends` - `v2` | +0.040 | +0.048 / +0.049 | 0.000 +- 0.001 | -0.001 |
 | `geoends` - `geo` | +0.055 | +0.063 / +0.066 | 0.000 +- 0.001 | -0.001 |
 | `geoends` - `ends` | +0.010 | +0.012 / +0.007 | +0.014 | +0.016 |
-| `geocut` - `geo` | +0.050 | not measured | 0.000 +- 0.001 | -0.002 |
-| `geocut` - `cut` | +0.010 | not measured | +0.014 | +0.016 |
+| `geocut` - `geo` | +0.056 | +0.064 / +0.067 | 0.000 +- 0.001 | -0.001 |
+| `geocut` - `cut` | +0.010 | +0.012 / +0.008 | +0.014 | +0.017 |
 
 The layer is predicted about 0.009 below its rule (the differences above); task 6 allows 0.010. Junction precision rises by 0.07 or more,
-recall falls by about 0.01, vertices per 100 m fall by about 0.5. Refuted: the reading FAILS of the card's note. The predictions of the
-three `cut` arms and of `geocut` - `cut` are replaced by "rule minus 0.009" once task 1 has measured their rule, before the start.
+recall falls by about 0.01, vertices per 100 m fall by about 0.5. Refuted: the reading FAILS of the card's note. Task 1 measured the rule
+of `cut` (2026-12-19): the three `cut` rows are now its VAL number minus 0.009, their lanes found its own (-0.0006 to -0.0011, where
+the row held -0.002 from the rule that cut long open ends too); `geocut` - `cut` keeps +0.010, the rule's difference, as both arms carry
+the same layer.
 
 ## How the verdict is read
 The standard rule on topo F1 with the problem's guards, per arm against `champ`; then the READING of the card's note, from the runs'
@@ -189,7 +202,8 @@ runs were alone on the machine, one at a time; otherwise it is said to be not me
   (none of the three networks fuses; the output snap moves a node by its own token). The layer changes links and, through `chord_blend`,
   the delivered headings: the heading error of the records is reported beside.
 - From the dumps of a layered arm and its own network: links led through and links cut a frame, between 0.5 and 1.5 times the rule's on
-  VAL (`ends`: champion 0.71 and 0.60, base v2 0.72 and 0.55, E481.geo 1.06 and 0.93; `cut`: task 1's counts; after task 5 replaced a
+  VAL (`ends`: champion 0.71 and 0.60, base v2 0.72 and 0.55, E481.geo 1.06 and 0.93; `cut`, task 1: champion 1.32, base v2 1.27,
+  E481.geo 2.00 cut; after task 5 replaced a
   value, the rule's VAL counts at the chosen values, from task 1's script). Outside: the layer is not the rule that was measured, and the
   conclusion says so before anything else.
 - Counted per layered arm: open ends cut because the gate did not hold the pair (difference 4), second nodes between (3), links at a soft
@@ -270,6 +284,48 @@ GPU at 2 GB. No training. TEST is not touched.
 of 873 TRAIN frames, each a live dump on the GPU (the stored dumps keep only candidates above 0.05) and a scoring on the CPU: about 1.5 h,
 one after the other, told to the other chats like every GPU job; the rule script on twelve dumps (CPU, about 10 minutes each at low
 priority).
+
+## Tasks 1 to 3 (done 2026-12-19, on the owner's word "rebase first, then run train bar")
+The branch was first rebased onto `main` 0414fedf (D233's fence). Everything below ran through `research py` from this worktree, inside the
+fence, with its outputs in `<runs root>/lane_center/_scratch/E490/` (the twelve result files copied to `probe/out/`). The other three chats
+on the machine were told before the GPU job; none had anything running.
+
+- **Task 1.** `probe/open_end_rules.py` reads a TRAIN or VAL live dump and scores three rules against the network's own delivery:
+  `cut_all` (every open end beside a chain, both sides: the diagnostic's `stubs_both`), `cut` (short ones only: the form `cut`) and `ends`
+  (the diagnostic's `reroute_stubs_both`). On the six stored VAL dumps its base numbers equal the records on the eight graph numbers, and
+  `cut_all` and `ends` equal the diagnostic's stored outputs to the last digit (numbers, bootstrap intervals and counts; E481.geo had no
+  `stubs_both`, so there `cut_all` is new). Its VAL numbers are in the table of "Why" and in the prediction.
+- **Task 2.** TRAIN live dumps of the six source networks, all 873 frames of the TRAIN sample (212 scenes):
+  `runs/lane_center/<run>/token_train_live.pkl`, 93 to 105 s each on the GPU, 07:58 to 08:08.
+- **Task 3, the TRAIN bar.** The champion, each rule at the table's values against its own delivery on TRAIN (base junction F1 0.716 /
+  0.726, topo F1 0.864 / 0.868, lanes found 0.904 / 0.905: frames the networks were trained on). The bar, per seed: junction F1 at least
+  +0.020, lanes found at least -0.003, topo F1 at least -0.002.
+
+| form | seed | links a frame | junction F1 [95 %, scenes] | precision / recall | topo F1 | lanes found | F1@1.0 | dup_frac | vertices per 100 m | bar |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `cut` | 0 | 1.50 cut | +0.057 [+0.050, +0.065] | +0.116 / -0.0035 | +0.0003 | -0.0007 | +0.0001 | -0.0003 | -0.74 | passes |
+| `cut` | 1 | 1.22 cut | +0.046 [+0.039, +0.054] | +0.095 / -0.0029 | +0.0003 | -0.00045 | +0.0001 | -0.0006 | -0.60 | passes |
+| `ends` | 0 | 0.99 led, 0.51 cut | +0.057 [+0.050, +0.064] | +0.115 / -0.0034 | +0.0002 | -0.0006 | +0.0001 | -0.0003 | -0.65 | passes |
+| `ends` | 1 | 0.75 led, 0.47 cut | +0.046 [+0.039, +0.054] | +0.095 / -0.0026 | +0.0002 | -0.0004 | +0.0001 | -0.0006 | -0.55 | passes |
+
+Both forms go on to task 4 (the coding step, the owner's word). The pattern carries to frames not read for it at about the size seen on
+VAL (champion, `cut`: +0.057 / +0.046 on TRAIN, +0.050 / +0.039 on VAL), with a smaller loss of recall (-0.003 against -0.009).
+
+The other four networks' TRAIN dumps, the same rules (the reference of task 6; not part of the bar):
+
+| network | seed | `cut`: cut a frame, junction F1, topo F1, lanes found | `ends`: led / cut a frame, junction F1, topo F1, lanes found |
+|---|---|---|---|
+| base v2 | 0 | 1.41, +0.054, +0.0002, -0.0007 | 0.87 / 0.54, +0.054, -0.0000, -0.0007 |
+| base v2 | 1 | 1.57, +0.064, +0.0004, -0.0003 | 1.04 / 0.53, +0.063, +0.0002, -0.0003 |
+| E481.geo | 0 | 1.68, +0.061, +0.0001, -0.0008 | 0.99 / 0.69, +0.061, -0.0001, -0.0008 |
+| E481.geo | 1 | 1.63, +0.063, +0.0001, -0.0009 | 0.96 / 0.67, +0.062, -0.0002, -0.0008 |
+
+**Open for the owner.** On VAL and on TRAIN, on every network and seed, `ends` scores as `cut` does within 0.0011 of junction F1 and
+0.0003 of lanes found. By the card's reading `ends` becomes the candidate only by +0.002 lanes found or +0.010 junction F1 over `cut` on
+both seeds; on the rules it is 0.0000 to +0.0003 and -0.0011 to 0.0000. `cut` is the much smaller layer: no pairing, no gate, no lift,
+one hand-set value against seven, and about half of the tests of task 4. The agent's recommendation: code and run only `cut` (arms
+`champ`, `cut`, `v2`, `v2cut`, `geo`, `geocut`: 12 runs). That changes the json block (a third look of the card critic) and is the
+owner's call; until then the card stays as accepted.
 
 ## Conclusion
 None yet.
