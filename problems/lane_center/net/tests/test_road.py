@@ -90,7 +90,7 @@ def test_network():
     # a road head that reads the node tokens gets them as it was trained on them: before the close-token step of the delivery (the marks are read after it)
     with torch.no_grad():
         d = plain.tokens(x)[1]["tok"].shape[-1]
-    reader = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=16, read=dict(tok_d=d, reads=2, maps=True))
+    reader = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=16, read=dict(tok_d=d, reads=2, maps=True, land=False))
     thin = LN.LaneNet(b, head, K=64, road=reader, nms=dict(along=3.0, side=2.0, width=0.1, gamma=12.0, protect=0.0)).eval()
     with torch.no_grad():
         raw, late = thin.tokens(x, nms=False)[1]["e"], thin.tokens(x)[1]["e"]

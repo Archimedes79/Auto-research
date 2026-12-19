@@ -1,7 +1,8 @@
 # The token-reading tracer: nodes first, lines on top
 
-Status 2026-12-19: design written, version 1 built behind `stage2.tracer_read` (off by default), first experiment E492. This plan
-continues `PLAN_lane_tracer.md` (the tracer as it was through E489 and step 0).
+Status 2026-12-19: design written, version 1 built behind `stage2.tracer_read` (off by default), and on the owner's word ("Build it
+first") the step that LANDS (`land2`: its control point is the split, the merge or the end); first experiment E492. This plan continues
+`PLAN_lane_tracer.md` (the tracer as it was through E489 and step 0).
 
 ## The owner's design (their words, 2026-12-19)
 
@@ -53,6 +54,41 @@ State of a line: its last three points, heading, curvature, a memory (192), the 
 
 Parameters: 1.26 M for the head (1.09 M before); tokens only: 0.77 M.
 
+## The step that lands (`land2`, `road.READ` land; built 2026-12-19)
+
+The owner asked (2026-12-19): "Why is placing a new node and a split a separate process?" In version 1 the network says both with one
+memory and one output layer, but the step always goes 3 m, so a fork lies up to 1.5 m beside its control point. The step reports it as
+an offset, and a rule of the read-out (`road_readout.marked`) puts the junction on the spline. `land2` is `tok2` without that:
+
+- The step says **how far it goes**: `stride = 3 m + 2 m x tanh(.)`, 1 to 5 m. It reads 10 numbers of its output: 4 corrections, goes
+  on, 3 branches, merges here, the stride. The two offsets are gone. (The output layer keeps 11 outputs, one not read: a `land2` head
+  and a `tok2` head of one seed then start from the same weights.)
+- The control point **is** the event. What the step says of the point is its class: plain (nothing), a split (two or more branches), a
+  merge, the end (the next step says "goes on: no"). A node can be a split and a merge.
+- Trained on a schedule of places instead of a place every 3 m (`loss_road.landing`): from where it stands a step goes onto the next
+  fork, merge or true end of the way that lies more than 1.2 m and at most 4.5 m ahead, and 3 m on where there is none. One that lies
+  at most 1.2 m further along the way than a place belongs to that place. Every fork, merge and end more than 1.2 m beyond the start of
+  a trace becomes a control point (or lies at most 1.2 m after one).
+- The first read's point uses the first output's stride: the second read looks from where the step means to land.
+
+What stays as it is: a split still makes a second line by copying (a rule), and two lines that run together still become one in the join
+(a rule). Both go with version 3 (a line slot per branch, a soft pointer for a merge). What the landing step removes is the offset and
+the lattice: with the decode `LANE_OWN` the junction is the node of the parent's spline at the control point where the step said
+"split".
+
+Not changed for it, and to know when reading its graph (all of these were made for a 3 m stride):
+- The read-out's spline has 6 points a segment whatever its length, so the join's reaches (`reach` 24 m, `REACH` 9 m) are metres only at
+  3 m strides: 18 points are 3.6 to 13.5 m of a landing trace. The join's rule for a merge (two control points in a row that lie on
+  another line) asks for 1.2 m of common way where the strides are short and 3 m elsewhere.
+- What a step measures of the pixel maps lies 1.5, 3, 6 and 9.6 m ahead of the last point, and the first read looks from 3 m ahead,
+  whatever stride the step then says.
+- The curve is a uniform Catmull-Rom through unevenly spaced points (monotone on a straight line up to a stride ratio of 5; the schedule
+  asks for 3.75 at most); the prediction by constant curvature takes the last heading change as the next one whatever the two strides
+  were; `steps` 45 of the decode counts steps, not metres.
+- The mark of a step is its new control point as the step said it. The line that leaves there starts on it; the parent's own point is
+  moved by its next step, up to 0.6 m across (not along). The loss sits on the point after two such corrections, the read-out delivers
+  one (as for every head).
+
 ## The loss (`loss_road.tracker_loss`)
 
 A line starts on a true path with noise and rolls out on its own outputs for up to 12 steps; the gradient runs through all of them.
@@ -66,6 +102,28 @@ A line starts on a true path with noise and rolls out on its own outputs for up 
 - New: **splits and merges close to the true ones** (1.0): the offset along the way from the new point to the true fork and to the true
   merge, smooth L1, only at a step whose label says there is one.
 - New, with two reads: the point after the first read lies on the path (1.0), so both reads are supervised.
+
+Of a head that lands, the same terms on the schedule of places:
+- The labels of a step (branches, merges here, goes on) are those of the place it is to reach: the fork or merge on it or at most 1.2 m
+  further along the way. A step that is to stand on the end still says "goes on"; the one after it says no.
+- Where a step is to go is counted from where the trace stood before it (the start as the noise put it): onto its fork, merge or end,
+  but no nearer than 1.2 m and no further than 4.8 m (a trace that is off its place would else be asked for a stride where the tanh is
+  flat; a critic's simulation: 5 to 9 % of the landings at a first step); any other step 3 m on.
+- **Each step moves on** (0.5): the distance along the way between where the step went and where it was to go.
+- **The control point on the split, merge or end** (1.0, the same weight and name `at`): the distance in the plane from the control
+  point (after the later steps' corrections) to the point of the path the step was to go to, smooth L1, capped at 12 m. This is the
+  owner's "splits and merges should be close to splits and merges" as a target point; a plain point still has none (R14).
+- The first read's point also pays for not lying as far along as the step is to go (0.5).
+- Logged: `tr_at_error` (the distance of those control points to the fork, merge or end itself), `tr_stride_hit` and `tr_stride_plain`
+  (the mean stride said at a step that is to land and at any other), `tr_stride_error` (at a step that is to land: the stride said
+  against the way that was left). A stride that stays at 3 m shows as a `tr_stride_error` of 0.5 to 0.8 m (0.48 and 0.62 on the two
+  toys of the test; 0.83 if the way left were uniform between 1.2 and 4.5 m).
+- Tested (`test_jlive_tracer.test_a_step_that_lands`): a made-up trace that stands on the schedule's places with the right answers has
+  none of these losses (answers, places, the first read's point); one that walks a place every 3 m has the `at` loss; one that answers a
+  step late has the branch or merge loss; the way each step is asked with; three forks within 1.8 m, made by hand; a place further off
+  than the stride reaches; the start's shift. 13 of 15 changes of the loss made on purpose fail the test (2026-12-19); the two that
+  pass: 4.2 in the place of 4.5 m (a case for it was added after), and the stretch of the path a piece of the curve is held against
+  shifted one step on (not tested: it changes which samples count near the end of a path).
 
 ## What is differentiable
 
@@ -91,6 +149,7 @@ Still hard, and what replaces each. Version 1 changes none of the first four: it
 | the second pass (uncovered cells) | none: the set loss asks for coverage | version 3 |
 | the join (lines within 0.9 m are one) | lines attend to each other; a merge is a soft pointer to a line | version 3 |
 | forks and merges placed on node marks by rule | **the step reports its own split and merge points** (decode `LANE_OWN`): the SOURCE of the marks becomes learned; the rule that puts a junction on a mark (`road_readout.marked`, its `tol` and `reach`) stays, and a lane the second pass adds has no fork point from a step | **version 1**, in part |
+| a control point every 3 m: a fork lies up to 1.5 m beside it and is carried as an offset | **the step says its stride and its control point is the fork, the merge or the end** (`land2`); the mark `marked` reads is then a control point: the first point of the line that leaves there (distance 0), and the parent's point up to 0.6 m across from it | **built** (2026-12-19), not yet trained in a run |
 
 Version 3 is the large and risky part: the catalogue notes that a matched sparse decoder lost 0.058 F1 against heat map plus tracer
 (E31 / E32). It is built only when versions 1 and 2 hold.
@@ -155,11 +214,15 @@ arithmetic; with two reads it is about half of a training step.
 | `tok2` | 231 | 204 | 168 |
 
 - Rows as a grid (`road.spread`, `road.rows`): a batch whose frames all have their 24 paths (98.8 % of the TRAIN frames, 9 of 10
-  batches) spreads and gathers its rows as views, and the sampled maps are made once a roll-out. Same loss and gradients bit for bit on
-  the CPU (`test_jlive_tracer.test_the_rows_as_the_grid`); on the GPU two runs of either form differ in the last digits anyway.
+  batches) spreads and gathers its rows as views, and the sampled maps are made once a roll-out. The same loss bit for bit on the CPU and
+  the same gradients to rounding (`test_jlive_tracer.test_the_rows_as_the_grid`; 1e-7 of the largest entry in some processes, the cause
+  not found); on the GPU two runs of either form differ in the last digits anyway.
 - The tracker's step of a reading head is compiled with `compile` 1 (`jlive_train.compile_step`): 351 instead of 692 kernels a step
   forward and backward.
 - Real training steps at batch 4, median at roll-out 12: `tok2` 0.461 -> 0.401 s, `tok1` 0.395 -> 0.347 s.
+- The landing step (`land2`) costs what `tok2` costs: 0.435 / 0.419 s against 0.413 / 0.422 s a step, two runs each in the same hour;
+  the tracker's loss alone 154 against 167 ms compiled, 192 / 187 against 189 / 191 ms eager. Its schedule of places is 12 short loops
+  on the GPU (2 % more kernels).
 - Left: a warm start from a trained network (halves a run, needs a control trained the same way); 6 m steps halve the roll-out.
 
 ## Entries and exits, or just nodes with splits and merges?
@@ -200,11 +263,13 @@ its own (proposed to the owner 2026-12-19).
 
 ## First experiment (E492)
 
-Question: does a step that reads the node tokens give a better tracer graph than E489's, at what time, and does the lane graph hold?
-Arms on E489 `tracer`'s recipe, one setting changed: `tok2` (maps + two reads), `tok1` (maps + one read). Control: E489 `tracer`
-(stored). Read beside the verdict: the tracer's graph with `LANE_MARKS` (the read-out of 0.840 / 0.649; the network differs in the
-step and, through the tracer's loss on the node token, in the node head whose marks that read-out uses) and with `LANE_OWN` (the
-step's own split and merge points as the marks), the time a frame replayed.
+Question: does a step that reads the node tokens give a better tracer graph than E489's, is it better again when the step lands on
+its splits and merges, at what time, and does the lane graph hold? Arms on E489 `tracer`'s recipe: `tok2` (maps + two reads; against
+the control: the read) and `land2` (`tok2` whose step lands; against `tok2`: the landing). `tok1` (one read) is built and timed and left
+for the card after. Control: E489 `tracer` (stored). Read beside the verdict: the tracer's graph with `LANE_MARKS` (the read-out of
+0.840 / 0.649; the network differs in the step and, through the tracer's loss on the node token, in the node head whose marks that
+read-out uses) and with `LANE_OWN` (the step's own split and merge points as the marks; for `land2` its control points), the time a
+frame replayed.
 
 Then, by what it shows: tokens only (`tokonly2`); 6 m steps; the second pass off; all 2,500 cells.
 

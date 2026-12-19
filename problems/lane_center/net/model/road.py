@@ -13,7 +13,9 @@ a memory, the intent (0 left, 1 straight, 2 right: the branch taken last). Each 
 the prediction, correct within BOUND the new point and the two before it, say whether the way goes on and which branches leave here. It is learned end to end
 through the pixel layer (`net/loss/loss_road.py`); the read-out (`net/model/road_readout.py`) turns traces into the delivered graph.
 THE TOKEN READ (`read`, off by default; PLAN_token_tracer.md): a step also reads the lane head's node tokens by attention, near and far (READ below), and then
-says as well whether another lane merges here and where the fork and the merge lie along the way.
+says as well whether another lane merges here and where the fork and the merge lie along the way. A head that LANDS (`land`) says instead how far the step
+goes (STEP +- SBOUND): its control point is put ON the fork, the merge or the end of the way, and what it says of the point (goes on, the branches, a merge) is
+the class of that point.
 Self-test: python -P -m lane_center.net.model.road
 """
 import math
@@ -38,11 +40,15 @@ ARGS = ("levels", "width", "nf", "hidden", "pyramid_width")
 # no existence only weighs little. With two reads the second one looks again from the corrected point, with the same weights (the first point is an address:
 # no gradient through it; it has its own loss, `loss_road`). The step then also says whether another lane merges here and where the fork and the merge lie
 # along the way (within JBOUND of the control point).
-READ = ("tok_d", "reads", "maps")                             # the width of a node token, 1 or 2 reads a step, whether the pixel maps are read too
+# A head that LANDS: a step with a fixed stride passes a fork up to STEP / 2 beside its control point and reports it as an offset, which the read-out then puts
+# on the spline by a rule. A landing step says its stride instead, so the control point itself is the fork, the merge or the end (`loss_road.landing` is
+# the schedule it is trained on), and the read-out's marks are control points.
+READ = ("tok_d", "reads", "maps", "land")                     # the width of a node token, 1 or 2 reads a step, whether the pixel maps are read too, whether the step lands
 R_D, R_HEADS, R_DV, R_OUT, FLAGS = 32, 4, 32, 96, 8          # key width, heads, value width, the width a read gives the step; the flags of a node token
 # per head at the start (all learned): the window's centre ahead of the read point (m), its scale along and across (m), the weight of a token heading the same way
 WINDOW = ((0.0, 3.0, 1.5, 1.0), (6.0, 6.0, 3.0, 1.0), (20.0, 12.0, 8.0, 0.5), (30.0, 20.0, 20.0, 0.0))
 JBOUND = STEP / 2                                            # m along the way from a control point to the split or merge it reports
+SBOUND = 2.0                                                 # m: a landing step goes STEP +- SBOUND (1 to 5 m)
 
 
 def unit(a):
@@ -78,8 +84,10 @@ def slots(frame, B):
 # A step's N rows are spread onto a (frames, most rows of a frame) grid for every product with a frame's maps or tokens, and gathered back. slot None says
 # the rows ARE that grid, frame by frame and every frame with its `most` rows (the training roll-out of a batch whose frames all have their paths: 9 of 10
 # batches): then both are views of what the index gives, without its kernels (an indexed write or read is several launches, 20 us each on the host). The
-# values and the gradients are the same bit for bit on the CPU (`test_jlive_tracer.test_the_rows_as_the_grid`); on a GPU the backward of the map sampling sums
-# in no fixed order, so two runs of EITHER form differ in the last digits (measured: 8e-5 of the largest gradient entry, the same between the two forms).
+# values are the same bit for bit on the CPU (`test_jlive_tracer.test_the_rows_as_the_grid`: the loss); the gradients agree to rounding, for every kind of
+# head (measured 1e-7 of the largest entry, in one process and not in the next; 3e-16 in float64; either form twice in one process gives the same bits. The
+# cause was not found). On a GPU the backward of the map sampling sums in no fixed order, so two runs of EITHER form differ in the last digits (measured:
+# 8e-5 of the largest gradient entry, the same between the two forms).
 def spread(x, frame, slot, B, most):
     """rows x (N, ...) -> (B, most, ...): each row at its frame and slot, zeros where a frame has fewer rows"""
     if slot is None:
@@ -103,7 +111,7 @@ class RoadHead(nn.Module):
         assert self.levels and list(self.levels) == sorted(set(self.levels)) and set(self.levels) <= set(LEVELS), f"levels {levels}: some of {LEVELS}, rising"
         self.args = dict(levels=list(self.levels), width=width, nf=nf, hidden=hidden, pyramid_width=pyramid_width)
         assert read is None or (sorted(read) == sorted(READ) and read["reads"] in (1, 2) and int(read["tok_d"]) > 0), f"read {read}: None or a dict of {READ}, reads 1 or 2"
-        self.read = None if read is None else dict(tok_d=int(read["tok_d"]), reads=int(read["reads"]), maps=bool(read["maps"]))
+        self.read = None if read is None else dict(tok_d=int(read["tok_d"]), reads=int(read["reads"]), maps=bool(read["maps"]), land=bool(read["land"]))
         if self.read is not None:                                 # a head without the read keeps the args of before it
             self.args["read"] = dict(self.read)
         self.channels = {1.0: pyramid_width, 2.0: 2 * pyramid_width, 4.0: 3 * pyramid_width}
@@ -133,7 +141,9 @@ class RoadHead(nn.Module):
             self.read_in = nn.Sequential(nn.Linear(R_HEADS * (R_DV + FLAGS + 5), R_OUT), nn.ReLU())
             self.register_buffer("c_place", torch.tensor([1 / 16.0, 1 / 8.0, 1.0, 1.0]), persistent=False)
             self.gru = nn.GRUCell(224 + 4 + R_OUT, hidden)
-            self.out = nn.Sequential(nn.Linear(224 + hidden + R_OUT, 160), nn.ReLU(), nn.Linear(160, 11))   # + merges here (logit), the fork and the merge along the way
+            # + merges here (logit), then the fork and the merge along the way; of a head that lands: + merges here, the stride, and one output it does not
+            # read (the layer is as wide as a fixed-stride head's: at one seed the two start from the same weights, drawn in the same order)
+            self.out = nn.Sequential(nn.Linear(224 + hidden + R_OUT, 160), nn.ReLU(), nn.Linear(160, 11))
         self.hidden = hidden
         with torch.no_grad():
             nn.init.normal_(self.maps[-1].weight, std=0.01)
@@ -228,7 +238,8 @@ class RoadHead(nn.Module):
         maps and feat may be None) -> dict(new, last, prev (N, 2) the corrected points, th, kappa, mem, on (N,) logit the way goes on, branch (N, 3) logits
         left / straight / right). A head that reads the tokens (`read`) needs tok = `token_cache` and adds: merge (N,) logit another lane merges here,
         fork_at, merge_at (N,) m along the way from the new point to the fork and to the merge, first (N, 2) the new point after the first of two reads (None
-        with one)"""
+        with one). A head that lands: stride (N,) how far the new point lies ahead of the last one (m, within STEP +- SBOUND); the fork, the merge and the
+        end are the new point itself (fork_at, merge_at 0)"""
         if self.read is not None:
             return self._step_read(maps, feat, frame, pts, th, kappa, mem, intent, layout, pm, tok)
         N = len(th)
@@ -239,11 +250,12 @@ class RoadHead(nn.Module):
         o = self.out(torch.cat([z, mem], 1))
         return self._moved(o, pts, th, thp, mem)
 
-    def _moved(self, o, pts, th, thp, mem):
-        """the step's output o (N, 8 or more) -> the corrected points and the state of the next step"""
+    def _moved(self, o, pts, th, thp, mem, go=STEP):
+        """the step's output o (N, 8 or more) -> the corrected points and the state of the next step; go: how far the new point lies ahead (m; (N, 1) of a
+        head that lands)"""
         c = torch.tanh(o[:, :4]) * self.c_bound
         thn = thp + c[:, 1]
-        new = pts[:, 2] + STEP * unit(thn) + c[:, 0:1] * normal(unit(thn))
+        new = pts[:, 2] + go * unit(thn) + c[:, 0:1] * normal(unit(thn))
         last = pts[:, 2] + c[:, 2:3] * normal(unit(th))
         prev = pts[:, 1] + c[:, 3:4] * normal(unit(th))
         seg = new - last
@@ -264,18 +276,23 @@ class RoadHead(nn.Module):
             z = self.z0[None].expand(N, -1)
             layout = layout if layout is not None else slots(frame, tok["kt"].shape[0])
         want = (intent[:, None] == torch.arange(3, device=intent.device)).to(z.dtype)
-        ref, ang, first = pts[:, 2] + STEP * unit(thp), thp, None
+        ref, ang, first, land = pts[:, 2] + STEP * unit(thp), thp, None, self.read["land"]
         at = tok["geo"][frame]                                    # every trace's tokens: the same rows for both reads
         for k in range(self.read["reads"]):
             r = self._read(torch.cat([z, mem], 1), ref, ang, frame, layout, tok, at)
             mem = self.gru(torch.cat([z, want, kappa[:, None], r], 1), mem)
             o = self.out(torch.cat([z, mem, r], 1))
+            go = STEP + torch.tanh(o[:, 9:10]) * SBOUND if land else STEP      # a head that lands says how far the step goes
             if k + 1 < self.read["reads"]:                        # the point of this read: where the next one looks from (an address), with a loss of its own
                 c = torch.tanh(o[:, :2]) * self.c_bound[:2]
                 ang = thp + c[:, 1]
-                first = pts[:, 2] + STEP * unit(ang) + c[:, 0:1] * normal(unit(ang))
+                first = pts[:, 2] + go * unit(ang) + c[:, 0:1] * normal(unit(ang))
                 ref, ang = first.detach(), ang.detach()
-        return dict(self._moved(o, pts, th, thp, mem), merge=o[:, 8], fork_at=torch.tanh(o[:, 9]) * JBOUND, merge_at=torch.tanh(o[:, 10]) * JBOUND, first=first)
+        out = dict(self._moved(o, pts, th, thp, mem, go), merge=o[:, 8], first=first)
+        if land:                                                  # the fork, the merge and the end are the new point itself
+            zero = torch.zeros_like(o[:, 8])
+            return dict(out, fork_at=zero, merge_at=zero, stride=go[:, 0])
+        return dict(out, fork_at=torch.tanh(o[:, 9]) * JBOUND, merge_at=torch.tanh(o[:, 10]) * JBOUND)
 
     def _measure(self, maps, feat, frame, pts, thp, layout, pm):
         """what a step measures of the pixel maps across its predicted way -> ((N, 224), the layout)"""

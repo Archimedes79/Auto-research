@@ -256,7 +256,8 @@ def parse_args(argv=None):
     ap.add_argument("--tracer-ramp", type=int, default=2000, dest="tracer_ramp", help="the steps over which the tracker's loss grows from 0 to its weight")
     ap.add_argument("--tracer-ego", type=float, default=0.15, dest="tracer_ego", help="the share of the tracer's training paths that begin under the car")
     ap.add_argument("--tracer-read", default=None, dest="tracer_read", choices=sorted(JTR.READS), help="with --tracer-weight: the tracker's step also reads the lane head's node tokens by attention "
-                    "(PLAN_token_tracer.md; `jlive_tracer.READS`): tok2 = the pixel maps and two reads of the tokens, tok1 = one read, tokonly2 = the tokens alone, two reads")
+                    "(PLAN_token_tracer.md; `jlive_tracer.READS`): tok2 = the pixel maps and two reads of the tokens, tok1 = one read, tokonly2 = the tokens alone, two reads, "
+                    "land2 = tok2 whose step says its stride and puts its control point on the fork, the merge or the end of the way")
     ap.add_argument("--backward", type=float, default=0.0, help="E487: the share of the training items that come turned back to front with every lane driven the other way (`lane_live_data.backward`; 0 = off)")
     ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "

@@ -206,7 +206,9 @@ def run_tracker(head, maps, feat, starts, d=DECODE, pm=None, tok=None):
     """starts per frame [(x, y, heading)] -> per frame the traces [dict(pts [control points], parent, fork, rank)]; pm = `head.sampled(maps, feat)` where made
     already. A head that reads the tokens (tok = `head.token_cache`) says where its forks and merges lie: its traces also carry `own`, dict(split, merge) of
     lists (point, heading): a split where two or more branches leave, a merge where the step says another lane comes in (the mark threshold of the decode,
-    0.5 without one)"""
+    0.5 without one). Of a head that lands (`road.READ` land) these points are the step's new control points themselves (as the step said them: the next
+    step may still move a control point across, within BOUND): its step reports no offset (0), and its control points lie 1 to 5 m apart instead of STEP
+    (the join counts its reaches in points of the spline, 6 a segment: m only at STEP)"""
     frame, p, th, traces, owner = [], [], [], [[] for _ in starts], []
     for f, s in enumerate(starts):
         for rank, (x, y, a) in enumerate(s):
@@ -698,7 +700,7 @@ def _selftest():
     # a head that reads the tokens: its traces carry the forks and merges it reports, and a decode with the source `tracer` puts the junctions on them (no
     # node marks are given); a head that does not read them is refused such a decode, and a reading head its step without the tokens
     torch.manual_seed(0)
-    reader = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=8, read=dict(tok_d=12, reads=2, maps=True)).eval()
+    reader = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=8, read=dict(tok_d=12, reads=2, maps=True, land=False)).eval()
     with torch.no_grad():
         reader.out[-1].bias[5:9] = 3.0                                     # every step: all three branches leave, and another lane merges
     yk = torch.arange(-48.0, 49.0, 2.0)
@@ -713,6 +715,19 @@ def _selftest():
     assert own_marks([up, turn])["split"][0].shape == (0, 2) and own_source(LANE_OWN) and not own_source(LANE_MARKS) and not own_source(LANE_DECODE)
     assert len(decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN, tok=cache)) == 1 and sorted(LANE_OWN) == sorted(DECODE)
     assert len(decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_MARKS, [dict(split=none, merge=none)], tok=cache)) == 1
+    # a head that lands: the fork it reports is the control point of that step (which the next step moves across by BOUND[2] at most), and its control
+    # points lie as far apart as its step says (here the longest stride, STEP + SBOUND)
+    torch.manual_seed(0)
+    lander = RD.RoadHead((4.0,), width=16, hidden=24, pyramid_width=8, read=dict(tok_d=12, reads=2, maps=True, land=True)).eval()
+    with torch.no_grad():
+        lander.out[-1].bias[5:9] = 3.0
+        lander.out[-1].bias[9] = 50.0
+    landed = run_tracker(lander, m[None], torch.zeros(1, 16, 100, 100), start, LANE_OWN, tok=lander.token_cache(tk))[0]
+    first = next(t for t in landed if "own" in t and t["parent"] is None)
+    assert np.linalg.norm(first["own"]["split"][0][0] - first["pts"][1]) <= RD.BOUND[2] + 1e-4 and len(first["own"]["split"]) > 3, first["own"]["split"][0]
+    apart = np.linalg.norm(np.diff(np.array(first["pts"]), axis=0), axis=1)
+    assert apart.min() > RD.STEP + RD.SBOUND - 0.5 and apart.max() < RD.STEP + RD.SBOUND + 1.0, apart
+    assert len(decode(lander, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN, tok=lander.token_cache(tk))) == 1
     for call in (lambda: decode(head, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN), lambda: decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN),
                  lambda: decode(reader, m[None], torch.zeros(1, 16, 100, 100), LANE_OWN, [dict(split=none, merge=none)], tok=cache)):
         try:

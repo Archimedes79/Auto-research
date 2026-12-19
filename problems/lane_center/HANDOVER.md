@@ -99,7 +99,10 @@ intersections come from the stop / exit nodes there; without them they are at th
      fork and merge points as the marks). One step costs 0.43 ms (one read) or 0.60 ms (two) against 0.31 ms: no gain in time by itself.
      The read-out hands the tracer the tokens BEFORE the delivery's close-token step (as the training saw them). Training: the roll-out is
      bound by the number of small GPU kernels; rows as views and the compiled step take a step at batch 4 from 0.461 to 0.401 s (`tok2`).
-     **E492** (`tok2`, `tok1` against E489 `tracer`, stored): card written, a critic's findings worked in; see its folder for whether it runs.
+     **The step that lands** (`land2`, the owner on 2026-12-19: "Build it first"): the step says its stride (1 to 5 m) and its control
+     point IS the fork, the merge or the end of the way; trained on a schedule of places (`loss_road.landing`); no offsets. A split still
+     copies the line and the join still makes two lines one (rules; version 3 of the plan).
+     **E492** (`tok2`, `land2` against E489 `tracer`, stored; `tok1` left out): card written; see its folder for whether it runs.
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
    road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 
