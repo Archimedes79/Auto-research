@@ -85,6 +85,13 @@ intersections come from the stop / exit nodes there; without them they are at th
      steps after a check with ideal traces; (d) more scenes (the split holds 255 scenes; why not more of nuScenes is not known to this
      chat) and an averaged copy of the weights (the training code has none); (e) to stop: the close-token step in the forward and the
      learned layer in its place.
+   - **Step 0 done (2026-12-19, the owner: "ja, mach"; diagnostics on VAL, `E489.tracer_s0`, PLAN_lane_tracer.md "Step 0 after E489"):**
+     (a) and the 6 m check of (c). Time on a quiet GPU, 200 VAL frames one per call: the tracer's graph 49.5 ms replayed (the lane graph
+     28.8 ms eager in the same protocol): network 9.9, tracker steps 19.8 (GPU work 10.9; 58.7 steps a frame at 5.6 rows), host Python 20.4
+     (joins 8.2, second-pass seeds 6.7); the second pass is a third of the time and worth +0.025 topo F1. Error budget, topo / junction F1
+     (as is 0.840 / 0.649): ideal maps 0.925 / 0.687, and with true seeds and marks 0.933 / 0.758; ideal traces at 3 m 0.973 / 0.894, at
+     6 m 0.970 / 0.869. The maps hold the largest loss and all of the topo gap far from TRAIN (ideal maps: 0.925 near, 0.924 far); the
+     junctions are lost in the tracker and the join; 6 m steps cost little on ideal traces. No step taken after it: the owner decides.
 3. The largest measured room is the sideways position of the nodes: +0.044 / +0.048 topo F1 as an oracle (12-07; scripts lost). The
    road level's graph joining tied (E473) and OpenStreetMap as a link filter gains nothing; the tracer is a top-down read-out of bottom-up maps.
 

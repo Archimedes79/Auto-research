@@ -355,6 +355,78 @@ frames, forward and delivery without the read-out; not like for like with this t
 is the floor of this design (17 ms a frame; an estimate, not measured after the changes). Fewer kernels a step (a compiled step) or longer
 steps (a retrained tracker) would go below it. `LaneNet.outputs` with a marks decode runs the node stage twice.
 
+## Step 0 after E489: where the time goes, and the error budget (2026-12-19)
+
+The owner's word in chat ("ja, mach", to the question whether to start step 0: a time breakdown and an error budget before any work on speed;
+the plan told before: step 1 changes that keep the graphs identical, step 2 retrained variants, the target fixed beforehand: the tracer's
+graph no slower than the lane graph in the same protocol, topo and junction F1 at most 0.01 below E489 `tracer`'s). Network `E489.tracer_s0`
+(base v2 with the tracer's head), decode `LANE_MARKS`. Diagnostics on VAL; nothing selected or tuned. The scripts were piped (D233); the
+outputs are in `runs/E489.tracer_s0/step0/` (`time_breakdown.json`, `budget.json`, `budget_records.pkl`, `budget_graphs.pkl`).
+
+**Time** (200 VAL frames, every 4th, one frame per call; RTX 3060 with nothing else running; mean ms a frame, the medians are in the json):
+
+| part | ms | share |
+|---|---|---|
+| network, replayed: pyramid, maps, node stage (eager: pyramid 4.5, maps 1.5, node stage 12.0) | 9.9 | 20 % |
+| tracker steps, GPU work: 58.7 steps a frame (39.5 first pass, 19.2 second), 0.18 to 0.22 ms a step for 8 to 64 rows | 10.9 | 22 % |
+| tracker steps, copies, launch and waiting (the step calls' 19.8 ms less their GPU work) | 8.9 | 18 % |
+| host: bookkeeping between steps 3.7, joins 8.2, second-pass seeds 6.7, seeds 0.4, marks and maps to the host 1.4 | 20.4 | 41 % |
+| **the tracer's graph, replayed** (`lane_replay.Roads`; median 48.6) | **49.5** | |
+| the tracer's graph, eager (`LaneNet.roads`; median 51.8) | 55.6 | |
+| the lane graph, eager (`LaneNet.graph`, the same frames and protocol; median 25.5) | 28.8 | |
+
+The parts add to 50.2 against 49.5 timed whole; the copy of `decode` that was clocked gave the graphs of `Roads` on 20 of 20 frames. A step
+runs on 5.6 rows on average and its GPU time hardly depends on the rows (the latency of about 100 small kernels): traces that run together
+are nearly free, steps one after the other are not. The second pass (its seeds 6.7, its trace 7.9, its join 1.9 ms) is a third of the time.
+The 38 to 41 ms of "Speed, second round" were taken on the first 100 VAL frames; these 200 are spread over VAL: not like for like.
+
+**Error budget** (all 873 VAL frames, the problem's scorer; one part at a time replaced by its ideal; far = the car at least 10 m from every
+TRAIN position of its city, `road_v2_s0/scripts/val_far.json`, 204 frames):
+
+| variant | topo F1 | junction F1 | junction P / R | lanes found | topo F1 near / far | junction F1 near / far |
+|---|---|---|---|---|---|---|
+| as is | 0.840 | 0.649 | 0.630 / 0.671 | 0.818 | 0.845 / 0.822 | 0.692 / 0.484 |
+| true marks (the score GT's splits and merges for the node head's) | 0.843 | 0.701 | 0.680 / 0.724 | 0.817 | 0.848 / 0.824 | 0.739 / 0.554 |
+| true seeds (the score GT's lane starts, the car's lane first; the second pass kept) | 0.846 | 0.639 | 0.595 / 0.689 | 0.843 | 0.851 / 0.824 | 0.684 / 0.463 |
+| true seeds and marks | 0.849 | 0.686 | 0.640 / 0.739 | 0.843 | 0.854 / 0.828 | 0.726 / 0.532 |
+| ideal maps (the pixel layer's targets, the network's 16 features, the trained tracker) | 0.925 | 0.687 | 0.667 / 0.709 | 0.946 | 0.925 / 0.924 | 0.711 / 0.586 |
+| ideal maps, seeds and marks | 0.933 | 0.758 | 0.724 / 0.795 | 0.955 | 0.934 / 0.927 | 0.772 / 0.694 |
+| ideal traces, a control point every 3 m (the GT lanes through the join, true marks) | 0.973 | 0.894 | 0.901 / 0.886 | 0.991 | 0.971 / 0.980 | 0.889 / 0.915 |
+| ideal traces, every 6 m | 0.970 | 0.869 | 0.883 / 0.855 | 0.992 | 0.969 / 0.977 | 0.864 / 0.891 |
+| as is without the second pass (`cover` off) | 0.815 | 0.622 | 0.668 / 0.582 | 0.755 | 0.819 / 0.800 | 0.661 / 0.462 |
+
+The steps, with the paired scene bootstrap (22 scenes, 1000 draws), topo F1 and junction F1:
+- the maps: ideal maps against as is +0.084 (+0.054 .. +0.119) and +0.038 (-0.001 .. +0.078);
+- seeds and marks on ideal maps: +0.008 (+0.005 .. +0.010) and +0.071 (+0.034 .. +0.109);
+- the tracker: ideal traces at 3 m against ideal maps, seeds and marks +0.040 (+0.030 .. +0.052) and +0.136 (+0.110 .. +0.174);
+- the join and the spline: what the ideal traces miss, 0.027 and 0.106;
+- 6 m against 3 m on ideal traces: -0.003 (-0.005 .. -0.001) and -0.025 (-0.050 .. -0.004);
+- the second pass: as is against without it +0.025 (+0.016 .. +0.035) and +0.028 (+0.013 .. +0.045);
+- true marks +0.003 and +0.052 (+0.028 .. +0.074); true seeds +0.005 (+0.003 .. +0.007) and -0.011 (-0.020 .. -0.000).
+
+**What it says.**
+1. The pixel layer's maps lose the most topo F1 (0.084 of the 0.160 to 1.0) and all of the topo gap far from TRAIN: with ideal maps 0.925
+   near and 0.924 far, as is 0.845 and 0.822. The place-binding sits in the maps, not in the tracker.
+2. The junctions are lost in the tracker and the join: with every input ideal the trained tracker loses 0.136 junction F1 against ideal
+   traces, and the join with true marks stops at 0.894 on ideal traces. Far from TRAIN the junctions also lose through the maps and the marks
+   (0.484 as is, 0.694 with all inputs ideal).
+3. Control points every 6 m cost little on ideal traces: a tracker retrained at 6 m steps would halve the steps for at most 0.003 topo and
+   0.025 junction F1 of the limit.
+4. The second pass is worth 0.025 topo F1 and costs a third of the time. True seeds add only +0.005 with it: its lanes are the ones the
+   first pass's seeds miss. Started in the first pass they would run beside the others, nearly free on the GPU, without steps of their own.
+5. True seeds lower the junction precision (0.630 to 0.595): more lanes traced from their start, more junctions placed by the rules.
+
+**What it is not.** The tracker learned on the network's maps, not on ideal ones: fed ideal maps it sees inputs it was not trained on, so
+its share may be overstated. The ideal traces are this script's walk through the score GT (straight on first, a branch begun two control
+points before its fork, a trace that meets a drawn lane goes two control points onto it), the marks the score GT's own split and merge
+points; the ideal maps are the tracer's training targets (`road_targets.targets` of the stored lane GT), not the score GT. One network, one
+seed, VAL read once per variant.
+
+**For the speed work this gives** (no step is taken; the owner decides): the host's Python (20 ms, the joins and the second pass's seeds
+first), the second pass moved into the first (a third of the time; seeds from the maps' uncovered lane cells before tracing), several steps
+a GPU call (the 8.9 ms of round trips), the pixel layer's fork map with a merge map for the node stage (12 ms eager), a tracker at 6 m. **For
+the score:** the maps, and most of all far from TRAIN.
+
 ## What the rebuild could and could not check
 
 - The lane graph and the whole-graph measures agree with the first build: on all 873 VAL frames the champion's numbers are the same in every
