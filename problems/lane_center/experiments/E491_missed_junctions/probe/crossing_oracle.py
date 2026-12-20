@@ -5,7 +5,7 @@
 The owner (2026-12-20) asked for a training with nodes inside crossings ("reflect a massive position uncertainty in intersections and preferring
 connections between nodes with low lat uncertainty"). Before a training: does the representation alone cost or gain in the scorer's eyes?
 
-Eight predictions of every VAL frame, each read out and scored by the scorer of record (`qgraph_eval.readout` + `graph_counts`, lean, as the
+Ten predictions of every VAL frame, each read out and scored by the scorer of record (`qgraph_eval.readout` + `graph_counts`, lean, as the
 token read-outs are scored):
   A  `qformat.oracle_prediction` of the frame's lane GT as the champion is trained: the node table of record (`qtargets.node_table`), where points
      of connector segments inside an intersection give no node, so every way through a crossing is one long link; every node in section 0, as the
@@ -20,10 +20,16 @@ token read-outs are scored):
      oracle has no duplicate tokens, so the step can only remove true nodes here: An and Bkn measure what the step exposes each label form to,
      not what it does to a trained network (E480: the network's junction F1 needs it). Counted beside: the nodes it removes and the removed arm
      heads (the first node of an arm: a successor of a split node, a predecessor of a merge node);
+  And, Bknd  the same with the links of a node the close-token step removed dropped, not contracted (`dropped_subset`): base v2 is trained
+     without the step and only delivers with it, so its labels never contract over a token the step removes; with the contracted budget before
+     it in Bknd. An / Bkn and And / Bknd bound what the step does to a head that does / does not wire across such a token; the split and merge
+     protection uses the GT's flags (exactly 0 or 1), the network's are probabilities (optimistic in both);
+  the table checks: per frame, whether the event nodes and their flags of today's table and the lifted one are the same, and how many of today's
+     plain nodes are no node of the lifted table (their cell went to a connector point, one node a cell);
   Ap, Bp  A and B with the sections of `oracle_prediction` (one per GT piece): a link between two pieces is a piece of its own, so the two
      connectors that leave one lane are no siblings in the delivered graph and their parallel start counts as duplicate (a read-out effect only);
   G  the lane GT's own pieces as polylines (their points, edges from `succ`), no node table: what the lines themselves score.
-B - A, Bk - A, Bk - B, An - A, Bkn - An, Bkn - Bk and Bp - Ap are paired by frame with the scene bootstrap. The duplicates (`topo_metrics.dup_counts`: parallel within 0.75 m of a piece that
+B - A, Bk - A, Bk - B, An - A, Bkn - An, Bkn - Bk, And - A, Bknd - And, Bknd - Bk and Bp - Ap are paired by frame with the scene bootstrap. The duplicates (`topo_metrics.dup_counts`: parallel within 0.75 m of a piece that
 is neither a neighbour nor a sibling, the first and last 4 m of a piece not counted) are split by place: a duplicate point counts as INSIDE a crossing
 when the lane GT point nearest to it is a suppressed point of A's table (a connector point inside an intersection).
 """
@@ -45,7 +51,7 @@ from lane_center.net.prep import qtargets as QT
 
 KEYS = ("topo_F1", "topo_P", "topo_R", "junction_F1", "junction_P", "junction_R", "F1@1.0", "lanes_found", "dup_frac", "vert100_dp", "heading_err_deg")
 K_TOKENS = 512
-VARIANTS = ("A", "B", "Bk", "An", "Bkn", "Ap", "Bp", "G")
+VARIANTS = ("A", "B", "Bk", "An", "Bkn", "And", "Bknd", "Ap", "Bp", "G")
 
 
 def lifted(g):
@@ -115,6 +121,33 @@ def kept_subset(pred, keep):
     out_links = dict(src=np.asarray(sub["src"], int), dst=np.asarray(sub["dst"], int), p=np.ones(n), long=np.asarray(sub["long"], bool),
                      a=np.asarray(A), b=np.asarray(B), curves=curves)
     return dict(pred, nodes=out_nodes, links=out_links)
+
+
+def dropped_subset(pred, keep):
+    """the prediction of the kept nodes with the links of a removed node dropped (no contraction): a head that does not wire across a token the
+    close-token step removed (base v2 is trained without the step and only delivers with it, so its labels never contract over such a token)"""
+    nodes, links = pred["nodes"], pred["links"]
+    if keep.all():
+        return pred
+    M = len(nodes["pos"])
+    new = -np.ones(M, int)
+    new[keep] = np.arange(int(keep.sum()))
+    lk = keep[links["src"]] & keep[links["dst"]]
+    out_nodes = {key: np.asarray(v)[keep] for key, v in nodes.items()}
+    out_links = {key: (np.asarray(v)[lk] if key != "curves" else [c for c, f in zip(v, lk) if f]) for key, v in links.items()}
+    out_links["src"], out_links["dst"] = new[np.asarray(links["src"])[lk]], new[np.asarray(links["dst"])[lk]]
+    return dict(pred, nodes=out_nodes, links=out_links)
+
+
+def table_checks(ta, tb):
+    """today's table ta against the lifted one tb of a frame -> (event nodes and their flags the same: 0 / 1, plain nodes of ta, plain nodes of ta
+    whose point is no node of tb: their cell went to a connector point)"""
+    fa, fb = np.asarray(ta["flags"], bool), np.asarray(tb["flags"], bool)
+    ev = lambda t, f: sorted((int(g), tuple(int(x) for x in r)) for g, r in zip(t["gid"], f) if r.any())  # noqa: E731
+    plain = ~fa.any(1)
+    gb = set(int(g) for g in tb["gid"])
+    lost = sum(int(g) not in gb for g in np.asarray(ta["gid"])[plain])
+    return int(ev(ta, fa) == ev(tb, fb)), int(plain.sum()), int(lost)
 
 
 def arm_heads(pred):
@@ -198,7 +231,8 @@ def main(argv):
     t0 = time.time()
     rec = {v: [] for v in VARIANTS}
     stats = {v: [] for v in "AB"}
-    removed = {v: np.zeros(4, int) for v in "AB"}                       # by the close-token step: nodes removed, nodes kept before it; arm heads removed, arm heads
+    removed = {v: np.zeros(4, int) for v in "AB"}
+    checks = np.zeros(3, int)                                            # frames with the same event nodes, plain nodes of today's table, of them lost                       # by the close-token step: nodes removed, nodes kept before it; arm heads removed, arm heads
     dup_in = {v: [0, 0] for v in VARIANTS}                               # duplicate points inside a crossing, all duplicate points
     scenes = []
 
@@ -226,6 +260,10 @@ def main(argv):
                     count("Bk", QE.readout(kept_subset(pred, keep))[0], nt, supp_tree, f)    # the token budget of the network (K = 512)
                 kn = nms_keep(pred, keep)                                                  # then the delivery's close-token step (dir14)
                 count(v + ("kn" if v == "B" else "n"), QE.readout(kept_subset(pred, kn))[0], nt, supp_tree, f)
+                capped_pred = kept_subset(pred, keep)                                       # the budget contracted (the labels' rule), the step's
+                count(v + ("knd" if v == "B" else "nd"), QE.readout(dropped_subset(capped_pred, kn[keep]))[0], nt, supp_tree, f)   # links dropped
+                if v == "B":
+                    checks += np.array(table_checks(nt, pred["table"]))
                 heads = arm_heads(pred)
                 removed[v] += [int(keep.sum() - kn.sum()), int(keep.sum()), int((keep[heads] & ~kn[heads]).sum()), int(keep[heads].sum())]
             count("G", gt_raw(g), nt, supp_tree, f)
@@ -238,6 +276,9 @@ def main(argv):
                b_minus_a=paired(rec["A"], rec["B"], scenes, a.boot), bk_minus_a=paired(rec["A"], rec["Bk"], scenes, a.boot),
                bk_minus_b=paired(rec["B"], rec["Bk"], scenes, a.boot), bkn_minus_an=paired(rec["An"], rec["Bkn"], scenes, a.boot),
                an_minus_a=paired(rec["A"], rec["An"], scenes, a.boot), bkn_minus_bk=paired(rec["Bk"], rec["Bkn"], scenes, a.boot),
+               bknd_minus_and=paired(rec["And"], rec["Bknd"], scenes, a.boot), and_minus_a=paired(rec["A"], rec["And"], scenes, a.boot),
+               bknd_minus_bk=paired(rec["Bk"], rec["Bknd"], scenes, a.boot),
+               table_checks=dict(frames_same_events=int(checks[0]), plain_nodes_today=int(checks[1]), plain_nodes_lost=int(checks[2])),
                close_token_step={v: dict(removed=int(removed[v][0]), nodes=int(removed[v][1]), arm_heads_removed=int(removed[v][2]),
                                          arm_heads=int(removed[v][3])) for v in "AB"}, bp_minus_ap=paired(rec["Ap"], rec["Bp"], scenes, a.boot),
                table={v: dict(nodes_mean=float(np.mean([s[0] for s in stats[v]])), nodes_max=int(max(s[0] for s in stats[v])),
@@ -250,10 +291,12 @@ def main(argv):
         json.dump(out, fh, indent=1)
     for v in VARIANTS:
         print(v, json.dumps({k: round(x, 4) for k, x in out["numbers"][v].items()}))
-    for name in ("b_minus_a", "bk_minus_a", "bk_minus_b", "bkn_minus_an", "an_minus_a", "bkn_minus_bk", "bp_minus_ap"):
+    for name in ("b_minus_a", "bk_minus_a", "bk_minus_b", "bkn_minus_an", "an_minus_a", "bkn_minus_bk", "bknd_minus_and", "and_minus_a",
+                 "bknd_minus_bk", "bp_minus_ap"):
         print(name, json.dumps({k: [round(d["diff"], 4), round(d["lo"], 4), round(d["hi"], 4)] for k, d in out[name].items()}))
     print("table", json.dumps(out["table"]))
     print("close-token step", json.dumps(out["close_token_step"]))
+    print("table checks", json.dumps(out["table_checks"]))
     print("duplicates inside crossings", json.dumps(out["duplicates_inside_crossings"]))
     print(f"written {path}: {len(frames)} frames, {time.time() - t0:.0f} s")
     return 0
