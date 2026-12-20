@@ -298,7 +298,7 @@ Q1 and Q3 carry; STOP per arm with absolute lines (five SHOULD in all); the pin 
 task 1's spec tests); and trivial points (stale lines, the smoke's recompile check,
 no fixed run order, `gpu_mb` from the compiled peak). Taken in. Its diff check (24074158): ACCEPT, four optional points taken in, one
 answered otherwise: a killed arm's seed 1 still runs (`--arms` for the other arm alone would leave the card INCOMPLETE). Sixth look
-2026-12-21 (the changes 24074158 to 6c431f06, the master chat's test ruling and the note on how many runs): **REVISE**, one MUST: the
+2026-12-20 (the changes 24074158 to 6c431f06, the master chat's test ruling and the note on how many runs): **REVISE**, one MUST: the
 +-0.025 is a two-seed number, quoted as one seed's; four SHOULD (task 7's commands named, which mutants wait for the verdict and what a
 survivor then does, the pin's stored frames required, task 8 after tasks 1 to 7) and five trivial. Taken in; the reviewer: back to accept
 once the MUST is fixed, no further look.
