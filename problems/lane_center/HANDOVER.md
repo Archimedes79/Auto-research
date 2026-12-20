@@ -14,7 +14,8 @@ there. This file and the owner's questions: the master chat ("Auto Research Spur
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
 **Open with the owner.**
-- The GPU order after `land2_s0`: `train_pull`, E493, E492's second seeds, the road ceiling test.
+- The GPU order after `land2_s0`: `train_pull`, E493, E492's second seeds, the road ceiling test; and quiet 2 h windows for
+  the tests of each branch to merge (`nuscenes-protocol`: two tests failed by RAM / time on 2026-12-20; `open-ends`; `pull-train`).
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
 - The tracer's graph as a run's prediction (protected `evaluation/adapter.py`; the tracer chat prepares it).
 - `problem.json` (protected): 13 test modules in neither test list (Q-2026-12-02u names them).
