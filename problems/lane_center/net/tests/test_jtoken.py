@@ -361,8 +361,8 @@ def _check_fork_labels():
     assert sorted((int(bits[1, 0, 4]), int(bits[1, 0, 2]))) == [1, 2] and int((bits[1] > 0).sum()) == 2, "frame B: its own two groups"
 
 
-# E493: `label_frame` and `successor_groups` on the frames of `_label_fixture` under label_cover "near", as the code of 7fc7004c (before E493) gave them: the
-# sha256 (16 hex) of the label dict's cache fields and of the groups (`_label_digest`)
+# E493: `lane_tokcache.label_frame` (the stored caches' labels, unchanged) and `lane_live_data.successor_groups` on the frames of `_label_fixture`, as the code of
+# 7fc7004c (before E493) gave them: the sha256 (16 hex) of the label dict's cache fields and of the groups (`_label_digest`)
 LABEL_DIGEST = dict(frame="6a41a8ca8be6e2ba", groups="c1cfe3370f3c9b9c")
 
 
@@ -413,6 +413,127 @@ def _label_digest(frames):
     return dict(frame=hf.hexdigest()[:16], groups=hg.hexdigest()[:16])
 
 
+def _same(a, b, keys=None):
+    """two label dicts equal bit for bit in `keys` (default: every key of a)"""
+    return all(np.array_equal(np.asarray(a[k]), np.asarray(b[k]), equal_nan=np.asarray(a[k]).dtype.kind == "f") for k in (sorted(a) if keys is None else keys))
+
+
+def _pin_live(frames):
+    """the live copy (`lane_live_data.label_frame_live`, cover 'near') against the stored caches' `lane_tokcache.label_frame` on frames [(tk, table, K, allowed)]:
+    every field of label_frame bit for bit; its one more field n_noown by hand (GT nodes near a valid token among the first K, assigned to none)"""
+    from lane_center.net.prep import lane_live_data as LLD
+    from lane_center.net.prep import lane_tokcache as LC
+    for b, (tk, table, K, allowed) in enumerate(frames):
+        want, got = LC.label_frame(tk, table, K=K, allowed=allowed), LLD.label_frame_live(tk, table, K=K, allowed=allowed)
+        assert set(got) == set(want) | {"n_noown"} and _same(want, got), f"frame {b}: the live labels under near are not label_frame's"
+        near = LC.near_matrix(tk["pos"], tk["dirv"], tk["valid"], table["pos"], table["dirv"])[0][:K].any(0)
+        own = np.zeros(len(near), bool)
+        own[want["gt_id"][want["gt_id"] >= 0]] = True
+        assert int(got["n_noown"]) == int((near & ~own).sum()), (b, int(got["n_noown"]), int((near & ~own).sum()))
+
+
+_PIN = {}                                                                   # the loaded frames of `_pin_real` (the mutants read them again)
+PIN_FRAMES, PIN_BUDGET = 12, 384
+
+
+def _pin_real():
+    """the decisive pin of the live copy (E493, the card's task 1): PIN_FRAMES stored VAL frames of B' seed 0 (the E365 cache, K 512, evenly spaced) on both table
+    forms ("map": the stored tables; "nodes": `lane_tok_data.crossing_nodes`, made here, not stored), the tokens before and after the close-token step (`qthin.soft_nms`
+    dir14 on the cached tokens, as the network runs it), labelled with K 512 and with the budget PIN_BUDGET (the GT nodes only a token beyond it is near drop out).
+    Per variant, through `label_batch(groups=True)` under 'near' (the matching made once and handed on): every field of `lane_tokcache.label_frame` bit for bit,
+    n_noown by hand, the groups = `successor_groups` without the handed-on matching -> the counts of the cases per table form (removed: tokens the step made
+    invalid that are near a GT node; noown: GT nodes near a valid token without one of their own; budget: GT nodes near a valid token beyond the budget only;
+    shared: a source's target that stands for two GT successors; more: frames whose 'nodes' table has more nodes), or None without the stored cache"""
+    from lane_center.net.model import qthin as QTH
+    from lane_center.net.prep import lane_live_data as LLD
+    from lane_center.net.prep import lane_tok_data as TD
+    from lane_center.net.prep import lane_tokcache as LC
+    if "frames" not in _PIN:
+        try:
+            lane_ptok_data.cache_dir("val", 0, "e292_a")
+        except AssertionError:
+            return None
+        pt = lane_ptok_data.PTokData("val", 0, "e292_a")
+        tm, tn = TD.TokData("val", res=2.0, feats=False), TD.TokData("val", res=2.0, cache=None, feats=False, intersections="nodes")
+        at = {t: i for i, t in enumerate(tm.tokens)}
+        idx = list(range(0, len(pt), len(pt) // PIN_FRAMES))[:PIN_FRAMES]
+        tk = {k: torch.from_numpy(np.stack([np.asarray(pt.c[i][k]) for i in idx])) for k in LLD.HOST_KEYS + ("e",)}
+        _PIN["frames"] = dict(K=pt.K, names=[pt.tokens[i] for i in idx], before=tk, after=QTH.soft_nms(tk, QTH.PRESETS["dir14"]),
+                              tables=dict(map=[tm.table(at[pt.tokens[i]]) for i in idx], nodes=[tn.table(at[pt.tokens[i]]) for i in idx]))
+    f = _PIN["frames"]
+    n = len(f["names"])
+    cases = {form: dict(removed=0, noown=0, budget=0, shared=0, more=0) for form in f["tables"]}
+    for form, tables in f["tables"].items():
+        cases[form]["more"] = sum(len(t["pos"]) > len(m["pos"]) for t, m in zip(tables, f["tables"]["map"]))
+        for step in ("before", "after"):
+            tk = f[step]
+            for K in (f["K"], PIN_BUDGET):
+                batch, labs, _ = LLD.label_batch(tk, tables, f["names"], list(range(n)), K, None, True)
+                for b in range(n):
+                    tkb = {k: tk[k][b].numpy() for k in ("pos", "dirv", "valid", "e_p")}
+                    want = LC.label_frame(tkb, tables[b], K=K)
+                    assert set(labs[b]) == set(want) | {"n_noown"} and _same(want, labs[b]), f"{form} {step} K {K} frame {b}: the live labels are not label_frame's"
+                    grp = LLD.successor_groups({k: tkb[k] for k in ("pos", "dirv", "valid")}, tables[b], want["gt_id"], K)
+                    assert np.array_equal(batch["ygroup"][b].numpy(), grp), f"{form} {step} K {K} frame {b}: the groups with the handed-on matching differ"
+                    near = LC.near_matrix(tkb["pos"], tkb["dirv"], tkb["valid"], tables[b]["pos"], tables[b]["dirv"])[0]
+                    own = np.zeros(near.shape[1], bool)
+                    own[want["gt_id"][want["gt_id"] >= 0]] = True
+                    assert int(labs[b]["n_noown"]) == int((near[:K].any(0) & ~own).sum()), (form, step, K, b)
+                    c = cases[form]
+                    c["noown"] += int(labs[b]["n_noown"])
+                    c["budget"] += int((near.any(0) & ~near[:K].any(0)).sum())
+                    c["shared"] += int(((grp & (grp - 1)) > 0).sum())
+                    if step == "after":
+                        gone = f["before"]["valid"][b].numpy() & ~tkb["valid"]
+                        before = LC.near_matrix(tkb["pos"], tkb["dirv"], f["before"]["valid"][b].numpy(), tables[b]["pos"], tables[b]["dirv"])[0]
+                        c["removed"] += int(before[gone].any(1).sum())
+    return cases
+
+
+def _conflict_frame():
+    """a target pair of two classes (no stored or random frame has one): token 1 is near both successors of node 0, one by a short link (7 m), one by a long
+    link (9 m, beyond `qtargets.SHORT`) -> [(tk, table, K, allowed)]; label_frame keeps the long class and counts one conflict"""
+    t = _fork_table([[0, 0], [7, 0], [9, 0]], [(0, 1), (0, 2)])
+    t["scale"][1] = (0.3, 0.4)
+    tk = dict(pos=np.array([[0, 0], [7.9, 0]], float), dirv=np.tile([1.0, 0.0], (2, 1)), valid=np.ones(2, bool), e_p=np.array([0.9, 0.8]))
+    return [(tk, t, 2, None)]
+
+
+def _pin_check():
+    """the pin of the live copy as a mutant's check: the pair of two classes (`_conflict_frame`) and the stored frames (`_pin_real`), else the random frames"""
+    _pin_live(_conflict_frame())
+    if _pin_real() is None:
+        _pin_live(_label_fixture())
+
+
+def _check_label_live():
+    """the live labels: the copy of label_frame under 'near' on the random frames (`_pin_live`), and the rule 'own' (a GT node is covered only by a token of its
+    own) on hand toys"""
+    from lane_center.net.prep import lane_live_data as LLD
+    _pin_live(_label_fixture())
+    lf = LLD.label_frame_live
+    up = lambda pts: dict(pos=np.array(pts, float), dirv=np.tile([1.0, 0.0], (len(pts), 1)), valid=np.ones(len(pts), bool), e_p=np.linspace(0.9, 0.6, len(pts)))  # noqa: E731
+    pairs = lambda lab: lab["ypair"][:int(lab["n_pairs"])].tolist()  # noqa: E731
+    # a lane W - X - Y whose X token the close-token step removed, W's token near X: 'near' keeps X (covered by W's token), so W -> X has no target but W's own
+    # token and X -> Y no source; 'own' contracts over X: the pair W -> Y
+    wxy, tk = _fork_table([[0, 0], [1.2, 0], [3.6, 0]], [(0, 1), (1, 2)]), up([[0.3, 0], [3.6, 0]])
+    near, own = lf(tk, wxy, K=2), lf(tk, wxy, K=2, cover="own")
+    assert near["gt_id"].tolist() == own["gt_id"].tolist() == [0, 2] and pairs(near) == [] and near["n_nosrc"] == 1 and near["n_noown"] == 1, "near: no pair W -> Y, none from X"
+    assert pairs(own) == [[0, 1]] and own["n_links_c"] == 1 and own["n_nosrc"] == 0 and own["n_noown"] == 1, "own: the pair W -> Y over X"
+    assert all(int(near[k]) == int(own[k]) for k in ("gt_out", "n_gt_assigned", "n_valid")) and np.array_equal(near["cov_nodes_at"], own["cov_nodes_at"]), "own changes the contraction only"
+    # a split S whose arm heads A and B lie 0.9 m apart, B's token removed (A's token is near B): 'near' sends both successors of S to A's token and leaves
+    # B -> B2 without a source; 'own' gives S the pair to B's next node B2
+    fork, tk = _fork_table([[0, 0], [2, -0.45], [2, 0.45], [4.5, -1.5], [4.5, 1.5]], [(0, 1), (0, 2), (1, 3), (2, 4)]), up([[0, 0], [2, -0.45], [4.5, -1.5], [4.5, 1.5]])
+    near, own = lf(tk, fork, K=4), lf(tk, fork, K=4, cover="own")
+    assert pairs(near) == [[0, 1], [1, 2]] and near["n_nosrc"] == 1 and pairs(own) == [[0, 1], [0, 3], [1, 2]] and own["n_nosrc"] == 0, (pairs(near), pairs(own))
+    assert _same(lf(tk, fork, K=4, m=LLD.contracted(tk, fork, 4, "own")), own) and _same(lf(tk, fork, K=4, m=LLD.contracted(tk, fork, 4)), near), "a given matching is the one used"
+    # 'own' = 'near' in every field where every GT node near a token has a token of its own; a cover of another name is refused
+    for t, tk in ((wxy, up([[0.3, 0], [1.3, 0], [3.6, 0]])), (_fork_table([[0, 0], [4, 2.5], [4, -2.5]], [(0, 1), (0, 2)]), up([[0, 0], [30, 30], [4, -2.5], [4, 2.5]]))):
+        near = lf(tk, t, K=len(tk["pos"]))
+        assert near["n_noown"] == 0 and _same(near, lf(tk, t, K=len(tk["pos"]), cover="own")), "own differs from near where every near node has its own token"
+    must_fail(lf, tk, t, K=4, cover="all")
+
+
 def _fixture_batch(frames, cover="near"):
     """`label_batch(groups=True)` on the frames of `_label_fixture` (one T and K) as one batch -> (batch, label dicts)"""
     from lane_center.net.prep import lane_live_data as LLD
@@ -444,19 +565,45 @@ def _check_fork_own():
         ("own: S has two distinct groups, A's token and B's next node", own.tolist())
 
 
+# hand mutants of the live label step (lane_live_data), run in this process: (function, the check that must fail, old text, new text); the mutants of the copy
+# of label_frame and of the matching under 'near' must fail the pin alone (`_pin_check`)
+LIVE_MUTANTS = (
+    ("label_batch", "_check_fork_own", "m = contracted(tb, tables[b], K, cover)", "m = contracted(tb, tables[b], K)"),                   # the matching made without the cover
+    ("label_batch", "_check_fork_own", "lab[\"gt_id\"], K, m=m)", "lab[\"gt_id\"], K)"),                                                 # the groups handed no matching
+    ("successor_groups", "_check_fork_own", "m = contracted(tn, table, K, gt=gt_id) if m is None else m", "m = contracted(tn, table, K, gt=gt_id)"),     # the groups ignore it
+    ("contracted", "_pin_check", "near_k = near[:K].any(0)", "near_k = near.any(0)"),                                                    # covered by a token beyond K
+    ("contracted", "_check_label_live", "covered = near_k if cover == \"near\" else tok_of >= 0", "covered = near_k"),                   # own keeps the near nodes
+    ("contracted", "_pin_check", "covered = near_k if cover == \"near\" else tok_of >= 0", "covered = tok_of >= 0"),                     # near keeps only nodes with a token
+    ("label_frame_live", "_check_label_live", "n_noown=np.int32((m[\"near_k\"] & (tok_of < 0)).sum())", "n_noown=np.int32((tok_of < 0).sum())"),   # n_noown counts unreached nodes
+    ("label_frame_live", "_check_label_live", "m = contracted(tk, table, K, cover, r=r, cos=cos) if m is None else m",
+     "m = contracted(tk, table, K, cover, r=r, cos=cos)"),                                                                                # a given matching made again
+    ("label_frame_live", "_check_label_live", "both(m[\"near_k\"])", "both(m[\"covered\"])"),                                             # gt_out follows the cover
+    ("label_frame_live", "_pin_check", "a, b = int(kept[sub[\"src\"][l]]), int(kept[sub[\"dst\"][l]])",
+     "b, a = int(kept[sub[\"src\"][l]]), int(kept[sub[\"dst\"][l]])"),                                                                     # the copy: the link direction swapped
+    ("label_frame_live", "_pin_check", "            nosrc += 1\n            continue\n", "            nosrc += 1\n"),                        # the copy: a link without a source kept
+    ("label_frame_live", "_pin_check", "for k, key in enumerate(sorted(plong)):", "for k, key in enumerate(plong):"),                    # the copy: the pairs unsorted
+    ("label_frame_live", "_pin_check", "if plong[(i, int(j))] or not lg:", "if not plong[(i, int(j))] or lg:"),                          # the copy: a pair of two classes keeps the short one
+)
+
+
 def test_label_cover():
-    """E493, the live label step: label_cover 'near' gives the labels and the groups of before E493 bit for bit (the digest of `_label_fixture`, pinned from the
-    code before it), through the label step of a batch too, which makes the matching and the contraction ONCE a frame for the labels and the groups (D237's review
-    for waste); 'own' (a GT node covered only by a token of its own): no link without a source token, the groups split exactly the target pairs on every frame,
-    and a fork whose removed arm head's token sat by its sibling gives the split node two distinct groups (with 'near' one, on the sibling's token)"""
+    """E493, the live label step (`lane_live_data`: `contracted`, `label_frame_live`, `successor_groups`, `label_batch`; `lane_tokcache.label_frame` is in the
+    evaluator hash and stays as it is). label_cover 'near': `label_frame` and the groups of before E493 bit for bit (the digest of `_label_fixture`), the live copy
+    equal to `label_frame` in every field on the random frames, on a pair of two classes (`_conflict_frame`) and on the stored frames of `_pin_real` (both table forms, tokens before and after the close-token
+    step, two budgets; its cases asserted: removed tokens near GT nodes, nodes near a token without their own, nodes dropped by the budget, splits whose groups
+    share a target), through the label step of a batch too, which makes the matching and the contraction ONCE a frame for the labels and the groups (D237's
+    review for waste; the groups with it = those without it); 'own' (a GT node covered only by a token of its own): the hand toys, no
+    link without a source token, the groups split exactly the target pairs on every frame, and a fork whose removed arm head's token sat by its sibling gives
+    the split node two distinct groups (with 'near' one, on the sibling's token); the hand mutants of LIVE_MUTANTS fail"""
     from lane_center.net.prep import lane_live_data as LLD
     from lane_center.net.prep import lane_tokcache as LC
     frames = _label_fixture()
-    assert _label_digest(frames) == LABEL_DIGEST, ("the labels or groups of 'near' differ from those before E493", _label_digest(frames))
+    assert _label_digest(frames) == LABEL_DIGEST, ("label_frame or the groups of 'near' differ from those before E493", _label_digest(frames))
+    _check_label_live()
     batch, labs = _fixture_batch(frames)
     for b, (tk, table, K, allowed) in enumerate(frames):
-        lab = LC.label_frame(tk, table, K=K, allowed=allowed)
-        assert set(lab) == set(labs[b]) and all(np.array_equal(lab[k], labs[b][k], equal_nan=lab[k].dtype.kind == "f") for k in lab), f"frame {b}: the batch's labels"
+        lab = LLD.label_frame_live(tk, table, K=K, allowed=allowed)
+        assert set(lab) == set(labs[b]) and _same(lab, labs[b]), f"frame {b}: the batch's labels"
         grp = LLD.successor_groups({k: tk[k] for k in ("pos", "dirv", "valid")}, table, lab["gt_id"], K)
         assert np.array_equal(batch["ygroup"][b].numpy(), grp), f"frame {b}: the batch's groups are not those of the stored assignment"
     assert sum(int(x["n_nosrc"]) for x in labs) >= len(frames) and sum(int(x["n_noown"]) for x in labs) >= len(frames), "the fixture has links without a source token"
@@ -464,18 +611,27 @@ def test_label_cover():
     assert all(int(x["n_nosrc"]) == 0 for x in labs_o), "own leaves a link without a source token"
     assert [int(x["n_noown"]) for x in labs_o] == [int(x["n_noown"]) for x in labs] and not torch.equal(batch_o["y"], batch["y"]), "own: the same nodes counted, other targets"
     _check_fork_own()
-    # mutants of the batch's label step: the matching made without the cover; the groups handed no matching; the groups ignoring the one handed
-    for fn, old, new in ((LLD.label_batch, "m = LC.contracted(tb, tables[b], K, cover)", "m = LC.contracted(tb, tables[b], K)"),
-                         (LLD.label_batch, "lab[\"gt_id\"], K, m=m)", "lab[\"gt_id\"], K)"),
-                         (LLD.successor_groups, "m = LC.contracted(tn, table, K, gt=gt_id) if m is None else m", "m = LC.contracted(tn, table, K, gt=gt_id)")):
-        src = inspect.getsource(fn)
+    lab = LC.label_frame(*_conflict_frame()[0][:2], K=2)
+    assert int(lab["n_conflict"]) == 1 and int(lab["n_pairs"]) == 1 and lab["ypair_long"][0], "the toy holds a pair of two classes, the long one kept"
+    _pin_live(_conflict_frame())
+    cases = _pin_real()                                                     # the decisive pin on stored frames: both table forms, before and after the step, two budgets
+    if cases is None:
+        print("label_cover: no stored VAL cache of e292_a: the live copy is pinned on the random frames only")
+    else:
+        for form, c in cases.items():
+            assert c["removed"] > 0 and c["noown"] > 0 and c["budget"] > 0 and c["shared"] > 0 and (form == "map" or c["more"] > 0), \
+                (f"the pin's {form} frames lack a case: removed tokens near GT nodes, nodes near a token without their own, nodes dropped by the budget, "
+                 "splits whose groups share a target", cases)
+    for name, check, old, new in LIVE_MUTANTS:
+        src = inspect.getsource(getattr(LLD, name))
         assert src.count(old) == 1, old
         space = dict(vars(LLD))
         exec(src.replace(old, new), space)
-        must_fail(patched, LLD, fn.__name__, space[fn.__name__], _check_fork_own)
-    print(f"label_cover: 'near' = the labels and groups before E493 bit for bit on {len(frames)} random frames (digest {LABEL_DIGEST}), in a batch too with one "
-          "matching a frame; 'own': no link without a source token, the groups split the targets, a fork's removed arm head gives its split node a second group; "
-          "mutants (the cover dropped, the groups' own matching) fail: ok")
+        must_fail(patched, LLD, name, space[name], globals()[check])
+    print(f"label_cover: 'near' = label_frame and the groups before E493 bit for bit on {len(frames)} random frames (digest {LABEL_DIGEST}); the live copy = "
+          f"label_frame, and its groups = those without the handed-on matching, on them and on {PIN_FRAMES} stored VAL frames (map and nodes tables, before and "
+          f"after the close-token step, K 512 and {PIN_BUDGET}; the cases per form: {cases}); 'own': the hand toys, no link without a source token, the groups split "
+          f"the targets, a fork's removed arm head gives its split node a second group; {len(LIVE_MUTANTS)} mutants fail: ok")
 
 
 def _skip_brute(q, hops):

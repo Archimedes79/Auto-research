@@ -226,7 +226,7 @@ def parse_args(argv=None):
     ap.add_argument("--gt-intersections", default="map", choices=("map", "outline", "nodes"), dest="gt_intersections", help="D221: stop / exit and the intersection areas of the labels: the map's (the stored GT) or the "
                     "guessed outlines' (D221): node tables, pixel targets and centre lines; E493 'nodes': the stored GT whose node table keeps the nodes on the connectors inside an "
                     "intersection (the tables only: the pixel targets and centre lines do not read it); with --b-init, the stored splits and no refined table")
-    ap.add_argument("--label-cover", default="near", choices=LC.COVERS, dest="label_cover", help="E493: the GT nodes the live labels keep (`lane_tokcache.contracted`): 'near' = a node a token is near "
+    ap.add_argument("--label-cover", default="near", choices=LLD.COVERS, dest="label_cover", help="E493: the GT nodes the live labels keep (`lane_live_data.contracted`): 'near' = a node a token is near "
                     "(as the stored caches), 'own' = a node a token is assigned to, the links contracted over a node near a token but without its own; own with --b-init only")
     ap.add_argument("--tok-sigma", type=int, choices=(0, 1), default=0, dest="tok_sigma", help="the sigma chain (PLAN_sigma_chain.md): 1 = the head gives every token a scale across its lane line (`jtoken` sigma head, 0.3 m at the start); "
                     "reads the pixel scale at the token too when B''s pyramid has one (--tok-sigma-pix)")
