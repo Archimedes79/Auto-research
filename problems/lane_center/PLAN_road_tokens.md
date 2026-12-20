@@ -857,7 +857,7 @@ owner until they share it).
   pairs. Δ5 the map's roads as a third token set in the same layers (R9; R15 is touched, map tokens could move links). Δ6 a confidence on every link.
 - **Left out on purpose:** the separate pairing step, the top-down lines and tracers (their chats), a road level as filter or completer on the finished graph.
   The lane graph is still read from the token dump: `evaluation/adapter.py` stays.
-- **Build order, cheapest doubt first.** 0 the ceiling of the exchange, carded as E496 (2026-12-20, not started): the joint layers read TRUE road
+- **Build order, cheapest doubt first.** 0 the ceiling of the exchange, carded as E496 (2026-12-20, coded and checked on the branch `lane/true-road-tokens`, tip 604bf0b6, two critic passes, not started: the heavy tests, the smoke run and D235's order of the GPU come first): the joint layers read TRUE road
   tokens and the token head alone is trained on base v2's frozen B'; all road facts against road tokens that hold only the position, and against the
   pairs blocked; if turns and lane counts add nothing through attention, stop. 1 E473 again on base v2 with the taught pairs,
   open against blocked, two seeds, near / far. 2 map tokens, only if 1 gains. 3 the confidence, beside them.
