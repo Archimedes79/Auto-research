@@ -8,13 +8,13 @@ The tracer's graph (a diagnostic: the evaluator does not read it): about 0.84 / 
 asked there. This file and the owner-level questions are the master chat's ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lane graph: nodes, tokens, close-token step, open ends, missed junctions | "Bottom up lane center graph generation"; E490 / E491: "Experiment III" | `lane/open-ends`, `lane/learned-nms` (E485) | merge probe of the close-token step; E490's runs done, not judged; E491 not coded |
+| bottom-up lane graph: nodes, tokens, close-token step, open ends, missed junctions | "Bottom up lane center graph generation"; E490 / E491: "Experiment III" | `lane/open-ends`, `lane/learned-nms` (E485) | merge probe; E490 judged on the branch: the open-end cut, junction F1 +0.04 - 0.05 at equal topo F1; E493 being written; E491 shelved? |
 | top-down tracer | "Bottom up top down lane center graph generation"; E492's runs: "Experiment I" | `lane/tracer-iii`, `PLAN_token_tracer.md`, `PLAN_top_down.md` | E492 `tok2_s0` done, `land2_s0` trains |
 | road level, map, confidence | "Bottom up lane center graph and road graph generation"; "Experiment II" | `PLAN_road_tokens.md` (sections 14 - 21) | diagnostics |
 | published nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
 **Open with the owner.**
-- Champion: base v2, and whether a record's time is taken replayed (E488).
+- Champion: base v2 with E490's cut (topo F1 0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
 - The tracer's graph as a run's prediction: an edit of the protected `evaluation/adapter.py`, prepared by the tracer chat.
 - `problem.json` (protected): 13 test modules are in neither test list (`test_road`, `_road_cells`, `_road_tokens`, `_backward`,
   `_replay`, `_jlive_tracer`, `_calib`, `_lane_parting`, `_lane_table`, `_qfuse`, `test_champion_gpu`, `test_own_lane`, `test_take_over`).
@@ -25,7 +25,7 @@ asked there. This file and the owner-level questions are the master chat's ("Aut
 **Know.**
 - VAL: 22 scenes; 669 of 873 frames lie within 10 m of a TRAIN frame.
 - One training on the GPU at a time; keep a WSL session attached (`tok2_s0` stood still 5 h on 2026-12-20). Times compare only
-  between quiet runs of one session. TEST is not touched. The evaluator files are hashed into every result.
+  between quiet runs. TEST is not touched. The evaluator files are hashed into every result.
 - After a `.py` change the mutants of `test_jlive_train` take 1.5 - 2 h: run them by hand before `research tests --all`.
 - Scratch: `research rm` only (D233); `git worktree` only with WSL git. `main` pushed up to 2026-12-19, the tags since not.
 - The text before this rewrite: `git show ff8d0396:problems/lane_center/HANDOVER.md`.
