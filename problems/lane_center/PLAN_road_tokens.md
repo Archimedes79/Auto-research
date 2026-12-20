@@ -787,3 +787,81 @@ frame (a junction seen in 40 frames counts 40 times). Kept: `runs/lane_center/ro
   both ends of 94 % of the connectors and the road graph the turn of 77 - 78 % of those the lane graph misses (section 20), and the approaches would have to be
   built from the delivered nodes; that is not measured. The approach grouping is this chat's (5 m, 6.5 m, 25 degrees); connectors cut by the box are left
   out, so an approach can lack a lane. Counted per frame, not per junction; VAL's 22 scenes, no interval. No second reader has checked the script.
+
+## 22. Given the true turns, can a pairing step add the junction connectors the lane graph misses? (2026-12-20; an oracle on stored outputs, no card, no verdict)
+The owner, 2026-12-20: "Run the oracle" (to the proposal: pair the delivered lane ends through a crossing by the road level's turns and lane counts, on
+stored outputs, before any training). By hand on the stored VAL dumps of base v2 (`E479.a_s0` / `_s1`) and the lane GT; CPU, nothing trained, no code
+changed. Scored by the problem's scorer through the adapter's own metric (`adapter.LaneGraph`); the run without additions gives the recorded topo F1 to 1e-6.
+Kept: `runs/lane_center/road_v2_s0/scripts/junction_oracle.py`, `junction_oracle_2026-12-20.txt`. The reading rule was written into the script before the
+first full run; the rule `tableT` was added after a smoke run of 22 frames, before the full run.
+- **The setting.** The unit of section 20. Lane ends: the GT connectors' first (last) points, joined within 1.25 m and 30 degrees. Arms: lane ends of one
+  kind side by side (heading within 30 degrees, at most 6 m across and 8 m along, chained), their lanes counted and indexed from the left. A true turn: an
+  (entry arm, exit arm) pair a GT connector joins; a lane pair of it is TRUE when a GT connector joins exactly its two lane ends. Rules that choose among
+  the lane pairs of the true turns: `all` (the turn alone), `index` (a left turn joins equal indices from the left, a right turn from the right, straight
+  either), `table` (the TRUE share per traffic side, turn class, lane counts and indices, counted on the other half of the VAL scenes; chosen at >= 0.5),
+  `tableT` (the same counted on every 4th TRAIN keyframe: 2104 frames, 306 keys), `true`. A chosen pair becomes a link between the delivered nodes nearest
+  its two lane ends (within 3 m, heading within 40 degrees) unless the lane graph has that way already; the link is a cubic with the head's handle scales
+  where the pair is a stored candidate, else 0.36.
+- **The GT alone.** 12.7 lane pairs of true turns a frame, 6.5 of them TRUE; 35 % of the TRUE pairs lie in a turn of one lane into one lane. Precision /
+  recall: `all` .513 / 1.000, `index` .816 / .959, `table` .928 / .961, `tableT` .929 / .959 (far from TRAIN .969 / .989); on turns with more than one lane
+  on a side `tableT` .893 / .937. (Section 21: .984 / .966 with the number of lanes that take the turn given as well.)
+- **On the delivered graph** (seed 0 / seed 1). The lane graph has no way for 1.16 / 1.17 of the 6.5 GT connectors a frame; for 0.78 / 0.77 of them both
+  lane ends are delivered. Differences against the run without additions:
+
+  | rule | links added a frame | right | wrong a frame | topo F1 | junction F1 | junction P | junction R | far: topo F1 | far: junction F1 | scenes, junction F1 up - down |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | the run | | | | .8017 / .8017 | .5491 / .5537 | .520 / .519 | .581 / .594 | .7802 / .7757 | .3673 / .3644 | |
+  | all | 5.88 / 5.79 | .114 / .108 | 5.21 / 5.17 | -.0514 / -.0518 | -.0218 / -.0290 | -.125 / -.127 | +.211 / +.200 | -.038 / -.035 | +.122 / +.135 | 12 - 9 / 12 - 10 |
+  | index | 1.82 / 1.84 | .328 / .322 | 1.23 / 1.25 | -.0008 / -.0009 | +.0478 / +.0434 | -.027 / -.029 | +.174 / +.171 | +.001 / +.004 | +.131 / +.139 | 14 - 7 / 15 - 7 |
+  | table | 1.09 / 1.09 | .548 / .535 | 0.49 / 0.51 | +.0098 / +.0093 | +.0703 / +.0670 | +.010 / +.009 | +.163 / +.160 | +.013 / +.016 | +.139 / +.141 | 17 - 4 / 19 - 3 |
+  | tableT | 1.08 / 1.08 | .560 / .549 | 0.48 / 0.49 | +.0109 / +.0103 | +.0705 / +.0679 | +.011 / +.010 | +.161 / +.160 | +.017 / +.021 | +.143 / +.151 | 17 - 4 / 19 - 3 |
+  | true | 0.78 / 0.77 | .849 / .812 | 0.12 / 0.14 | +.0161 / +.0154 | +.0995 / +.0882 | +.049 / +.041 | +.172 / +.158 | +.017 / +.022 | +.149 / +.153 | 20 - 1 / 21 - 1 |
+
+  Near TRAIN (669 frames) `tableT` adds +.0095 / +.0078 topo F1 and +.0533 / +.0492 junction F1. Every rule but `all` adds F1@1.0 (+.004 - .011) and lanes
+  found (+.02 - .04).
+- **By the rule written before.** (1) `true` adds at least 0.04 junction F1 on both seeds (+.0995 / +.0882): a pairing step between delivered lane ends is
+  not closed. (2) `table` reaches 71 % / 76 % of `true`'s junction F1 gain with topo F1 up (+.0098 / +.0093), and `tableT` 71 % / 77 %: by the rule's words
+  the road level's turns and lane counts are enough to pair, go on to a design.
+- **The critic's check** (`ar-critic`, mode code, 2026-12-20: REVISE, the reading, not the code; a full run again not needed). Verified by running: the sign of
+  the lane index against the GT's `left` / `right` lists (1674 of 1674) and `lane_index` (477 of 479); the turn class on all 650 turns of 30 - 150 degrees;
+  TRAIN, VAL and TEST tokens disjoint; the gate against section 20's lane way (100 of 100); the run's recorded score. Taken into this reading: (a) an added
+  link is one cubic between two nodes, so every topo F1 gain above is a lower bound (the true pairs drawn along the GT's own path add +0.029 instead of
+  +0.019 topo F1 on 109 frames of seed 0; junction F1 the same). (b) The output file's "recovered" counts a hit by a wrong link too (15 of 100 of `true`'s):
+  read the column `right`. (c) Junction F1 counts places where three or more links meet within 3 m, not pairs: `all`, right .18, gets +.122 of `true`'s +.149
+  far from TRAIN, and `table`'s wrong links (45 % of what it adds) cost by its estimate about 0.004 topo F1 and 0.012 topo precision. So rule (2)'s "enough to
+  pair" overstates it: it licenses a design card, not a claim. (d) The script's "wrong" (1 m at both nodes) is stricter than the scorer: `true`'s wrong
+  links still add junction F1. (e) The lanes of an arm are the lane ends that carry a connector; against the GT's `lane_count` of the feeding lane that is
+  smaller for 19 and larger for 2 of 192 entry lanes (exits 283 of 287 equal). A road head would learn the road's count.
+- **Read (this chat's reading).** Section 20 failed for the lane pair, and section 21 showed on the GT that the turn and the lane order give it. On the
+  delivered graph the same holds: given the true turns, a lane-order convention counted on TRAIN adds +0.07 junction F1 and +0.01 topo F1 on both seeds, in 17
+  and 19 of the 22 scenes, and far from TRAIN +0.14 - 0.15 junction F1, where the lanes lose most. The turn without the lane order loses 0.05 topo F1. The
+  oracle gives away the true crossings, arms and turns, the place and heading of every lane end and the node that belongs to it; the road head finds .54 of
+  the turns far from TRAIN (section 14). Whether the road level may change the lane graph is the owner's (R16). Section 23 is the target to discuss; on the owner's word it takes no separate step.
+- **Not covered.** No interval (22 scenes; the scene counts are in the output). Thresholds chosen once (1.25 m, 30 degrees, 6 / 8 m, 3 m, 40 degrees). E490's
+  open-end cut was not applied first. One base (base v2).
+
+## 23. A target architecture to discuss (2026-12-20; a draft, nothing decided, built or started)
+The owner, 2026-12-20: "Build a target architecture goal to discuss changes planned against todays architecture", and on the first draft (a separate pairing
+step at the crossings): "Do not go away for this architecture from well established bottom up architectures, maybe use them, add croos information exchange,
+e.g. joint self attention". The page, a diagram that switches between today and the target: https://claude.ai/artifact/Pen9fbdcYoik2QVbRyuQcu (private to the
+owner until they share it).
+- **The form.** Both levels bottom-up: nodes, tokens, self-attention, wiring. The lane chain is today's. The road level gets the same form (E473's road branch,
+  tag `archive/lane/road-joint`: road nodes on 4 m cells, the strongest 256, road self-attention, road links and types), in the place of the spline tracker
+  and its rule read-out. The two token sets read each other in joint self-attention layers (self, joint, self, joint, self, E473's).
+- **What is new against E473, which tied** (+0.006 topo F1; open - blocked 0.000 / -0.002, though the lanes did read the road tokens): the exchange is taught.
+  Road nodes learn the lanes per travel direction; each lane token learns its road node and its place from the left, as a loss on the cross pairs (training
+  only). Section 22 says what there is to win: true turns plus a lane order add +0.07 junction F1 and +0.01 topo F1 to base v2's outputs; that attention
+  learns it is not shown.
+- **The changes.** Δ1 the lane delivery on base v2 with E490's open-end cut (measured). Δ2 the road level bottom-up (E473: road F1 .93, path .80 - .82, turns
+  .79 - .81; the tracer on base v2: F1 .943 / .939, path .923 / .918, turns .80 / .77, so bottom-up is behind on paths). Δ3 the joint layers. Δ4 the taught
+  pairs. Δ5 the map's roads as a third token set in the same layers (R9; R15 is touched, map tokens could move links). Δ6 a confidence on every link.
+- **Left out on purpose:** the separate pairing step, the top-down lines and tracers (their chats), a road level as filter or completer on the finished graph.
+  The lane graph is still read from the token dump: `evaluation/adapter.py` stays.
+- **Build order, cheapest doubt first.** 0 the ceiling of the exchange: the joint layers read the TRUE road tokens (with lanes per direction), the token head
+  alone is trained, against the same with the pairs blocked; if true roads add nothing through attention, stop. 1 E473 again on base v2 with the taught pairs,
+  open against blocked, two seeds, near / far. 2 map tokens, only if 1 gains. 3 the confidence, beside them.
+- **What speaks against it.** Both levels read one pyramid (the exchange adds structure, no information; only the map adds information); E463 and E473 tied;
+  E473's network was about 15 ms a frame slower than the champion's (read against another session's control); both levels fail far from TRAIN.
+- **For the owner.** (1) May the road level change the lane graph (R16)? (2) Is step 0 the next card? (3) Road output: the bottom-up road graph although its
+  paths are behind, or the tracer's graph as output and road tokens for the exchange only? (4) May the map move delivered links (R15)? (5) A time budget for
+  both levels, and whether a record's time is taken replayed.
