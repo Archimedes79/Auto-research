@@ -1,8 +1,8 @@
 # HANDOVER - lane_center (rewritten, not appended; at most 3 KB; kept by the master chat)
 
 **State 2026-12-20, evening.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
-0.515 / 0.524, 21.2 ms. Base v2 (D228; `E479.a`; the cards' base, no champion): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms replayed (E488).
-The tracer's graph (a diagnostic: the evaluator does not read it): about 0.84 / 0.65, 41 ms replayed.
+0.515 / 0.524, 21.2 ms. Base v2 (D228; `E479.a`; no champion): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms replayed (E488).
+The tracer's graph (a diagnostic): about 0.84 / 0.65, 41 ms replayed.
 
 **Who holds what.** One chat per technical path; its state is its PLAN file and its experiments, and its technical questions are
 asked there. This file and the owner-level questions are the master chat's ("Auto Research Spurmitte Masterchat").
@@ -10,7 +10,7 @@ asked there. This file and the owner-level questions are the master chat's ("Aut
 |---|---|---|---|
 | bottom-up lane graph: nodes, tokens, close-token step, open ends, missed junctions | "Bottom up lane center graph generation"; E490 / E491: "Experiment III" | `lane/open-ends`, `lane/learned-nms` (E485) | merge probe; E490 judged on the branch: the open-end cut, junction F1 +0.04 - 0.05 at equal topo F1; E493 being written; E491 shelved? |
 | top-down tracer | "Bottom up top down lane center graph generation"; E492's runs: "Experiment I" | `lane/tracer-iii`, `PLAN_token_tracer.md`, `PLAN_top_down.md` | E492 `tok2_s0` done, `land2_s0` trains |
-| road level, map, confidence | "Bottom up lane center graph and road graph generation"; "Experiment II" | `PLAN_road_tokens.md` (sections 14 - 21) | diagnostics |
+| road level, map, confidence | "Bottom up lane center graph and road graph generation"; "Experiment II" | `PLAN_road_tokens.md` (sections 14 - 23) | oracle: true road turns add +0.07 junction F1; whether the road level may change the lanes (R16) is asked there |
 | published nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
 **Open with the owner.**
