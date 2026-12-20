@@ -216,7 +216,8 @@ new tables merges two lanes' arm heads: the counts above are for it too.
 6. **Smoke and D189's timing (GPU, in a slot of the master chat):** D189's pair, the same code, GPU and frames: `steprule` eager and
    compiled, about 20 steps each after the last recompile (E489 timed steps 100 to 200), read against the first window of runs from random
    weights (E479.a eager 0.61 s a step, E489 `step` compiled 0.46 s before its tracer's loss began at step 6000); `nodestep` compiled the
-   same way. Then 300 steps of `steprule` and `nodestep`, seed 0: no LabelOverflow, no recompile limit reached (as E475 checked), a valid
+   same way, on warm tables: the `_nodes1` GT tables do not exist yet and the loader would build them in the first epoch, so they are
+   built first (or `nodestep` is timed only once they are), and the build does not enter the measured time. Then 300 steps of `steprule` and `nodestep`, seed 0: no LabelOverflow, no recompile limit reached (as E475 checked), a valid
    token within the trainer's first steps, no non-finite loss, the reserved memory under the card's `gpu_mb` 8000 (E489 compiled: 6.98 GB;
    an arm whose peak is above 7000 MB gets `gpu_mb` of its peak + 1000 before the start, a card change recorded here), task 1's counts: no link without a source token, and GT nodes near a
    token without their own above 0.
@@ -302,6 +303,9 @@ answered otherwise: a killed arm's seed 1 still runs (`--arms` for the other arm
 +-0.025 is a two-seed number, quoted as one seed's; four SHOULD (task 7's commands named, which mutants wait for the verdict and what a
 survivor then does, the pin's stored frames required, task 8 after tasks 1 to 7) and five trivial. Taken in; the reviewer: back to accept
 once the MUST is fixed, no further look.
+Code review of task 1 (ar-critic code, 7fc7004c..562203fc, 2026-12-20): **ACCEPT**, no MUST; two SHOULD (hand mutants on the "nodes"
+side, `own` on the stored frames in the pin) and a safer matching (the cover stored in it) went back to the coder; the timing of
+`nodestep` on warm tables taken into task 6.
 
 ## Conclusion
 After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
