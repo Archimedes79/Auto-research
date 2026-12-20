@@ -14,7 +14,7 @@ there. This file and the owner's questions: the master chat ("Auto Research Spur
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
 **GPU order (D235; the master chat gives the slots).** E492 `land2_s0` (resumed by Experiment I), E495 `train_pull`, the tests of
-`lane/nuscenes-protocol` (2 h, nothing beside; two failed by RAM / time on 2026-12-20), E492's second seeds, E493, E496, E494.
+`lane/nuscenes-protocol` (2 h, nothing beside), E492's second seeds, E493, E496, E494.
 
 **Open with the owner.**
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
