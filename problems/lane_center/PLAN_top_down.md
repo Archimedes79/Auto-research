@@ -363,7 +363,10 @@ threshold on TRAIN and VAL read once per chosen setting; the time on a quiet GPU
 3. **The first experiment:** step 1 as written (the trained one-point step in slots: slow, the least new), or chunks at once.
 4. **Matching:** this plan uses none. A Hungarian matching on the seeds is the fallback and R8 allows it.
 5. **The time bar** for a graph from both paths: it cannot be "no slower than the lane graph".
-6. **Q-2026-11-29a** for forks, merges and ends, as under R14 above.
+6. **Q-2026-11-29a** for ends, as under R14 above (forks and merges are settled by the owner's sentence of 2026-12-19). Put to the
+   owner once, for the nodes and the lines' control points together, by the chat "Bottom up lane center graph generation" on
+   2026-12-20: "Stops, exits, starts and ends (of nodes and of line control points): are they target points along the line too, like
+   splits and merges, or only pulled onto the line?" Window borders go with the same answer.
 
 ## Measured for this plan (2026-12-20, diagnostics on the ground truth, no network)
 `road_targets.truth_graph(token, "lane")` of every 40th TRAIN frame (211 of 8,414), the 100 m window; two scripts piped into
