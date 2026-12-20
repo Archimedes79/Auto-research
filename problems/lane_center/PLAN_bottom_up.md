@@ -1,6 +1,9 @@
 # The bottom-up path: target architecture (proposal, for discussion)
 
-Status 2026-12-20, chat "Bottom up lane center graph generation". Nothing is decided, coded or carded. The owner's words: "you could
+Status 2026-12-20, chat "Bottom up lane center graph generation". Nothing is coded or carded. **Agreed by the owner (typed "Agreed"
+in this chat, to "Do you agree to take the classes from node generation and drop the second pull?"):** those two departures from the
+sketch. Not answered yet: Q-2026-11-29a (are stops, exits, starts, ends and window borders also target points along the lane, as
+splits and merges are; asked for this path and for the line ends of `PLAN_top_down.md`) and the drop of E485. The owner's words: "you could
 remove a node if a higher classified node or special node is near (1m)... simple" and "Build a target architecture following my
 proposal"; their sketch: pyramid -> node per 2 x 2 m -> pull to the lane centre -> merge -> pull -> classify -> top-K -> self-attention
 x n -> connect probability -> nodes and connections.
