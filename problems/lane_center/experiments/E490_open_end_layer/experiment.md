@@ -387,7 +387,7 @@ name (`model` against `model.pt`): that trial copy was written before the code r
 is equal entry for entry, tensors bit for bit (checked).
 
 ## Conclusion
-**Verdict (2026-12-19, `research judge`, VAL 873 frames / 22 scenes, seeds 0 / 1, snapshot e36edbfe, records commit 9e7e873b).** The standard
+**Verdict (2026-12-19, `research judge`, VAL 873 frames / 22 scenes, seeds 0 / 1, snapshot e36edbfe, records commit 46e1bd64).** The standard
 lines, every arm against `champ` on topo F1 (band 0.01): `cut` TIE +0.0003 [+0.0001, +0.0005] (prediction 0.000: hit); `v2` KEEP +0.0193
 [+0.0127, +0.0255]; `v2cut` KEEP +0.0196 [+0.0131, +0.0257]; `geo` TIE, +0.0143 [+0.0105, +0.0181] but the junction F1 guard broken (worse by
 0.0103); `geocut` KEEP +0.0146 [+0.0108, +0.0184], no guard broken. The judge's warning stands: 22 scenes are too few to trust an interval.

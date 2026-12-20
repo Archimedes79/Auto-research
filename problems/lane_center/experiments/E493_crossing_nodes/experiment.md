@@ -165,7 +165,7 @@ token budget's real binding. SHOULD: the fork does not move; two facts of E491 m
 loose kill lines; `sigma_wire`'s centring and its none-slot claim; Q2 is a bundle (E459's precedent is `chainb`, not `chaina`); the side
 check has no support in the anchor; Bk is optimistic; `fork_places.py` is missing; bars without intervals; the branch behind `main`; no early
 stop; no check of the stored control. Trivial: five. All taken in: the oracle gained the budget with contracted links and the close-token
-step (`crossing_oracle.py`, commit 710a442b).
+step (`crossing_oracle.py`, commit 0c5f1687).
 
 ## Conclusion
 After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
