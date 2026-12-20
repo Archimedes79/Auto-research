@@ -2,8 +2,10 @@
 
 Status 2026-12-20, chat "Bottom up lane center graph generation". Only the pull in training is built (card E495, not run). **Agreed by the owner (typed "Agreed"
 in this chat, to "Do you agree to take the classes from node generation and drop the second pull?"):** those two departures from the
-sketch (the second pull came back later, under "Target chain"). Not answered yet: Q-2026-11-29a for lane starts and ends (target points along the lane, as splits and merges are?) and the
-drop of E485; intersection entries and exits are decided by the experiment below. The owner's words: "you could
+sketch (the second pull came back later, under "Target chain"). **Answered by the owner, 2026-12-20 (D236, Q-2026-11-29a):** every
+event node (stop, exit, split, merge, start, end, window in / out) keeps a target point along its line; every other position is trained
+across the line only. Not answered yet: the drop of E485; whether intersection entries and exits are needed is decided by the experiment
+below. The owner's words: "you could
 remove a node if a higher classified node or special node is near (1m)... simple" and "Build a target architecture following my
 proposal"; their sketch: pyramid -> node per 2 x 2 m -> pull to the lane centre -> merge -> pull -> classify -> top-K -> self-attention
 x n -> connect probability -> nodes and connections.
@@ -64,6 +66,10 @@ without is taken unless it is worse by more than 0.010 in topo F1 or in junction
   node head learns around whatever stands there; the new step takes that place. (A learned radius got no gradient: E485.) With merging,
   an absorbed node's position and token reach the output through the average, so they get a training signal too.
 - The link loss and the curve loss reach the pixel map through the pull: a gradient path that does not exist today.
+- Target points (D236): every event node keeps a target point along its line, every other position is trained across the line only.
+  Base v2 trains the node head with no position term (`node_pos none`, D177); the existing option `across` keeps the full offset of event
+  nodes (D172). The champion is unchanged (D182). The pull moves a node along its line too (a weighted mean of the line points near
+  it): whether that hurts event nodes is read in E495 (`split_eval`).
 - Stays hard (R1, named): the rank order, the valid cut at 0.05, top-K, the pair gate and the 8 m split, the skip layer's eight
   strongest links, the four thresholds; GaussianCaR is frozen.
 
