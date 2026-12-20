@@ -20,8 +20,10 @@ win_out); several flags: the first of split > merge > stop > exit > boundary), g
 a valid token is near it. Link targets: the GT links are contracted over the uncovered GT nodes (`lane_tok_data.sub_table`: a chain through removed nodes becomes one link, class long = chord > 8 m, fitted scale only for direct links); for every
 contracted link a -> b with a token i assigned to a: the pairs (i, j) for every valid token j near b (assigned or not; j != i): stored sparse as ypair (token i, token j; -1 pad), ypair_long, ypair_scale (NaN unless a fitted scale
 exists), ypair_gate (the pair is inside the allowed gate of `jtok.pair_geometry` on the stored tokens); `lane_ptok_data` makes the dense y / ylong / yscale of the spec from them (a pair that two links claim with two classes is kept as
-long; counted in n_conflict). Per frame counts: n_gt, n_gt_assigned, n_links (GT links), n_links_c (contracted), gt_out (GT links with an end covered by no token: counted BEFORE the contraction, which re-joins a chain through such ends into one link), n_nosrc (contracted
-links without a source token: their start node is covered but assigned to no token), n_reach (contracted links
+long; counted in n_conflict). Label cover (E493, `contracted`; the caches are made with "near"): "own" keeps only the GT nodes a token is assigned to, so the links are contracted over a node near a
+token but without a token of its own too. Per frame counts: n_gt, n_gt_assigned, n_links (GT links), n_links_c (contracted), gt_out (GT links with an end covered by no token: counted BEFORE the contraction, which re-joins a chain through such ends into one link), n_nosrc (contracted
+links without a source token: their start node is covered but assigned to no token; 0 under "own"), n_noown (GT nodes near a valid token without a token of their own: what "own" contracts over;
+the live label step's count, not stored in a cache: `LIVE_ONLY`), n_reach (contracted links
 with one pair inside the gate), n_pairs, n_conflict, n_valid, n_deliv (valid tokens with sigmoid(e) >= 0.5), n_deliv_near (of them near a GT node), n_gt_deliv_cov (GT nodes with a delivered token near), n_e50 / n_e20 (cells of the
 whole map with sigmoid(e) >= 0.5 / 0.2), n_e50_in (those of them inside the K tokens), cov_nodes_at / cov_links_at (F, 4): GT nodes covered and GT links with both ends covered when only the first KST[j] tokens are kept.
 Directory: one .npy per field (memory maps), frames.json, meta.json, progress.json (complete batches of 4: a build resumes), manifest.json. Version `v1`: bump VERSION by hand when the table, the assignment or the label code changes.
@@ -111,16 +113,43 @@ class PairOverflow(RuntimeError):
         self.pairs = pairs
 
 
-def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST):
-    """the labels of one frame. tk: numpy dict of the tokens in rank order (pos, dirv, valid, e_p; T >= K rows), table: the GT table of `lane_tok_data` (pos, dirv, flags, sstart, src, dst, long, conn, scale, cell, piece),
-    allowed: (K, K) bool, the gate of `jtok.pair_geometry` on the first K tokens (None: all False) -> dict of the label fields (module docstring); the coverage statistics use the first ks[j] of the T given tokens.
-    A frame with more than PMAX target pairs raises `PairOverflow`"""
+COVERS = ("near", "own")                                                                           # label_cover (E493): which GT nodes the labels keep (`contracted`)
+LIVE_ONLY = ("n_noown",)                                                                           # label counts of the live label step (the stage-2 log) that a cache does not store
+
+
+def contracted(tk, table, K, cover="near", gt=None, r=R_NEAR, cos=COS_NEAR):
+    """the matching of a frame's tokens (pos, dirv, valid in rank order) to its GT nodes and the GT links contracted over the nodes the labels do not keep: what
+    `label_frame` and `lane_live_data.successor_groups` read, made once -> dict(near, d (T, M): `near_matrix`; gt, gd (K,): the one-to-one assignment of the first
+    K tokens (`assign_greedy`; a given `gt`, the assignment a cache stored: gd None); tok_of (M,): the token assigned to a GT node, -1 none; near_k (M,): a
+    valid token among the first K is near the node; covered (M,): the nodes the labels keep; sub: `lane_tok_data.sub_table` of them; kept: their rows).
+    cover "near": a node counts as covered when a token is near it (the labels before E493); "own" (E493): only when a token is assigned to it, so the
+    links are contracted over a node near a token but without a token of its own, as over a node no token is near"""
     from lane_center.net.prep.lane_tok_data import sub_table
+    if cover not in COVERS:
+        raise LaneError(f"label cover {cover!r}: one of {COVERS}")
+    M = len(table["pos"])
+    near, d = near_matrix(tk["pos"], tk["dirv"], tk["valid"], table["pos"], table["dirv"], r, cos)
+    gt, gd = assign_greedy(near, d, K) if gt is None else (np.asarray(gt, int), None)
+    got = gt >= 0
+    tok_of = -np.ones(M, int)
+    tok_of[gt[got]] = np.flatnonzero(got)
+    near_k = near[:K].any(0)
+    covered = near_k if cover == "near" else tok_of >= 0
+    sub = sub_table(table, covered)
+    return dict(near=near, d=d, gt=gt, gd=gd, tok_of=tok_of, near_k=near_k, covered=covered, sub=sub, kept=np.flatnonzero(covered))
+
+
+def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST, cover="near", m=None):
+    """the labels of one frame. tk: numpy dict of the tokens in rank order (pos, dirv, valid, e_p; T >= K rows), table: the GT table of `lane_tok_data` (pos, dirv, flags, sstart, src, dst, long, conn, scale, cell, piece),
+    allowed: (K, K) bool, the gate of `jtok.pair_geometry` on the first K tokens (None: all False), cover: the GT nodes the labels keep (`contracted`), m: the frame's
+    `contracted(tk, table, K, cover, r=r, cos=cos)` when the caller has made it (`lane_live_data.label_batch`, which hands it on to `successor_groups`) -> dict of the label
+    fields (module docstring); the coverage statistics use the first ks[j] of the T given tokens. A frame with more than PMAX target pairs raises `PairOverflow`"""
     T = len(tk["pos"])
     K = T if K is None else K
     M = len(table["pos"])
-    near, d = near_matrix(tk["pos"], tk["dirv"], tk["valid"], table["pos"], table["dirv"], r, cos)
-    gt, gd = assign_greedy(near, d, K)
+    m = contracted(tk, table, K, cover, r=r, cos=cos) if m is None else m
+    assert len(m["gt"]) == K and m["gd"] is not None, f"the matching is of {len(m['gt'])} tokens (the labels: K = {K}) or of a stored assignment (no distances)"
+    near, gt, gd, tok_of, sub, kept = m["near"], m["gt"], m["gd"], m["tok_of"], m["sub"], m["kept"]
     got = gt >= 0
     src, dst = np.asarray(table["src"], int), np.asarray(table["dst"], int)
     long_ = np.asarray(table["long"], bool)
@@ -132,12 +161,7 @@ def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST)
         gaux[got] = np.stack([np.asarray(table["sstart"], bool)[gt[got]], uout[gt[got]], uin[gt[got]]], 1)
     gtype = np.zeros(K, np.int8)
     gtype[got] = types_of(gflags[got])
-    covered = near[:K].any(0)
-    sub = sub_table(table, covered)
-    kept = np.flatnonzero(covered)
     pair, plong, pscale, pgate, conflict, nosrc, reach = {}, {}, {}, {}, 0, 0, 0
-    tok_of = -np.ones(M, int)
-    tok_of[gt[got]] = np.flatnonzero(got)
     for l in range(len(sub["src"])):
         a, b = int(kept[sub["src"][l]]), int(kept[sub["dst"][l]])
         i = int(tok_of[a])
@@ -168,7 +192,8 @@ def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST)
     valid_k, ep_k = np.asarray(tk["valid"][:K], bool), np.asarray(tk["e_p"][:K])
     deliv = valid_k & (ep_k >= 0.5)
     return dict(gt_id=gt.astype(np.int32), gd=gd.astype(np.float32), gt_type=gtype, gt_flags=gflags, gt_aux=gaux, ypair=yp, ypair_long=yl, ypair_scale=ys, ypair_gate=yg,
-                n_gt=np.int32(M), n_gt_assigned=np.int32(got.sum()), n_links=np.int32(len(src)), n_links_c=np.int32(len(sub["src"])), gt_out=np.int32(len(src) - both(covered)), n_nosrc=np.int32(nosrc),
+                n_gt=np.int32(M), n_gt_assigned=np.int32(got.sum()), n_links=np.int32(len(src)), n_links_c=np.int32(len(sub["src"])), gt_out=np.int32(len(src) - both(m["near_k"])), n_nosrc=np.int32(nosrc),
+                n_noown=np.int32((m["near_k"] & (tok_of < 0)).sum()),
                 n_reach=np.int32(reach), n_pairs=np.int32(n), n_conflict=np.int32(conflict), n_valid=np.int32(valid_k.sum()), n_deliv=np.int32(deliv.sum()),
                 n_deliv_near=np.int32(near[:K][deliv].any(1).sum()), n_gt_deliv_cov=np.int32(near[:K][deliv].any(0).sum()), n_e50_in=np.int32((deliv).sum()),
                 cov_nodes_at=np.array([near[:min(k, T)].any(0).sum() for k in ks], np.int32), cov_links_at=np.array([both(near[:min(k, T)].any(0)) for k in ks], np.int32))
@@ -340,7 +365,8 @@ def build(a, load_net, pair_geometry):
         for j in range(B):
             lab = label_frame({k: v[j] for k, v in tk.items() if k in ("pos", "dirv", "valid", "e_p")}, b["table"][j], K=a.K, allowed=allowed[j])
             for n_, v in lab.items():
-                arrays[n_][i + j] = v
+                if n_ not in LIVE_ONLY:
+                    arrays[n_][i + j] = v
             for n_, v in tk.items():
                 arrays[n_][i + j] = v[j] if n_ in ("n_e50", "n_e20") else v[j, :a.K]
         i += B
@@ -522,6 +548,33 @@ def selftest():
     # the delivered statistics: a token with sigmoid(e) exactly 0.5 is delivered
     lab = label_frame(dict(tk4, e_p=np.array([0.5, 0.49])), gt_table([[0, 0], [0, 4]], [(0, 1)], [False]), K=2)
     assert lab["n_deliv"] == 1 and lab["n_deliv_near"] == 1 and lab["n_gt_deliv_cov"] == 1 and lab["n_e50_in"] == 1
+    # E493, label_cover: "own" keeps only the GT nodes a token is assigned to. A lane W - X - Y whose X token the close-token step removed, W's token near X:
+    # "near" keeps X (covered by W's token): W -> X has no target but W's own token, X -> Y no source; "own" contracts over X: the pair W -> Y
+    same = lambda a, b: set(a) == set(b) and all(np.array_equal(np.asarray(a[k]), np.asarray(b[k]), equal_nan=np.asarray(a[k]).dtype.kind == "f") for k in a)  # noqa: E731
+    wxy, tk7 = gt_table([[0, 0], [0, 1.2], [0, 3.6]], [(0, 1), (1, 2)], [False, False]), dict(tk4, pos=np.array([[0, 0.3], [0, 3.6]], float))
+    near7, own7 = label_frame(tk7, wxy, K=2), label_frame(tk7, wxy, K=2, cover="own")
+    assert near7["gt_id"].tolist() == own7["gt_id"].tolist() == [0, 2] and near7["n_pairs"] == 0 and near7["n_nosrc"] == 1 and near7["n_noown"] == 1, "near: no pair W -> Y, none from X"
+    assert own7["n_pairs"] == 1 and own7["ypair"][0].tolist() == [0, 1] and own7["n_links_c"] == 1 and own7["n_nosrc"] == 0 and own7["n_noown"] == 1, "own: the pair W -> Y over X"
+    assert all(int(near7[k]) == int(own7[k]) for k in ("gt_out", "n_gt_assigned", "n_valid")) and np.array_equal(near7["cov_nodes_at"], own7["cov_nodes_at"]), "own changes the contraction only"
+    # a split S whose arm heads A and B lie 0.9 m apart, B's token removed (A's token is near B): "near" sends S's second successor to A's token and leaves B -> B2
+    # without a source; "own" gives S the pair to B's next node B2 (and keeps S -> A and A -> A2)
+    fork = gt_table([[0, 0], [-0.45, 2], [0.45, 2], [-1.5, 4.5], [1.5, 4.5]], [(0, 1), (0, 2), (1, 3), (2, 4)], [False] * 4)
+    tk8 = dict(pos=np.array([[0, 0], [-0.45, 2], [-1.5, 4.5], [1.5, 4.5]], float), dirv=np.array([[0, 1]] * 4, float), valid=np.ones(4, bool), e_p=np.array([0.9, 0.8, 0.7, 0.6]))
+    near8, own8 = label_frame(tk8, fork, K=4), label_frame(tk8, fork, K=4, cover="own")
+    pairs = lambda lab: lab["ypair"][:int(lab["n_pairs"])].tolist()  # noqa: E731
+    assert pairs(near8) == [[0, 1], [1, 2]] and near8["n_nosrc"] == 1 and near8["n_noown"] == 1, (pairs(near8), "near: both arms of S on A's token, B -> B2 without a source")
+    assert pairs(own8) == [[0, 1], [0, 3], [1, 2]] and own8["n_nosrc"] == 0 and own8["n_noown"] == 1, (pairs(own8), "own: S -> B2 over B")
+    # "own" = "near" bit for bit (every field) where every GT node near a token has a token of its own; a cover of another name is refused
+    for tk_, tb_, k_, al_ in ((tk, table, 5, allowed), (tk2, table2, 4, None), (tkc, table2, 3, None), (tk3, table3, 2, None), (tk5, gt_table([[0, 0], [0, 1.0]], [(0, 1)], [False]), 2, None)):
+        lab = label_frame(tk_, tb_, K=k_, allowed=al_)
+        assert lab["n_noown"] == 0 and same(lab, label_frame(tk_, tb_, K=k_, allowed=al_, cover="own")), "own differs from near where every near node has its own token"
+    assert same(label_frame(tk8, fork, K=4, m=contracted(tk8, fork, 4, "own")), own8) and same(label_frame(tk8, fork, K=4, m=contracted(tk8, fork, 4)), near8), "a given matching is the one used"
+    try:
+        label_frame(tk8, fork, K=4, cover="all")
+    except LaneError:
+        pass
+    else:
+        raise AssertionError("a label cover of another name is accepted")
     # select_tokens: the other fields against a loop, the active threshold, the counts of the whole map
     for b in range(B):
         flat = e[b].flatten()

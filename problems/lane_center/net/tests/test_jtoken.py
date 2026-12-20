@@ -26,6 +26,7 @@ rule it stands for, the flag columns, the head's order); fork_data (P2: the cach
 removed switches (E376 pos_loss max, E379 distillation, E381 noise, E392 rounds, E395 position head) are in the tag v1.
 """
 import contextlib
+import hashlib
 import inspect
 import json
 import math
@@ -318,7 +319,7 @@ def test_fork_all():
     _check_fork_labels()
     # mutants of the grouping: no contraction over uncovered nodes, a shared token keeps its last successor only, the third successor joins the second
     from lane_center.net.prep import lane_live_data as LLD
-    for old, new in (("covered = near[:K].any(0)", "covered = np.ones(len(table[\"pos\"]), bool)"), ("bits[i, js] |= ", "bits[i, js] = "),
+    for old, new in (("m[\"sub\"], m[\"kept\"]", "table, np.arange(len(table[\"pos\"]))"), ("bits[i, js] |= ", "bits[i, js] = "),
                      ("min(int(n_succ[i]), 7)", "min(int(n_succ[i]), 1)")):
         src = inspect.getsource(LLD.successor_groups)
         assert src.count(old) == 1, old
@@ -358,6 +359,123 @@ def _check_fork_labels():
     assert int(bits[0, 0, 6]) == one[0] | one[2], ("the shared token serves both successors", int(bits[0, 0, 6]), one)
     assert set(bits[0, 1][bits[0, 1] > 0].tolist()) == {1} and bits[0, 5].max() == 0 == bits[0, 7].max(), "one successor: bit 0; no successor: nothing"
     assert sorted((int(bits[1, 0, 4]), int(bits[1, 0, 2]))) == [1, 2] and int((bits[1] > 0).sum()) == 2, "frame B: its own two groups"
+
+
+# E493: `label_frame` and `successor_groups` on the frames of `_label_fixture` under label_cover "near", as the code of 7fc7004c (before E493) gave them: the
+# sha256 (16 hex) of the label dict's cache fields and of the groups (`_label_digest`)
+LABEL_DIGEST = dict(frame="6a41a8ca8be6e2ba", groups="c1cfe3370f3c9b9c")
+
+
+def _label_fixture(n=6, T=64, seed=493):
+    """random frames of the label step -> [(tk numpy (T tokens in rank order), table, K, allowed (K, K))]: a GT table of four lanes of 4 - 9 nodes (0.8 - 2.5 m
+    apart: a token is often near two of them) and four random links between them (forks, merges, long links with fitted scales), tokens near its nodes (none,
+    one or two a node, 5 % with the opposite heading), stray tokens, 10 % invalid, K = T - 4 (tokens beyond K), a random pair gate"""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n):
+        pos, dirv, links = [], [], []
+        for _ in range(4):
+            a = rng.uniform(0, 2 * np.pi)
+            d, start, step = np.array([np.cos(a), np.sin(a)]), rng.uniform(-15, 15, 2), rng.uniform(0.8, 2.5)
+            for k in range(int(rng.integers(4, 10))):
+                if k:
+                    links.append((len(pos) - 1, len(pos)))
+                pos.append(start + k * step * d + rng.normal(0, 0.1, 2))
+                dirv.append(d)
+        M = len(pos)
+        links += [(int(a), int(b)) for a, b in rng.integers(0, M, (4, 2)) if a != b]
+        pos, dirv, src, dst = np.array(pos), np.array(dirv), np.array([a for a, _ in links]), np.array([b for _, b in links])
+        long_ = np.linalg.norm(pos[src] - pos[dst], axis=1) > 8.0
+        table = dict(pos=pos, dirv=dirv, cell=np.zeros((M, 2), np.int16), flags=rng.random((M, 8)) < 0.1, piece=np.zeros(M, np.int32), sstart=rng.random(M) < 0.2,
+                     src=src.astype(np.int32), dst=dst.astype(np.int32), long=long_, scale=np.where(long_[:, None], rng.uniform(0.2, 0.5, (len(links), 2)), np.nan),
+                     conn=rng.random(len(links)) < 0.3)
+        tok = [(pos[g] + rng.normal(0, 0.6, 2), dirv[g] * (-1.0 if rng.random() < 0.05 else 1.0)) for g in range(M) for _ in range(int(rng.choice([0, 1, 1, 1, 2])))]
+        while len(tok) < T:
+            a = rng.uniform(0, 2 * np.pi)
+            tok.append((rng.uniform(-20, 20, 2), np.array([np.cos(a), np.sin(a)])))
+        tok = [tok[i] for i in rng.permutation(len(tok))[:T]]
+        tk = dict(pos=np.array([p for p, _ in tok]), dirv=np.array([d for _, d in tok]), valid=rng.random(T) < 0.9, e_p=np.sort(rng.random(T))[::-1])
+        out.append((tk, table, T - 4, rng.random((T - 4, T - 4)) < 0.5))
+    return out
+
+
+def _label_digest(frames):
+    """the sha256 (16 hex) of `label_frame`'s cache fields (`lane_tokcache.FIELDS`) and of `successor_groups` on every frame (each called alone) -> dict(frame, groups)"""
+    from lane_center.net.prep import lane_live_data as LLD
+    from lane_center.net.prep import lane_tokcache as LC
+    hf, hg = hashlib.sha256(), hashlib.sha256()
+    for tk, table, K, allowed in frames:
+        lab = LC.label_frame(tk, table, K=K, allowed=allowed)
+        for k in sorted(k for k in lab if k in LC.FIELDS):
+            v = np.ascontiguousarray(lab[k])
+            hf.update(f"{k} {v.dtype} {v.shape}".encode() + v.tobytes())
+        hg.update(np.ascontiguousarray(LLD.successor_groups({k: tk[k] for k in ("pos", "dirv", "valid")}, table, lab["gt_id"], K)).tobytes())
+    return dict(frame=hf.hexdigest()[:16], groups=hg.hexdigest()[:16])
+
+
+def _fixture_batch(frames, cover="near"):
+    """`label_batch(groups=True)` on the frames of `_label_fixture` (one T and K) as one batch -> (batch, label dicts)"""
+    from lane_center.net.prep import lane_live_data as LLD
+    T, K = len(frames[0][0]["pos"]), frames[0][2]
+    st = lambda k: torch.from_numpy(np.stack([np.asarray(f[0][k]) for f in frames]))  # noqa: E731
+    tk = dict(pos=st("pos"), dirv=st("dirv"), valid=st("valid"), e_p=st("e_p"), cell=torch.zeros(len(frames), T, dtype=torch.int16), flags_p=torch.zeros(len(frames), T, 8),
+              s_p=torch.zeros(len(frames), T))
+    names = [f"f{b}" for b in range(len(frames))]
+    return LLD.label_batch(tk, [f[1] for f in frames], names, list(range(len(frames))), K, np.stack([f[3] for f in frames]), True, cover)[:2]
+
+
+def _fork_own(cover):
+    """a split S whose arm heads A and B lie 0.9 m apart, B's token removed by the close-token step (A's token is near B), through `label_batch(groups=True)`
+    -> the groups (K, K) of the frame: tokens 0 S, 1 A, 2 A's next node, 3 B's next node"""
+    from lane_center.net.prep import lane_live_data as LLD
+    t = _fork_table([[0, 0], [2, -0.45], [2, 0.45], [4.5, -1.5], [4.5, 1.5]], [(0, 1), (0, 2), (1, 3), (2, 4)])
+    tk = dict(pos=torch.tensor([[[0, 0], [2, -0.45], [4.5, -1.5], [4.5, 1.5]]], dtype=torch.float32), dirv=torch.tensor([1.0, 0.0]).expand(1, 4, 2).clone(),
+              valid=torch.ones(1, 4, dtype=torch.bool), e_p=torch.tensor([[0.9, 0.8, 0.7, 0.6]]), cell=torch.zeros(1, 4, dtype=torch.int16), flags_p=torch.zeros(1, 4, 8),
+              s_p=torch.zeros(1, 4))
+    batch, labs, _ = LLD.label_batch(tk, [t], ["fork"], [0], 4, None, True, cover)
+    return batch["ygroup"][0].numpy(), labs[0]
+
+
+def _check_fork_own():
+    near, lab_n = _fork_own("near")
+    own, lab_o = _fork_own("own")
+    assert int(near[0, 1]) == 3 and near[0, 3] == 0 and lab_n["n_nosrc"] == 1, ("near: both successors of S on A's token, none to B's next node", near[0].tolist())
+    assert sorted((int(own[0, 1]), int(own[0, 3]))) == [1, 2] and int(own[1, 2]) == 1 and int((own > 0).sum()) == 3 and lab_o["n_nosrc"] == 0, \
+        ("own: S has two distinct groups, A's token and B's next node", own.tolist())
+
+
+def test_label_cover():
+    """E493, the live label step: label_cover 'near' gives the labels and the groups of before E493 bit for bit (the digest of `_label_fixture`, pinned from the
+    code before it), through the label step of a batch too, which makes the matching and the contraction ONCE a frame for the labels and the groups (D237's review
+    for waste); 'own' (a GT node covered only by a token of its own): no link without a source token, the groups split exactly the target pairs on every frame,
+    and a fork whose removed arm head's token sat by its sibling gives the split node two distinct groups (with 'near' one, on the sibling's token)"""
+    from lane_center.net.prep import lane_live_data as LLD
+    from lane_center.net.prep import lane_tokcache as LC
+    frames = _label_fixture()
+    assert _label_digest(frames) == LABEL_DIGEST, ("the labels or groups of 'near' differ from those before E493", _label_digest(frames))
+    batch, labs = _fixture_batch(frames)
+    for b, (tk, table, K, allowed) in enumerate(frames):
+        lab = LC.label_frame(tk, table, K=K, allowed=allowed)
+        assert set(lab) == set(labs[b]) and all(np.array_equal(lab[k], labs[b][k], equal_nan=lab[k].dtype.kind == "f") for k in lab), f"frame {b}: the batch's labels"
+        grp = LLD.successor_groups({k: tk[k] for k in ("pos", "dirv", "valid")}, table, lab["gt_id"], K)
+        assert np.array_equal(batch["ygroup"][b].numpy(), grp), f"frame {b}: the batch's groups are not those of the stored assignment"
+    assert sum(int(x["n_nosrc"]) for x in labs) >= len(frames) and sum(int(x["n_noown"]) for x in labs) >= len(frames), "the fixture has links without a source token"
+    batch_o, labs_o = _fixture_batch(frames, "own")                         # label_batch asserts that the groups split exactly the target pairs
+    assert all(int(x["n_nosrc"]) == 0 for x in labs_o), "own leaves a link without a source token"
+    assert [int(x["n_noown"]) for x in labs_o] == [int(x["n_noown"]) for x in labs] and not torch.equal(batch_o["y"], batch["y"]), "own: the same nodes counted, other targets"
+    _check_fork_own()
+    # mutants of the batch's label step: the matching made without the cover; the groups handed no matching; the groups ignoring the one handed
+    for fn, old, new in ((LLD.label_batch, "m = LC.contracted(tb, tables[b], K, cover)", "m = LC.contracted(tb, tables[b], K)"),
+                         (LLD.label_batch, "lab[\"gt_id\"], K, m=m)", "lab[\"gt_id\"], K)"),
+                         (LLD.successor_groups, "m = LC.contracted(tn, table, K, gt=gt_id) if m is None else m", "m = LC.contracted(tn, table, K, gt=gt_id)")):
+        src = inspect.getsource(fn)
+        assert src.count(old) == 1, old
+        space = dict(vars(LLD))
+        exec(src.replace(old, new), space)
+        must_fail(patched, LLD, fn.__name__, space[fn.__name__], _check_fork_own)
+    print(f"label_cover: 'near' = the labels and groups before E493 bit for bit on {len(frames)} random frames (digest {LABEL_DIGEST}), in a batch too with one "
+          "matching a frame; 'own': no link without a source token, the groups split the targets, a fork's removed arm head gives its split node a second group; "
+          "mutants (the cover dropped, the groups' own matching) fail: ok")
 
 
 def _skip_brute(q, hops):
@@ -1955,7 +2073,7 @@ def test_append():
     print("append (E469): off = the champion's tensors, on = zero at the start and read after, the widths of the run's args: ok")
 
 
-TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_open_ends, test_refine_positions, test_layers_train,
+TESTS = [test_likelihood, test_none_weight, test_fork_all, test_label_cover, test_skip_suppress, test_close_gaps, test_fork_gate, test_open_ends, test_refine_positions, test_layers_train,
          test_wiring_logp,
          test_decode, test_head, test_key_bias, test_writer_free, test_overfit, test_trainer, test_arch_options,
          test_live_inputs, test_append, test_sigma_head, test_sigma_with_road_fuse, test_head_seed, test_champion, test_curve, test_fork_data]

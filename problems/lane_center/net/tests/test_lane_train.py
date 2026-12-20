@@ -6,7 +6,8 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
 1. argv: `options` on a toy block (known answer); the argv of the base config parses to what the two argv lists of OLD parse to (stage 2: the champion's
    one run as its trained run recorded it, so the recipe cannot move unseen); every key of a block, set to another value, reaches the trainer's option of its
    name; `from_run`; the random head of E456 (no head run, stage 1's cache); the one run from the E271 grid head of E457 (no head run, no B' run, the E271
-   head's file, the refusals); the outline labels of D221 (`gt_intersections`: the refusals, and the data side on a stubbed GT tool).
+   head's file, the refusals); the outline labels of D221 (`gt_intersections`: the refusals, and the data side on a stubbed GT tool); the crossing nodes of E493
+   (`gt_intersections` "nodes" on a toy graph: the tables change, the events, pixel targets, centre lines, VAL gate and score GT do not) and label_cover's refusal.
    What starts from a head of stage 1 or from stage 0 is tested on the stage-2 block CHAIN (the champion before D219).
 2. keys: the keys of the blocks stage1 / stage2 and of every part of stage0 are exactly the options of their parsers, without what the run gives;
    the parts of stage0 are the recipes of B' (E271 a, E273 p, E292 a) chained through the run's folders; e293 (the sigma chain's pyramid part) is off while its
@@ -20,10 +21,12 @@ import tempfile
 from types import SimpleNamespace
 
 import GtGenerator
+import numpy as np
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.prep import lane_tok_data as TD
 from lane_center.net.prep import qraster as QR
+from lane_center.net.prep import qtargets as QT
 from lane_center.training.train import lane_train as LT
 from lane_center.training import bflc_paths as BP
 from lane_center.training.train import jlive_train as JLT
@@ -60,7 +63,8 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5,        # E457: one run from the E271 grid head
                        centre_width=0.75),                                                          # E478: needs the pixel loss
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8",
-                       tracer_weight=0.5, tracer_start=7, tracer_ramp=3, tracer_ego=0.3, tracer_read="tok2", compile=1, backward=0.5, quarter=0.5)]}      # the lane tracer in the one run      # E469: widths and context
+                       tracer_weight=0.5, tracer_start=7, tracer_ramp=3, tracer_ego=0.3, tracer_read="tok2", compile=1, backward=0.5, quarter=0.5,      # the lane tracer in the one run      # E469: widths and context
+                       label_cover="own")]}                                                         # E493: the live labels' cover, one run only
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
 RUN_GIVES = ("name", "seed", "smoke", "gt_splits", "gt_table", "gt_intersections")             # no setting of a stage's block: the run's name and seed; the 20-step plumbing run; the run's top-level gt_splits (D188), gt_table (D198) and gt_intersections (D221)
@@ -258,7 +262,7 @@ def test_gt_intersections():
             TD.TokData = stop                                                        # train -> batches -> loader -> LiveData -> the token data
             JLT.resolve, JLT.check_start = (lambda a, runs: dict(b_run=None, ident="e292_a")), (lambda *a: None)
             JLT.build, JLT.start_file = (lambda *a: (SimpleNamespace(b=SimpleNamespace(state_dict=dict)), None)), (lambda *a: None)
-            for cfg, want in ((on, "outline"), (off, "map")):
+            for cfg, want in ((on, "outline"), (cfg_of(gt_intersections="nodes"), "nodes"), (off, "map")):
                 try:
                     JLT.train(JLT.parse_args(LT.stage_args(cfg, "stage2")), runs=tmp)
                 except Reached as e:
@@ -268,6 +272,83 @@ def test_gt_intersections():
         finally:
             GtGenerator.load_lane, GtGenerator.load_outline_lane, LD.QData, LD.pixel_item, QR.centre_points, TD.frame_table, TD.TokData = keep
             JLT.resolve, JLT.check_start, JLT.build, JLT.start_file = keep_trainer
+
+
+def _crossing_graph():
+    """a lane A that splits at (0, 0) into a lane B straight on and a connector C inside an intersection that turns 20 m to the side (the GT tool's sparse
+    table gives C no node but its window end); the events of `qtargets`' selftest"""
+    ys = lambda a, b: np.stack([np.zeros(int((b - a) / 0.5) + 1), np.arange(a, b + 1e-9, 0.5)], 1)  # noqa: E731
+    t = np.linspace(0, 1, 61)
+    c = np.stack([20 * t ** 2, 30 * t], 1)
+    ev = [dict(type="window", io="in", pos=[0.0, -40.0], **{"in": [], "out": ["A"]}, dirs_in=[], dirs_out=[[0, 1]], partial=False),
+          dict(type="split", pos=[0.0, 0.0], **{"in": ["A"], "out": ["B", "C"]}, dirs_in=[[0, 1]], dirs_out=[[0, 1], [0, 1]], partial=False),
+          dict(type="stop", pos=[0.0, 0.0], on="A", s=40.0, n_succ=2, **{"in": ["A"], "out": ["B", "C"]}, dirs_in=[[0, 1]], dirs_out=[[0, 1], [0, 1]], partial=False),
+          dict(type="window", io="out", pos=[0.0, 40.0], **{"in": ["B"], "out": []}, dirs_in=[[0, 1]], dirs_out=[], partial=False),
+          dict(type="window", io="out", pos=[20.0, 30.0], **{"in": ["C"], "out": []}, dirs_in=[[0, 1]], dirs_out=[], partial=False)]
+    return dict(pieces=[QT._piece("A", ys(-40, 0), succ=["B", "C"], start_open=True), QT._piece("B", ys(0, 40), end_open=True, pred=["A"]),
+                        QT._piece("C", c, kind="connector", pred=["A"], end_open=True, inter=True)], events=ev, lines=dict(lane_divider=[], road_divider=[], boundary=[]))
+
+
+def test_gt_nodes():
+    """E493: gt_intersections "nodes" = the stored lane GT whose node table keeps the nodes on the connectors inside an intersection (`lane_tok_data.crossing_nodes`:
+    in_intersection false on every segment of a copy), for the one run only, in a table cache of its own. On a toy: the connector gets nodes and short links
+    along it where the stored table has one long link over it; the event nodes and their flags are the same in both; the pixel targets and the centre lines
+    of the training (which do not read in_intersection) and the lane GT of the VAL gate (`qgraph_eval.Frame.ref`, `LaneRef`) stay the stored ones, and the
+    score GT is the stored one whatever the training form. label_cover "own" is refused outside the one run too"""
+    from lane_center.evaluation import adapter as AD
+    from lane_center.evaluation import qgraph_eval as QE
+    g = _crossing_graph()
+    h = TD.crossing_nodes(g)
+    assert [s["in_intersection"] for p in g["pieces"] for s in p["segments"]] == [False, False, True], "the stored graph is not changed"
+    assert [s["in_intersection"] for p in h["pieces"] for s in p["segments"]] == [False] * 3 and h["events"] is g["events"]
+    tm, tn = TD.frame_table(g, 2.0), TD.frame_table(h, 2.0)
+    split = lambda t: int(np.flatnonzero(t["flags"][:, QT.FI["split"]])[0])  # noqa: E731
+    on_c = lambda t: (t["piece"][t["src"]] == 2) & (t["piece"][t["dst"]] == 2)  # noqa: E731
+    to_c = lambda t: np.flatnonzero((t["src"] == split(t)) & (t["piece"][t["dst"]] == 2))  # noqa: E731
+    assert (tm["piece"] == 2).sum() == 1 and len(to_c(tm)) == 1 and tm["long"][to_c(tm)].all() and tm["conn"][to_c(tm)].all(), "map: one long link over the connector"
+    assert (tn["piece"] == 2).sum() >= 10 and on_c(tn).sum() >= 9 and not tn["long"][on_c(tn)].any(), "nodes: the connector's nodes and short links along it"
+    assert len(to_c(tn)) == 1 and not tn["long"][to_c(tn)].any() and tn["conn"][to_c(tn)].all(), "nodes: the split node's link into the connector is short"
+    events = lambda t: sorted((tuple(np.round(p, 6)), tuple(f)) for p, f in zip(t["pos"][t["flags"].any(1)], t["flags"][t["flags"].any(1)]))  # noqa: E731
+    assert events(tm) == events(tn) and len(events(tm)) == 4, "the event nodes and their flags"
+    pm, pn = LD.pixel_item(g), LD.pixel_item(h)
+    assert sorted(pm) == sorted(pn) and all(np.array_equal(pm[k].numpy(), pn[k].numpy()) for k in pm), "the pixel targets do not read in_intersection"
+    assert all(np.array_equal(a, b) for a, b in zip(QR.centre_points(g, box=50.0), QR.centre_points(h, box=50.0))), "the centre lines do not read in_intersection"
+    keep = GtGenerator.load_lane, LD.QData
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            GtGenerator.load_lane, LD.QData = (lambda token: g), (lambda *a, **k: SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"]))
+            assert TD.lane_graph("t", "joint", "nodes")["pieces"][2]["segments"][0]["in_intersection"] is False
+            refused_lane = []
+            for kw in (dict(splits="parting"), dict(table="refined")):
+                try:
+                    TD.TokData("train", res=2.0, cache=tmp, feats=False, intersections="nodes", **kw)
+                except TD.LaneError:
+                    refused_lane.append(kw)
+            assert len(refused_lane) == 2, refused_lane
+            dirs = [os.path.basename(os.path.dirname(TD.TokData("train", res=2.0, cache=tmp, feats=False, intersections=how).dir)) for how in ("map", "outline", "nodes")]
+            assert dirs[2].endswith("_nodes" + TD.NODES_VERSION) and len(set(dirs)) == 3, dirs
+            got = TD.TokData("train", res=2.0, cache=None, feats=False, intersections="nodes").table(0)
+            assert all(np.array_equal(got[k], tn[k], equal_nan=tn[k].dtype.kind == "f") for k in tn), "the token data's tables are the nodes form's"
+            ds = LLD.LiveData.__new__(LLD.LiveData)                                  # one item without the stored caches
+            ds.__dict__.update(td=[dict(x=0, token="t", row=0)], tables=False, maps=None, lines=True, pixels=True, rcells=False, splits="joint", intersections="nodes")
+            item = ds[0]
+            assert all(np.array_equal(item["pix"][k].numpy(), pm[k].numpy()) for k in pm) and np.array_equal(item["g05"], QR.centre_points(g, box=50.0)[0]), \
+                "the live loader's pixel targets and centre lines are the stored GT's"
+            ref = QE.Frame(0, 0, "t", 0, {}).ref()
+            assert len(ref.nt["pos"]) == len(QT.node_table(g)["pos"]) != len(QT.node_table(h)["pos"]), "the VAL gate's lane GT is the stored one"
+        finally:
+            GtGenerator.load_lane, LD.QData = keep
+        run = os.path.join(tmp, "run")
+        os.makedirs(run)
+        with open(os.path.join(run, "config.json"), "w", encoding="utf-8") as fh:
+            json.dump(dict(gt_intersections="nodes"), fh)
+        assert AD.GT_FILES[AD.gt_splits(run)] == "graph_gt_val.pkl", "the score GT is the stored one"
+    on = cfg_of(gt_intersections="nodes")
+    assert parsed(on, "stage2")["gt_intersections"] == "nodes"
+    refused(lambda: LT.stage_args(chain_of(gt_intersections="nodes"), "stage2"), "one run only")
+    refused(lambda: JLT.parse_args(LT.stage_args(on, "stage2") + ["--gt-table", "refined"]), "on the stored splits")
+    assert parsed(cfg_of(), "stage2")["label_cover"] == "near" and JLT.RECIPE_DEFAULTS["label_cover"] == "near" and "label_cover" in JLT.RECIPE
+    refused(lambda: parsed(with_block(chain_of(), "stage2", label_cover="own"), "stage2"), "built for the one run")
 
 
 def test_keys():
@@ -443,9 +524,10 @@ if __name__ == "__main__":
     test_one_run()
     test_width_context()
     test_gt_intersections()
+    test_gt_nodes()
     test_keys()
     test_stage0_tokens()
     test_stage0_labels()
     test_e292_from_step()
-    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457, the outline labels of D221; keys = options; stage 0 = the recipes of B', tokens, the labels and the E271 head of a run; "
+    print("test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457, the outline labels of D221, the crossing nodes and label cover of E493; keys = options; stage 0 = the recipes of B', tokens, the labels and the E271 head of a run; "
           + ("the recipes of " + " and ".join(REF.values()) if test_recipe() else "NO recipe check"))
