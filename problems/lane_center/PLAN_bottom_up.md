@@ -50,13 +50,14 @@ The test (control: base v2 as stored, VAL, two seeds):
 |---|---|---|
 | base (stored) | no | class and point |
 | `noclass` | no | the point stays as a plain lane node; no class in the node flags, the type softmax, the pixel targets |
-| `nodes` (E493's arm, Experiment III) | yes | class and point |
+| `nodestep` (E493's arm, Experiment III, 2026-12-20; its `nodes` is gone: the close-token step in training, a label rule, nodes inside crossings) | yes | class and point |
 | `clean` (the owner's concept) | yes | no class, no extra point |
 
-`noclass` against base says whether the class is needed, `clean` against `nodes` whether class and point are needed once nodes run
+`noclass` against base says whether the class is needed, `clean` against `nodestep` whether class and point are needed once nodes run
 through the crossing, `clean` against base what the concept costs or gives. Rule, to stand in the card before any number: the arm
 without is taken unless it is worse by more than 0.010 in topo F1 or in junction F1, or breaks a guard. New runs: `noclass` and
-`clean`, two seeds each, about 3 h a run; `nodes` and the switch for it are E493's (not coded, the owner's word). Not carded.
+`clean`, two seeds each, about 3 h a run; `nodestep` (the control of `clean`, in place of the former `nodes`) and the switches for it are E493's
+(not coded, its card in review, 2026-12-20). Not carded.
 
 ## Training
 - The merge has no parameter. The node loss already reads the existence after Matrix-NMS (`loss_qgraph.node_loss` on `no["e"]`), so the
@@ -108,14 +109,23 @@ Still open:
 ## Risks
 - E481 put the close-token step into the forward (on tokens): topo F1 +0.014, junction F1 -0.010, a tie. This design is close to it.
 - E493 (nodes on the connectors inside intersections, Experiment III) puts nodes of different directions within 1 m: the direction
-  gate stays.
-- Averaging at a fork places a node between the branches: the direction gate and the special rank are the guard.
+  gate stays. Its measurement (2026-12-20, VAL 873 frames, `experiments/E491_missed_junctions/probe/crossing_oracle.py`, on
+  `lane/open-ends`): with nodes inside crossings the close-token step (dir14, 1.4 m) removes 22 % of all fork-arm heads (7 % today), 82 %
+  of those by a token of another lane (the sibling arm 37 %, another connector 44 %). A merge into the stronger token would join two lanes
+  there. The merge of this design is therefore not built before it is tested on E493's tables; a narrower window across the heading is
+  one rule to try, the direction gate alone is not enough.
+- Averaging at a fork places a node between the branches: the direction gate and the special rank were the guard; where arms lie side
+  by side (above) they do not hold.
+- Labels: a removed node stays covered by its remover, so its links lose their source token (20 % of the splits and 40 % of the merges
+  lose an arm, E493 chat). Any removing or merging step in the training forward needs E493's label rule (a GT node counts as covered
+  only when a token is assigned to it: +0.014 topo F1, +0.041 junction F1 at the ceiling over today's labels), not a rule of our own.
 
 ## Build order (each a switch, default off, a test, a card; control: base v2)
 1. The pull before the merge (the owner: "Add the pull to lane centre to the training if not there btw... that is a really
    important change", "maybe the base for all other chats"): E495. It comes first and needs no probe.
 2. The probes pick radius and rank.
-3. One trained merging step on the grid in the place of Matrix-NMS, the second pull after it; the delivery step removed.
+3. One trained merging step on the grid in the place of Matrix-NMS, the second pull after it; the delivery step removed. Needs E493's
+   label rule (`steprule`) and a test of the merge on E493's tables (the fork arms, Risks).
 4. One class softmax per cell.
 5. A smaller K, timed.
 A run takes about 3 h a seed (E489).
