@@ -24,13 +24,15 @@ token read-outs are scored):
      without the step and only delivers with it, so its labels never contract over a token the step removes; with the contracted budget before
      it in Bknd. An / Bkn and And / Bknd bound what the step does to a head that does / does not wire across such a token; the split and merge
      protection uses the GT's flags (exactly 0 or 1), the network's are probabilities (optimistic in both);
-  Anh, Bknh  `nodes`' ceiling at forks (`heads_dropped`): after the step, the links of a removed ARM HEAD dropped, the other removed tokens
+  Anh, Bknh  a head trained without the step, base v2's way (`heads_dropped`; Anh = base v2's ceiling): after the step, the links of a removed ARM HEAD dropped, the other removed tokens
      contracted over (a head trained without the step never learns to wire across a removed arm head; along a lane it does, as base v2 shows);
-  Anl, Bknl  `nodestep`'s label ceiling (`label_read`): `lane_tokcache.label_frame` itself on the tokens after the budget and the step (one token
+  Anl, Bknl  the step in the training with today's label code, E489 `step`'s way (`label_read`): `lane_tokcache.label_frame` itself on the tokens after the budget and the step (one token
      at every kept GT node), its label pairs read as links by a perfect head; a removed node stays COVERED by the token that removed it, so the
      labels do not contract over it: its outgoing links have no source token (n_nosrc) and its incoming links target its remover;
   Anc, Bknc  the same with a proposed label rule (not in the code): a GT node whose own token the step removed counts as not covered, so the
-     labels contract over it and teach the wiring across it (the upper bound An / Bkn, read through the labels);
+     labels contract over it and teach the wiring across it (the upper bound An / Bkn, read through the labels): E493's `steprule` (Anc) and
+     `nodestep` (Bknc); E493's rule (covered = a token is assigned) also contracts over a budget-dropped node near a kept token, which this
+     emulation keeps covered (34 links without a source in the new tables: Bknc is that little pessimistic);
      counted beside: the splits and merges that lose an arm in these labels, the splits whose successor groups share a target before the step
      (`collapsed_splits`, the loss fork='all' acts as 'any' there), and who removed each node (`removers`: along a lane, a sibling, other);
   the table checks: per frame, whether the event nodes and their flags of today's table and the lifted one are the same, and how many of today's
@@ -39,7 +41,7 @@ token read-outs are scored):
      connectors that leave one lane are no siblings in the delivered graph and their parallel start counts as duplicate (a read-out effect only);
   G  the lane GT's own pieces as polylines (their points, edges from `succ`), no node table: what the lines themselves score.
 B - A, Bk - A, Bk - B, An - A, Bkn - An, Bkn - Bk, And - A, Bknd - And, Bknd - Bk, Bknh - Anh, Bknl - Anl, Bknl - Bknh, Anl - Anh, Bknh - A,
-Bknl - A, Bknc - Anc, Bknc - Bknh, Bknc - A, Anc - Anl and Bp - Ap are paired by frame with the scene bootstrap. The duplicates (`topo_metrics.dup_counts`: parallel within 0.75 m of a piece that
+Bknl - A, Bknc - Anc, Bknc - Bknh, Bknc - A, Anc - Anl, Anc - Anh, Bknc - Anh and Bp - Ap are paired by frame with the scene bootstrap. The duplicates (`topo_metrics.dup_counts`: parallel within 0.75 m of a piece that
 is neither a neighbour nor a sibling, the first and last 4 m of a piece not counted) are split by place: a duplicate point counts as INSIDE a crossing
 when the lane GT point nearest to it is a suppressed point of A's table (a connector point inside an intersection).
 """
@@ -157,7 +159,7 @@ def dropped_subset(pred, keep):
 
 
 def heads_dropped(capped_pred, kn_c):
-    """`nodes`' ceiling at a fork (M2 of the third card review): a head trained without the step on the tokens before it, delivered after it. At an
+    """a head trained without the step, as base v2 (M2 of E493's third card review): a head trained without the step on the tokens before it, delivered after it. At an
     arm head the step removes, the labels taught no link across it (they never contract over a token the step removes, and the successor groups of
     a split collapse when its arm heads are within 1.5 m), so the links of a removed ARM HEAD are dropped; across any other removed token the head
     wires as base v2 does along a lane (contracted). kn_c: the step's keep on the capped prediction"""
@@ -168,7 +170,7 @@ def heads_dropped(capped_pred, kn_c):
 
 
 def label_read(pred, kn, stats, uncover=None):
-    """`nodestep`'s label ceiling (M1 of the third card review): the labels of `lane_tokcache.label_frame` made on the tokens after the budget and
+    """the step in the training with today's label code, as E489 `step` (M1 of E493's third card review): the labels of `lane_tokcache.label_frame` made on the tokens after the budget and
     the step (the oracle's tokens: one at every GT node kept, in the existence order of `range_logit`; the table the full GT table, as the training
     has it), read as links by a perfect head: per contracted GT link a -> b with a token i on a, the token on b when it has one, else the nearest
     token near b (r 1.5 m, cosine 0.5: the labels' targets; asserted to be a label pair); a link whose start node is covered but has no token
@@ -410,7 +412,7 @@ def main(argv):
     lab_stats = {v: np.zeros(7, int) for v in "AB"}                      # `label_read`
     lab_c = {v: np.zeros(7, int) for v in "AB"}                          # `label_read` with the proposed rule
     coll = {v: np.zeros(2, int) for v in "AB"}                           # `collapsed_splits`
-    who = {v: np.zeros(6, int) for v in "AB"}                            # `removers`moved, arm heads
+    who = {v: np.zeros(6, int) for v in "AB"}                            # `removers`
     dup_in = {v: [0, 0] for v in VARIANTS}                               # duplicate points inside a crossing, all duplicate points
     scenes = []
 
@@ -448,9 +450,9 @@ def main(argv):
                     checks += np.array(table_checks(nt, pred["table"]))
                 tag = v + ("k" if v == "B" else "")
                 if need(tag + "nh"):
-                    count(tag + "nh", QE.readout(heads_dropped(capped_pred, kn[keep]))[0], nt, supp_tree, f)     # `nodes`: removed arm heads dropped
+                    count(tag + "nh", QE.readout(heads_dropped(capped_pred, kn[keep]))[0], nt, supp_tree, f)     # trained without the step: removed arm heads dropped
                 if need(tag + "nl"):
-                    count(tag + "nl", QE.readout(label_read(pred, kn, lab_stats[v]))[0], nt, supp_tree, f)       # `nodestep`: the labels after the step
+                    count(tag + "nl", QE.readout(label_read(pred, kn, lab_stats[v]))[0], nt, supp_tree, f)       # the step in the training, today's label code
                 if need(tag + "nc"):
                     count(tag + "nc", QE.readout(label_read(pred, kn, lab_c[v], uncover=keep & ~kn))[0], nt, supp_tree, f)   # the same, the proposed
                 if only is None:

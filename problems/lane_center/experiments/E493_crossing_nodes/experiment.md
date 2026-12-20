@@ -9,14 +9,14 @@ uncertainty in intersections and prefering connections between nodes with low la
 below). This card tests the first half, the nodes inside crossings; the uncertainty half is a card of its own after this one (What follows),
 because how the scale should act is the owner's choice. The oracle showed that the nodes inside crossings need the close-token step in the
 training and a label rule for it (Why), so both arms carry them. **Not coded, not started:** the coding step and the start are the owner's
-words; the GPU slot is the master chat's (D235).
+words; the GPU slot is the master chat's (D235, lane_center `DECISIONS.md` on `main`).
 
 ```json card
 {
  "id": "E493",
  "title": "nodes inside crossings: the lane labels keep the nodes on the connectors through an intersection, the close-token step in the training",
  "question": "on VAL (stored score GT, the soft layers delivered): is base v2 (E479 `a`) trained with the close-token step in its forward and a label rule that contracts the links over a GT node without a token of its own (`steprule`), and in addition on lane labels whose node table keeps the nodes on the connectors inside an intersection (`nodestep`; the table's suppression of those points lifted in the training loaders only, the score GT and the evaluator unchanged), better than base v2 in topo F1, does junction F1 rise, and how much of `nodestep`'s change is the crossing nodes' own (against `steprule`)?",
- "hypothesis": "Today's node table gives no node on a connector inside an intersection, so every way through a crossing is one long link from edge to edge: 8.9 long links a frame on VAL, 2.0 without the suppression. E491's diagnostic: of the misses with an arm missing (3269 of 7914), 91 % (one arm) and 100 % (more arms) have a connector as the open arm, and at 61 % of all missed junctions the head proposes the missing link at no probability of 0.05 or more. The GT itself, read out as the network is, scores topo F1 0.9675 and junction F1 0.9535 with today's table and 0.9842 / 0.9896 with nodes inside crossings (+0.0167 [0.013, 0.021] and +0.036 [0.029, 0.045], paired scene bootstrap, 873 frames). In front of the head the network keeps 512 tokens and thins them with the close-token step (1.4 m); the new tables put the first nodes of a fork's two arms side by side, and the step removes 22.2 % of the arms' first nodes (6.8 % today), 82 % of them by a token of another lane. Base v2 trains without the step: its labels never cross such a token, and before the step 22 % of the new tables' splits have successor groups that share a target (3 % today); read so (its removed arm heads' links dropped), the new labels LOSE 0.020 topo F1 [0.012, 0.028] and 0.144 junction F1 [0.111, 0.183] against today's read the same way, hence no arm with the new labels alone. Trained with the step (E489's form), the labels follow the tokens after it, but today's label code counts a removed node as covered by its remover: its outgoing links lose their source (10 % of the links), 20 % of the splits and 40 % of the merges lose an arm (-0.043 topo F1, -0.281 junction F1 against today's labels read so). The new rule counts a GT node as covered only when a token is assigned to it, so the labels contract over a node whose own token the step removed and teach the full wiring: no split or merge loses an arm, and the crossing nodes add +0.0143 [0.009, 0.021] topo F1 and +0.0405 [0.030, 0.051] junction F1 over today's labels under the same rule; `nodestep`'s ceiling against base v2's (today's labels, step at the delivery) is topo F1 +0.0240 [0.018, 0.032] and junction F1 +0.0875 [0.071, 0.110], `steprule`'s +0.0097 [0.007, 0.013] and +0.047 [0.033, 0.065]. The network turns part of this into a gain: `nodestep` topo F1 +0.005 to +0.015 and junction F1 +0.02 to +0.06 over `base`; `steprule` topo F1 -0.003 to +0.008 and junction F1 -0.01 to +0.03; `nodestep` against `steprule` topo F1 +0.003 to +0.012 and junction F1 +0.02 to +0.04. Against it: (a) E483 (labels changed inside intersections, outline form) tied in topo F1 and lost 0.188 junction F1, which E484 traced to the outline labels' stop / exit nodes inside the areas (false forks inside 0.95 a frame against 0.26); here the event nodes and their flags stay the stored ones (873 of 873 frames) and plain nodes are added (2.2 % of today's plain nodes lose their cell to a connector point), but connectors that cross or pass each other inside a crossing are new places for false links (26 % of the step's removals in the new tables are by a token of a lane that is neither a neighbour nor a sibling, 6 % today). (b) The step in the training cost E489 0.017 junction F1 against its twin with today's rule (the oracle reads the same sign, -0.023), and on the network it also removes duplicates, which the oracle has none of (E480: the champion delivered without the step loses 0.013 topo F1 and 0.155 junction F1); the rule may teach jumps the head cannot make. (c) The network makes about 1.8 valid tokens per GT node, so the 512 budget binds in more frames than the GT's 7.4 %; at the ceiling it takes 0.016 lanes found (Bk - B), so lanes found (guard 0.01) is the guard at risk, and dup_frac +0.0046 [0.0013, 0.0084] at the ceiling is close to its guard. Refuted: `nodestep` pooled topo F1 more than 0.010 below `base`, or junction F1 at or below `base` on both seeds.",
+ "hypothesis": "Today's node table gives no node on a connector inside an intersection, so every way through a crossing is one long link from edge to edge: 8.9 long links a frame on VAL, 2.0 without the suppression. E491's diagnostic: of the misses with an arm missing (3269 of 7914), 91 % (one arm) and 100 % (more arms) have a connector as the open arm, and at 61 % of the missed junctions the kept node nearest the junction has no link candidate of 0.05 or more on the missing side. The GT itself, read out as the network is, scores topo F1 0.9675 and junction F1 0.9535 with today's table and 0.9842 / 0.9896 with nodes inside crossings (+0.0167 [0.013, 0.021] and +0.036 [0.029, 0.045], paired scene bootstrap, 873 frames). In front of the head the network keeps 512 tokens and thins them with the close-token step (1.4 m); the new tables put the first nodes of a fork's two arms side by side, and the step removes 22.2 % of the arms' first nodes (6.8 % today), 82 % of them by a token of another lane (the sibling arm 37.5 %, a lane that is neither a neighbour nor a sibling 44.2 %). Base v2 trains without the step: its labels never cross such a token, and before the step 22 % of the new tables' splits have successor groups that share a target (3 % today); read so (its removed arm heads' links dropped), the new labels LOSE 0.020 topo F1 [0.012, 0.028] and 0.144 junction F1 [0.111, 0.183] against today's read the same way, hence no arm with the new labels alone. Trained with the step (E489's form), the labels follow the tokens after it, but today's label code counts a removed node as covered by its remover: its outgoing links lose their source (10 % of the links), 20 % of the splits and 40 % of the merges lose an arm (-0.043 topo F1, -0.281 junction F1 against today's labels read so). The new rule counts a GT node as covered only when a token is assigned to it, so the labels contract over a node whose own token the step removed and teach the full wiring: no split or merge loses an arm, and the crossing nodes add +0.0143 [0.009, 0.021] topo F1 and +0.0405 [0.030, 0.051] junction F1 over today's labels under the same rule; `nodestep`'s ceiling against base v2's (today's labels, step at the delivery) is topo F1 +0.0240 [0.018, 0.032] and junction F1 +0.0875 [0.071, 0.110], `steprule`'s +0.0097 [0.007, 0.013] and +0.047 [0.033, 0.065]. The network turns part of this into a gain: `nodestep` topo F1 +0.005 to +0.015 and junction F1 +0.02 to +0.06 over `base`; `steprule` topo F1 -0.003 to +0.008 and junction F1 -0.01 to +0.03; `nodestep` against `steprule` topo F1 +0.003 to +0.012 and junction F1 +0.02 to +0.04. Against it: (a) E483 (labels changed inside intersections, outline form) tied in topo F1 and lost 0.188 junction F1, which E484 traced to the outline labels' stop / exit nodes inside the areas (false forks inside 0.95 a frame against 0.26); here the event nodes and their flags stay the stored ones (873 of 873 frames) and plain nodes are added (2.2 % of today's plain nodes lose their cell to a connector point), but connectors that cross or pass each other inside a crossing are new places for false links (26 % of the step's removals in the new tables are by a token of a lane that is neither a neighbour nor a sibling, 6 % today). (b) The step in the training cost E489 0.017 junction F1 against its twin with today's rule (the oracle reads the same sign, -0.023), and on the network it also removes duplicates, which the oracle has none of (E480: the champion delivered without the step loses 0.013 topo F1 and 0.155 junction F1); the rule may teach jumps the head cannot make. (c) The network makes about 1.8 valid tokens per GT node, so the 512 budget binds in more frames than the GT's 7.4 %; at the ceiling it takes 0.016 lanes found (Bk - B), so lanes found (guard 0.01) is the guard at risk, and dup_frac +0.0046 [0.0013, 0.0084] at the ceiling is close to its guard. Refuted: `nodestep` pooled topo F1 more than 0.010 below `base`, or junction F1 at or below `base` on both seeds.",
  "prediction": 0.008,
  "kind": "compare",
  "control": "base",
@@ -30,8 +30,8 @@ words; the GPU slot is the master chat's (D235).
                "note": "`steprule` on the lane labels with nodes on the connectors inside intersections (`gt_intersections` nodes, new); eager"}
  },
  "rule": {"max_seed_spread": 0.01},
- "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.35}, {"metric": "curve", "after_step": 12000, "above": 0.65}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.6}],
- "note": "Only the training changes: the labels (the rule in both arms, the crossing nodes in `nodestep`) and where the close-token step acts; the score GT (graph_gt_val.pkl) and the evaluator do not; TEST is not touched. The node PRECISION gate is not a kill line: it reads the stored VAL tables, against which the nodes inside crossings are extra by construction. In the one-run mode the trainer's relative kills (B_RISE, COV_DROP, NACT_RISE, H_RISE) do not run, hence the card's lines (a line fires on one logged row; E479.a's own extremes after those steps: nll_s at most 0.142 / 0.164, curve at most 0.422 / 0.349, gate_node_rec_2m at least 0.930 / 0.923, seeds 0 / 1). All four runs before the verdict, in the order `research start` gives (steprule s0, nodestep s0, steprule s1, nodestep s1); no early stop. READING, written before the numbers, from the runs' records. Intervals: the judge's own paired scene bootstrap (`research.judge._compute`, 2000 draws, on the per-scene counts evaluate stored) for `graph.topo_F1` and `graph.junction_F1` and any pair of arms, called by `probe/intervals.py` (task 4); the judge warns that 22 scenes make a scene bootstrap narrow, and that warning stands beside every bar below that reads an interval. Q1 (`nodestep` against `base`): WORKS = pooled topo F1 at least +0.005 AND junction F1 at least +0.02 on each seed AND the 2.5 % bound of the pooled junction F1 gain above 0 AND no guard broken; FAILS = pooled topo F1 more than 0.010 below `base` OR junction F1 at or below `base` on both seeds; otherwise UNCLEAR. Q2 (`nodestep` against `steprule`, paired: the crossing nodes' own share): THE NODES ADD = junction F1 at least +0.02 on each seed AND the pooled junction interval above 0 AND pooled topo F1 not more than 0.005 below `steprule`; THEY HURT = junction F1 at least 0.02 lower on each seed AND the pooled interval below 0; NOTHING = junction F1 within 0.02 of `steprule` on both seeds; otherwise UNCLEAR. Q3 (`steprule` against `base`): read with Q1's bars, the step in the training with the rule on today's labels; beside it, E489 `step` (today's rule, with the tracer, another snapshot: no verdict). The judge's prediction line (0.008) is meant for `nodestep`; its line for `steprule` is not read. The judge says TIE at the predicted gain (band 0.010): the labels change only by the owner's decision on a WORKS (D228's take-over rule, `tools/take_over.py`: TIE or better and no guard broken, is the mechanical part of it). Beside the verdict: false fork points a frame inside the map's intersection areas (`tools/fork_places.py`, E484's reading), junction P / R, valid tokens a frame (the stage-2 logs, `n_valid`) and the share of VAL frames with 512 valid tokens (each run's `token_val_live.pkl`), the labels' own counts in the stage-2 logs (`gt_cov`, links without a source token), and E491's miss reading (`experiments/E491_missed_junctions/probe/missed_junctions.py`) on each run's stored VAL outputs: the share of missed junctions with an arm missing and with a connector as the open arm."
+ "kill": [{"metric": "nll_s", "after_step": 10000, "above": 0.35}, {"metric": "curve", "after_step": 12000, "above": 0.65}, {"metric": "gate_node_rec_2m", "after_step": 8000, "below": 0.6}, {"metric": "gt_cov", "after_step": 8000, "below": 0.8}, {"metric": "n_valid", "after_step": 12000, "below": 150}],
+ "note": "Only the training changes: the labels (the rule in both arms, the crossing nodes in `nodestep`) and where the close-token step acts; the score GT (graph_gt_val.pkl) and the evaluator do not; TEST is not touched. The node PRECISION gate is not a kill line: it reads the stored VAL tables, against which the nodes inside crossings are extra by construction. In the one-run mode the trainer's relative kills (B_RISE, COV_DROP, NACT_RISE, H_RISE) do not run, hence the card's lines (a line fires on one logged row; E479.a's own extremes from those steps on, a line reading its step inclusive: nll_s at most 0.142 / 0.164, curve at most 0.422 / 0.349, gate_node_rec_2m at least 0.911 / 0.923, seeds 0 / 1; gt_cov and n_valid as E489, both counted after the step in these arms: E489 `step` at least 0.901 / 0.898 and 215 / 216 from step 2000, the line for gt_cov lower because the crossing nodes give the step more GT nodes to remove; B''s gate reads the tokens before the step, so only these two lines see a token collapse after it). All four runs before the verdict, in the order `research start` gives (steprule s0, nodestep s0, steprule s1, nodestep s1); no early stop. READING, written before the numbers, from the runs' records. Intervals: the judge's own paired scene bootstrap (`research.judge._compute`, 2000 draws, on the per-scene counts evaluate stored) for `graph.topo_F1` and `graph.junction_F1` and any pair of arms, called by `probe/intervals.py` (task 4); the judge warns that 22 scenes make a scene bootstrap narrow, and that warning stands beside every bar below that reads an interval. Q1 (`nodestep` against `base`): WORKS = pooled topo F1 at least +0.005 AND junction F1 at least +0.02 on each seed AND the 2.5 % bound of the pooled junction F1 gain above 0 AND no guard broken; FAILS = pooled topo F1 more than 0.010 below `base` OR junction F1 at or below `base` on both seeds; otherwise UNCLEAR. Q2 (`nodestep` against `steprule`, paired: the crossing nodes' own share): THE NODES ADD = junction F1 at least +0.02 on each seed AND the pooled junction interval above 0 AND pooled topo F1 not more than 0.005 below `steprule`; THEY HURT = junction F1 at least 0.02 lower on each seed AND the pooled interval below 0; NOTHING = junction F1 within 0.02 of `steprule` on both seeds; otherwise UNCLEAR. Q3 (`steprule` against `base`): read with Q1's bars, the step in the training with the rule on today's labels; beside it, E489 `step` (today's rule, with the tracer, another snapshot: no verdict). The judge's prediction line (0.008) is meant for `nodestep`; its line for `steprule` is not read. The judge says TIE at the predicted gain (band 0.010): a change is taken only by the owner's decision (D228's take-over rule, `tools/take_over.py`: TIE or better and no guard broken, is the mechanical part of it). What is put to the owner, fixed now: `nodestep` (the crossing-node labels, the step in the training and the rule) on Q1 WORKS and Q2 THE NODES ADD; `steprule` (the step and the rule, the labels unchanged) on Q3 WORKS and Q2 NOTHING; no change of the labels on Q2 THEY HURT; in any other case nothing is put forward and the next step is the owner's. Beside the verdict: false fork points a frame inside the map's intersection areas (`tools/fork_places.py`, E484's reading), junction P / R, the tokens before the budget's cut a frame (`nact_mean`, the stage-2 logs; `n_valid` counts the tokens after the step in these arms and before it in base, so it is not compared across them), the labels' own counts in the stage-2 logs (`gt_cov`, and task 1's two new counts: links without a source token, and GT nodes near a token without their own, which the rule contracts over), and E491's miss reading (`experiments/E491_missed_junctions/probe/missed_junctions.py`) on each run's stored VAL outputs: the share of missed junctions with an arm missing and with a connector as the open arm."
 }
 ```
 
@@ -62,7 +62,9 @@ a stronger token of its direction loses its existence unless it is a split or me
 - An / Bkn: contracted over (a head that wires across every removed token, the upper bound);
 - And / Bknd: its links dropped (a head that wires across none, the lower bound);
 - Anh / Bknh: the links of a removed ARM HEAD (a successor of a split node, a predecessor of a merge node) dropped, the rest contracted: base
-  v2 and any head trained without the step (it delivers with it). Along a lane base v2 wires across what the step removes: it gains from the
+  v2 and any head trained without the step (it delivers with it). Along a lane this is optimistic: E480's champion delivered without the step
+  finds more junctions (recall 0.566 / 0.568 -> 0.623 / 0.638) and lanes (+0.008 / +0.009), so the step costs it arms too, and Anc - Anh below
+  is conservative. Along a lane base v2 wires across what the step removes: it gains from the
   step (E480 on record: the champion delivered without it loses 0.013 topo F1 [0.010, 0.017] and 0.155 junction F1; the bottom-up chat's merge
   probe, a diagnostic without record, finds 0.021 / 0.158 for base v2); at a fork it is never taught to: its labels are made on the tokens before
   the step, where both arm heads have a token, and where the arm heads lie within 1.5 m the successor groups of the split share their targets,
@@ -101,7 +103,7 @@ Paired differences, scene bootstrap (200 draws), 2.5 / 97.5 %:
 | Bknh - Anh | -0.0199 [-0.0276, -0.0119] | -0.1444 [-0.1826, -0.1112] | the crossing nodes trained without the step; dup_frac +0.012 [+0.005, +0.020] |
 | Bknl - Anl | -0.0428 [-0.0521, -0.0326] | -0.2809 [-0.3192, -0.2349] | the crossing nodes with the step and today's label code; junction P -0.43 |
 | Bknd - And | -0.1077 [-0.1238, -0.0859] | -0.1377 [-0.1742, -0.1090] | the lower bound |
-| Anl - Anh | -0.0492 [-0.0599, -0.0398] | -0.0232 [-0.0460, -0.0102] | the step in the training with today's rule, today's labels (E489 `step` - `tracer`: junction F1 -0.0174 / -0.0174) |
+| Anl - Anh | -0.0492 [-0.0599, -0.0398] | -0.0232 [-0.0460, -0.0102] | the step in the training with today's rule, today's labels (E489 `step` - `tracer`: junction F1 -0.0174 / -0.0174, junction P 0.475 / 0.478 against 0.531 / 0.527: the false links of Anl's P 0.939) |
 | Anc - Anl | +0.0589 [+0.0477, +0.0700] | +0.0702 [+0.0523, +0.1007] | the new rule, today's labels, step in the training |
 | Anc - Anh | +0.0097 [+0.0067, +0.0126] | +0.0470 [+0.0329, +0.0652] | `steprule`'s ceiling against base v2's |
 | Bknc - Anh | +0.0240 [+0.0180, +0.0323] | +0.0875 [+0.0710, +0.1096] | `nodestep`'s ceiling against base v2's |
@@ -109,13 +111,14 @@ Paired differences, scene bootstrap (200 draws), 2.5 / 97.5 %:
 The counts beside, over the 873 frames (today's tables / the new ones):
 - the step removes 8.9 % / 10.8 % of the kept nodes and 6.8 % (540 of 7967) / 22.2 % (2285 of 10283) of the arm heads;
 - who removes them (the nearest stronger hitter): along the lane (a GT link joins the two) 93.9 % / 70.7 % of all removals and 67.8 % / 18.3 %
-  of the arm heads; a sibling (a shared GT predecessor or successor) 0.6 % / 3.4 % and 14.3 % / 37.5 %; another lane 5.5 % / 25.9 % and 18.0 % /
-  44.2 %;
+  of the arm heads; a sibling (a shared GT predecessor or successor) 0.6 % / 3.4 % and 14.3 % / 37.5 %; a lane that is neither (another connector, a crossing lane) 5.5 % / 25.9 % and
+  18.0 % / 44.2 %;
 - before the step, splits whose successor groups (`lane_live_data.successor_groups`) share a target token: 61 of 2059 (3.0 %) / 496 of 2244
   (22.1 %);
 - the labels after the step with today's code: contracted links without a source token 8.1 % / 10.0 % (12521 of 153970 / 22426 of 224413);
   splits that lose an arm 74 of 2059 (3.6 %) / 455 of 2244 (20.3 %), merges 211 of 2409 (8.8 %) / 1003 of 2542 (39.5 %); with the new rule none
-  lose an arm (34 links without a source at the budget's edge in the new tables);
+  lose an arm (the emulation keeps a budget-dropped node near a kept token covered: 34 links without a source in the new tables, which the
+  rule as coded contracts over too, so Bknc is that little pessimistic);
 - the event nodes and their flags of the two tables are the same in 873 of 873 frames; 2.2 % of today's plain nodes (2976 of 136274) are no node
   of the new table (their cell went to a connector point).
 
@@ -130,20 +133,22 @@ sections is a piece of its own, so the two connectors that leave one lane are no
 as a duplicate (Bp - Ap dup_frac +0.031, vertices +2.2). The network's prediction has every node in section 0 and does not have this effect; a
 change of how sections are predicted would have to look at it again.
 
-Output: `experiments/E491_missed_junctions/probe/out/crossing_oracle_val.json` (every variant) and `crossing_oracle_val_only.json` (the rows
-A, Anh, Anc, Bknh, Bknc again with the pairs against Anh; the same numbers).
+Output: `experiments/E491_missed_junctions/probe/out/crossing_oracle_val.json` (every variant; written by the script just before commit
+5dcf21db added `--only` and the two pairs against Anh, nothing else) and `crossing_oracle_val_only.json` (the committed script: the rows A,
+Anh, Anc, Bknh, Bknc bit for bit the same, with the pairs against Anh).
 
 **The cost in tokens.** Nodes a frame 180 -> 265 (largest 637); 7.4 % of the VAL frames hold more than 512 GT nodes, the token budget of R5.
 Base v2 keeps 312 to 351 valid tokens a TRAIN batch frame from step 12000 (E479.a `n_valid`) against 180 GT nodes a VAL frame (the TRAIN tables
-are taken to be alike): about 1.8 tokens per GT node; E483's outline labels, about 25 % more nodes, 361 to 392. With 47 % more GT nodes the
-budget binds in more frames than 7.4 %, and the top-K cuts by existence, perhaps the crossing nodes first: Bk is optimistic. The budget stays
+are taken to be alike): about 1.8 tokens per GT node; E483's outline labels, about 25 % more nodes, 361 to 392. The budget therefore binds from about
+285 GT nodes a frame (512 / 1.8), not from 512, and with 47 % more GT nodes in more frames than 7.4 %, and the top-K cuts by existence, perhaps the crossing nodes first: Bk is optimistic. The budget stays
 512 here; a budget above 512 is a card of its own (R5; E383 measured the other direction, K 384). The head's time does not change with the labels
 (it always runs on 512 tokens).
 
 **Why two arms and no `nodes` alone.** The crossing nodes trained as base v2 is (the step only at the delivery) lose at the ceiling (Bknh - Anh),
 so an arm with the labels alone would mostly measure the step at forks; the measure that tells the crossing nodes' own share is `nodestep`
 against `steprule`, which have the step and the rule in common. `steprule` against `base` reads the step and the rule on today's labels, the
-change of the training that `nodestep` carries besides the labels; it also says whether the rule repairs E489's junction loss.
+change of the training that `nodestep` carries besides the labels; it also gives an indication (another snapshot, E489 had the tracer) whether the rule repairs E489's
+junction loss.
 
 **Related, on `main`:** `PLAN_bottom_up.md` (the chat "Bottom up lane center graph generation") plans an entry / exit test whose `clean`
 form is the crossing-node labels without the stop / exit class and points, as a card of its own; its control would now be `E493.nodestep`,
@@ -154,8 +159,9 @@ new tables merges two lanes' arm heads: the counts above are for it too.
 - R11 (ground truth) gains: "the lane labels' node table keeps the nodes on the connectors inside an intersection (`gt_intersections`
   nodes); the score GT keeps today's table". The stored labels stay unless the owner decides for `nodestep` on a WORKS, as HANDOVER says since
   E483 / E484.
-- Module 3b (close tokens) acts in the training's forward (`token_nms`) instead of only at the delivery, in both arms, as E489 `step`: R6's
-  line that the network delivers with `deliver_nms` trained without it changes for this step.
+- Module 3b (close tokens) acts in the training's forward (`token_nms`) instead of only at the delivery, in both arms, as E489 `step`: module 3b's
+  "the training does not use it" (DESIGN.md:31), R6's line that the network delivers with `deliver_nms` trained without it, and R1's list of
+  what the network is trained without (DESIGN.md:48) change for this step.
 - The labels (`lane_tokcache.label_frame`, the live labels of the one run): a GT node counts as covered only when a token is assigned to it
   (`label_cover` own), so the links are contracted over a node near a token but without its own, as over a node no token is near.
 - Unchanged: R1 (no rule step is added), R5 (K 512), R14 (the positions are trained across the GT line only), the evaluator.
@@ -169,15 +175,20 @@ new tables merges two lanes' arm heads: the counts above are for it too.
      choices, its log line, its asserts), `training/train/lane_train.py` (`gt_intersections`: the one run only, as outline). The VAL gate keeps
      reading the stored VAL tables.
    - `label_cover` "own": `lane_tokcache.label_frame(..., cover="near")` and `lane_live_data.successor_groups(..., cover="near")` (the same
-     covered set in both), `label_batch` passes it on; `jlive_train --label-cover near|own` (default near; own only in the live one-run mode,
-     asserted, so the stored caches keep today's labels), `lane_train` `stage2.label_cover`. The labels' log counts (`gt_cov`, the links
-     without a source) stay as they are named.
+     covered set in both), `label_batch` passes it on, reached through `LaneNet.labelled` (`net/model/lane_net.py:351`) and `live_batch`
+     (`lane_live_data.py:309`); `jlive_train --label-cover near|own` (default near; in the run's args, `jlive_train.py:131`; own only in the
+     live one-run mode, asserted, so the stored caches keep today's labels), `lane_train` `stage2.label_cover`, `base.json` (default near).
+     Two new counts in the stage-2 log, per window: the contracted links without a source token (`n_nosrc`) and the GT nodes near a valid
+     token without a token of their own (what `own` contracts over).
    - Spec tests: a toy graph with a connector inside an intersection gives nodes and short links along it in "nodes" and one long link in "map",
      the event nodes and their flags the same in both; the cache folder names differ; the score GT and `qgraph_eval.LaneRef` read the stored
      tables whatever the training form. The rule: a lane W - X - Y whose X token the step removed (covered by W's token) gives no pair W -> Y
      and none from X with "near" and the pair W -> Y with "own"; a fork whose arm heads lie 0.9 m apart, one removed, gives the split node a
-     pair to the removed arm's next node with "own"; "near" gives `label_frame`'s and `successor_groups`' output of today bit for bit on a cache
-     fixture; mutants for each.
+     pair to the removed arm's next node with "own", and `label_batch(groups=True)` passes its groups-equal-pairs assert there with two
+     distinct groups; "own" equals "near" bit for bit when every near GT node has a token; `n_nosrc` is 0 under "own"; "own" is refused
+     outside the one-run mode; "near" gives `label_frame`'s and `successor_groups`' output of today bit for bit on a cache fixture; mutants
+     for each.
+   - An `ar-critic` code review of the label change before any run: `label_frame` makes the labels of every cache and every run.
 2. **The fork reading:** `tools/fork_places.py` is on the tag `archive/lane/e484` only (commit 9c7d2a2a0); it comes over unchanged and gives
    E484's reference values for E479.a again.
 3. **D227's CPU step:** E486's `temp/e486_parity/step.py` is git-ignored and hard-codes the champion; a tracked copy
@@ -185,15 +196,17 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    option off) gives E479's code's loss, logged numbers and gradients bit for bit on the start commit.
 4. **`probe/intervals.py`:** calls `research.judge._compute` in the snapshot's environment (cwd `<code>/problems/lane_center`, as E459 did)
    for `graph.topo_F1` and `graph.junction_F1` on the pairs `nodestep`-`base`, `steprule`-`base`, `nodestep`-`steprule`, per seed and pooled,
-   and writes them next to the verdict; tested on a stored pair, where it must give the judge's stored topo F1 interval.
-5. **Checks before the start (CPU):** the share of TRAIN frames with more than 512 nodes in the "nodes" tables and their long links a frame
-   (a stop for the owner above 10 %).
+   and writes them next to the verdict (`research py --write`); tested on a stored pair, where it must give the judge's stored topo F1 interval.
+5. **Checks before the start (CPU):** the share of TRAIN frames with more than 285 nodes in the "nodes" tables (where the budget binds at
+   1.8 tokens per GT node) and with more than 512, and their long links a frame (a stop for the owner above 10 % beyond 512).
 6. **Smoke (GPU, in a slot of the master chat):** 300 steps of `steprule` and `nodestep`, seed 0: no LabelOverflow, a valid token within the
-   trainer's first steps, no non-finite loss, the memory under 10600 MB, the links without a source token near 0 in the label counts.
+   trainer's first steps, no non-finite loss, the memory under 10600 MB, task 1's counts: no link without a source token, and GT nodes near a
+   token without their own above 0.
 7. **Tests:** `research tests lane_center` (the jlive_train mutant stamp is redone: any `.py` change below the problem voids it, 1.5 to 2
    hours), `--all` before the merge into `main`, not beside a training and after asking the master chat.
 8. **Start:** the owner's word and the master chat's slot (D235's order). Four runs of about 4.5 GPU hours each (base v2 eager; E477: 7 GPU
-   hours for two runs of the champion), one training at a time. `base` is stored and not run again.
+   hours for two runs of the champion), one training at a time. `base` is stored and not run again. If another card (D235's order puts E495 `train_pull` first) changes
+   base v2 before E493 starts, the card is revised before its start: its control and arms are base v2 as E479.a stores it.
 
 **Budget:** about 18 GPU hours; the code of task 1 is about 100 lines with its tests, tasks 2 to 4 about 150 more.
 
@@ -234,7 +247,11 @@ source), and the arm without it is not taught the second arm of a new fork eithe
 a removed arm head); the step's own junction cost is E489's 0.017; readings for the mechanism, R6 in the design delta, the merge probe's
 numbers without record, and seven trivial. Taken in: the oracle reads both through the label code itself (Anh / Bknh, Anl / Bknl, the counts
 beside; commit 5dcf21db), which confirmed both; the new label rule (Anc / Bknc reach the upper bound); the arms are now `steprule` and
-`nodestep`, the arm with the labels alone is dropped (Why).
+`nodestep`, the arm with the labels alone is dropped (Why). Fourth look 2026-12-20: **REVISE (minor)**, no MUST: the rule's effect not
+visible in the logs (new counts in task 1), the token-budget readings measuring nothing (`nact_mean`, the 285-node share), which arm is put to
+the owner on which reading, task 1's path, tests and code review; nine trivial (the kill lines read their step inclusive, `gt_cov` and
+`n_valid` lines as E489, names of who removes whom, the oracle's stale names, provenance of the output). Taken in; the reviewer asked for a
+look at the diff, not a fifth full look.
 
 ## Conclusion
 After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
