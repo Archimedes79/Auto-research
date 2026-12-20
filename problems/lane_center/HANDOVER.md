@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (rewritten, not appended; at most 3 KB; kept by the master chat)
 
-**State 2026-12-20, 20:40.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
+**State 2026-12-20.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
 0.515 / 0.524, 21.2 ms. Base v2 (D228, `E479.a`): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms replayed (E488). The tracer's graph
 (a diagnostic): about 0.84 / 0.65, 41 ms replayed.
 
@@ -13,7 +13,7 @@
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
 **GPU order (D235; the master chat gives the slots).** E492 `land2_s0` (Experiment I), E495 `train_pull`, one quiet test
-block (nothing beside: `lane/nuscenes-protocol` 2 h, E494's branch 1.5 h), E492's second seeds, E493, E496, E494 (the owner's go).
+block (alone: `lane/nuscenes-protocol` 2 h, E494's branch 1.5 h), E492's second seeds, E493, E496, E494 (the owner's go).
 
 **Open with the owner.**
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
