@@ -34,7 +34,8 @@ What the check changed in what we believed:
 - **LaneGAP's 52.9 and CGNet's 53.2 are not one measure.** Both are called TOPO F1, both descend from He and Balakrishnan (2022), but the
   step, the tolerance, the matching and the averaging differ (row "measure"), and LaneGAP is not a row of CGNet's table. They cannot stand
   side by side, and only CGNet's can be run.
-- CGNet's junction measure counts, by the code as read, only vertices of the ground truth with more than one successor: forks, no merges.
+- CGNet's junction measure counts, by the code as read, only vertices of the ground truth with more than one successor: forks, no merges
+  (and, as the code runs, the nodes its ground truth links to themselves: section 10).
 - **One geographic split, three names.** StreamMapNet's "new split" is Roddick and Cipolla's (its section 4.1 says so and the two list
   files read alike): the split of STSU, of LaneGAP's table 8 and of SeqGrowGraph's "PON" block. About 698 / 148 scenes and 50 calibration
   scenes by a hand count of a reading tool (to count by script). Its validation list starts with scene-0001, -0010, -0011, -0020, -0041:
@@ -84,7 +85,8 @@ where we expect to lose most.
 
 ## 4. What has to be built
 
-All of it is new files (`problems/lane_center/tools/protocol/`, tests beside the other tool tests); `adapter.py`, `qgraph_eval.py`,
+All of it is new files (`problems/lane_center/tools/protocol/`, tests beside the other tool tests; as built on 2026-12-20, steps 1 to 4
+are the suite `NuscenesCompare/` and this problem's `tools/protocol/compare.py`: section 10); `adapter.py`, `qgraph_eval.py`,
 `TEST_LOG.md`, `PROBLEM.md` and `problem.json` are not touched. The numbers are diagnostics (hard rule 3): they feed no verdict.
 
 1. **The kit, outside the repository** like the GaussianCaR clone: `XiaoMi/CGNet` at a named commit, compared before use. Nothing of it
@@ -191,6 +193,57 @@ training at a time, so D and E are nights.
 4. **Train again or not** (section 6), after stages A and B have shown the distance.
 5. **Diagnostic or record**: by hand it is a diagnostic. As a record it needs a card and a step of its own, and with it an edit of the
    protected `problem.json`.
+
+## 10. Stage A: what was built and measured (2026-12-20)
+
+The owner said "Start stage A", then "Install them" (the two packages below), then asked for the tool as a suite of its own.
+
+**Built.** The suite [`NuscenesCompare/`](../../NuscenesCompare/README.md) at the top of the repository: the protocol's evaluator and
+ground-truth builder run unchanged from a clone outside the repository (`~/work/cgnet`, `XiaoMi/CGNet` at `445038dd`, eight files checked
+by sha256), the change of frame, the conversion of a graph, the store of the protocol's ground truth, the table beside the published rows,
+and its tests. `rtree` and `utm`, which their files import, are installed beside the clone (`~/work/cgnet_deps`), not in `gcar`. This
+problem's part is `tools/protocol/compare.py` (frames, stored outputs, the closed list of TEST) with `tools/tests/test_protocol_compare.py`.
+No GPU was used. Nothing of the kit is in git.
+
+**Measured** (the protocol's own index unless said):
+
+- **The two frames.** The protocol's frame is the lidar at the LIDAR_TOP key frame, ours the rear axle at the CAM_FRONT key frame: on
+  22 VAL frames our origin lies 0.97 to 1.36 m behind theirs (the lidar's place on the car, and what the car moves between the two
+  sensor times). With both poses from the nuScenes tables our ground truth lies on their lane lines (95th percentile of the distance
+  0.000 m). Read without the change of frame the same ground truth scores GEO 79.9, TOPO 74.9, JTOPO 67.3, APLS 68.3, SDA 8.5 on those
+  22 frames: the lane ahead still matches at 0.5 m, crossing lanes and forks do not.
+- **The ceiling of the convention**: our score ground truth, converted, against theirs.
+
+  | frames | index | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA |
+  |---|---|---|---|---|---|---|
+  | 211 TRAIN (every 40th row, one a scene) | stand-in | 99.98 | 99.97 | 99.98 | 99.2 | 62.4 (58.0 to 66.6) |
+  | 22 VAL (every 40th row, one a scene) | rtree 1.4.1 | 100.0 | 100.0 | 100.0 | 99.5 | 60.6 (52.3 to 70.2) |
+
+  Inside 30 m x 60 m the two ground truths are the same lanes and points; step 4's question "how much does our convention cost" has the
+  answer "nothing on four of the five numbers". The stand-in index and rtree gave the same numbers to four decimals on the 22 VAL frames.
+- **Why SDA stops at 0.6.** In the protocol's ground truth, as its builder runs here, about half of the nodes its SDA counts (two links
+  in or out) are nodes linked to themselves: where two arc segments of one map lane meet, the devkit's `discretize_lane` repeats the
+  point and the builder joins equal points (`torch.unique`) into a node with itself as neighbour. On 60 TRAIN frames their 293 such
+  nodes hold all 140 of ours, and 151 of the 153 others are self-linked; in VAL 53 % of them are (4.96 a frame; a frame has such a node
+  in 776 of 873 frames, a real fork or merge in 674). No delivered graph can have them, so 0.6 is the most a perfect graph reaches here;
+  the same nodes count as junctions in JTOPO, which our ground truth still matches because it has a vertex at the same place. Whether
+  the authors' environment (Shapely 1.8.1) makes these nodes too is for stage B: a ground-truth file of their own pipeline.
+- **Their evaluator** runs here unchanged on newer packages (networkx 3.6 for 2.2, Shapely 2.0 for 1.8, rtree 1.4 for 1.0): a graph
+  against itself gives 1.0 on GEO, TOPO, JTOPO and SDA and APLS 0.98 to 1.0 (not exactly 1, by their code); no error of its APLS step on
+  211 frames. A frame takes 2 to 20 s of CPU, nearly all of it APLS.
+- **Their GEO counts nodes**: the same line written with a vertex every 0.2 m scores GEO precision 0.8. Our graphs are scored with the
+  vertices they have (the read-out 0.47 m apart in the median, the tracer 0.50 m, their ground truth 0.496 m); fixed before a VAL score
+  of a network was read.
+- **A frame whose graph matches nothing** has GEO 0 and no TOPO number, and their mean leaves it out; every result says on how many
+  frames each number is defined.
+
+**Not yet measured**: the stored VAL outputs of the champion `E477.forkall`, base v2 (`E479.a`) and the tracer's graph on the 873 VAL
+frames (about 45 minutes a set with six processes on this machine); their rows are added here when they are scored. Stage B (their
+network on the same frames) is not started.
+
+**One slip, said openly**: an early look at `poses_val.npz` printed its first two rows (position, map id, scene number, time stamp), and
+those rows belong to TEST. No frame, ground truth or prediction of TEST was read. Since then the tool refuses the TEST split, and the
+suite refuses its sample tokens.
 
 ## Sources, and how each fact was checked
 
