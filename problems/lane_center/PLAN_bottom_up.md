@@ -87,14 +87,14 @@ of the 512 slots (15 % of frames keep more than 320). E479.a_s0 with K 512 / 416
 attention head alone 17.7 / 17.3 / 18.3 ms (RTX 3060, batch 1, eager, 24 frames; the replayed path was not timed). Fewer tokens save
 nothing measurable there.
 
-**The pull moved in front of the merge, no training** (E495's delivery reference; seed 0 only, seed 1 ran out of memory): the stored
-E479.a_s0 with every node pulled before the merge, the head and the close-token step, against its own stored delivery:
+**The pull moved in front of the merge, no training** (E495's delivery reference, both seeds): the stored E479.a_s0 / _s1 with every
+node pulled before the merge, the head and the close-token step, against their own stored delivery, difference [95 %]:
 
-| | stored | pulled first | difference [95 %] |
-|---|---|---|---|
-| junction F1 | 0.549 | 0.586 | +0.037 [+0.024, +0.049] (precision 0.520 -> 0.624, recall 0.581 -> 0.553) |
-| topo F1 | 0.8017 | 0.7961 | -0.006 [-0.007, -0.004] |
-| lanes found | 0.774 | 0.759 | -0.015 [-0.019, -0.011], beyond the guard of 0.01 |
+| | seed 0 | seed 1 |
+|---|---|---|
+| junction F1 | +0.037 [+0.024, +0.049] (0.549 -> 0.586; precision 0.520 -> 0.624, recall 0.581 -> 0.553) | +0.040 [+0.021, +0.059] (0.554 -> 0.594) |
+| topo F1 | -0.006 [-0.007, -0.004] | -0.003 [-0.006, -0.001] |
+| lanes found | -0.015 [-0.019, -0.011], beyond the guard of 0.01 | -0.016 [-0.020, -0.012] |
 
 Intersections gain clearly, a few lanes are lost. The head and the thresholds were trained and chosen on unmoved nodes: whether
 training, or other thresholds, give the lanes back is not measured.
