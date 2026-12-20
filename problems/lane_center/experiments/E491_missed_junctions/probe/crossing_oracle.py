@@ -5,19 +5,25 @@
 The owner (2026-12-20) asked for a training with nodes inside crossings ("reflect a massive position uncertainty in intersections and preferring
 connections between nodes with low lat uncertainty"). Before a training: does the representation alone cost or gain in the scorer's eyes?
 
-Six predictions of every VAL frame, each read out and scored by the scorer of record (`qgraph_eval.readout` + `graph_counts`, lean, as the
+Eight predictions of every VAL frame, each read out and scored by the scorer of record (`qgraph_eval.readout` + `graph_counts`, lean, as the
 token read-outs are scored):
   A  `qformat.oracle_prediction` of the frame's lane GT as the champion is trained: the node table of record (`qtargets.node_table`), where points
      of connector segments inside an intersection give no node, so every way through a crossing is one long link; every node in section 0, as the
      network's prediction is read out (`lane_ptok_data.to_pred`: "every node in section 0", so the read-out cuts the pieces at every fork and merge);
   B  the same with `in_intersection` cleared on every segment before the node table (the suppression lifted, as a data loader would do it):
      connectors through a crossing become chains of short links; still one node per 2 m cell;
-  Bk B with the token budget of the network (K = 512): in a frame with more nodes, the 512 nearest to the ego are kept (`capped`), the links
-     with a dropped end are dropped;
+  Bk B with the token budget of the network (K = 512): in a frame with more nodes the 512 strongest by a stated existence order are kept
+     (`range_logit`: the nearer node is the stronger; `cap_keep`), the links contracted over the dropped nodes by the labels' own rule
+     (`kept_subset`, `lane_tok_data.sub_table`: the head is trained to wire across a GT node without a token);
+  An, Bkn  A and Bk after the delivery's close-token step of base v2 (`deliver_nms` dir14, `qthin.soft_nms`: a token within 1.4 m of a stronger
+     token of its direction is removed unless it is a split or merge token), the same existence order, the links contracted the same way; the
+     oracle has no duplicate tokens, so the step can only remove true nodes here: An and Bkn measure what the step exposes each label form to,
+     not what it does to a trained network (E480: the network's junction F1 needs it). Counted beside: the nodes it removes and the removed arm
+     heads (the first node of an arm: a successor of a split node, a predecessor of a merge node);
   Ap, Bp  A and B with the sections of `oracle_prediction` (one per GT piece): a link between two pieces is a piece of its own, so the two
      connectors that leave one lane are no siblings in the delivered graph and their parallel start counts as duplicate (a read-out effect only);
   G  the lane GT's own pieces as polylines (their points, edges from `succ`), no node table: what the lines themselves score.
-B - A, Bk - A, Bk - B and Bp - Ap are paired by frame with the scene bootstrap. The duplicates (`topo_metrics.dup_counts`: parallel within 0.75 m of a piece that
+B - A, Bk - A, Bk - B, An - A, Bkn - An, Bkn - Bk and Bp - Ap are paired by frame with the scene bootstrap. The duplicates (`topo_metrics.dup_counts`: parallel within 0.75 m of a piece that
 is neither a neighbour nor a sibling, the first and last 4 m of a piece not counted) are split by place: a duplicate point counts as INSIDE a crossing
 when the lane GT point nearest to it is a suppressed point of A's table (a connector point inside an intersection).
 """
@@ -39,7 +45,7 @@ from lane_center.net.prep import qtargets as QT
 
 KEYS = ("topo_F1", "topo_P", "topo_R", "junction_F1", "junction_P", "junction_R", "F1@1.0", "lanes_found", "dup_frac", "vert100_dp", "heading_err_deg")
 K_TOKENS = 512
-VARIANTS = ("A", "B", "Bk", "Ap", "Bp", "G")
+VARIANTS = ("A", "B", "Bk", "An", "Bkn", "Ap", "Bp", "G")
 
 
 def lifted(g):
@@ -51,22 +57,72 @@ def lifted(g):
     return h
 
 
-def capped(pred, k=K_TOKENS):
-    """the prediction with at most k nodes: the k nearest to the ego kept (a stand-in for the network's top-K by existence, which falls with range),
-    the links with a dropped end dropped; a prediction of k nodes or fewer is returned as it is"""
-    nodes, links = pred["nodes"], pred["links"]
-    M = len(nodes["pos"])
-    if M <= k:
-        return pred
+def range_logit(pos):
+    """the stated existence order of the oracle's tokens: a logit that falls with the range (4 at the ego, 0 at 60 m), so the nearer of two tokens
+    is the stronger (the network's existence falls with range; the oracle has no existence of its own)"""
+    return 4.0 - np.linalg.norm(np.asarray(pos, float).reshape(-1, 2), axis=1) / 15.0
+
+
+def cap_keep(pred, k=K_TOKENS):
+    """the token budget: the k strongest nodes by `range_logit` (all of them when there are k or fewer)"""
+    M = len(pred["nodes"]["pos"])
     keep = np.zeros(M, bool)
-    keep[np.argsort(np.linalg.norm(nodes["pos"], axis=1), kind="stable")[:k]] = True
-    new = -np.ones(M, int)
-    new[keep] = np.arange(k)
-    lk = keep[links["src"]] & keep[links["dst"]]
+    keep[np.argsort(-range_logit(pred["nodes"]["pos"]), kind="stable")[:k]] = True
+    return keep
+
+
+def nms_keep(pred, keep):
+    """the delivery's close-token step of base v2 (`qthin.soft_nms`, preset `deliver_nms` dir14: a token within 1.4 m of a stronger token of its
+    direction loses its existence, split and merge tokens protected by their flags) on the kept nodes, existence by `range_logit` -> the new keep"""
+    import torch
+    from lane_center.net.model import qthin as QN
+    idx = np.flatnonzero(keep)
+    if len(idx) < 2:
+        return keep.copy()
+    nd = pred["nodes"]
+    f = lambda a: torch.as_tensor(np.asarray(a, np.float32)[idx][None])  # noqa: E731
+    tk = dict(e=f(range_logit(nd["pos"])), pos=f(nd["pos"]), dirv=f(nd["dirv"]), valid=torch.ones(1, len(idx), dtype=torch.bool),
+              flags_p=f(nd["flags"]))
+    out = keep.copy()
+    out[idx] = QN.soft_nms(tk, QN.PRESETS["dir14"])["valid"][0].numpy()
+    return out
+
+
+def kept_subset(pred, keep):
+    """the prediction of the kept nodes with the links contracted over the dropped ones by the labels' own rule (`lane_tok_data.sub_table`: a chain
+    of links through dropped nodes becomes one link between its kept ends): the head is trained on such labels, so a perfect head wires across a
+    dropped token. A link kept as it was keeps its curve; a contracted link is the Hermite curve of its two nodes with handles 1/3"""
+    from lane_center.net.prep.lane_tok_data import sub_table
+    nodes, links = pred["nodes"], pred["links"]
+    M, L = len(nodes["pos"]), len(links["src"])
+    if keep.all():
+        return pred
+    t = dict(pos=np.asarray(nodes["pos"], float), dirv=np.asarray(nodes["dirv"], float), cell=np.asarray(nodes["cell"]), flags=np.asarray(nodes["flags"]),
+             piece=np.asarray(nodes["section"]), sstart=np.zeros(M, bool), src=np.asarray(links["src"], int), dst=np.asarray(links["dst"], int),
+             long=np.asarray(links["long"], bool), scale=np.full((L, 2), np.nan), conn=np.zeros(L, bool))
+    sub = sub_table(t, keep)
+    orig = np.flatnonzero(keep)
+    direct = {(int(a), int(b)): l for l, (a, b) in enumerate(zip(t["src"], t["dst"]))}
+    curves, A, B = [], [], []
+    for a, b in zip(orig[sub["src"]], orig[sub["dst"]]):
+        l = direct.get((int(a), int(b)))
+        if l is not None:
+            curves.append(links["curves"][l]); A.append(float(links["a"][l])); B.append(float(links["b"][l]))
+        else:
+            curves.append(QT.hermite(t["pos"][a], t["dirv"][a], t["pos"][b], t["dirv"][b], 1 / 3, 1 / 3, QE.STEP)); A.append(1 / 3); B.append(1 / 3)
+    n = len(sub["src"])
     out_nodes = {key: np.asarray(v)[keep] for key, v in nodes.items()}
-    out_links = {key: (np.asarray(v)[lk] if key != "curves" else [c for c, f in zip(v, lk) if f]) for key, v in links.items()}
-    out_links["src"], out_links["dst"] = new[links["src"][lk]], new[links["dst"][lk]]
+    out_links = dict(src=np.asarray(sub["src"], int), dst=np.asarray(sub["dst"], int), p=np.ones(n), long=np.asarray(sub["long"], bool),
+                     a=np.asarray(A), b=np.asarray(B), curves=curves)
     return dict(pred, nodes=out_nodes, links=out_links)
+
+
+def arm_heads(pred):
+    """the first node of every arm: the successors of a split node and the predecessors of a merge node (by the flags) -> (indices, the node they leave)"""
+    fl = np.asarray(pred["nodes"]["flags"])
+    src, dst = np.asarray(pred["links"]["src"], int), np.asarray(pred["links"]["dst"], int)
+    sp, mg = fl[:, 2] > 0.5, fl[:, 3] > 0.5
+    return np.unique(np.concatenate([dst[sp[src]], src[mg[dst]]])).astype(int)
 
 
 def gt_raw(g):
@@ -142,6 +198,7 @@ def main(argv):
     t0 = time.time()
     rec = {v: [] for v in VARIANTS}
     stats = {v: [] for v in "AB"}
+    removed = {v: np.zeros(4, int) for v in "AB"}                       # by the close-token step: nodes removed, nodes kept before it; arm heads removed, arm heads
     dup_in = {v: [0, 0] for v in VARIANTS}                               # duplicate points inside a crossing, all duplicate points
     scenes = []
 
@@ -164,8 +221,13 @@ def main(argv):
                 count(v + "p", QE.readout(pred)[0], nt, supp_tree, f)                     # sections = GT pieces (qformat's oracle as it is)
                 nodes["section"] = np.zeros_like(nodes["section"])
                 count(v, QE.readout(pred)[0], nt, supp_tree, f)                           # every node in section 0: as the network is read out
+                keep = cap_keep(pred)
                 if v == "B":
-                    count("Bk", QE.readout(capped(pred))[0], nt, supp_tree, f)               # the token budget of the network (K = 512)
+                    count("Bk", QE.readout(kept_subset(pred, keep))[0], nt, supp_tree, f)    # the token budget of the network (K = 512)
+                kn = nms_keep(pred, keep)                                                  # then the delivery's close-token step (dir14)
+                count(v + ("kn" if v == "B" else "n"), QE.readout(kept_subset(pred, kn))[0], nt, supp_tree, f)
+                heads = arm_heads(pred)
+                removed[v] += [int(keep.sum() - kn.sum()), int(keep.sum()), int((keep[heads] & ~kn[heads]).sum()), int(keep[heads].sum())]
             count("G", gt_raw(g), nt, supp_tree, f)
             scenes.append(f.scene)
             f._lane = f._ref = None
@@ -174,7 +236,10 @@ def main(argv):
     out = dict(frames=len(frames), scenes=len(set(scenes)), every=a.every, boot=a.boot,
                numbers={v: numbers(rec[v]) for v in VARIANTS},
                b_minus_a=paired(rec["A"], rec["B"], scenes, a.boot), bk_minus_a=paired(rec["A"], rec["Bk"], scenes, a.boot),
-               bk_minus_b=paired(rec["B"], rec["Bk"], scenes, a.boot), bp_minus_ap=paired(rec["Ap"], rec["Bp"], scenes, a.boot),
+               bk_minus_b=paired(rec["B"], rec["Bk"], scenes, a.boot), bkn_minus_an=paired(rec["An"], rec["Bkn"], scenes, a.boot),
+               an_minus_a=paired(rec["A"], rec["An"], scenes, a.boot), bkn_minus_bk=paired(rec["Bk"], rec["Bkn"], scenes, a.boot),
+               close_token_step={v: dict(removed=int(removed[v][0]), nodes=int(removed[v][1]), arm_heads_removed=int(removed[v][2]),
+                                         arm_heads=int(removed[v][3])) for v in "AB"}, bp_minus_ap=paired(rec["Ap"], rec["Bp"], scenes, a.boot),
                table={v: dict(nodes_mean=float(np.mean([s[0] for s in stats[v]])), nodes_max=int(max(s[0] for s in stats[v])),
                               frames_above_512=float(np.mean([s[0] > K_TOKENS for s in stats[v]])), links_mean=float(np.mean([s[1] for s in stats[v]])),
                               long_links_mean=float(np.mean([s[2] for s in stats[v]]))) for v in "AB"},
@@ -185,9 +250,10 @@ def main(argv):
         json.dump(out, fh, indent=1)
     for v in VARIANTS:
         print(v, json.dumps({k: round(x, 4) for k, x in out["numbers"][v].items()}))
-    for name in ("b_minus_a", "bk_minus_a", "bk_minus_b", "bp_minus_ap"):
+    for name in ("b_minus_a", "bk_minus_a", "bk_minus_b", "bkn_minus_an", "an_minus_a", "bkn_minus_bk", "bp_minus_ap"):
         print(name, json.dumps({k: [round(d["diff"], 4), round(d["lo"], 4), round(d["hi"], 4)] for k, d in out[name].items()}))
     print("table", json.dumps(out["table"]))
+    print("close-token step", json.dumps(out["close_token_step"]))
     print("duplicates inside crossings", json.dumps(out["duplicates_inside_crossings"]))
     print(f"written {path}: {len(frames)} frames, {time.time() - t0:.0f} s")
     return 0
