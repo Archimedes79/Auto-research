@@ -251,7 +251,9 @@ beside; commit 5dcf21db), which confirmed both; the new label rule (Anc / Bknc r
 visible in the logs (new counts in task 1), the token-budget readings measuring nothing (`nact_mean`, the 285-node share), which arm is put to
 the owner on which reading, task 1's path, tests and code review; nine trivial (the kill lines read their step inclusive, `gt_cov` and
 `n_valid` lines as E489, names of who removes whom, the oracle's stale names, provenance of the output). Taken in; the reviewer asked for a
-look at the diff, not a fifth full look.
+look at the diff, not a fifth full look. Diff check of commit fcd436c2, 2026-12-20: **ACCEPT**; its three optional points
+(which arm goes to the owner, the design delta's decision line, "mostly" along a lane) taken in. `research check` stays at its one expected
+error until task 1 puts `stage2.label_cover` into `base.json`.
 
 ## Conclusion
 After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
