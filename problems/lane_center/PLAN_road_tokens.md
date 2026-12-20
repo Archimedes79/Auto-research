@@ -857,8 +857,9 @@ owner until they share it).
   pairs. Δ5 the map's roads as a third token set in the same layers (R9; R15 is touched, map tokens could move links). Δ6 a confidence on every link.
 - **Left out on purpose:** the separate pairing step, the top-down lines and tracers (their chats), a road level as filter or completer on the finished graph.
   The lane graph is still read from the token dump: `evaluation/adapter.py` stays.
-- **Build order, cheapest doubt first.** 0 the ceiling of the exchange: the joint layers read the TRUE road tokens (with lanes per direction), the token head
-  alone is trained, against the same with the pairs blocked; if true roads add nothing through attention, stop. 1 E473 again on base v2 with the taught pairs,
+- **Build order, cheapest doubt first.** 0 the ceiling of the exchange, carded as E496 (2026-12-20, not started): the joint layers read TRUE road
+  tokens and the token head alone is trained on base v2's frozen B'; all road facts against road tokens that hold only the position, and against the
+  pairs blocked; if turns and lane counts add nothing through attention, stop. 1 E473 again on base v2 with the taught pairs,
   open against blocked, two seeds, near / far. 2 map tokens, only if 1 gains. 3 the confidence, beside them.
 - **What speaks against it.** Both levels read one pyramid (the exchange adds structure, no information; only the map adds information); E463 and E473 tied;
   E473's network was about 15 ms a frame slower than the champion's (read against another session's control); both levels fail far from TRAIN.
