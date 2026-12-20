@@ -198,8 +198,9 @@ new tables merges two lanes' arm heads: the counts above are for it too.
      for each.
    - The labels' double work removed (D189's review for waste, D237): `successor_groups` takes the near matrix, the covered set and the
      contracted table that the live label function has made for the frame instead of making them again; outputs bit for bit the same under
-     "near" (the label step of a batch of 8 with groups, on CPU: 0.130 s before, 0.097 s after, a scratch measurement while coding; task 1's
-     report names its frames and table form, measured again on the final code).
+     "near" (the label step of a batch of 8 with groups, CPU, one thread, every 14th stored VAL frame of B' seed 0, 63 frames, the best of 3:
+     "map" 0.098 -> 0.067 s, after the close-token step 0.095 -> 0.066 s; "nodes" 0.121 -> 0.092 s, after the step 0.126 -> 0.094 s; "own"
+     the same as "near"; commit 562203fc).
    - An `ar-critic` code review of the label change before any run: the live label function makes the labels of every run.
 2. **The fork reading:** `tools/fork_places.py` is on the tag `archive/lane/e484` only (commit 9c7d2a2a0); it comes over unchanged and gives
    E484's reference values for E479.a again.
