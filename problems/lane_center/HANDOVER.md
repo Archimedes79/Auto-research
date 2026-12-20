@@ -9,13 +9,14 @@ there. This file and the owner's questions: the master chat ("Auto Research Spur
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation"; "Experiment III" | `lane/pull-train`, `lane/open-ends` | `train_pull` (the pull to the lane centre in training; may become the base of all); E490: open-end cut +0.04 - 0.05 junction F1; E493 written |
-| top-down tracer | "Bottom up top down lane center graph generation"; "Experiment I" | `lane/top-down`, `lane/tracer-iii` | E492 `tok2_s0` done; `land2_s0` died at step 6600 (out of RAM), to resume |
+| top-down tracer | "Bottom up top down lane center graph generation"; "Experiment I" | `lane/top-down`, `lane/tracer-iii` | E492 `land2_s0` to resume; E494's line read-out 0.837 / 0.609 on VAL (a diagnostic) |
 | road level, map | "Bottom up lane center graph and road graph generation"; "Experiment II" | `PLAN_road_tokens.md` 14 - 23 | oracle +0.07 junction F1 from true road turns; R16 asked |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
+**GPU order (D235; the master chat gives the slots).** E492 `land2_s0` (resumed by Experiment I), E495 `train_pull`, the tests of
+`lane/nuscenes-protocol` (2 h, nothing beside; two failed by RAM / time on 2026-12-20), E492's second seeds, E493, E496, E494.
+
 **Open with the owner.**
-- The GPU order after `land2_s0`: `train_pull`, E493, E492's second seeds, the road ceiling test; and quiet 2 h windows for
-  the tests of each branch to merge (`nuscenes-protocol`: two tests failed by RAM / time on 2026-12-20; `open-ends`; `pull-train`).
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
 - The tracer's graph as a run's prediction (protected `evaluation/adapter.py`; the tracer chat prepares it).
 - `problem.json` (protected): 13 test modules in neither test list (Q-2026-12-02u names them).
