@@ -17,6 +17,7 @@ python -m NuscenesCompare check                                             # is
 python -m NuscenesCompare score graphs.json --name "my net" --frame ego:CAM_FRONT     # -> the row, and <store>/results/my net.json
 python -m NuscenesCompare table "<store>/results/my net.json"               # the row beside the published ones (markdown)
 python -m NuscenesCompare published                                         # the published rows alone
+python -m NuscenesCompare close holdout.json --why "my test split"          # sample tokens that are refused from now on (a holdout)
 python -m NuscenesCompare selftest
 ```
 
@@ -46,8 +47,12 @@ for and has no graph is an error, not a zero.
 interval of the five headline numbers over scenes drawn with replacement, how the scored scenes lie in nuScenes' official split, and
 every frame's numbers. `table` prints the headline five in per cent beside the published rows.
 
-`Benchmark(closed=[sample tokens])` (`--closed FILE`) keeps a holdout closed: a closed token is refused before anything of it is read,
-built or scored.
+**A holdout stays closed.** A sample token on the closed list is refused before anything of it is read, built or scored (the error
+`Closed`, exit 2). The list is what `Benchmark(closed=[sample tokens])` (`--closed FILE`) gives for one call, and what
+`<store>/closed.json` holds for the machine: `bench.close(tokens, why)`, `bench.close_scenes(["scene-0103", ...], why)` or
+`python -m NuscenesCompare close LIST.json [--scenes] --why "..."` write into it, and nothing takes a token out again. A closed list
+that cannot be read stops every run: it is never read as empty. The command line knows a holdout by this list alone, so a problem
+closes its holdout from its own tool, which knows its splits (`problems/lane_center/tools/protocol/compare.py` does).
 
 ## Setup (once per machine)
 
@@ -61,8 +66,10 @@ Nothing is downloaded by the suite; `check` names what is missing.
 
 The eight files of the clone that run are compared with pinned sha256 sums before anything of them runs (`cgnet_kit.py`); none is copied
 into this repository or changed. No sensor file of nuScenes is read, no GPU is used. A frame takes 2 to 20 s of CPU, nearly all of it
-their APLS step; the protocol's ground truth of a frame is built once (a minute for the tables and the maps, then 0.03 s a frame) and
-kept in `<data root>/nuscenes_compare/` (`--store`), which like nuScenes itself stays on the machine.
+their APLS step, and a minute or more where the patch holds some thousand ground-truth nodes; the protocol's ground truth of a frame is
+built once (a minute for the tables and the maps, then 0.03 s a frame) and kept in `<data root>/nuscenes_compare/` (`--store`), which
+like nuScenes itself stays on the machine. A kept record is used only while the commit, the patch, the builder's arguments and the
+versions of Shapely and the devkit are those it was made with; otherwise, and where a record is damaged, it is built again.
 
 Without `rtree` the suite can match with a stand-in (`--stand-in`, `rtree_stand_in.py`): the same pairs, exact ties possibly broken
 differently. Such a result is marked (`index: stand-in`, `_standin` in the file name) and is not the protocol's number. On 22 frames
@@ -102,16 +109,20 @@ Read these before a row of the suite is set beside a published one.
   (`problems/lane_center/PLAN_nuscenes_protocol.md`). Whether the authors' own environment (Shapely 1.8) makes the same nodes is not yet
   checked against a ground-truth file of their pipeline.
 - **APLS of a graph against itself is 0.98 to 1.0**, not exactly 1, by their code. Any error inside their APLS step is turned into APLS 0
-  by their code; `apls_errors` counts those frames.
-- **The environment is not theirs**: their evaluator runs here on newer packages (networkx 3 instead of 2.2, Shapely 2 instead of 1.8,
-  rtree 1.4 instead of 1.0). Every result records the versions it ran on.
+  by their code, and that 0 is in the mean, as it is in theirs; `apls_errors` counts those frames and the table names them, so a row
+  with such frames is read with that count.
+- **The environment is not theirs**: their evaluator runs here on a newer Python and newer packages (Python 3.12 instead of 3.8,
+  networkx 3 instead of 2.2, Shapely 2 instead of 1.8, rtree 1.4 instead of 1.0). Every result records the versions it ran on. One
+  difference would change numbers and is taken out: for a ground truth of 2000 nodes or more their APLS code samples nodes with
+  `random.sample` of a set, which Python 3.11 and later refuse, and their code would write APLS 0 for the frame. Their file is handed
+  the behaviour of Python 3.8 for that one call (`cgnet_kit.py`); their files stay unchanged.
 
 ## Files
 
 | file | what |
 |---|---|
 | `__init__.py` | the interface: `Benchmark`, `Closed`, `KitMissing`, `PROTOCOLS`, `PUBLISHED` |
-| `api.py` | the class `Benchmark`: `check`, `truth`, `score`, `score_against`, `table`; the summary of a set |
+| `api.py` | the class `Benchmark`: `check`, `truth`, `score`, `score_against`, `table`, `close`, `close_scenes`; the summary of a set |
 | `cli.py` | the command line: one method per command |
 | `graphs.py` | the format handed in, and the same graph as the evaluator reads it (cut at the patch, joined at the links) |
 | `frames.py` | the poses of key frames from the nuScenes tables; the change of frame |

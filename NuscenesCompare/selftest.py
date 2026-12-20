@@ -135,12 +135,20 @@ def entries():
     lines, links = G.entry(dict(lines=[[[0, 0, 5], [0, 1, 5]], np.zeros((0, 2))], links=np.array([[0, 1]])))     # a third column is ignored
     assert lines[0].shape == (2, 2) and lines[1].shape == (0, 2) and links == [(0, 1)] and isinstance(links[0][0], int)
     assert G.entry(dict(lines=[], links=None)) == ([], []) and G.entry(dict(lines=[])) == ([], [])
-    for bad in (dict(lines=[[[0, 0], [0, 1]]], links=[(0, 1)]), dict(pts=[]), [[0, 0]], dict(lines=[[0.0, 1.0, 2.0]]), dict(lines=[[[0.0], [1.0]]])):
+    nan_line = dict(lines=[[[0.0, float("nan")], [0.0, 1.0]]])
+    for bad in (dict(lines=[[[0, 0], [0, 1]]], links=[(0, 1)]), dict(pts=[]), [[0, 0]], dict(lines=[[0.0, 1.0, 2.0]]), dict(lines=[[[0.0], [1.0]]]), nan_line,
+                dict(lines=[[[0.0, 0.0], [float("inf"), 1.0]]])):
         try:
             G.entry(bad)
         except ValueError:
             continue
         raise AssertionError(f"taken as a graph: {bad!r}")
+    try:                                                                         # a graph that cannot be read is said with its sample, before a frame is scored
+        Benchmark(dataroot="/nowhere/nuscenes", store="/nowhere/store").score_against({"s1": dict(scene="s", graph=None)}, {"s1": nan_line}, "n")
+    except ValueError as e:
+        assert "sample s1" in str(e) and "finite" in str(e), e
+    else:
+        raise AssertionError("a vertex that is no number was taken")
     with tempfile.TemporaryDirectory() as tmp:
         plain = {"a": dict(lines=[[[0.0, 0.0], [0.0, 1.0]]], links=[])}
         with open(os.path.join(tmp, "g.json"), "w", encoding="utf-8") as f:
@@ -168,6 +176,7 @@ def numbers():
     assert s["apls_errors"] == 1 and s["scenes"] == 2 and s["interval"]["GEO F1"][0] <= 2 / 3 <= s["interval"]["GEO F1"][1], s
     s = summary(dict(a=dict(one, **{"SDA": nan})), dict(a="s0"), draws=5)       # a number no frame defines stays undefined
     assert math.isnan(s["numbers"]["SDA"]) and math.isnan(s["interval"]["SDA"][0]) and s["defined"]["SDA"] == 0, s
+    assert s["numbers"]["GEO F1"] == 1.0 and math.isnan(s["interval"]["GEO F1"][0]) and s["scenes"] == 1, s        # one scene: a number, no interval
     assert len(splits.val) == 150 and len(splits.train) == 700
     o = official([splits.val[0], splits.val[0], splits.val[1], splits.train[0], "nowhere"])
     assert o == dict(val=2, train=1, other=1, val_total=150), o
@@ -195,23 +204,71 @@ def closed():
             assert "closed list" in str(e)
         else:
             raise AssertionError("a closed sample token was not refused")
-    try:
-        Benchmark(protocol="other")
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("an unknown protocol was taken")
+    for wrong in (dict(protocol="other"), dict(closed="held"), dict(closed={"held": "why"}), dict(closed=[1, 2])):   # a text would close its letters
+        try:
+            Benchmark(**wrong)
+        except ValueError:
+            continue
+        raise AssertionError(f"taken: Benchmark({wrong})")
+    with tempfile.TemporaryDirectory() as tmp:                                   # the list that is kept: <store>/closed.json
+        b = Benchmark(dataroot="/nowhere/nuscenes", store=tmp)
+        assert b.closed == frozenset() and b.close(["k1", "k2", "k1"], "a test") == 2 and b.close(["k2"], "again") == 0 and b.closed == {"k1", "k2"}
+        later = Benchmark(dataroot="/nowhere/nuscenes", store=tmp, closed=["given"])
+        assert later.closed == {"k1", "k2", "given"} and {r[0]: r[1] for r in later.check()}["closed list"] is True
+        tables = os.path.join(tmp, "nuscenes", "v1.0-trainval")                  # whole scenes: every key frame of them, from the list of samples
+        os.makedirs(tables)
+        for name, rows in (("scene", [dict(token="S1", name="scene-0001"), dict(token="S2", name="scene-0002")]),
+                           ("sample", [dict(token="a", scene_token="S1"), dict(token="b", scene_token="S2"), dict(token="c", scene_token="S1")])):
+            with open(os.path.join(tables, name + ".json"), "w", encoding="utf-8") as f:
+                json.dump(rows, f)
+        by_scene = Benchmark(dataroot=os.path.join(tmp, "nuscenes"), store=os.path.join(tmp, "other"))
+        assert by_scene.close_scenes(["scene-0001"], "a test") == 2 and by_scene.closed == {"a", "c"}
+        try:
+            by_scene.close_scenes(["scene-0001", "scene-9999"], "a test")
+        except ValueError as e:
+            assert "scene-9999" in str(e), e
+        else:
+            raise AssertionError("a scene nuScenes does not have was taken")
+        for tokens in (["open", "k1"], ["given"]):
+            try:
+                later.truth(tokens)
+            except Closed:
+                continue
+            raise AssertionError("a kept token was not refused")
+        with open(os.path.join(tmp, "closed.json"), "w", encoding="utf-8") as f:
+            f.write("{ damaged")
+        try:
+            Benchmark(dataroot="/nowhere/nuscenes", store=tmp).truth(["open"])
+        except Closed:
+            raise AssertionError("a damaged closed list was read as a list") from None
+        except ValueError as e:
+            assert "cannot be read" in str(e), e                                  # a damaged list closes everything: it never reads as empty
+        else:
+            raise AssertionError("a damaged closed list was read as empty")
 
 
 def store():
     with tempfile.TemporaryDirectory() as tmp:
         b = Benchmark(dataroot="/nowhere/nuscenes", store=tmp)
-        b._put(dict(token="abc", kit=K.COMMIT, scene="s", graph=graph(LINE)))
-        b._put(dict(token="old", kit="another commit", scene="s", graph=None))
+        b._put(dict(token="abc", kit=K.COMMIT, key=K.truth_key(), scene="s", graph=graph(LINE)))
+        b._put(dict(token="old", kit=K.COMMIT, key="made under other packages", scene="s", graph=None))
         got = b._get("abc")
         assert got["scene"] == "s" and got["graph"].number_of_nodes() == 81 and b._get("old") is None and b._get("never") is None
         assert os.path.isfile(os.path.join(tmp, f"cgnet_{K.COMMIT[:12]}", "truth", "ab", "abc.pkl"))
-        assert [r[0] for r in b.check()][:2] == ["nuScenes", "store"] and b.check()[0][1] is False                   # nothing is at /nowhere
+        with open(b._path("abc"), "wb") as f:
+            f.write(b"not a pickle")
+        assert b._get("abc") is None                                              # a damaged record is built again, it does not stop the run
+        assert [r[0] for r in b.check()][:3] == ["nuScenes", "store", "closed list"] and b.check()[0][1] is False     # nothing is at /nowhere
+
+
+def old_python():
+    """their APLS file's `random.sample` of a set, as their Python 3.8 has it"""
+    import random
+    view = nx.path_graph(50).nodes()
+    random.seed(3)
+    want = random.sample(tuple(view), 7)
+    random.seed(3)
+    assert K._Random38().sample(view, 7) == want and K._Random38().sample([4, 5, 6], 3) != [] and 0.0 <= K._Random38().random() < 1.0
 
 
 def theirs():
@@ -221,9 +278,18 @@ def theirs():
         K.check()
     except K.KitMissing as e:
         return f"the part with the protocol's code SKIPPED: {e}"
+    import random
+    import sys
     stand_in = not K.installed()
     ev = K.evaluator(stand_in)
+    assert isinstance(sys.modules["cgnet_topo_eval.apls"].random, K._Random38)
+    random.seed(5)
+    np.random.seed(5)
+    after = random.random(), np.random.rand()
+    random.seed(5)
+    np.random.seed(5)
     r = K.score(graph(FORK), graph(FORK), ev)
+    assert (random.random(), np.random.rand()) == after                          # the caller's generators are as they were
     assert all(r[k] == 1.0 for k in ("GEO F1", "TOPO F1", "JTOPO F1", "SDA")) and r["Graph IoU"] > 0.999 and r["APLS"] > 0.9 and r["apls_error"] is None, r
     r = K.score(graph(LINE), graph(HALF), ev)
     assert r["GEO Precision"] == 1.0 and abs(r["GEO Recall"] - 81 / 161) < 1e-12 and r["TOPO Precision"] == 1.0 and r["TOPO Recall"] < r["GEO Recall"], r
@@ -244,7 +310,8 @@ def theirs():
     b = Benchmark(dataroot="/nowhere/nuscenes", store="/nowhere/store", stand_in=stand_in)
     truth = dict(a=dict(scene=splits.val[0], graph=graph(FORK)), b=dict(scene=splits.val[1], graph=graph(LINE)), c=dict(scene=splits.train[0], graph=None))
     with tempfile.TemporaryDirectory() as tmp:
-        res = b.score_against(truth, dict(a=FORK, b=HALF, c=dict(lines=[])), "made up", workers=2, out=tmp, note="a test", say=QUIET)
+        res = b.score_against(truth, dict(a=FORK, b=HALF, c=dict(lines=[])), "made up", tokens=["a", "b", "c", "a"], workers=2, out=tmp, note="a test",
+                              say=QUIET)                                          # a token named twice is one frame
         f1 = 2 * (81 / 161) / (1 + 81 / 161)
         assert res["frames"] == 2 and res["no_truth"] == 1 and res["scenes"] == 2 and res["official"]["val"] == 2 and res["official"]["train"] == 0, res
         assert abs(res["numbers"]["GEO F1"] - (1 + f1) / 2) < 1e-12 and res["defined"]["SDA"] == 1 and res["numbers"]["SDA"] == 1.0 and res["apls_errors"] == 0, res
@@ -268,7 +335,7 @@ def theirs():
 
 
 def main():
-    for part in (frame, cut, joined, entries, numbers, closed, store):
+    for part in (frame, cut, joined, entries, numbers, closed, store, old_python):
         part()
     print("NuscenesCompare selftest ok;", theirs())
     return 0

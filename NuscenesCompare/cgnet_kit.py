@@ -26,8 +26,13 @@ Two imports of their files are not in the environment `gcar`: `rtree` (the spati
 on this path). They are installed beside the clone (`CGNET_DEPS`, default ~/work/cgnet_deps: `pip install --target ~/work/cgnet_deps rtree utm`; put on the
 module path last). With `stand_in=True` the kit matches without rtree: `rtree_stand_in.py` answers the same queries in the order of the node numbers, and
 where utm is missing an empty module stands for it. The pairs found are the same; where one node is exactly as far from two others the order can differ from
-rtree's, so numbers made this way are marked (`index()`, the file name) and are not the protocol's."""
+rtree's, so numbers made this way are marked (`index()`, the file name) and are not the protocol's.
+
+One call of their code needs their Python: for a ground truth of 2000 nodes or more their APLS file samples the nodes of a graph with `random.sample`, which
+took a set up to Python 3.10 and refuses it since 3.11; their code would turn that error into APLS 0 for the frame. Their file gets the old behaviour
+(`_Random38`: the set as a tuple first, as Python 3.8 did), so such a frame has the APLS their own environment computes. Their files stay unchanged."""
 import ast
+import collections.abc
 import hashlib
 import importlib
 import math
@@ -100,18 +105,52 @@ def _module(name):
 
 
 def installed():
-    """are the two packages their files import (rtree, utm) on this machine, in the environment or beside the clone (`deps()`)?"""
-    if os.path.isdir(deps()) and deps() not in sys.path:  # path work: the two packages their files import lie beside the foreign clone, not in this environment
-        sys.path.append(deps())  # path work: the same; put last, so nothing of this environment is shadowed
-    return _module("rtree") is not None and _module("utm") is not None
+    """are the two packages their files import (rtree, utm) on this machine, in the environment or beside the clone (`deps()`)? Asked once a process, before
+    a stand-in can take their names"""
+    if "installed" not in _STATE:
+        if os.path.isdir(deps()) and deps() not in sys.path:  # path work: the two packages their files import lie beside the foreign clone, not in this environment
+            sys.path.append(deps())  # path work: the same; put last, so nothing of this environment is shadowed
+        _STATE["installed"] = _module("rtree") is not None and _module("utm") is not None
+    return _STATE["installed"]
+
+
+def _devkit():
+    try:
+        from importlib.metadata import version
+        return version("nuscenes-devkit")
+    except Exception:                                                            # noqa: BLE001  (not installed under that name: the version is unknown)
+        return "?"
 
 
 def environment():
-    """the versions of the packages their evaluator runs on here (theirs: networkx 2.2, numpy 1.23.4, scipy 1.8.0, Shapely 1.8.1, Rtree 1.0.1, devkit 1.1.9)"""
+    """the versions of the packages their code runs on here (theirs: Python 3.8, networkx 2.2, numpy 1.23.4, scipy 1.8.0, Shapely 1.8.1, Rtree 1.0.1,
+    devkit 1.1.9), and what was done for the difference"""
     import networkx
     import scipy
     import shapely
-    return dict(python=sys.version.split()[0], numpy=np.__version__, networkx=networkx.__version__, scipy=scipy.__version__, shapely=shapely.__version__)
+    return dict(python=sys.version.split()[0], numpy=np.__version__, networkx=networkx.__version__, scipy=scipy.__version__, shapely=shapely.__version__,
+                devkit=_devkit(), compat="random.sample of a set as in Python 3.8, for their APLS file")
+
+
+def truth_key():
+    """what the ground truth of a key frame depends on besides the map: the commit, the patch, the builder's arguments, and the two packages that read and
+    cut the lanes. A record of the store made under another key is built again"""
+    import shapely
+    text = repr((COMMIT, PATCH, sorted(GT_ARGS.items()), shapely.__version__, _devkit()))
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+class _Random38:
+    """the module `random` as their Python 3.8 has it, for their APLS file (module docstring): `sample` takes a set by making it a tuple first"""
+
+    def __getattr__(self, name):
+        return getattr(random, name)
+
+    @staticmethod
+    def sample(population, k, **kw):
+        if isinstance(population, collections.abc.Set):
+            population = tuple(population)
+        return random.sample(population, k, **kw)
 
 
 def _load(stand_in):
@@ -122,7 +161,7 @@ def _load(stand_in):
             raise KitMissing("this process loaded the kit with the stand-in index: the protocol's numbers need a process of their own")
         return _STATE["eval"]
     root = os.path.join(check(), EVAL_DIR)
-    if not stand_in and not installed():
+    if not installed() and not stand_in:
         raise KitMissing(f"the packages rtree and utm are not both installed (their files import them): `{PIP}`, or the stand-in index for numbers that "
                          "are marked as not the protocol's")
     if stand_in:
@@ -135,6 +174,7 @@ def _load(stand_in):
     pkg.__path__ = [root]  # path work: their evaluator is a folder of a foreign clone with no install and no __init__.py
     sys.modules[_PKG] = pkg
     _STATE["eval"], _STATE["stand_in"] = importlib.import_module(_PKG + ".topo_evaluator"), used
+    sys.modules[_PKG + ".apls"].random = _Random38()                             # their APLS file's name `random`; the generator behind it is the same
     return _STATE["eval"]
 
 
@@ -151,16 +191,22 @@ def evaluator(stand_in=False):
 
 def score(gt, pred, ev=None, stand_in=False):
     """one frame through their evaluator -> their dict of ten numbers (a number is nan where their code leaves it undefined) and `apls_error`: their code turns
-    any error of the APLS step into APLS 0 with a warning; the warning's text is kept so that an error of this environment is not read as a score.
-    Their modules seed `random` and numpy at import; the same seeds are set before every frame so that a frame's numbers do not depend on the frames before it.
-    Both graphs get the edge attribute `length` (their code writes it)."""
+    any error of the APLS step into APLS 0 with a warning; that 0 stays the frame's number, as it is in theirs, and the warning's text is kept so that
+    such frames are counted and named beside the mean (`apls_errors`).
+    Their modules seed `random` and numpy at import; the same seeds are set before every frame so that a frame's numbers do not depend on the frames before it,
+    and the caller's generators are put back as they were. Both graphs get the edge attribute `length` (their code writes it)."""
     ev = ev or evaluator(stand_in)
+    state, np_state = random.getstate(), np.random.get_state()
     random.seed(0)
     np.random.seed(0)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        with np.errstate(all="ignore"):
-            out = ev.evaluate_graph(gt, pred)
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            with np.errstate(all="ignore"):
+                out = ev.evaluate_graph(gt, pred)
+    finally:
+        random.setstate(state)
+        np.random.set_state(np_state)
     out = {k: float(v) for k, v in out.items()}
     errors = [str(w.message) for w in caught if "Error calculating APLS" in str(w.message)]
     out["apls_error"] = errors[0] if errors else None
@@ -225,7 +271,13 @@ def patch_pose(T_lidar):
 
 
 def gt_graph(builder, location, T_lidar):
-    """their ground-truth graph of the frame; None where no lane meets the patch (their graph builder asserts that there is one)"""
+    """their ground-truth graph of the frame; None where no lane meets the patch (their graph builder asserts that there is one). The positions are handed
+    on as arrays of their own: their builder leaves torch tensors, at times views of one tensor of all points, which a pickle writes whole for every node"""
     _, _, _, translation, rotation = patch_pose(T_lidar)
     lines = builder.gen_vectorized_samples(location, translation, rotation)["gt_vecs_pts_loc"]
-    return lines.get_graph_gt if len(lines.instance_list) else None
+    if not len(lines.instance_list):
+        return None
+    graph = lines.get_graph_gt
+    for _, data in graph.nodes(data=True):
+        data["pos"] = np.array(data["pos"])                                      # the same numbers, the same dtype
+    return graph

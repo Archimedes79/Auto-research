@@ -2,6 +2,7 @@
 points. Read from the nuScenes tables alone: no sensor file, no devkit object, nothing of a frame that was not asked for.
 
     poses(tokens, dataroot, version)             {sample token: dict(scene, location, ego={channel: 4 x 4 vehicle -> map}, lidar=4 x 4 lidar -> map)}
+    samples_of(scenes, dataroot, version)        the sample tokens of scenes given by name (for the closed list)
     parse(frame)                                 "protocol" | "global" | "ego:<CHANNEL>" -> (kind, channel)
     to_protocol(xy, kind, axes, T_ego, patch)    points (n, 2) of such a frame -> the protocol's frame
 
@@ -13,8 +14,9 @@ The frames a graph can be given in:
                  matches at a tolerance of 0.5 m, a crossing lane, a fork or a lane's end does not
   global         the map
 `axes` says how the two numbers of a point are read in the first two: "right-forward" (x to the right, y ahead: the protocol's, and a bird's-eye view's) or
-"forward-left" (x ahead, y to the left: nuScenes' vehicle frame). A point of the vehicle frame is placed in the map with the 2 x 2 block of the ego pose: the
-road is taken as flat, as the lane ground truth of this repository is made."""
+"forward-left" (x ahead, y to the left: nuScenes' vehicle frame). A point of the vehicle frame is placed in the map by the rule the lane ground truth of this
+repository is made with, read backwards: a map point p is at (p - t) @ R[:2, :2] in the vehicle frame, with t and R of the ego pose (the road is taken as
+flat; with a tilted car this differs from the full rotation by centimetres at 30 m)."""
 import json
 import os
 import re
@@ -60,6 +62,19 @@ def lacking(dataroot, version="v1.0-trainval"):
     root = os.path.expanduser(dataroot)
     need = [os.path.join(version, name + ".json") for name in TABLES] + [os.path.join("maps", "expansion", name + ".json") for name in MAPS]
     return [rel for rel in need if not os.path.isfile(os.path.join(root, rel))]
+
+
+def samples_of(scenes, dataroot, version="v1.0-trainval"):
+    """every key frame (sample token) of scenes given by name ("scene-0103"), from the two small tables alone: which sample is of which scene"""
+    root = os.path.join(os.path.expanduser(dataroot), version)
+    names = set(scenes)
+    with open(os.path.join(root, "scene.json"), encoding="utf-8") as f:
+        of = {s["token"]: s["name"] for s in json.load(f) if s["name"] in names}
+    lack = sorted(names - set(of.values()))
+    if lack:
+        raise ValueError(f"{len(lack)} of {len(names)} scenes are not in {root}/scene.json; the first: {lack[0]}")
+    with open(os.path.join(root, "sample.json"), encoding="utf-8") as f:
+        return [s["token"] for s in json.load(f) if s["scene_token"] in of]
 
 
 def poses(tokens, dataroot, version="v1.0-trainval"):

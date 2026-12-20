@@ -8,11 +8,16 @@ says). Here is only what the suite cannot know: which frames this problem may sc
     python3 -m research py lane_center -m lane_center.tools.protocol.compare table                             every result of the folder beside the published rows
     python3 -m research py lane_center -m lane_center.tools.protocol.compare truth --split val                 only build and keep the protocol's ground truth
 
-Frames: the rows of `data/splits.json` of TRAIN or VAL (`--every N`: every N-th). TEST is a holdout: the split is refused here, and the sample tokens of the
-VAL part's files that are not VAL rows are handed to the suite as its closed list, so a mix-up of rows is refused there too. Our graphs are in the lane
-frame (the ego pose at the CAM_FRONT key frame, x right, y forward), which is the suite's `ego:CAM_FRONT`, and are scored with the vertices they have
-(`--spacing` rewrites them: a sensitivity reading). Results: `<runs>/protocol_cgnet/<name>.json` (`--out`). `--stand-in`: match without the package rtree;
-such a result is marked and is not the protocol's number. CPU only; a frame takes 2 to 20 s."""
+Frames: the rows of `data/splits.json` of TRAIN or VAL (`--every N`: every N-th). TEST is a holdout: the split is refused here, and its frames are put on
+the suite's closed list of this machine (`holdout`): the rows of the VAL part's token file that are not VAL rows, and every key frame of the TEST scenes.
+So a mix-up of rows is refused by the suite too, and so is a file of graphs given to the suite's own command line. One thing cannot be kept apart: the
+score ground truth of the VAL part is one file that holds the TEST rows as well (the scorer's own reader loads it the same way), so `ceiling --split val`
+loads it whole and takes the VAL rows from it; no TEST row is looked at, converted or scored. A run's graphs come through the scorer's own reader of the
+stored VAL dump (`LaneSubject(net, "val")`).
+
+Our graphs are in the lane frame (the ego pose at the CAM_FRONT key frame, x right, y forward), which is the suite's `ego:CAM_FRONT`, and are scored with
+the vertices they have (`--spacing` rewrites them: a sensitivity reading). Results: `<runs>/protocol_cgnet/<name>.json` (`--out`). `--stand-in`: match
+without the package rtree; such a result is marked and is not the protocol's number. CPU only; a frame takes 2 to 20 s, the largest junctions more."""
 import argparse
 import json
 import os
@@ -27,6 +32,7 @@ SPLITS = {"train": ("train_tokens.json", "graph_gt_train.pkl"), "val": ("val_tok
 OUT = os.path.join(BP.RUNS, "protocol_cgnet")
 FRAME = "ego:CAM_FRONT"                                   # the lane frame of this problem, in the suite's words
 NETWORK = "camera + radar on a frozen GaussianCaR, trained on 212 of the 700 training scenes"
+HOLDOUT = "the TEST holdout of lane_center (problems/lane_center/data/splits.json)"
 
 
 def _json(path):
@@ -37,7 +43,7 @@ def _json(path):
 def frames(split, every=1):
     """-> [(sample token, row)] of a split in the order of data/splits.json; only TRAIN and VAL can be named"""
     if split not in SPLITS:
-        raise SystemExit(f"split {split!r}: train or val (TEST is a holdout and is not read here)")
+        raise SystemExit(f"split {split!r}: train or val (TEST is a holdout: none of its rows is taken here)")
     rows = [int(r) for r in _json(os.path.join(BP.ROOT, "data", "splits.json"))[split]][::every]
     tokens = _json(os.path.join(BP.B123, "feats", SPLITS[split][0]))
     return [(tokens[r], r) for r in rows]
@@ -48,6 +54,16 @@ def closed():
     are read, to hand them to the suite as what it must refuse"""
     val = {int(r) for r in _json(os.path.join(BP.ROOT, "data", "splits.json"))["val"]}
     return [t for r, t in enumerate(_json(os.path.join(BP.B123, "feats", SPLITS["val"][0]))) if r not in val]
+
+
+def holdout(stand_in=False, store=None):
+    """the suite with this problem's holdout closed, for this call and on this machine (the suite's <store>/closed.json): the TEST rows, and every key
+    frame of the TEST scenes, also one that is no row of the data set. Only tokens and scene names are read for it"""
+    rows = closed()
+    bench = Benchmark(closed=rows, stand_in=stand_in, store=store)
+    bench.close(rows, HOLDOUT)
+    bench.close_scenes(_json(os.path.join(BP.ROOT, "data", "splits.json"))["scenes"]["test"], HOLDOUT)
+    return bench
 
 
 def as_graph(raw):
@@ -104,7 +120,7 @@ def main(argv):
         print(Benchmark.table(results(a.out)))
         return 0
     fr = frames(a.split, a.every)
-    bench = Benchmark(closed=closed(), stand_in=a.stand_in)
+    bench = holdout(a.stand_in)
     if a.what == "truth":
         truth = bench.truth([t for t, _ in fr], a.workers, say=lambda text: print(text, flush=True))
         print(f"{a.split}: {len(fr)} frames in {len({r['scene'] for r in truth.values()})} scenes, {sum(r['graph'] is None for r in truth.values())} without a "

@@ -205,6 +205,12 @@ and its tests. `rtree` and `utm`, which their files import, are installed beside
 problem's part is `tools/protocol/compare.py` (frames, stored outputs, the closed list of TEST) with `tools/tests/test_protocol_compare.py`.
 No GPU was used. Nothing of the kit is in git.
 
+**TEST stays closed in the suite too.** The tool puts the holdout on the suite's closed list of the machine
+(`<data root>/nuscenes_compare/closed.json`): the 833 TEST rows, which are all 833 key frames of the 21 TEST scenes. From then on the
+suite refuses those sample tokens before anything of them is read, built or scored, also when a file of graphs is given to its own
+command line. What cannot be kept apart: the score ground truth of the VAL part (`graph_gt_val.pkl`) is one file that holds the TEST
+rows too; `ceiling --split val` loads it whole, as the scorer's own reader does, and takes the VAL rows.
+
 **Measured** (the protocol's own index unless said):
 
 - **The two frames.** The protocol's frame is the lidar at the LIDAR_TOP key frame, ours the rear axle at the CAM_FRONT key frame: on
@@ -230,7 +236,10 @@ No GPU was used. Nothing of the kit is in git.
   the authors' environment (Shapely 1.8.1) makes these nodes too is for stage B: a ground-truth file of their own pipeline.
 - **Their evaluator** runs here unchanged on newer packages (networkx 3.6 for 2.2, Shapely 2.0 for 1.8, rtree 1.4 for 1.0): a graph
   against itself gives 1.0 on GEO, TOPO, JTOPO and SDA and APLS 0.98 to 1.0 (not exactly 1, by their code); no error of its APLS step on
-  211 frames. A frame takes 2 to 20 s of CPU, nearly all of it APLS.
+  211 frames. A frame takes 2 to 20 s of CPU, nearly all of it APLS. One difference of the Python would have changed numbers and is
+  taken out in the suite: for a ground truth of 2000 nodes or more their APLS code calls `random.sample` on a set, which Python 3.11
+  and later refuse (theirs is 3.8), and their code writes APLS 0 for such a frame. A made-up frame of 2057 nodes against itself gave
+  APLS 0.0 with that error before and 1.0000 after; whether a frame of ours is that large is not yet counted.
 - **Their GEO counts nodes**: the same line written with a vertex every 0.2 m scores GEO precision 0.8. Our graphs are scored with the
   vertices they have (the read-out 0.47 m apart in the median, the tracer 0.50 m, their ground truth 0.496 m); fixed before a VAL score
   of a network was read.

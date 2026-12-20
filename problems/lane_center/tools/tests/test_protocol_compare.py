@@ -5,8 +5,9 @@ evaluator). CPU, seconds; no frame of nuScenes is scored.
   graphs   a delivered graph of this problem (pts with a third column, edges as an array) goes through the suite as it is handed over and scores 1.0
            against the same lane written as the protocol's ground truth holds it (with the protocol's evaluator; skipped where its clone is not there)
   splits   TEST is refused as a split; the closed list is exactly the rows of the VAL part's token file that are not VAL rows, shares no token with VAL or
-           TRAIN, and the suite refuses a token of it before anything is read (the places it is given do not exist). Skipped where the token files are
-           not on the machine
+           TRAIN, and the suite refuses a token of it before anything is read (the places it is given do not exist). As the tool closes the holdout
+           (`holdout`, into a store made for the test) the list also holds every key frame of the TEST scenes, still shares no token with VAL or
+           TRAIN, and a later use on that store refuses them with nothing given. Skipped where the token files are not on the machine
 
 That this problem's lane frame is the suite's `ego:CAM_FRONT` is a rule in the suite's test (a point by `(xy - t) @ R[:2, :2]`, x right / y forward) and a
 measurement on real frames: `compare ceiling`, our score ground truth on the protocol's (PLAN_nuscenes_protocol.md).
@@ -14,6 +15,7 @@ measurement on real frames: `compare ceiling`, our score ground truth on the pro
     python3 -m research py lane_center -m lane_center.tools.tests.test_protocol_compare      (not listed in problem.json: it is protected, the owner adds the line)"""
 import math
 import os
+import tempfile
 
 import networkx as nx
 import numpy as np
@@ -64,7 +66,14 @@ def splits():
         except Closed:
             continue
         raise AssertionError("a token of the holdout was not refused")
-    return f"the closed list is the {len(held)} rows of the holdout"
+    with tempfile.TemporaryDirectory() as tmp:                                    # as the tool closes it: the rows and the whole TEST scenes, kept in the store
+        try:
+            kept = C.holdout(store=tmp).closed
+        except OSError:
+            return f"the closed list is the {len(held)} rows of the holdout (nuScenes' tables are not on this machine: its scenes were not checked)"
+        assert set(held) <= kept and not kept & set(val) and not kept & set(train), (len(kept), len(kept & set(val)), len(kept & set(train)))
+        assert Benchmark(store=tmp, dataroot="/nowhere/nuscenes").closed == kept     # a later use on that store refuses them with nothing given
+    return f"the closed list is the {len(held)} rows of the holdout and all {len(kept)} key frames of its scenes"
 
 
 if __name__ == "__main__":

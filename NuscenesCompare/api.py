@@ -10,7 +10,9 @@ A result: `numbers` (the protocol's ten, 0 .. 1; the dataset number is the mean 
 the scenes lie in nuScenes' official split), `no_truth` (frames whose patch holds no lane: they have no ground truth and are left out), `empty_graphs`,
 `apls_errors` (frames where their APLS step raised and their code wrote 0), `index` and `environment` (what their code ran on), and `per_frame`.
 
-A holdout is kept closed by `closed`: sample tokens that are refused before anything of them is read, built or scored."""
+A holdout is kept closed by the closed list: sample tokens that are refused before anything of them is read, built or scored. It is what `closed=` gives
+and what <store>/closed.json holds; `close(tokens, why)` and `close_scenes(names, why)` write into that file, so that on this machine every later use
+refuses them, the command line too."""
 import json
 import math
 import multiprocessing
@@ -77,7 +79,7 @@ def summary(per, scene, draws=1000, seed=0):
         numbers = {k: float(np.nanmean(table[:, i])) for i, k in enumerate(K.NUMBERS)}
         interval = {}
         for i, k in enumerate(K.HEADLINE):
-            d = [np.nanmean(table[np.concatenate([rows[j] for j in p]), i]) for p in pick]
+            d = [np.nanmean(table[np.concatenate([rows[j] for j in p]), i]) for p in pick] if len(names) > 1 else [float("nan")]     # one scene: no interval
             interval[k] = [float(np.nanpercentile(d, 2.5)), float(np.nanpercentile(d, 97.5))] if np.isfinite(d).any() else [float("nan")] * 2
     defined = {k: int(np.isfinite(table[:, i]).sum()) for i, k in enumerate(K.NUMBERS)}
     return dict(numbers=numbers, defined=defined, interval=interval, scenes=int(len(names)), apls_errors=sum(per[t]["apls_error"] is not None for t in tokens))
@@ -110,16 +112,25 @@ def load(result):
     return res
 
 
+def _tokens(tokens, what):
+    """a list of sample tokens, checked: a text or a dict where a list was meant would close, or score, something else"""
+    kind = type(tokens).__name__
+    tokens = [] if isinstance(tokens, (str, bytes, dict)) else list(tokens)
+    if kind in ("str", "bytes", "dict") or not all(isinstance(t, str) and t for t in tokens):
+        raise ValueError(f"{what}: a list of sample tokens (texts) is meant, got {kind}")
+    return list(dict.fromkeys(tokens))                                           # each once, in the order given
+
+
 class Benchmark:
     """a published nuScenes protocol, run from its authors' code (module docstring; README.md). `dataroot`: nuScenes (default <data root>/nuscenes), `store`:
-    where the protocol's ground truth is kept (default <data root>/nuscenes_compare), `closed`: sample tokens that are never read or scored, `stand_in`:
-    match without the package rtree (numbers marked as not the protocol's)"""
+    where the protocol's ground truth is kept (default <data root>/nuscenes_compare), `closed`: sample tokens that are never read or scored (with those of
+    <store>/closed.json), `stand_in`: match without the package rtree (numbers marked as not the protocol's)"""
 
     def __init__(self, protocol="cgnet", dataroot=None, version="v1.0-trainval", store=None, closed=(), stand_in=False):
         if protocol not in PROTOCOLS:
             raise ValueError(f"protocol {protocol!r}: the suite has {', '.join(PROTOCOLS)}")
-        self.protocol, self.version, self.stand_in, self.closed = protocol, version, bool(stand_in), frozenset(closed)
-        self._dataroot, self._store = dataroot, store
+        self.protocol, self.version, self.stand_in = protocol, version, bool(stand_in)
+        self._dataroot, self._store, self._given, self._kept, self._key = dataroot, store, frozenset(_tokens(closed, "closed")), None, None
 
     @property
     def dataroot(self):
@@ -128,6 +139,53 @@ class Benchmark:
     @property
     def store(self):
         return os.path.expanduser(self._store) if self._store else W.store()
+
+    # ------------------------------------------------------------------------------------------------------------------- the closed list
+    def _closed_file(self):
+        """{sample token: why} of <store>/closed.json; {} where there is no such file or no store. A file that cannot be read is an error, never an empty
+        list: a holdout is not opened by a damaged file"""
+        try:
+            path = os.path.join(self.store, "closed.json")
+        except ValueError:                                                       # no data root on this machine and no store given: nothing is kept
+            return {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                held = json.load(f)
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as e:
+            raise ValueError(f"the closed list {path} cannot be read ({type(e).__name__}): nothing is scored until it is repaired") from None
+        if not isinstance(held, dict):
+            raise ValueError(f"the closed list {path} is not {{sample token: why}}: nothing is scored until it is repaired")
+        return held
+
+    @property
+    def closed(self):
+        """the sample tokens that are refused: those given, and those of <store>/closed.json (read once)"""
+        if self._kept is None:
+            self._kept = frozenset(self._closed_file())
+        return self._given | self._kept
+
+    def close(self, tokens, why):
+        """keep sample tokens closed on this machine: they go into <store>/closed.json with the reason, and every later `Benchmark` on this store refuses
+        them, the command line too. Nothing is ever taken out here -> the number of tokens added"""
+        tokens = _tokens(tokens, "close")
+        held = self._closed_file()
+        new = [t for t in tokens if t not in held]
+        if new:
+            held.update({t: str(why) for t in new})
+            path = os.path.join(self.store, "closed.json")
+            os.makedirs(self.store, exist_ok=True)
+            tmp = f"{path}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(held, f, indent=0)
+            os.replace(tmp, path)
+        self._kept = frozenset(held)
+        return len(new)
+
+    def close_scenes(self, scenes, why):
+        """`close` for whole scenes given by name ("scene-0103"): every key frame of them, read from nuScenes' list of samples -> the number added"""
+        return self.close(F.samples_of(_tokens(scenes, "scenes"), self.dataroot, self.version), why)
 
     # ------------------------------------------------------------------------------------------------------------------- is everything there
     def check(self):
@@ -139,6 +197,10 @@ class Benchmark:
             rows.append(("store", True, self.store + ("" if os.path.isdir(self.store) else " (made at the first use)")))
         except ValueError as e:
             rows.append(("nuScenes", False, str(e)))
+        try:
+            rows.append(("closed list", True, f"{len(self.closed)} sample tokens are refused (a holdout)"))
+        except ValueError as e:
+            rows.append(("closed list", False, str(e)))
         try:
             K.check()
             rows.append(("protocol code", True, f"{K.kit()} at {K.COMMIT[:12]}: {len(K.FILES)} files as pinned"))
@@ -157,13 +219,21 @@ class Benchmark:
     def _path(self, token):
         return os.path.join(self.store, f"{K.NAME}_{K.COMMIT[:12]}", "truth", token[:2], token + ".pkl")
 
+    def _stamp(self):
+        if self._key is None:
+            self._key = K.truth_key()
+        return self._key
+
     def _get(self, token):
+        """the record of the store, or None: none there, a damaged one, or one made under another key (`cgnet_kit.truth_key`); such a one is built again"""
         try:
             with open(self._path(token), "rb") as f:
                 rec = pickle.load(f)
         except FileNotFoundError:
             return None
-        return rec if rec.get("kit") == K.COMMIT and rec.get("token") == token else None
+        except (EOFError, pickle.UnpicklingError, AttributeError, ImportError, IndexError, ValueError):
+            return None
+        return rec if isinstance(rec, dict) and rec.get("key") == self._stamp() and rec.get("token") == token else None
 
     def _put(self, rec):
         path = self._path(rec["token"])
@@ -177,7 +247,7 @@ class Benchmark:
         """the protocol's ground truth of key frames -> {sample token: dict(token, scene, location, ego, lidar, graph)}; `graph` is None where the patch holds
         no lane. Read from the store; what is missing there is built by the protocol's builder from the nuScenes map and kept (a minute for the tables and
         the maps, then 0.03 s a frame)"""
-        tokens = list(tokens)
+        tokens = _tokens(tokens, "tokens")
         self._refuse(tokens)
         K.check()
         out = {t: self._get(t) for t in tokens}
@@ -194,7 +264,7 @@ class Benchmark:
             _W.update(poses=poses, builder=K.gt_builder(self.dataroot))
             try:
                 for token, graph in _each(_truth_one, missing, workers):
-                    out[token] = dict(poses[token], token=token, kit=K.COMMIT, graph=graph)
+                    out[token] = dict(poses[token], token=token, kit=K.COMMIT, key=self._stamp(), graph=graph)
                     self._put(out[token])
             finally:
                 _W.clear()
@@ -210,7 +280,7 @@ class Benchmark:
         tokens   the frames to score, in this order (default: all of `graphs`); every one must have a graph, an empty one is dict(lines=[])
         spacing  rewrite every line with a vertex every so many metres (default: the vertices it has; the protocol's GEO numbers count nodes)
         note     a text that goes with the row (what the network read, what it was trained on)"""
-        tokens = list(graphs) if tokens is None else list(tokens)
+        tokens = _tokens(list(graphs) if tokens is None else tokens, "tokens")
         self._refuse(tokens)
         F.parse(frame)
         K.evaluator(self.stand_in)                                               # a missing package is said before the minutes of the ground truth
@@ -222,12 +292,17 @@ class Benchmark:
         kind, channel = F.parse(frame)
         if axes not in F.AXES:
             raise ValueError(f"axes {axes!r}: one of {', '.join(F.AXES)}")
-        tokens = list(truth) if tokens is None else list(tokens)
+        tokens = _tokens(list(truth) if tokens is None else tokens, "tokens")
         self._refuse(tokens)
         lack = [t for t in tokens if t not in graphs]
         if lack:
             raise ValueError(f"{len(lack)} of the {len(tokens)} frames have no graph (an empty one is dict(lines=[])); the first: {lack[0]}")
-        entries = {t: G.entry(graphs[t]) for t in tokens}
+        entries = {}
+        for t in tokens:
+            try:
+                entries[t] = G.entry(graphs[t])
+            except ValueError as e:
+                raise ValueError(f"the graph of sample {t}: {e}") from None
         if kind == "ego":
             lack = [t for t in tokens if channel not in truth[t]["ego"]]
             if lack:

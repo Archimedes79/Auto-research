@@ -27,6 +27,8 @@ def _line(points):
         return np.zeros((0, 2))
     if a.ndim != 2 or a.shape[1] < 2:
         raise ValueError(f"a line is points (n, 2), got an array of shape {a.shape}")
+    if not np.isfinite(a[:, :2]).all():
+        raise ValueError("a line holds a vertex that is not a finite number")
     return a[:, :2]
 
 

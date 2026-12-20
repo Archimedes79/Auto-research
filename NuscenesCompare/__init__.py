@@ -14,7 +14,10 @@ THE INTERFACE (all of it; README.md has the setup, the protocol in words and wha
       .score(graphs, name, frame="protocol", axes="right-forward", tokens=None, spacing=None, workers=4, out=None, note=None)      the result (a dict)
       .score_against(truth, graphs, name, ...)                         `score` with the ground truth handed in
       .table(results=(), published=True)                               markdown; a result is the dict or the path of its .json
-    Closed                          the error for a sample token of the `closed` list (a holdout): raised before anything of it is read
+      .close(tokens, why)           keep sample tokens closed on this machine (<store>/closed.json): every later use refuses them, the command line too
+      .close_scenes(names, why)     the same for whole scenes ("scene-0103"): every key frame of them
+      .closed                       the sample tokens that are refused: those given and those kept
+    Closed                          the error for a sample token of the closed list (a holdout): raised before anything of it is read
     KitMissing                      the error for a missing clone or package, with the command that fetches it
     PROTOCOLS, PUBLISHED            the protocols of the suite; the published rows
 
