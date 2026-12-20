@@ -10,7 +10,7 @@ asked there. This file and the owner-level questions are the master chat's ("Aut
 |---|---|---|---|
 | bottom-up lane graph: nodes, tokens, close-token step, open ends, missed junctions | "Bottom up lane center graph generation"; E490 / E491: "Experiment III" | `lane/open-ends`, `lane/learned-nms` (E485) | merge probe; E490 judged on the branch: the open-end cut, junction F1 +0.04 - 0.05 at equal topo F1; E493 being written; E491 shelved? |
 | top-down tracer | "Bottom up top down lane center graph generation"; E492's runs: "Experiment I" | `lane/tracer-iii`, `PLAN_token_tracer.md`, `PLAN_top_down.md` | E492 `tok2_s0` done, `land2_s0` trains |
-| road level, map, confidence | "Bottom up lane center graph and road graph generation"; "Experiment II" | `PLAN_road_tokens.md` (sections 14 - 23) | oracle: true road turns add +0.07 junction F1; whether the road level may change the lanes (R16) is asked there |
+| road level, map, confidence | "Bottom up lane center graph and road graph generation"; "Experiment II" | `PLAN_road_tokens.md` (sections 14 - 23) | oracle: true road turns, +0.07 junction F1; R16 (may roads change lanes?) asked there |
 | published nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
 **Open with the owner.**
@@ -20,7 +20,7 @@ asked there. This file and the owner-level questions are the master chat's ("Aut
   `_replay`, `_jlive_tracer`, `_calib`, `_lane_parting`, `_lane_table`, `_qfuse`, `test_champion_gpu`, `test_own_lane`, `test_take_over`).
 - `DECISIONS.md`, Open: three TEST-touch records want the owner's word on a `TEST_LOG.md` row; six questions overtaken by later
   decisions were put to the owner to close (2026-12-20); the technical ones went to their chats.
-- `.private_patterns` (7 patterns): the whole list? `temp/from_old_checkout/` (a copy on D:): its place.
+- `.private_patterns` (7 patterns): the whole list? `temp/from_old_checkout/`: its place.
 
 **Know.**
 - VAL: 22 scenes; 669 of 873 frames lie within 10 m of a TRAIN frame.
