@@ -4,8 +4,7 @@
 0.515 / 0.524, 21.2 ms. Base v2 (D228, `E479.a`): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms replayed (E488). The tracer's graph
 (a diagnostic): about 0.84 / 0.65, 41 ms replayed.
 
-**Who holds what.** One chat per technical path; its state is its PLAN file and experiments, its technical questions are asked
-there. This file and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
+**Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation"; "Experiment III" | `lane/pull-train`, `lane/open-ends` | `train_pull` (the pull to the lane centre in training; may become the base of all); E490: open-end cut +0.04 - 0.05 junction F1; E493 written |
@@ -13,8 +12,8 @@ there. This file and the owner's questions: the master chat ("Auto Research Spur
 | road level, map | "Bottom up lane center graph and road graph generation"; "Experiment II" | `PLAN_road_tokens.md` 14 - 23 | oracle +0.07 junction F1 from true road turns; R16 asked |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | scoring |
 
-**GPU order (D235; the master chat gives the slots).** E492 `land2_s0` (resumed by Experiment I), E495 `train_pull`, the tests of
-`lane/nuscenes-protocol` (2 h, nothing beside), E492's second seeds, E493, E496, E494.
+**GPU order (D235; the master chat gives the slots).** E492 `land2_s0` (Experiment I), E495 `train_pull`, one quiet test
+block (nothing beside: `lane/nuscenes-protocol` 2 h, E494's branch 1.5 h), E492's second seeds, E493, E496, E494 (the owner's go).
 
 **Open with the owner.**
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
