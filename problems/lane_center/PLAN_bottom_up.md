@@ -2,8 +2,8 @@
 
 Status 2026-12-20, chat "Bottom up lane center graph generation". Nothing is coded or carded. **Agreed by the owner (typed "Agreed"
 in this chat, to "Do you agree to take the classes from node generation and drop the second pull?"):** those two departures from the
-sketch. Not answered yet: Q-2026-11-29a (are stops, exits, starts, ends and window borders also target points along the lane, as
-splits and merges are; asked for this path and for the line ends of `PLAN_top_down.md`) and the drop of E485. The owner's words: "you could
+sketch. Not answered yet: Q-2026-11-29a for lane starts and ends (target points along the lane, as splits and merges are?) and the
+drop of E485; intersection entries and exits are decided by the experiment below. The owner's words: "you could
 remove a node if a higher classified node or special node is near (1m)... simple" and "Build a target architecture following my
 proposal"; their sketch: pyramid -> node per 2 x 2 m -> pull to the lane centre -> merge -> pull -> classify -> top-K -> self-attention
 x n -> connect probability -> nodes and connections.
@@ -15,7 +15,7 @@ x n -> connect probability -> nodes and connections.
 | 1 | Pyramid | frozen GaussianCaR features -> pyramid, 1 m centre map (line, heading, offset) | the same | none |
 | 2 | Node per 2 m cell | existence, position, heading, 8 flags (stop, exit, split, merge, start, end, window in / out) | the same | none |
 | 3 | Pull to the lane centre | `qsnap.snap` moves every cell's node softly onto the 1 m centre map, before anything reads it | at delivery, on the 512 tokens, after the head | move in front of the merge, into the training forward |
-| 4 | Merge | a node loses existence when a higher-ranked node of its direction lies within r; rank: special (a flag of stop, exit, split, merge, start, end) before normal, then existence; a special node is not removed | two steps: Matrix-NMS on the grid in the training forward (radius 1.75 m, weak decay, no rank, no direction); the close-token step at delivery only (1.4 m, split / merge protected) | one step on the grid in the training forward; both of today's go |
+| 4 | Merge | a node loses existence when a higher-ranked node of its direction lies within r; rank: special (a flag of split, merge, lane start, lane end) before normal, then existence; a special node is not removed | two steps: Matrix-NMS on the grid in the training forward (radius 1.75 m, weak decay, no rank, no direction); the close-token step at delivery only (1.4 m, split / merge protected) | one step on the grid in the training forward; both of today's go |
 | 5 | Pull again | only if the merge moves the surviving node | - | dropped with a removing merge (nothing moved) |
 | 6 | Classify | the node flags of step 2 give the merge its rank; the seven-way type softmax after attention stays | the same | optional later: one softmax per cell {none, normal, split, merge, stop, start} in the place of existence + flags |
 | 7 | Top-K | the K best nodes become tokens | K 512 | after the merge; K may shrink (to be measured) |
@@ -25,6 +25,37 @@ x n -> connect probability -> nodes and connections.
 
 Two places differ from the sketch: the classes must exist BEFORE the merge (its rank needs them), so they come out of node generation;
 and a merge that only removes leaves nothing for a second pull.
+
+## Intersection entry and exit points: an experiment decides
+The owner (2026-12-20, this chat): "I need to know whether I need intersection start and stop point, this is not my decision , but an
+experiment decision. From my point of view, the concept is cleaner with just split, merge, start, stop ..."
+
+Words: the GT calls an intersection's entry `stop` and its exit `exit`; a lane's own beginning and end are `start` and `end`. The
+owner's four are read here as split, merge, lane start, lane end (window border included); the intersection `stop` / `exit` are the
+two in question. The special rank of the merge step (row 4) is therefore split, merge, start, end.
+
+What is known:
+- They are not in the score and do not change the delivered graph (the read-out keeps a node by `p_none`; the close-token step
+  protects splits and merges only). They can only help or hurt training, so only a training run answers.
+- On VAL, 291 frames: 6.8 entries a frame, 36 % of them also splits; 6.7 exits, 45 % also merges (`PLAN_token_tracer.md`, "Entries
+  and exits").
+- Today they are used beyond their class: the node table puts no node inside an intersection, so every way through it is one long
+  link from the entry node to the exit node. Without nodes inside crossings (E493) the points stay, whatever their class.
+- E483 / E484 compared outline labels with nodes inside areas; they did not test the classes.
+
+The test (control: base v2 as stored, VAL, two seeds):
+
+| arm | nodes inside crossings | entry / exit in the labels |
+|---|---|---|
+| base (stored) | no | class and point |
+| `noclass` | no | the point stays as a plain lane node; no class in the node flags, the type softmax, the pixel targets |
+| `nodes` (E493's arm, Experiment III) | yes | class and point |
+| `clean` (the owner's concept) | yes | no class, no extra point |
+
+`noclass` against base says whether the class is needed, `clean` against `nodes` whether class and point are needed once nodes run
+through the crossing, `clean` against base what the concept costs or gives. Rule, to stand in the card before any number: the arm
+without is taken unless it is worse by more than 0.010 in topo F1 or in junction F1, or breaks a guard. New runs: `noclass` and
+`clean`, two seeds each, about 3 h a run; `nodes` and the switch for it are E493's (not coded, the owner's word). Not carded.
 
 ## Training
 - The merge has no parameter. The node loss already reads the existence after Matrix-NMS (`loss_qgraph.node_loss` on `no["e"]`), so the
