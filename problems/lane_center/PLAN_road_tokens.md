@@ -865,3 +865,49 @@ owner until they share it).
 - **For the owner.** (1) May the road level change the lane graph (R16)? (2) Is step 0 the next card? (3) Road output: the bottom-up road graph although its
   paths are behind, or the tracer's graph as output and road tokens for the exchange only? (4) May the map move delivered links (R15)? (5) A time budget for
   both levels, and whether a record's time is taken replayed.
+
+## 24. The lane-order completer without the oracle: the road head's turns and the delivered lanes (2026-12-20; a diagnostic on stored outputs, no card, no verdict)
+The owner, 2026-12-20: "Yes, try it" (to: try the lane-order completer of section 21 on the stored network outputs). Section 22 gave the pairing step the true
+crossings, arms, turns and lane ends; here nothing of the GT makes a proposal (the GT only judges): the turns come from the road head (`road_v2_s0` / `_s1`,
+trained on the frozen base v2), the lane ends and their order from the delivered lane graph of base v2 (`E479.a_s0` / `_s1`). By hand on the stored VAL dumps;
+CPU, nothing trained, no code changed; scored like section 22 (the run without additions gives the recorded topo F1 to 1e-6). Kept:
+`runs/lane_center/road_v2_s0/scripts/junction_order.py`, `junction_order_2026-12-20.txt`. The reading rule was written into the script before the first full
+run; after the smoke run (22 frames) the mouth test was put into every rule but the first two (see below), the thresholds of the reading unchanged.
+- **The completer.** Candidates among the delivered nodes within 46 m: a turn a -> b (chord 8 - 40 m, b ahead, heading change 30 - 135 degrees, no way a -> b in
+  the lane graph), or straight (a dead end to a start 4 - 40 m ahead, heading within 30 degrees, at most 2 m off a's line). Tests: `road` (the road graph has a
+  directed way from near a to near b, section 20), `road GT` (the same in the road GT), `inner` (no delivered node 2 - 6.5 m beside a, and none beside b, on
+  the side the turn goes to: innermost lane in to innermost lane out), `mouth` (a leaves by a link of 6 m or more or is a dead end, b is reached by one or is
+  a start: the lane graph's own cue for a junction mouth). Every rule keeps a pair only when it is the nearest for its entry node and side and for its exit
+  node and side. Without the mouth test every delivered node is a lane end: 1088 - 1115 candidates a frame.
+- **The numbers** (seed 0 / seed 1; the room: missed GT connectors with both lane ends delivered, 0.78 / 0.77 a frame, 0.42 of them turns):
+
+  | rule | links a frame | right | wrong a frame | room recovered a frame | topo F1 | junction F1 | far: topo F1 | far: junction F1 | scenes, junction F1 up - down |
+  |---|---|---|---|---|---|---|---|---|---|
+  | the run | | | | | .8017 / .8017 | .5491 / .5537 | .7802 / .7757 | .3673 / .3644 | |
+  | turn, road (any node) | 6.18 / 5.86 | .149 / .154 | 5.26 / 4.96 | .20 / .19 | -.0529 / -.0477 | -.1580 / -.1496 | -.037 / -.029 | -.072 / -.058 | 3 - 18 / 2 - 19 |
+  | order, road (any node) | 3.27 / 3.02 | .260 / .287 | 2.42 / 2.15 | .15 / .16 | -.0201 / -.0155 | -.0949 / -.0751 | -.012 / -.009 | -.045 / -.031 | 4 - 17 / 4 - 17 |
+  | turn, road, mouth | 2.50 / 2.49 | .189 / .213 | 2.03 / 1.96 | .18 / .18 | -.0226 / -.0209 | -.0151 / -.0166 | -.016 / -.011 | +.027 / +.030 | 10 - 11 / 9 - 12 |
+  | order, no road, mouth | 2.72 / 2.78 | .164 / .200 | 2.28 / 2.22 | .13 / .16 | -.0224 / -.0222 | -.0267 / -.0207 | -.022 / -.020 | -.005 / +.007 | 10 - 11 / 8 - 13 |
+  | order, road, mouth | 0.92 / 1.03 | .491 / .526 | 0.47 / 0.49 | .14 / .16 | -.0007 / -.0010 | +.0149 / +.0183 | +.001 / -.000 | +.019 / +.021 | 15 - 6 / 16 - 5 |
+  | order+straight, road, mouth | 1.15 / 1.26 | .503 / .552 | 0.57 / 0.57 | .15 / .17 | +.0011 / +.0014 | +.0135 / +.0167 | +.004 / +.007 | +.019 / +.021 | 15 - 6 / 14 - 7 |
+  | order+straight, road GT, mouth | 1.09 / 1.18 | .585 / .650 | 0.45 / 0.41 | .16 / .18 | +.0023 / +.0028 | +.0219 / +.0254 | +.008 / +.012 | +.034 / +.044 | 16 - 5 / 16 - 4 |
+  | section 22, `tableT` (oracle) | 1.08 / 1.08 | .560 / .549 | 0.48 / 0.49 | | +.0109 / +.0103 | +.0705 / +.0679 | +.017 / +.021 | +.143 / +.151 | 17 - 4 / 19 - 3 |
+
+- **Where the missed turns are lost** (`order, road, mouth`; 0.42 a frame with both lane ends delivered): a candidate pair joins their lane-end nodes for
+  0.36 / 0.36, it passes the mouth test for 0.23 / 0.23, and the inner test for 0.15 / 0.18, and the road gate for 0.14 / 0.16, and is kept by the mutual
+  nearest for 0.13 / 0.16. The 0.36 / 0.35 missed straight connectors a frame are not breaks between a dead end and a start: the straight family recovers
+  0.01 of them. A right link is not always a recovered connector: 0.58 / 0.70 right links a frame against 0.15 / 0.17 recovered.
+- **By the rule written before.** (1) `order, road, mouth` adds +0.0149 / +0.0183 junction F1, below the 0.02 the rule asks on both seeds, at topo F1 -0.0007
+  / -0.0010: by its words the delivered lanes lose what the oracle's GT arms gave, and the exchange has to bring the arms too. (2) True road turns with the
+  delivered lanes (`road GT`) +0.0219 / +0.0254 junction F1 against the road head's +0.0135 / +0.0167: the road head's errors cost about 0.008 - 0.009;
+  against the oracle's `tableT` (+0.0705 / +0.0679) the delivered lanes cost about 0.042 - 0.049, the larger part. (3) The lane order without the road gate
+  loses junction F1 (-0.027 / -0.021), and the road turn without the lane order too (-0.015 / -0.017): neither is enough alone.
+- **Read (this chat's reading).** Without the oracle a completer keeps about a quarter of the oracle's junction F1 gain (+0.015 - 0.018 against +0.068 -
+  0.071) at equal topo F1, in 15 - 16 of 22 scenes; far from TRAIN +0.019 - 0.021 against +0.14 - 0.15. What the oracle gave and the delivered graph lacks is
+  on the lane side: which node is a lane end at a junction mouth and its place among the lanes beside it (the mouth and inner tests leave 0.15 - 0.18 of
+  0.42 turns a frame), and the missed straight connectors. For section 23 and E496 (the true road knowledge for the token head): the road turn helps only
+  together with a lane end's role and place from the left (section 23's taught pairs, Δ4); a turn alone loses here. A completer of this kind is no candidate
+  (section 23 leaves it out; E490's open-end cut alone gave +0.04 - 0.05 junction F1 at equal topo F1, and the two were not stacked here).
+- **Not covered.** No interval (22 scenes; the scene counts are above). Thresholds chosen once (2 - 6.5 m beside, 8 m along, 30 degrees, a 6 m link, the
+  mutual nearest); the mouth test was added to the rules after the smoke run. A link is one cubic between two nodes, so topo F1 gains are lower bounds
+  (section 22's (a)). One base (base v2), E490's cut not applied first. No second reader has checked the script.
