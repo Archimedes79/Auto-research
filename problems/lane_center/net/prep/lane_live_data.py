@@ -256,7 +256,8 @@ def contracted(tk, table, K, cover="near", gt=None, r=LC.R_NEAR, cos=LC.COS_NEAR
     """the matching of a frame's tokens (pos, dirv, valid in rank order) to its GT nodes and the GT links contracted over the nodes the labels do not keep: what
     `label_frame_live` and `successor_groups` read, made once a frame -> dict(near, d (T, M): `lane_tokcache.near_matrix`; gt, gd (K,): the one-to-one assignment
     of the first K tokens (`assign_greedy`; a given `gt`, the assignment a cache stored: gd None); tok_of (M,): the token assigned to a GT node, -1 none; near_k
-    (M,): a valid token among the first K is near the node; covered (M,): the nodes the labels keep; sub: `lane_tok_data.sub_table` of them; kept: their rows).
+    (M,): a valid token among the first K is near the node; covered (M,): the nodes the labels keep; sub: `lane_tok_data.sub_table` of them; kept: their rows;
+    cover: the cover it was made under, which `label_frame_live` checks).
     cover "near": a node counts as covered when a token is near it (the labels of the stored caches); "own" (E493): only when a token is assigned to it, so the
     links are contracted over a node near a token but without a token of its own, as over a node no token is near"""
     from lane_center.net.prep.lane_tok_data import sub_table
@@ -271,12 +272,13 @@ def contracted(tk, table, K, cover="near", gt=None, r=LC.R_NEAR, cos=LC.COS_NEAR
     near_k = near[:K].any(0)
     covered = near_k if cover == "near" else tok_of >= 0
     sub = sub_table(table, covered)
-    return dict(near=near, d=d, gt=gt, gd=gd, tok_of=tok_of, near_k=near_k, covered=covered, sub=sub, kept=np.flatnonzero(covered))
+    return dict(near=near, d=d, gt=gt, gd=gd, tok_of=tok_of, near_k=near_k, covered=covered, sub=sub, kept=np.flatnonzero(covered), cover=cover)
 
 
 def label_frame_live(tk, table, r=LC.R_NEAR, cos=LC.COS_NEAR, K=None, allowed=None, ks=LC.KST, cover="near", m=None):
     """the labels of one frame for the live label step: `lane_tokcache.label_frame` (the stored caches' labels; it is in the evaluator hash and stays as it is)
-    with a label cover (E493) and the matching `m` of `contracted` handed in (`label_batch`, which gives it to `successor_groups` too; None: made here). Under
+    with a label cover (E493) and the matching `m` of `contracted` handed in (`label_batch`, which gives it to `successor_groups` too; None: made here; one made
+    under another cover is refused). Under
     cover "near" every field equals `label_frame`'s bit for bit (net/tests/test_jtoken.py `test_label_cover`, net/tests/test_lane_net.py `fixture`); the copy
     adds n_noown (GT nodes near a valid token without a token of their own: what "own" contracts over). gt_out counts the token coverage (near) under either cover"""
     T = len(tk["pos"])
@@ -284,6 +286,7 @@ def label_frame_live(tk, table, r=LC.R_NEAR, cos=LC.COS_NEAR, K=None, allowed=No
     M = len(table["pos"])
     m = contracted(tk, table, K, cover, r=r, cos=cos) if m is None else m
     assert len(m["gt"]) == K and m["gd"] is not None, f"the matching is of {len(m['gt'])} tokens (the labels: K = {K}) or of a stored assignment (no distances)"
+    assert m["cover"] == cover, f"the matching was made under the label cover {m['cover']!r}, the labels ask for {cover!r}"
     near, gt, gd, tok_of, sub, kept = m["near"], m["gt"], m["gd"], m["tok_of"], m["sub"], m["kept"]
     got = gt >= 0
     src, dst = np.asarray(table["src"], int), np.asarray(table["dst"], int)
@@ -366,7 +369,7 @@ def label_batch(tk, tables, token, row, K, allowed=None, groups=False, cover="ne
         tb = {k: tn[k][b] for k in ("pos", "dirv", "valid", "e_p")}
         m = contracted(tb, tables[b], K, cover)
         try:
-            lab = label_frame_live(tb, m=m, table=tables[b], K=K, allowed=None if allowed is None else allowed[b])
+            lab = label_frame_live(tb, cover=cover, m=m, table=tables[b], K=K, allowed=None if allowed is None else allowed[b])
         except LC.PairOverflow as e:
             raise LabelOverflow(token[b], e.pairs) from e
         if groups:

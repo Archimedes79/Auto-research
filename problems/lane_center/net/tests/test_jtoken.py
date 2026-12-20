@@ -413,6 +413,17 @@ def _label_digest(frames):
     return dict(frame=hf.hexdigest()[:16], groups=hg.hexdigest()[:16])
 
 
+def _refused(fn, *a, **k):
+    """fn(*a, **k) fails an assertion or refuses its input (`LaneError`): a refusal as a named assert of a check that a mutant must fail (`must_fail` itself
+    raises past the mutant loop when the refusal is gone)"""
+    from lane_center.net.prep.errors import LaneError
+    try:
+        fn(*a, **k)
+    except (AssertionError, LaneError):
+        return True
+    return False
+
+
 def _same(a, b, keys=None):
     """two label dicts equal bit for bit in `keys` (default: every key of a)"""
     return all(np.array_equal(np.asarray(a[k]), np.asarray(b[k]), equal_nan=np.asarray(a[k]).dtype.kind == "f") for k in (sorted(a) if keys is None else keys))
@@ -443,7 +454,9 @@ def _pin_real():
     Per variant, through `label_batch(groups=True)` under 'near' (the matching made once and handed on): every field of `lane_tokcache.label_frame` bit for bit,
     n_noown by hand, the groups = `successor_groups` without the handed-on matching -> the counts of the cases per table form (removed: tokens the step made
     invalid that are near a GT node; noown: GT nodes near a valid token without one of their own; budget: GT nodes near a valid token beyond the budget only;
-    shared: a source's target that stands for two GT successors; more: frames whose 'nodes' table has more nodes), or None without the stored cache"""
+    shared: a source's target that stands for two GT successors; more: frames whose 'nodes' table has more nodes; own_links: the contracted links checked
+    under 'own'), or None without the stored cache. Under 'own', on the tokens after the step: no link without a source token, every contracted link (a, b)
+    gives the pair (the token of a, the token of b), n_noown as under 'near'"""
     from lane_center.net.model import qthin as QTH
     from lane_center.net.prep import lane_live_data as LLD
     from lane_center.net.prep import lane_tok_data as TD
@@ -462,7 +475,7 @@ def _pin_real():
                               tables=dict(map=[tm.table(at[pt.tokens[i]]) for i in idx], nodes=[tn.table(at[pt.tokens[i]]) for i in idx]))
     f = _PIN["frames"]
     n = len(f["names"])
-    cases = {form: dict(removed=0, noown=0, budget=0, shared=0, more=0) for form in f["tables"]}
+    cases = {form: dict(removed=0, noown=0, budget=0, shared=0, more=0, own_links=0) for form in f["tables"]}
     for form, tables in f["tables"].items():
         cases[form]["more"] = sum(len(t["pos"]) > len(m["pos"]) for t, m in zip(tables, f["tables"]["map"]))
         for step in ("before", "after"):
@@ -487,6 +500,15 @@ def _pin_real():
                         gone = f["before"]["valid"][b].numpy() & ~tkb["valid"]
                         before = LC.near_matrix(tkb["pos"], tkb["dirv"], f["before"]["valid"][b].numpy(), tables[b]["pos"], tables[b]["dirv"])[0]
                         c["removed"] += int(before[gone].any(1).sum())
+                if step == "after":                                         # 'own' on the real tokens and forks (label_batch: the groups split exactly its pairs)
+                    _, labs_o, _ = LLD.label_batch(tk, tables, f["names"], list(range(n)), K, None, True, "own")
+                    for b in range(n):
+                        m = LLD.contracted({k: tk[k][b].numpy() for k in ("pos", "dirv", "valid")}, tables[b], K, "own")
+                        got = {tuple(p) for p in labs_o[b]["ypair"][:int(labs_o[b]["n_pairs"])].tolist()}
+                        links = {(int(m["tok_of"][m["kept"][s]]), int(m["tok_of"][m["kept"][d]])) for s, d in zip(m["sub"]["src"], m["sub"]["dst"])}
+                        assert labs_o[b]["n_nosrc"] == 0 and links <= got and labs_o[b]["n_noown"] == labs[b]["n_noown"], \
+                            f"{form} K {K} frame {b}: 'own' leaves a link without its pair of tokens, or counts other nodes than 'near'"
+                        cases[form]["own_links"] += len(links)
     return cases
 
 
@@ -526,12 +548,15 @@ def _check_label_live():
     fork, tk = _fork_table([[0, 0], [2, -0.45], [2, 0.45], [4.5, -1.5], [4.5, 1.5]], [(0, 1), (0, 2), (1, 3), (2, 4)]), up([[0, 0], [2, -0.45], [4.5, -1.5], [4.5, 1.5]])
     near, own = lf(tk, fork, K=4), lf(tk, fork, K=4, cover="own")
     assert pairs(near) == [[0, 1], [1, 2]] and near["n_nosrc"] == 1 and pairs(own) == [[0, 1], [0, 3], [1, 2]] and own["n_nosrc"] == 0, (pairs(near), pairs(own))
-    assert _same(lf(tk, fork, K=4, m=LLD.contracted(tk, fork, 4, "own")), own) and _same(lf(tk, fork, K=4, m=LLD.contracted(tk, fork, 4)), near), "a given matching is the one used"
+    m05 = LLD.contracted(tk, fork, 4, r=0.5)                                # a matching of a smaller radius: B is near no token, so 'near' contracts over it
+    assert _same(lf(tk, fork, K=4, m=m05), lf(tk, fork, K=4, r=0.5)) and not _same(lf(tk, fork, K=4, m=m05), near), "a given matching is the one used"
+    assert _same(lf(tk, fork, K=4, cover="own", m=LLD.contracted(tk, fork, 4, "own")), own), "a given matching of 'own'"
+    assert _refused(lf, tk, fork, K=4, m=LLD.contracted(tk, fork, 4, "own")), "a matching made under another cover is refused"
     # 'own' = 'near' in every field where every GT node near a token has a token of its own; a cover of another name is refused
     for t, tk in ((wxy, up([[0.3, 0], [1.3, 0], [3.6, 0]])), (_fork_table([[0, 0], [4, 2.5], [4, -2.5]], [(0, 1), (0, 2)]), up([[0, 0], [30, 30], [4, -2.5], [4, 2.5]]))):
         near = lf(tk, t, K=len(tk["pos"]))
         assert near["n_noown"] == 0 and _same(near, lf(tk, t, K=len(tk["pos"]), cover="own")), "own differs from near where every near node has its own token"
-    must_fail(lf, tk, t, K=4, cover="all")
+    assert _refused(lf, tk, t, K=4, cover="all"), "a cover of another name is refused"
 
 
 def _fixture_batch(frames, cover="near"):
@@ -578,6 +603,7 @@ LIVE_MUTANTS = (
     ("label_frame_live", "_check_label_live", "m = contracted(tk, table, K, cover, r=r, cos=cos) if m is None else m",
      "m = contracted(tk, table, K, cover, r=r, cos=cos)"),                                                                                # a given matching made again
     ("label_frame_live", "_check_label_live", "both(m[\"near_k\"])", "both(m[\"covered\"])"),                                             # gt_out follows the cover
+    ("label_frame_live", "_check_label_live", "m[\"cover\"] == cover", "True"),                                                            # a matching of another cover used
     ("label_frame_live", "_pin_check", "a, b = int(kept[sub[\"src\"][l]]), int(kept[sub[\"dst\"][l]])",
      "b, a = int(kept[sub[\"src\"][l]]), int(kept[sub[\"dst\"][l]])"),                                                                     # the copy: the link direction swapped
     ("label_frame_live", "_pin_check", "            nosrc += 1\n            continue\n", "            nosrc += 1\n"),                        # the copy: a link without a source kept
@@ -589,12 +615,13 @@ LIVE_MUTANTS = (
 def test_label_cover():
     """E493, the live label step (`lane_live_data`: `contracted`, `label_frame_live`, `successor_groups`, `label_batch`; `lane_tokcache.label_frame` is in the
     evaluator hash and stays as it is). label_cover 'near': `label_frame` and the groups of before E493 bit for bit (the digest of `_label_fixture`), the live copy
-    equal to `label_frame` in every field on the random frames, on a pair of two classes (`_conflict_frame`) and on the stored frames of `_pin_real` (both table forms, tokens before and after the close-token
-    step, two budgets; its cases asserted: removed tokens near GT nodes, nodes near a token without their own, nodes dropped by the budget, splits whose groups
-    share a target), through the label step of a batch too, which makes the matching and the contraction ONCE a frame for the labels and the groups (D237's
-    review for waste; the groups with it = those without it); 'own' (a GT node covered only by a token of its own): the hand toys, no
-    link without a source token, the groups split exactly the target pairs on every frame, and a fork whose removed arm head's token sat by its sibling gives
-    the split node two distinct groups (with 'near' one, on the sibling's token); the hand mutants of LIVE_MUTANTS fail"""
+    equal to `label_frame` in every field on the random frames, on a pair of two classes (`_conflict_frame`) and on the stored frames of `_pin_real` (both table
+    forms, tokens before and after the close-token step, two budgets; its cases asserted: removed tokens near GT nodes, nodes near a token without their own,
+    nodes dropped by the budget, splits whose groups share a target), through the label step of a batch too, which makes the matching and the contraction ONCE
+    a frame for the labels and the groups (D237's review for waste; the groups with it = those without it; a matching of another cover is refused); 'own' (a GT
+    node covered only by a token of its own): the hand toys, no link without a source token, the groups split exactly the target pairs on every frame (on the
+    stored frames' tokens after the step too, every contracted link giving its pair of tokens), and a fork whose removed arm head's token sat by its sibling
+    gives the split node two distinct groups (with 'near' one, on the sibling's token); the hand mutants of LIVE_MUTANTS fail"""
     from lane_center.net.prep import lane_live_data as LLD
     from lane_center.net.prep import lane_tokcache as LC
     frames = _label_fixture()
@@ -619,7 +646,7 @@ def test_label_cover():
         print("label_cover: no stored VAL cache of e292_a: the live copy is pinned on the random frames only")
     else:
         for form, c in cases.items():
-            assert c["removed"] > 0 and c["noown"] > 0 and c["budget"] > 0 and c["shared"] > 0 and (form == "map" or c["more"] > 0), \
+            assert min(c["removed"], c["noown"], c["budget"], c["shared"], c["own_links"]) > 0 and (form == "map" or c["more"] > 0), \
                 (f"the pin's {form} frames lack a case: removed tokens near GT nodes, nodes near a token without their own, nodes dropped by the budget, "
                  "splits whose groups share a target", cases)
     for name, check, old, new in LIVE_MUTANTS:
@@ -630,7 +657,7 @@ def test_label_cover():
         must_fail(patched, LLD, name, space[name], globals()[check])
     print(f"label_cover: 'near' = label_frame and the groups before E493 bit for bit on {len(frames)} random frames (digest {LABEL_DIGEST}); the live copy = "
           f"label_frame, and its groups = those without the handed-on matching, on them and on {PIN_FRAMES} stored VAL frames (map and nodes tables, before and "
-          f"after the close-token step, K 512 and {PIN_BUDGET}; the cases per form: {cases}); 'own': the hand toys, no link without a source token, the groups split "
+          f"after the close-token step, K 512 and {PIN_BUDGET}; the cases per form: {cases}); 'own': the hand toys and the stored frames after the step, no link without a source token, the groups split "
           f"the targets, a fork's removed arm head gives its split node a second group; {len(LIVE_MUTANTS)} mutants fail: ok")
 
 

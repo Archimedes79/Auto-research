@@ -15,6 +15,7 @@ every setting of a trainer is a key of the base config, so an arm of a card can 
 3. recipe: each trainer takes the argv of the base config for the recipe of its trained run in REF (`check_start`: the same recipe is resumed) and
    refuses it with one setting changed. Skipped with a printed line where the run root does not hold the runs of REF.
 An adoption that changes the champion's recipe changes OLD and REF here with it."""
+import inspect
 import json
 import os
 import tempfile
@@ -289,18 +290,15 @@ def _crossing_graph():
                         QT._piece("C", c, kind="connector", pred=["A"], end_open=True, inter=True)], events=ev, lines=dict(lane_divider=[], road_divider=[], boundary=[]))
 
 
-def test_gt_nodes():
-    """E493: gt_intersections "nodes" = the stored lane GT whose node table keeps the nodes on the connectors inside an intersection (`lane_tok_data.crossing_nodes`:
-    in_intersection false on every segment of a copy), for the one run only, in a table cache of its own. On a toy: the connector gets nodes and short links
-    along it where the stored table has one long link over it; the event nodes and their flags are the same in both; the pixel targets and the centre lines
-    of the training (which do not read in_intersection) and the lane GT of the VAL gate (`qgraph_eval.Frame.ref`, `LaneRef`) stay the stored ones, and the
-    score GT is the stored one whatever the training form. label_cover "own" is refused outside the one run too"""
+def _check_gt_nodes():
+    """the toy part of `test_gt_nodes` (the check its hand mutants must fail)"""
     from lane_center.evaluation import adapter as AD
     from lane_center.evaluation import qgraph_eval as QE
     g = _crossing_graph()
     h = TD.crossing_nodes(g)
     assert [s["in_intersection"] for p in g["pieces"] for s in p["segments"]] == [False, False, True], "the stored graph is not changed"
-    assert [s["in_intersection"] for p in h["pieces"] for s in p["segments"]] == [False] * 3 and h["events"] is g["events"]
+    assert [s["in_intersection"] for p in h["pieces"] for s in p["segments"]] == [False] * 3 and h["events"] is g["events"], \
+        "nodes: a copy of the graph with in_intersection false on every segment"
     tm, tn = TD.frame_table(g, 2.0), TD.frame_table(h, 2.0)
     split = lambda t: int(np.flatnonzero(t["flags"][:, QT.FI["split"]])[0])  # noqa: E731
     on_c = lambda t: (t["piece"][t["src"]] == 2) & (t["piece"][t["dst"]] == 2)  # noqa: E731
@@ -316,7 +314,8 @@ def test_gt_nodes():
     keep = GtGenerator.load_lane, LD.QData
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            GtGenerator.load_lane, LD.QData = (lambda token: g), (lambda *a, **k: SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"]))
+            loads = []
+            GtGenerator.load_lane, LD.QData = (lambda token: loads.append(token) or g), (lambda *a, **k: SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"]))
             assert TD.lane_graph("t", "joint", "nodes")["pieces"][2]["segments"][0]["in_intersection"] is False
             refused_lane = []
             for kw in (dict(splits="parting"), dict(table="refined")):
@@ -326,12 +325,14 @@ def test_gt_nodes():
                     refused_lane.append(kw)
             assert len(refused_lane) == 2, refused_lane
             dirs = [os.path.basename(os.path.dirname(TD.TokData("train", res=2.0, cache=tmp, feats=False, intersections=how).dir)) for how in ("map", "outline", "nodes")]
-            assert dirs[2].endswith("_nodes" + TD.NODES_VERSION) and len(set(dirs)) == 3, dirs
+            assert dirs[2].endswith("_nodes" + TD.NODES_VERSION) and len(set(dirs)) == 3, ("nodes: a table cache folder of its own", dirs)
             got = TD.TokData("train", res=2.0, cache=None, feats=False, intersections="nodes").table(0)
             assert all(np.array_equal(got[k], tn[k], equal_nan=tn[k].dtype.kind == "f") for k in tn), "the token data's tables are the nodes form's"
             ds = LLD.LiveData.__new__(LLD.LiveData)                                  # one item without the stored caches
             ds.__dict__.update(td=[dict(x=0, token="t", row=0)], tables=False, maps=None, lines=True, pixels=True, rcells=False, splits="joint", intersections="nodes")
+            loads.clear()
             item = ds[0]
+            assert loads == ["t"], ("nodes: the live loader reads the frame's graph once (the nodes form is the tables' only)", loads)
             assert all(np.array_equal(item["pix"][k].numpy(), pm[k].numpy()) for k in pm) and np.array_equal(item["g05"], QR.centre_points(g, box=50.0)[0]), \
                 "the live loader's pixel targets and centre lines are the stored GT's"
             ref = QE.Frame(0, 0, "t", 0, {}).ref()
@@ -343,6 +344,46 @@ def test_gt_nodes():
         with open(os.path.join(run, "config.json"), "w", encoding="utf-8") as fh:
             json.dump(dict(gt_intersections="nodes"), fh)
         assert AD.GT_FILES[AD.gt_splits(run)] == "graph_gt_val.pkl", "the score GT is the stored one"
+
+
+# hand mutants of the nodes form, run in this process: (module, name, old text, new text, the assert of `_check_gt_nodes` that must fail)
+NODES_MUTANTS = (
+    (TD, "crossing_nodes", "return dict(g, pieces=", "return g or dict(g, pieces=", "nodes: a copy of the graph with in_intersection false"),   # the stored graph
+    (TD, "TokData", "            variant = \"_nodes\" + NODES_VERSION\n", "            pass\n", "nodes: a table cache folder of its own"),  # the map's tables
+    (LLD, "LiveData", "self.intersections == \"outline\") and (self.pixels or self.lines)", "self.intersections != \"map\") and (self.pixels or self.lines)",
+     "nodes: the live loader reads the frame's graph once"),                                                                      # a second graph for pixels and lines
+)
+
+
+def _mutant_fails(module, name, old, new, check, named):
+    """an in-process hand mutant: module.name (a function or a class) made again from its source with `old` replaced by `new`; check() must fail the assert
+    whose message holds `named`, and no other"""
+    src = inspect.getsource(getattr(module, name))
+    assert src.count(old) == 1, (name, old)
+    space = dict(vars(module))
+    exec(src.replace(old, new), space)
+    keep = getattr(module, name)
+    setattr(module, name, space[name])
+    try:
+        check()
+    except AssertionError as e:
+        assert named in str(e), (f"the mutant of {name} ({old!r} -> {new!r}) failed another assert than {named!r}", str(e))
+        return
+    finally:
+        setattr(module, name, keep)
+    raise AssertionError(f"the mutant of {name} passed: {old!r} -> {new!r}")
+
+
+def test_gt_nodes():
+    """E493: gt_intersections "nodes" = the stored lane GT whose node table keeps the nodes on the connectors inside an intersection (`lane_tok_data.crossing_nodes`:
+    in_intersection false on every segment of a copy), for the one run only, in a table cache of its own. On a toy: the connector gets nodes and short links
+    along it where the stored table has one long link over it; the event nodes and their flags are the same in both; the pixel targets and the centre lines
+    of the training (which do not read in_intersection) and the lane GT of the VAL gate (`qgraph_eval.Frame.ref`, `LaneRef`) stay the stored ones, and the
+    score GT is the stored one whatever the training form; the live loader reads the stored graph once. label_cover "own" is refused outside the one run
+    too. The hand mutants of NODES_MUTANTS fail their asserts"""
+    _check_gt_nodes()
+    for module, name, old, new, named in NODES_MUTANTS:
+        _mutant_fails(module, name, old, new, _check_gt_nodes, named)
     on = cfg_of(gt_intersections="nodes")
     assert parsed(on, "stage2")["gt_intersections"] == "nodes"
     refused(lambda: LT.stage_args(chain_of(gt_intersections="nodes"), "stage2"), "one run only")
