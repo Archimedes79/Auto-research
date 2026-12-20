@@ -699,3 +699,53 @@ stored VAL dumps of the champion and base v2, both seeds, CPU, nothing trained, 
   and behind a block): the tables do not separate them, the fits do only as far as a logistic can. Role "will drive" is the path the car really drives (not
   causal). The fits share VAL's 22 scenes, 11 a half, no interval; "all without GT" has 13 inputs and is less settled than the 3 of section 18. The says / is
   lines by class are the cross-fitted score + distance. No second reader has checked the script.
+
+## 20. Can the road graph complete the junctions the lane graph misses? (2026-12-20; a diagnostic, no card, no verdict)
+The owner, 2026-12-20, asked for ideas to connect the road and the lane level for more performance; this chat named as the cheapest open lead a completion of
+the lane connectors at junctions from the road graph's turns (on 2026-12-01 the road head found .76 of the turns, the lanes reduced to roads .45; DESIGN R16),
+and the owner said "Yes, check it". By hand on stored VAL outputs: the lane dumps of base v2 `E479.a_s0` / `_s1` and the road graphs `road_val.pkl` of
+`road_v2_s0` / `_s1` (the road head trained on those frozen networks, section 14). CPU, nothing trained, no code changed, not the problem's score. Kept:
+`runs/lane_center/road_v2_s0/scripts/junction_check.py`, `junction_check_2026-12-20.txt`.
+- **The unit and the tests.** A GT lane connector inside an intersection (a lane GT segment of kind "connector" with `in_intersection`), both ends inside the
+  scorer's box: 6.5 a frame, 24.3 m long on the mean. Lane ends there: a delivered node within 3 m of its first (last) point heading within 40 degrees of the
+  lane. Lane way: the delivered lane graph has a directed way between such nodes of at most 1.3 x length + 8 m. Road way: the road graph has one between road
+  nodes within 6 m of the two ends (heading within 40 degrees), at most 1.3 x length + 12 m (`road_eval`'s turn test with a wider radius: a road line is the
+  carriageway's). The same test on the road-level GT finds .999 of the connectors: the matching sees the connections.
+- **What is missing, and what the road graph knows of it** (seed 0 / seed 1; connectors a frame):
+
+  | | lane way | road way | lane ends there |
+  |---|---|---|---|
+  | all connectors (6.5) | .821 / .820 | .941 / .928 | .942 / .939 |
+  | will drive (1.1) | .889 / .874 | .983 / .944 | .951 / .959 |
+  | can drive (0.3) | .760 / .774 | .868 / .878 | .913 / .951 |
+  | turns 30 - 120 degrees (2.2) | .769 / .759 | .900 / .879 | .944 / .934 |
+
+  The lane graph has no way for 1.16 / 1.17 connectors a frame (18 %). The road graph has the way for 0.90 / 0.91 of them (77 - 78 %; where the lane graph
+  has the way, 96 - 98 %); for 0.64 / 0.65 a frame (10 % of all connectors) it has the way AND both lane ends are delivered: the room a completer could use.
+  Of that room 0.06 / 0.09 a frame lie on the lane the car will drive, 0.03 / 0.04 on the lanes it can drive, 0.53 / 0.49 elsewhere; 0.34 / 0.33 are straight,
+  0.30 / 0.31 turns. The entry node is a dead end for 0.08 / 0.10 of them, the exit node a start for 0.18 / 0.21: the lane graph mostly continues from those
+  nodes, just not into this exit.
+- **Completers read on their own proposals** (a proposal is right when both ends lie within 1 m of GT lane points that run with the nodes and the GT has a
+  directed way between them of at most 1.3 x chord + 3 m; "recovered": a missed connector with both lane ends whose entry and exit nodes a proposal joins):
+
+  | rule | proposals a frame | right | wrong a frame | missed connectors recovered a frame |
+  |---|---|---|---|---|
+  | dead end -> start 4 - 40 m ahead, geometry only | 1.54 / 1.58 | .154 / .169 | 1.30 / 1.31 | 0.02 / 0.02 |
+  | the same, with a road way | 0.82 / 0.85 | .275 / .295 | 0.60 / 0.60 | 0.02 / 0.01 |
+  | a turn (30 - 135 degrees) the lane graph does not make, 8 - 40 m, from a node that leaves by a link of 6 m or more (or a dead end) to one reached by such a link (or a start), geometry only | 13.16 / 13.59 | .070 / .075 | 12.24 / 12.57 | 0.23 / 0.23 |
+  | the same, with a road way | 5.80 / 6.19 | .138 / .145 | 5.00 / 5.29 | 0.21 / 0.21 |
+  | the same, the nearest target per entry node and side of the turn | 3.62 / 3.59 | .168 / .184 | 3.01 / 2.93 | 0.20 / 0.20 |
+
+  Today the delivered graph has 164 links a frame, 20.7 / 20.8 of them wrong.
+- **Read (this chat's reading).** (1) The room is real: the road graph holds three quarters of the junction connections the lane graph misses, and for more
+  than half of the misses both lane ends are delivered. Little of it is on the car's own lanes (0.1 a frame). (2) The road graph cannot fill it: it knows that
+  one road turns into another, not which lane into which lane. Its gate doubles the share of right turn proposals over geometry alone (.14 against .07) and
+  halves the wrong ones, but even the tightest rule adds 3 wrong links for every 0.2 recovered connectors and 0.6 - 0.7 right links a frame. That costs more
+  precision than it gains recall; the scorer was not run on it. (3) A dead-end completer reaches almost nothing: the misses leave from nodes that already go
+  somewhere. (4) The choice of the lane pair has to come from the lane level: the lane head's own candidate score for the pair (gated by the road, tried on
+  E441 in G0, section 11: +0.000 - 0.002 over its no-gate control), the head's own flags at the node (E491, the Experiment III chat), or the tracer's marks.
+  So the completion from the road graph as it is gets no card; the road level adds "there is a turn here", the lane level must say where.
+- **Not covered.** The scorer's own junction and topo F1 with the proposals added (not run; the reading above rests on the proposals' own right share).
+  Only base v2 (the champion has no road head). Thresholds chosen once, before the numbers (3 m, 6 m, 40 degrees, 1.3 x + 8 / 12 m), not tuned; one
+  tolerance for right. VAL's 22 scenes, no interval. A road graph with lane counts per carriageway (the road GT has `lane_count`, the head does not
+  predict it) could narrow the pairing; not tried. No second reader has checked the script.

@@ -194,6 +194,11 @@ every delete through `research rm` after an ar-critic cross-check and the owning
   only far: what lies across a block (.59 - .60 right beyond 40 m), the own route after a corner included. Score + distance is too sure of near cross lanes
   and too unsure of far lanes straight ahead. Without GT: where a link lies (side, ahead, behind) and which way it runs say more than the distance (AUROC
   .86 against .83). Whether a marking is painted or visible is not in the lane GT; buildings neither (the sight line is a stand-in).
+- The road graph cannot complete the lane graph's junctions (2026-12-20, the road chat, stored VAL outputs of base v2 and `road_v2_s0` / `_s1`; the owner:
+  "Yes, check it"; `PLAN_road_tokens.md`, section 20). The lane graph has no way for 18 % of the GT junction connectors (1.16 a frame); the road graph has
+  three quarters of them, and for 0.65 a frame both lane ends are delivered. But the road graph says that a road turns, not which lane into which: its
+  best completer rule adds 3 wrong links for 0.2 recovered connectors a frame (right .17 - .18). The lane pair has to come from the lane level (the head's
+  candidate score, its flags at the node, the tracer's marks); no card for a road completer.
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
   it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).
