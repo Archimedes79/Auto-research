@@ -176,8 +176,10 @@ new tables merges two lanes' arm heads: the counts above are for it too.
      read `in_intersection`, so they stay the stored ones, which a test states); `training/train/jlive_train.py` (`--gt-intersections`
      choices, its log line, its asserts), `training/train/lane_train.py` (`gt_intersections`: the one run only, as outline). The VAL gate keeps
      reading the stored VAL tables.
-   - `label_cover` "own": `lane_tokcache.label_frame(..., cover="near")` and `lane_live_data.successor_groups(..., cover="near")` (the same
-     covered set in both), `label_batch` passes it on, reached through `LaneNet.labelled` (`net/model/lane_net.py:351`) and `live_batch`
+   - `label_cover` "own": a live copy of `lane_tokcache.label_frame` in `net/prep/lane_live_data.py` with `cover` (default near) and the
+     frame's matching handed on to `successor_groups` (the same covered set in both); `lane_tokcache.py` is one of the evaluator's hashed
+     files (`evaluation/adapter.py`, EVALUATOR_FILES) and stays byte for byte, so the evaluator hash of the records (28e6878b464e) does not
+     move, the stored caches keep `LC.label_frame`, and a test pins the copy to it in every field under "near"; `label_batch` passes the cover on, reached through `LaneNet.labelled` (`net/model/lane_net.py:351`) and `live_batch`
      (`lane_live_data.py:309`); `jlive_train --label-cover near|own` (default near; in the run's args, `jlive_train.py:131`; own only in the
      live one-run mode, asserted, so the stored caches keep today's labels), `lane_train` `stage2.label_cover`, `base.json` (default near).
      Two new counts in the stage-2 log, per window: the contracted links without a source token (`n_nosrc`) and the GT nodes near a valid
@@ -191,8 +193,9 @@ new tables merges two lanes' arm heads: the counts above are for it too.
      outside the one-run mode; "near" gives `label_frame`'s and `successor_groups`' output of today bit for bit on a cache fixture; mutants
      for each.
    - The labels' double work removed (D189's review for waste, D237): `successor_groups` takes the near matrix, the covered set and the
-     contracted table that `label_frame` has made for the frame instead of making them again; outputs bit for bit the same under "near".
-   - An `ar-critic` code review of the label change before any run: `label_frame` makes the labels of every cache and every run.
+     contracted table that the live label function has made for the frame instead of making them again; outputs bit for bit the same under
+     "near" (the label step of a batch of 8 with groups: 0.130 s before, 0.097 s after, on CPU).
+   - An `ar-critic` code review of the label change before any run: the live label function makes the labels of every run.
 2. **The fork reading:** `tools/fork_places.py` is on the tag `archive/lane/e484` only (commit 9c7d2a2a0); it comes over unchanged and gives
    E484's reference values for E479.a again.
 3. **D227's CPU step:** E486's `temp/e486_parity/step.py` is git-ignored and hard-codes the champion; a tracked copy
