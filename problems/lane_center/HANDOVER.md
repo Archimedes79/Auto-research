@@ -25,8 +25,9 @@ there. This file and the owner's questions: the master chat ("Auto Research Spur
 
 **Know.**
 - VAL: 22 scenes; 669 of 873 frames lie within 10 m of a TRAIN frame.
-- One training on the GPU at a time and nothing heavy on the CPU beside it: 15.5 GB RAM (`land2_s0` died so on 2026-12-20). Keep a
-  WSL session attached. Times compare only between quiet runs. TEST is not touched. Evaluator files are hashed into every result.
+- One training on the GPU at a time; 15.5 GB RAM (`land2_s0` died beside mutants on 2026-12-20). Beside a training, without asking:
+  one light job at a time over all chats (at most 3 GB RAM, 0 loader workers, 4 GB GPU, 15 min; start at 7 GB MemAvailable, stop
+  below 4). Anything heavier (tests, mutants, many processes) asks the master chat. Keep a WSL session attached. Times compare only between quiet runs. TEST is not touched. Evaluator files are hashed into every result.
 - After a `.py` change the mutants of `test_jlive_train` take 1.5 - 2 h: run them by hand before `research tests --all`.
 - Scratch: `research rm` only (D233); `git worktree` only with WSL git. `main` pushed up to 2026-12-19, the tags since not.
 - The text before the rewrite of 2026-12-20: `git show ff8d0396:problems/lane_center/HANDOVER.md`.
