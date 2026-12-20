@@ -7,7 +7,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 "Write E491's card for the second link as a layer, like E490?", after the diagnostic and the probe below, which answered the owner's "Can
 you create bottom up and potentially use position uncertainty and split and merges to generate the graph? Any way to not exclude the
 intersection areas? look why junctions are missing and whether corresponding lane markings would be visible". The overlap test was chosen
-on TRAIN for this card and committed (19a779bf) before its one VAL read. **Not coded, not started:** the coding step (task 1) is the owner's
+on TRAIN for this card and committed (589bf62c) before its one VAL read. **Not coded, not started:** the coding step (task 1) is the owner's
 word, as E490's "Only the cut" was; the start is the owner's word.
 
 ```json card
@@ -430,9 +430,9 @@ on VAL the form without the test added 1.3 to 1.9 times the duplicates it added 
 TRAIN after that VAL read.
 
 **Reproduced.** The four TRAIN outputs of this grid were written at 20:13 to 20:14, and the script was edited at 20:15 (a refactor of the
-end curves). The script of 19a779bf, run again on the same four dumps (`_scratch/E491/second_link/repro`, 2026-12-19), writes the four
+end curves). The script of 589bf62c, run again on the same four dumps (`_scratch/E491/second_link/repro`, 2026-12-19), writes the four
 outputs byte-equal to the stored ones. Its scoring path (`added_links`, `end_curves`, `overlap_share`, `frame_variants`) is unchanged in
-b2e78b55, which only added the census mode.
+07a94ec7, which only added the census mode.
 
 ## Not excluding the crossings: what it would cost (2026-12-19)
 
