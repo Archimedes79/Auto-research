@@ -199,6 +199,11 @@ every delete through `research rm` after an ar-critic cross-check and the owning
   three quarters of them, and for 0.65 a frame both lane ends are delivered. But the road graph says that a road turns, not which lane into which: its
   best completer rule adds 3 wrong links for 0.2 recovered connectors a frame (right .17 - .18). The lane pair has to come from the lane level (the head's
   candidate score, its flags at the node, the tracer's marks); no card for a road completer.
+- But a lane-order rule pairs the lanes through a junction almost without error, given the road turn (2026-12-20, the road chat, the lane GT alone;
+  "Yes, check it"; `PLAN_road_tokens.md`, section 21): a turn goes from the innermost lane in to the innermost lane out (right .998 - 1.000 on VAL), a
+  straight way continues the lane in; with the number of lanes that go straight, 98 % of the proposed pairs are right and 97 % of the GT pairs found. So
+  section 20's completer failed for lack of lane order, not because the pairing is hard. A ceiling: the rule was given the true approaches and road turns;
+  on the delivered nodes and the road graph it is not measured. nuScenes junctions are small (1.3 - 1.6 lanes per approach).
 - The evaluator files (`adapter.py` `EVALUATOR_FILES`) are hashed into every result: even a comment change makes old runs incomparable.
 - TEST is not touched. One training on the GPU at a time; another chat's tests (10 GB and more) or much reading from D: beside it can kill
   it (`OSError: [Errno 12]` in a loader worker; E487 seed 0 died so at step 300 and was started again). WSL has 12 logical processors and 15.5 GiB (`nproc`, `free`, 2026-12-18).

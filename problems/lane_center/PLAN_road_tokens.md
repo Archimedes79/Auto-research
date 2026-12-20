@@ -749,3 +749,41 @@ and the owner said "Yes, check it". By hand on stored VAL outputs: the lane dump
   Only base v2 (the champion has no road head). Thresholds chosen once, before the numbers (3 m, 6 m, 40 degrees, 1.3 x + 8 / 12 m), not tuned; one
   tolerance for right. VAL's 22 scenes, no interval. A road graph with lane counts per carriageway (the road GT has `lane_count`, the head does not
   predict it) could narrow the pairing; not tried. No second reader has checked the script.
+
+## 21. Does a lane-order rule pair the lanes through a junction, given the road turn? (2026-12-20; a diagnostic on the GT alone, no card, no verdict)
+The owner, 2026-12-20: "Hoe to better connect road and lane level?"; this chat answered that the two levels have never been taught how they correspond (which
+lane belongs to which road, at which place from the left), that section 20 failed for exactly that, and proposed a ceiling on the GT first; the owner: "Yes,
+check it". On the lane GT alone: no network, CPU. VAL (873 frames) and the 873 TRAIN frames of the stored dump `E479.a_s0/token_train_live.pkl`, counted per
+frame (a junction seen in 40 frames counts 40 times). Kept: `runs/lane_center/road_v2_s0/scripts/lane_order_check.py`, `lane_order_check_2026-12-20.txt`.
+- **The setting.** From the GT connectors inside an intersection (both ends inside the box, as in section 20): lanes in (the connectors' first points, joined
+  within 1 m and 20 degrees), grouped into approaches (heading within 25 degrees, abreast within 5 m, side by side chained within 6.5 m) and ordered left to
+  right; lanes out and departures the same with the last points. A road turn is an (approach, departure) pair that a GT connector joins: what a road graph
+  says. Class by the change of heading: straight (< 30 degrees), left / right (30 - 150), U-turn. The inner side of a turn is the side it turns to (the same
+  rule in Boston, right-hand traffic, and Singapore, left-hand). Every rule is given the true approaches, departures and road turns.
+- **The rules.** (1) Road turn only: a turn joins the innermost lane in to the innermost lane out; straight: every lane in to the lane out nearest to its
+  straight line. (2) Plus how many lanes in take the turn (k from the GT): the k innermost lanes in to the k innermost lanes out in order; straight: the k
+  lanes in nearest to a lane out. (3) Plus which lanes in take it: each to the lane out of the same rank from the inner side.
+- **What nuScenes junctions look like.** VAL: 6.5 GT lane pairs and 5.4 road turns a frame; 1.3 - 1.6 lanes in and 1.3 - 1.5 lanes out per turn on the mean;
+  half the turns (.49; Boston .63, Singapore .36) have more than one lane in or out. A left or right turn is taken by one lane in in 96 - 99 % of the cases,
+  and that lane is the innermost one in 99.7 - 100 %. A lane in that fans out to two lanes out: 0 - 7 % (right turns in Boston 7 %).
+- **The rules against the GT pairs** (precision / recall; VAL all, then VAL on the turns with more than one lane in or out; TRAIN in brackets, all):
+
+  | rule | all | straight | left | right | more than one lane: all | straight | turns (left, right) |
+  |---|---|---|---|---|---|---|---|
+  | 1 road turn only | .859 / .962 (.912 / .968) | .799 / .967 | .998 / .975 | 1.000 / .938 | .774 / .935 | .705 / .946 | .995 / .951, 1.000 / .883 |
+  | 2 + how many lanes | .984 / .966 (.985 / .972) | .975 / .959 | .998 / .998 | 1.000 / .965 | .971 / .941 | .960 / .933 | .995 / .995, 1.000 / .933 |
+  | 3 + which lanes | .989 / .971 (.989 / .976) | .983 / .967 | 1.000 / 1.000 | 1.000 / .965 | .981 / .950 | .972 / .946 | 1.000 / 1.000, 1.000 / .933 |
+
+  Rule 1 proposes 7.3 pairs a frame of which 1.0 are wrong, all of them straight (lanes in that only turn, sent straight as well); rule 2 proposes 6.4 with
+  0.1 wrong. By city (rule 2, VAL): Singapore .999 / .986, Boston .969 / .947; TRAIN Boston .991 / .975, Singapore .976 / .967.
+- **Read (this chat's reading).** (1) Given which roads join and the lanes in and out in their order, the lane pairs through a nuScenes junction follow almost
+  without exception: a turn goes from the innermost lane in to the innermost lane out (right .998 - 1.000 on VAL, .974 - .997 on TRAIN), and a straight way continues the lane in. The
+  only number a rule needs beyond the road turn is how many lanes go straight (which lanes in are turn-only): with it 98 % of the proposed pairs are
+  right and 97 % of the GT pairs are found. (2) So the pairing that sank the completer of section 20 (right .14 - .18) is not hard in itself; that completer
+  had no approaches, no order and no inner side. Lane order plus the road turn carries what the road graph alone could not. (3) nuScenes junctions are small
+  (1.3 - 1.6 lanes per approach): half the turns are trivial (one lane in, one out), and the rule's success there says little. On the other half the rule
+  still holds (turns .995 - 1.000 / .93 - .995, straight .96 / .93 with the number of lanes).
+- **Not covered.** The rule is given the GT's approaches, departures and road turns: its numbers are a ceiling. On the stored outputs the lane graph delivers
+  both ends of 94 % of the connectors and the road graph the turn of 77 - 78 % of those the lane graph misses (section 20), and the approaches would have to be
+  built from the delivered nodes; that is not measured. The approach grouping is this chat's (5 m, 6.5 m, 25 degrees); connectors cut by the box are left
+  out, so an approach can lack a lane. Counted per frame, not per junction; VAL's 22 scenes, no interval. No second reader has checked the script.
