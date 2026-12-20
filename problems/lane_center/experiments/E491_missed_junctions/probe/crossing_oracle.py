@@ -25,7 +25,7 @@ token read-outs are scored):
      it in Bknd. An / Bkn and And / Bknd bound what the step does to a head that does / does not wire across such a token; the split and merge
      protection uses the GT's flags (exactly 0 or 1), the network's are probabilities (optimistic in both);
   Anh, Bknh  a head trained without the step, base v2's way (`heads_dropped`; Anh = base v2's ceiling): after the step, the links of a removed ARM HEAD dropped, the other removed tokens
-     contracted over (a head trained without the step never learns to wire across a removed arm head; along a lane it does, as base v2 shows);
+     contracted over (a head trained without the step never learns to wire across a removed arm head; along a lane it mostly does, as base v2 shows);
   Anl, Bknl  the step in the training with today's label code, E489 `step`'s way (`label_read`): `lane_tokcache.label_frame` itself on the tokens after the budget and the step (one token
      at every kept GT node), its label pairs read as links by a perfect head; a removed node stays COVERED by the token that removed it, so the
      labels do not contract over it: its outgoing links have no source token (n_nosrc) and its incoming links target its remover;
