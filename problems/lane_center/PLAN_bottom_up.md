@@ -14,7 +14,7 @@ x n -> connect probability -> nodes and connections.
 |---|---|---|---|---|
 | 1 | Pyramid | frozen GaussianCaR features -> pyramid, 1 m centre map (line, heading, offset) | the same | none |
 | 2 | Node per 2 m cell | existence, position, heading, 8 flags (stop, exit, split, merge, start, end, window in / out) | the same | none |
-| 3 | Pull to the lane centre | `qsnap.snap` moves every cell's node softly onto the 1 m centre map, before anything reads it | at delivery, on the 512 tokens, after the head | move in front of the merge, into the training forward |
+| 3 | Pull to the lane centre | `qsnap.snap` moves every cell's node softly onto the 1 m centre map, before anything reads it | at delivery, on the 512 tokens, after the head | move in front of the merge, into the training forward: built as the switch `train_pull` (card E495, branch `lane/pull-train`, default off; not run) |
 | 4 | Merge | a node loses existence when a higher-ranked node of its direction lies within r; rank: special (a flag of split, merge, lane start, lane end) before normal, then existence; a special node is not removed | two steps: Matrix-NMS on the grid in the training forward (radius 1.75 m, weak decay, no rank, no direction); the close-token step at delivery only (1.4 m, split / merge protected) | one step on the grid in the training forward; both of today's go |
 | 5 | Pull again | only if the merge moves the surviving node | - | dropped with a removing merge (nothing moved) |
 | 6 | Classify | the node flags of step 2 give the merge its rank; the seven-way type softmax after attention stays | the same | optional later: one softmax per cell {none, normal, split, merge, stop, start} in the place of existence + flags |
@@ -64,11 +64,24 @@ without is taken unless it is worse by more than 0.010 in topo F1 or in junction
 - Stays hard (R1, named): the rank order, the valid cut at 0.05, top-K, the pair gate and the 8 m split, the skip layer's eight
   strongest links, the four thresholds; GaussianCaR is frozen.
 
-## Open until the probes end (delivery only, base v2 E479.a_s0 / _s1, VAL; diagnostics, no record)
+## Probes (delivery only, base v2 E479.a_s0 / _s1, VAL, 873 frames; diagnostics, no record)
+**Remove or average** (the owner: "Is there an option for merging into a close stronger node?", "Probe it"). The nodes the delivered
+close-token step removes give their values to the node that stays; difference to the removing step, seed 0 / seed 1:
+
+| what stays takes over | topo F1 | junction F1 |
+|---|---|---|
+| (no close-token step at all) | -0.021 / -0.020 | -0.158 / -0.158 |
+| position across its heading | +0.000 / +0.001 | +0.002 / +0.005 |
+| position and heading | +0.001 / +0.001 | +0.000 / +0.001 |
+| also node token and existence | +0.003 / +0.002 | +0.006 / +0.006 |
+
+Averaging is worth at most +0.003 topo F1 on a stored network (the junction intervals include 0): the merge stays a removing one.
+The step itself matters. What a trained averaging step would do is not measured.
+
+Still open:
 - The radius: 1.0, 1.2 or 1.4 m. 8-frame smoke test (one scene, no result): at 1 m 315 delivered nodes a frame against 238 and
-  junction F1 0.08 against 0.19.
+  junction F1 0.08 against 0.19. The full run waits for a quiet machine (`close_rule_probe.py`).
 - Whether the special-node rank helps, and whether the direction gate matters.
-- Remove or average (the merge probe).
 - Scripts, logs, results: `<runs>/lane_center/_scratch/merge_probe_2026-12-20/`.
 
 ## Risks
@@ -77,11 +90,12 @@ without is taken unless it is worse by more than 0.010 in topo F1 or in junction
   gate stays.
 
 ## Build order (each a switch, default off, a test, a card; control: base v2)
-0. The probes pick radius and rank.
-1. One trained merge step on the grid in the place of Matrix-NMS; the delivery step removed.
-2. The pull before the merge.
-3. One class softmax per cell.
-4. A smaller K, timed.
+1. The pull before the merge (the owner: "Add the pull to lane centre to the training if not there btw... that is a really
+   important change", "maybe the base for all other chats"): E495. It comes first and needs no probe.
+2. The probes pick radius and rank.
+3. One trained merge step on the grid in the place of Matrix-NMS; the delivery step removed.
+4. One class softmax per cell.
+5. A smaller K, timed.
 A run takes about 3 h a seed (E489).
 
 ## Not in this design
