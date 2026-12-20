@@ -78,6 +78,18 @@ close-token step removes give their values to the node that stays; difference to
 Averaging is worth at most +0.003 topo F1 on a stored network (the junction intervals include 0): the merge stays a removing one.
 The step itself matters. What a trained averaging step would do is not measured.
 
+**The pull moved in front of the merge, no training** (E495's delivery reference; seed 0 only, seed 1 ran out of memory): the stored
+E479.a_s0 with every node pulled before the merge, the head and the close-token step, against its own stored delivery:
+
+| | stored | pulled first | difference [95 %] |
+|---|---|---|---|
+| junction F1 | 0.549 | 0.586 | +0.037 [+0.024, +0.049] (precision 0.520 -> 0.624, recall 0.581 -> 0.553) |
+| topo F1 | 0.8017 | 0.7961 | -0.006 [-0.007, -0.004] |
+| lanes found | 0.774 | 0.759 | -0.015 [-0.019, -0.011], beyond the guard of 0.01 |
+
+Intersections gain clearly, a few lanes are lost. The head and the thresholds were trained and chosen on unmoved nodes: whether
+training, or other thresholds, give the lanes back is not measured.
+
 Still open:
 - The radius: 1.0, 1.2 or 1.4 m. 8-frame smoke test (one scene, no result): at 1 m 315 delivered nodes a frame against 238 and
   junction F1 0.08 against 0.19. The full run waits for a quiet machine (`close_rule_probe.py`).
