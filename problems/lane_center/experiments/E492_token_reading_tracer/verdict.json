@@ -1,0 +1,194 @@
+{
+ "experiment": "E492",
+ "problem": "lane_center",
+ "tag": "lane_center/E492",
+ "snapshot": "2d9abc66646fd219ab151f52fa62a69a8ff1df85",
+ "control": "base",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {
+  "max_seed_spread": 0.01
+ },
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "tok2": {
+   "verdict": "TIE",
+   "reason": "gain -0.0029 lies inside the band 0.01 (interval [-0.0081, +0.0031])",
+   "gain": -0.0029239087334993474,
+   "interval": [
+    -0.008074320549399517,
+    0.003077973831033065
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.8024110324717811,
+     "variant": 0.7994871237382818,
+     "diff": -0.0029239087334993474,
+     "lo": -0.008074320549399517,
+     "hi": 0.003077973831033065,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.8031256664661623,
+      "variant": 0.7985943662879611,
+      "diff": -0.004531300178201247,
+      "lo": -0.01300008470914411,
+      "hi": 0.007058087280788027
+     },
+     "1": {
+      "control": 0.8016956907548112,
+      "variant": 0.8003798465928837,
+      "diff": -0.0013158441619274264,
+      "lo": -0.0066199970401647715,
+      "hi": 0.0034686984290835136
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.557878787878788,
+      "variant": 0.5582764881974775,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.886362529362099,
+      "variant": 0.8882538627815628,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7720365484217727,
+      "variant": 0.7772647317502199,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.008339571441938804,
+      "variant": 0.009490913168052274,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 12.888939538957203,
+      "variant": 13.211672242352412,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.0,
+   "prediction_hit": true,
+   "guards_broken": []
+  },
+  "land2": {
+   "verdict": "TIE",
+   "reason": "gain -0.0041 lies inside the band 0.01 (interval [-0.0090, -0.0004])",
+   "gain": -0.004126180189144124,
+   "interval": [
+    -0.009010550874726474,
+    -0.0004106790479572502
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.8024110324717811,
+     "variant": 0.798284852282637,
+     "diff": -0.004126180189144124,
+     "lo": -0.009010550874726474,
+     "hi": -0.0004106790479572502,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.8031256664661623,
+      "variant": 0.7994456035291828,
+      "diff": -0.0036800629369795335,
+      "lo": -0.010004568497777056,
+      "hi": 0.0024529735647707634
+     },
+     "1": {
+      "control": 0.8016956907548112,
+      "variant": 0.7971251123577934,
+      "diff": -0.004570578397017799,
+      "lo": -0.01208925789406273,
+      "hi": 0.001045736606827526
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.557878787878788,
+      "variant": 0.5448156396931454,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.886362529362099,
+      "variant": 0.8858048246004147,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7720365484217727,
+      "variant": 0.7710104563666569,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.008339571441938804,
+      "variant": 0.010183706958273484,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 12.888939538957203,
+      "variant": 13.171814816448418,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.0,
+   "prediction_hit": true,
+   "guards_broken": [
+    "graph.junction_F1 worse by 0.0131 > 0.01"
+   ]
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "316e14c1cd21",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-21 13:01",
+ "control_check": {
+  "scores": {
+   "0": 0.8031256664661623,
+   "1": 0.8016956907548112
+  },
+  "floor": 0.5,
+  "max_seed_spread": 0.01,
+  "problems": []
+ },
+ "verdict": "DONE"
+}
