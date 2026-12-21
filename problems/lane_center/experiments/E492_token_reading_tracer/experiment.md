@@ -134,6 +134,28 @@ a stride that stays at 3 m reads 0.5 to 0.8 m), `tr_stride_hit` and `tr_stride_p
 any other: a stride stuck at a bound reads 1 or 5 m). Also for `land2`: the control point spacing of the read-out's traces and the steps
 a frame, against `tok2`'s (a piped script on `run_tracker`'s traces).
 
+### Readings so far (2026-12-21; VAL, 873 frames; seed 0 of each arm; diagnostics, no record, one seed is an indication)
+| run | lane graph topo / junction F1 | tracer graph, `LANE_MARKS` topo / junction F1 | `LANE_OWN` topo / junction F1 | turns found, marks / own (of 717) |
+|---|---|---|---|---|
+| `base` (E489 `tracer_s0`; `tracer_s1` in the line below) | 0.8031 / 0.5604 | 0.8404 / 0.6494 | not read | not read |
+| `tok2_s0` | 0.7986 / 0.5698 | 0.8418 / 0.6523 | 0.8427 / 0.6785 | 0.622 / 0.626 |
+| `land2_s0` | 0.7994 / 0.5542 | 0.8409 / 0.6436 | 0.8412 / 0.6452 | 0.642 / 0.644 |
+
+(`base`'s second seed: lane graph 0.8017 / 0.5553, tracer graph with `LANE_MARKS` 0.8404 / 0.6404.)
+- SEEDS gate of `land2` seed 1: `land2_s0`'s lane graph is 0.0037 (topo F1) and 0.0062 (junction F1) below `base`'s seed 0, inside 0.010
+  (the guards are the judge's); its tracer graph with `LANE_MARKS` is DOWN on neither number (lines 0.8304 / 0.6304): not WORSE.
+  The gate passes; `land2_s1` follows `tok2_s1` (D238).
+- Question 3, an indication from one seed: with `LANE_OWN` `land2_s0` is 0.0015 below `tok2_s0` in topo F1 and 0.0333 below in junction F1
+  (the hypothesis guessed +0.01 to +0.03); with `LANE_MARKS` 0.0009 and 0.0087 below. Turns found are higher for `land2_s0` by 0.020
+  (marks) and 0.018 (own). The margin of question 3 (0.010, or `tok2`'s two seeds' distance) waits for `tok2_s1`.
+- Read beside a training, so not as a quiet read: `land2_s0` with `--workers 0 --bs 4` (a first try at batch 8 took the GPU total
+  to 10.7 GB and the guard stopped it; `tok2_s0` was read at batch 8, so a difference in the last decimals is possible). The replayed
+  read-out's first batch was checked against the eager path (`road_eval`'s assert, batch of 4) and passed. The timing block of that
+  read (replayed tracer graph 108 ms, lane path 55 ms; `tok2_s0`'s road_val.json shows 67.6 and 29 ms, its conditions not recorded)
+  was taken while `tok2_s1` trained and is no number for question 4.
+- Files: `runs/E492.land2_s0/tracer_marks/`, `tracer_own/` (`road_val.json`, `road_val.pkl`), `score_vs_E492.land2_s0.json`,
+  `score_vs_E489.tracer_s0.json`, `score_vs_E492.tok2_s0.json`; the log is `_scratch/E492/land2_s0_scoring.log`.
+
 ## Time a frame
 The lane path is base v2's (13.3 ms replayed, E488): no arm changes it. The tracer's graph alone read 41 ms replayed for `base`. One
 step of 8 lines as a CUDA graph on untrained heads, 2026-12-19: 0.31 ms (`base`), 0.43 ms (`tok1`), 0.60 ms (`tok2`). `land2`'s step is
