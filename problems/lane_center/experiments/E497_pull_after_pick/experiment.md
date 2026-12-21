@@ -123,5 +123,13 @@ Branch `lane/pull-pick` (worktree `.claude/worktrees/pull-pick`), cut from main 
 Budget: M0 on the GPU (measured on its first run, the guess is 30 - 40 minutes for three weights and three variants); code and tests on the CPU; if M0 says go and the owner agrees: two runs of about 3.6 GPU hours, queued behind E494, the first seed alone first, with the manual check at
 step 12500. A retrained control is not planned (the stored E479.a_s0 / s1 are the control, as in E495, whose step-1 parity was bit for bit).
 
+## Trial of the M0 script (2026-12-21; the probe's test, NOT M0's result)
+`probe/mech_forward.py` was written after the criteria above and ran end to end on the CPU on the FIRST 8 VAL frames (E479.a_s0 and E495.pull_s0, batches of 2, no scores, 24 s; log `_scratch/E497/m0_trial/`). Those 8 frames are the busiest of VAL (506 - 512 valid tokens without the
+close-token step against about 370 as the mean of frames: active cells of 8 frames spread over VAL, 228 - 586), so they say nothing about the pre-registered numbers; they show what the script measures, on E479.a_s0:
+coverage `gt_cov` none 0.956 (the delivery's own move applied to the same tokens: 0.919), `merge` 0.895 (unmoved positions of its tokens 0.918), `pick` 0.919; valid tokens 511 / 427 (-16 %) / 511; `nn_min` 0.775 / 0.616 / 0.242 m; the median lateral distance across the line 0.55 / 0.47 / 0.49 m.
+WHAT THIS CHANGES, written before M0 runs: the sentence 'P(GO) about 0.85 ... because moving the picked tokens onto the line can only bring them nearer to GT nodes' in the note is WITHDRAWN: the move also shifts tokens along the line (the closest pair of tokens falls to 0.24 m) and the coverage measured on the moved tokens
+fell by 0.037 on these frames, so criterion (ii) may well fail on VAL; the odds are now P(GO) about 0.3. THE CRITERIA ARE NOT CHANGED. If (ii) fails on VAL, the card is closed as the note says, and the number reads as rival 2 (the label geometry of moved tokens) explaining at least part of E495's coverage gap, since E497 labels on moved tokens too.
+The script's other checks are in place: `none` against the stored delivery (8 frames, 2 %), `merge` with at least 8 % fewer valid tokens than `none`, `pick`'s valid / cell / existence equal to `none`'s from the same call.
+
 ## Conclusion
 After M0 (and, if it says go and the owner agrees, `research judge`): M0's numbers with split and denominator, the verdict or the closure, what was learned, what follows.
