@@ -13,8 +13,8 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
-**GPU order (D235; the master chat gives the slots).** E495 (seed 1 after seed 0 is judged), a quiet test block (alone:
-`lane/nuscenes-protocol` 2 h), E492's second seeds, E493, E496, E494 (the owner's go).
+**GPU order (D235, D238: all trainings back to back; the chat whose run ends tells the next).** E495 (s0, s1), E492's
+second seeds, E493, E496, E494; then the quiet test block (alone: `lane/nuscenes-protocol` 2 h).
 
 **Open with the owner.**
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
