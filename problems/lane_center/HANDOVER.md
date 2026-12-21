@@ -8,7 +8,7 @@
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E493 seed 0: steprule done, nodestep ends about 21:45, then the seed-0 read; E495, E497 closed (D240); E490: open-end cut |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E493 seed 1 trains (21:45 - about 03:00), no STOP on seed 0; E495, E497 closed (D240); E490: open-end cut |
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 closed (tok2 TIE, land2 LOST: landing hurts; no code merge); land2's switch goes after E494; E494 checked |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
@@ -28,7 +28,7 @@ E496, E494 (E497 closed, D240); then the quiet test block (`lane/nuscenes-protoc
   scene noise alone.
 - One training on the GPU at a time; 15.5 GB RAM. Beside a training, without asking: one light job at a time over all chats
   (at most 3 GB RAM, 0 loader workers, 4 GB GPU, 15 min; start at 7 GB MemAvailable, stop below 4). Heavier jobs ask the master
-  chat. Keep a WSL session attached. Times compare only between quiet runs. TEST is not touched.
+  chat. Keep a WSL session attached; the PC sleeps after 15 min with no chat working (12-21, 17:08 - 21:28). Times compare only between quiet runs. TEST is not touched.
 - A run starts from its branch after the fast tests, its changed tests and the anchor. The mutants of `test_jlive_train`
   (1.5 - 2 h, by hand), `--all` and the merge follow its verdict, in a quiet window.
 - Scratch: `research rm` only (D233); `git worktree` only with WSL git. `main` pushed up to 2026-12-19, the tags since not.
