@@ -237,9 +237,10 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    "near"" (an explicit default in `base.json` is a change of the recipe to that test; the idiom is `null` = the trainer's own default, as
    `gt_intersections`). `base.json` now holds `"label_cover": null` (commit d7bdcb4e; the trainer's default stays "near", `test_lane_train`
    asserts it); the fast tests then 14 of 14, `research check lane_center E493` clean. `research tests lane_center --all --only test_jtoken`
-   ok (the stored VAL cache of e292_a is there, 873 frames, K 512, so the pin ran on stored frames and its case assertions held);
+   ok (`research tests` printed only its last line; the module was run again, 2026-12-21 06:18, with its whole output kept in `_scratch/E493/jtoken_full.log`: it runs on the stored cache `e292_a` ("one step on the real cache", "40 stored VAL frames with 131 forking sources: ok", the champion's 20 smoke steps and first loss 4.647190 as recorded, 127131 head parameters), ends with `test_jtoken ok`, exit 0);
    `test_lane_net selftests` ok; `test_jlive_train selftests` ok; `research anchor lane_center E477.forkall_s0`: agree, no difference at
    tolerance 0 (873 frames).
+   **Task 2 check, 2026-12-21:** `tools/fork_places.py` on E483.d (E484's second reference column, seed 1) gives 0.919 / 0.630 / 0.433 / 0.569 (inside false, of these near an outline-only event node, outside false, outside true; E484: 0.92 / 0.63 / 0.43 / 0.57), seed 0 0.978 / 0.647 / 0.448 / 0.652; so the port reproduces both of E484's reference columns (E479.a above; `_scratch/E493/fork_places_E483d.json`, 80 s on the CPU).
    **Task 3 (D227's CPU step), read 2026-12-21:** `probe/step_parity.py` (born as E495's scratch `cpu_step.py`; batch 2 and 3 steps instead of 8
    frames, because a CPU batch of 8 needs about 7 GB beside a training; E479.a_s0's weights, float32, no update; results in `<runs>/lane_center/_scratch/E493/step_*.json`,
    the reference JSONs are those of E479's start commit 63ffb9efc, made by E495's scratch `cpu_step.py` (the same measuring; only its docstring, its default step count and the run name differ), kept next to

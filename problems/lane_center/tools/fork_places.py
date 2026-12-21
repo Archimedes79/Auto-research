@@ -22,7 +22,6 @@ import GtGenerator
 from lane_center.evaluation import adapter as AD
 from lane_center.evaluation import qgraph_eval as QE
 from lane_center.evaluation import split_eval as SE
-from lane_center.net.prep import lane_tok_data as LTD
 from lane_center.net.prep import qtargets as QT
 from lane_center.training import bflc_paths as BP
 
