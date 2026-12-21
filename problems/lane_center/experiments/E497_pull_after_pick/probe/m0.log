@@ -1,0 +1,30 @@
+code: /mnt/c/Linux/auto-research/.claude/worktrees/pull-train/problems/lane_center/net/model/lane_net.py (checkout HEAD a2f9572b); RESEARCH_REPO='/mnt/c/Linux/auto-research/.claude/worktrees/pull-train' (set by `research py` for its child: the checkout it was started from)
+== E479.a_s0: 873 frames, variants ('none', 'merge', 'pick'), K 512, tables joint / map  (2 s)
+  none   nms off: shift_mean 0.0000, n_valid 330.1707, nn_min 0.7759, nn_min_raw 0.7759, lateral_med 0.3500, lateral_mean 0.5384, lateral_raw_med 0.3500, lateral_raw_mean 0.5384, gt_cov 0.9452, gt_cov_raw 0.9452, gt_cov_snap 0.9041  (134 s)
+  none   nms on:  n_valid 224.9, nn_min 1.0065
+  merge  nms off: shift_mean 0.2551, n_valid 290.0229, nn_min 0.5969, nn_min_raw 0.7019, lateral_med 0.2390, lateral_mean 0.4321, lateral_raw_med 0.2971, lateral_raw_mean 0.4848, gt_cov 0.8915, gt_cov_raw 0.9224  (264 s)
+  merge  nms on:  n_valid 199.8, nn_min 0.9704
+  pick   nms off: shift_mean 0.3026, n_valid 330.1707, nn_min 0.2370, nn_min_raw 0.7759, lateral_med 0.2621, lateral_mean 0.4560, lateral_raw_med 0.3500, lateral_raw_mean 0.5384, gt_cov 0.9041, gt_cov_raw 0.9452  (397 s)
+  pick   nms on:  n_valid 224.9, nn_min 0.4328
+  merge has -12.2 % valid tokens against none (E495's own timing on TRAIN in training steps: -11.1 %), mean shift merge 0.255 m, pick 0.303 m
+  none   scores topo_F1 0.8017  junction_F1 0.5491  junction_P 0.5204  junction_R 0.5811  F1@1.0 0.8868  lanes_found 0.7737  dup_frac 0.0084  vert100_dp 13.0180  (495 s)
+  merge  scores topo_F1 0.7961  junction_F1 0.5863  junction_P 0.6239  junction_R 0.5531  F1@1.0 0.8845  lanes_found 0.7588  dup_frac 0.0063  vert100_dp 12.2780  (554 s)
+  pick   scores topo_F1 0.8002  junction_F1 0.5386  junction_P 0.5026  junction_R 0.5802  F1@1.0 0.8858  lanes_found 0.7724  dup_frac 0.0083  vert100_dp 13.2570  (615 s)
+== E479.a_s1: 873 frames, variants ('none', 'merge', 'pick'), K 512, tables joint / map  (616 s)
+  none   nms off: shift_mean 0.0000, n_valid 333.3299, nn_min 0.7843, nn_min_raw 0.7843, lateral_med 0.3497, lateral_mean 0.5333, lateral_raw_med 0.3497, lateral_raw_mean 0.5333, gt_cov 0.9432, gt_cov_raw 0.9432, gt_cov_snap 0.9021  (731 s)
+  none   nms on:  n_valid 219.3, nn_min 1.0072
+  merge  nms off: shift_mean 0.2534, n_valid 287.0871, nn_min 0.6343, nn_min_raw 0.7142, lateral_med 0.2391, lateral_mean 0.4307, lateral_raw_med 0.2932, lateral_raw_mean 0.4770, gt_cov 0.8882, gt_cov_raw 0.9196  (863 s)
+  merge  nms on:  n_valid 194.2, nn_min 0.9756
+  pick   nms off: shift_mean 0.3024, n_valid 333.3299, nn_min 0.2399, nn_min_raw 0.7843, lateral_med 0.2639, lateral_mean 0.4546, lateral_raw_med 0.3497, lateral_raw_mean 0.5333, gt_cov 0.9021, gt_cov_raw 0.9432  (999 s)
+  pick   nms on:  n_valid 219.3, nn_min 0.4233
+  merge has -13.9 % valid tokens against none (E495's own timing on TRAIN in training steps: -11.1 %), mean shift merge 0.253 m, pick 0.302 m
+  none   scores topo_F1 0.8017  junction_F1 0.5537  junction_P 0.5185  junction_R 0.5941  F1@1.0 0.8863  lanes_found 0.7687  dup_frac 0.0089  vert100_dp 13.0715  (1103 s)
+  merge  scores topo_F1 0.7983  junction_F1 0.5941  junction_P 0.6371  junction_R 0.5565  F1@1.0 0.8844  lanes_found 0.7530  dup_frac 0.0067  vert100_dp 12.1020  (1164 s)
+  pick   scores topo_F1 0.8001  junction_F1 0.5432  junction_P 0.5062  junction_R 0.5860  F1@1.0 0.8843  lanes_found 0.7657  dup_frac 0.0081  vert100_dp 13.1509  (1225 s)
+== E495.pull_s0: 873 frames, variants ('own',), K 512, tables joint / map  (1226 s)
+  own    nms off: shift_mean 0.4065, n_valid 321.9290, nn_min 0.7274, nn_min_raw 0.6424, lateral_med 0.2838, lateral_mean 0.4949, lateral_raw_med 0.4329, lateral_raw_mean 0.6564, gt_cov 0.9269, gt_cov_raw 0.9336  (1335 s)
+  own    nms on:  n_valid 215.4, nn_min 0.9983
+  own    scores topo_F1 0.7823  junction_F1 0.5028  junction_P 0.4605  junction_R 0.5535  F1@1.0 0.8710  lanes_found 0.7244  dup_frac 0.0068  vert100_dp 14.5500  (1437 s)
+E479.a_s0: gt_cov none 0.9452, merge 0.8915 (-0.0537; raw -0.0228), pick 0.9041 (-0.0411); (i) ok, (ii) FAILS; rival 1 visible: the merge also loses GT nodes on the unmoved positions
+E479.a_s1: gt_cov none 0.9432, merge 0.8882 (-0.0550; raw -0.0236), pick 0.9021 (-0.0411); (i) ok, (ii) FAILS; rival 1 visible: the merge also loses GT nodes on the unmoved positions
+M0: STOP: the card's criteria are not met on both seeds (1437 s)
