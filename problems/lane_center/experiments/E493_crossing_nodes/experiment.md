@@ -254,9 +254,22 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    stored graph's pieces); nothing else changed. It gives E484's reference values of E479.a: mean of the two seeds 0.260 false forks inside the areas
    (reference 0.26), 0.038 of them near an outline-only node (0.04), 0.619 false outside (0.62), 1.159 true outside (1.16); per seed
    0.260 / 0.034 / 0.613 / 1.143 and 0.260 / 0.041 / 0.624 / 1.175 (`_scratch/E493/fork_places_E479a.json`).
-   Not yet done: task 4 (`probe/intervals.py` is written and committed with its test against E479's stored verdict still to run: `--test E479`; a first run was
-   stopped after 12 minutes because the machine was loaded), task 5 (the checks of the TRAIN frames' node counts in the `nodes` tables, which builds the
-   `_nodes1` tables) and task 6 (the GPU).
+   **Task 4 (`probe/intervals.py`), read 2026-12-21:** `--test E479` recomputes E479's stored verdict (arm `a` against `champ`, the score topo F1, boot 2000: the
+   pooled and both seeds' interval ends, differences, and the pooled control and variant means): 11 of 11 numbers equal to the last digit (pooled 0.01932405706657514
+   [0.01268018631429429, 0.025458574650183904]; seed 0 0.017628042021160306, seed 1 0.021016573552625206), 5.5 minutes on one core (niced, beside E492.tok2_s1's
+   training, the machine's one light job). The pair path (the three comparisons of E493's arms, topo F1 and junction F1) is the same `research.judge._compute` through
+   `runs_of` / `eval_ids` / `show`; it runs when E493's runs exist (about 6 minutes a metric and pair at boot 2000: 3 pairs x 2 metrics, so about 35 minutes, to be run at the
+   judge's time, not beside a training).
+   **Task 5 (the checks of the TRAIN node counts), read 2026-12-21:** `probe/node_counts.py` (resumable, `--out` in the scratch) read the tables of all 8414 TRAIN frames
+   through `TokData.table` (the `map` tables were stored, 0.009 s a frame; the `nodes` tables were built, 0.056 s a frame, 468 s on one core, niced, peak 843 MB: the `_nodes1`
+   tables are now warm for D189's timing and the training). Result, `map` against `nodes`: nodes a frame mean 182.2 / 282.8 (+55 %), median 179 / 264, 99th percentile 349 / 574,
+   max 490 / 831; frames with more than 285 nodes (where the budget binds at 1.8 tokens per GT node) 6.51 % / **44.65 %**; frames with more than 512 (the token cap) 0.00 % / **4.94 %**;
+   links a frame 180.3 / 280.9; long links (chord > 8 m) a frame 11.40 / 2.37 (the nodes on the connectors cut the long links; the frames beyond 512 have 4.21, those up to 285 have 1.11).
+   **The card's stop (more than 10 % beyond 512) is not reached: 4.94 %.** What it means for the arms: in the `nodes` form nearly half of the frames have a budget that binds, and one frame
+   in twenty holds more GT nodes than the 512 tokens, so about one batch of 8 in three (1 - 0.9506^8 = 33 %) holds a frame whose GT nodes cannot all have a token of their own: the
+   smoke's `LabelOverflow` check and task 1's counts `n_nosrc` / `n_noown` must show what that does to the labels, and the owner reads them beside the verdict.
+   Script, JSON and log: `probe/node_counts.py`, `<runs>/lane_center/_scratch/E493/node_counts.json`, `nc_full.log`.
+   Not yet done: task 6 (the GPU: D189's timing pair and the smokes) and the critic's code review of tasks 2 to 5 and d7bdcb4e.
 8. **Start:** given by the owner (D237) once tasks 1 to 7 are done (the code review, `research check`, the step check, the budget's share, the smoke
    and its `gpu_mb`, the tests and the anchor), from the branch: `research start` and `research judge --write` run from the worktree's
    `autoresearch/` (its snapshot is the branch's HEAD and the verdict commit lands on the branch; after the rebase, `research index` makes
