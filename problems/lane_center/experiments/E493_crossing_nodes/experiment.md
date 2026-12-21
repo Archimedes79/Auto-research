@@ -221,6 +221,10 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    token within the trainer's first steps, no non-finite loss, the reserved memory under the card's `gpu_mb` 8000 (E489 compiled: 6.98 GB;
    an arm whose peak is above 7000 MB gets `gpu_mb` of its peak + 1000 before the start, a card change recorded here), task 1's counts: no link without a source token, and GT nodes near a
    token without their own above 0.
+   **Prepared 2026-12-21:** `probe/gpu_time.py` (from E495's `gpu_time.py`; the arm's `set` read from this card's json block and merged into E479.a_s0's config key by key; its `--dry` mode built the arguments of both arms on the CPU: `steprule` eager gives
+   `--token-nms dir14 --label-cover own` without `--compile`, `nodestep` gives `--gt-intersections nodes --compile 1`). Three GPU runs of 300 steps, warm-up 100, seed 0 (the timing is steps 101 - 300, the smoke is the same run): `steprule --compile 0`, `steprule`, `nodestep`;
+   each writes its JSON (`_scratch/E493/time_*.json`) with the mean / median step, the peak reserved memory, whether every loss was finite, the first step with a valid token and the last logged `n_valid`, `n_nosrc`, `n_noown`; a LabelOverflow stops the script with its traceback, and
+   the log is read for recompile warnings. About 25 minutes of a free GPU (a compile of a few minutes each); the `gpu_mb` of an arm is set from its peak as written above.
 7. **Tests (the master chat, 2026-12-20: E493 starts from its branch, as E495 and E496):** before the start, one at a time, beside a
    training as the only side job (start at 8 GB MemAvailable or more, stop below 4; after the queue the master chat set): `research tests
    lane_center` (the fast ones, test_lane_train among them); `research tests lane_center --all --only test_jtoken` (the pin and its 13 hand
