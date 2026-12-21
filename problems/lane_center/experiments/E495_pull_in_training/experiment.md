@@ -3,7 +3,7 @@
 The card is the json block below: `research check <problem> E495` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**CLOSED after seed 0 (2026-12-21) by its own pre-registered seed-1 rule (written before the numbers): no verdict; `research judge` says INCOMPLETE ("E495.pull_s1 (not started)"). Seed 0's topo F1 is 0.7823 against the control's 0.8017, more than 0.010 below, so seed 1 was not started; a reading of seed 0 against `E479.a_s0` (section 'Conclusion', not a record) breaks four of five guards, and the stored base v2 stays. The code (branch `lane/pull-train`, default off) is not merged and is not in main (D240: archived as the local tag `archive/lane/e495`, a2f9572b, and the branch dropped); the snapshot tag keeps what ran. The text below is the card as it was written and reviewed.**
+**CLOSED after seed 0 (2026-12-21) by its own pre-registered seed-1 rule (written before the numbers): no verdict; `research judge` says INCOMPLETE ("E495.pull_s1 (not started)"). Seed 0's topo F1 is 0.7823 against the control's 0.8017, more than 0.010 below, so seed 1 was not started; a reading of seed 0 against `E479.a_s0` (section 'Conclusion', not a record) breaks four of five guards, and the stored base v2 stays. The scratch files this card names (`<runs>/lane_center/_scratch/E495/`) were deleted after a delete review (2026-12-21, D240, D233): the ones that hold a result or a script it cites are byte copies in `probe/` of this folder (`read_s0.py`, `read_s0.log`, `read_s0b.json`, `read_s0b.log`, `time_c1.json`, `time_c1_train.log` = the `train.log` of `time_c1/`, `gpu_time.py`, `mutant_subset.py`, `mutant_one.py`, `ktime.py`, `ktime2.py`); `deliv.py` and `cpu_step.py` are in `E497_pull_after_pick/probe/` (`e495_deliv.py`, `e495_cpu_step.py`); the rest (timing runs, `start/model.pt` copies, the CPU step runs, `deliv_recs_*.pkl`) is re-creatable and quoted in the text. `read_s0.py` still names the removed `pull-train` worktree as its root. The code (branch `lane/pull-train`, default off) is not merged and is not in main (D240: archived as the local tag `archive/lane/e495`, a2f9572b, and the branch dropped); the snapshot tag keeps what ran. The text below is the card as it was written and reviewed.**
 
 ```json card
 {
@@ -181,7 +181,7 @@ the control's seed 0 **0.8017**, so 0.0194 below it; the rule "more than 0.010 b
 its card's rule stops it") lets the next training go: seed 1 was not started.
 
 *Seed 0 against the control's seed 0* (pull - control; the judge's own computation `research.judge._compute` on the stored evaluations, bootstrap over the 22 VAL
-scenes, 2000 draws, one seed so "pooled" is seed 0; a reading, not a record; scratch `read_s0.py`, `read_s0.json`, `read_s0b.json` in `<runs>/lane_center/_scratch/E495/`):
+scenes, 2000 draws, one seed so "pooled" is seed 0; a reading, not a record; scratch `read_s0.py`, `read_s0.log` (its output; an earlier text of this card named a `read_s0.json` that was never kept), `read_s0b.json` in `<runs>/lane_center/_scratch/E495/`, kept in `probe/` of this folder):
 
 | metric | control | pull | pull - control [interval] | guard (max drop 0.01; `vert100_dp` 1.0) |
 |---|---|---|---|---|

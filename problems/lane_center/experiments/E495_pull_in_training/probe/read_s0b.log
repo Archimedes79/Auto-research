@@ -1,0 +1,7 @@
+05:32:47 MemAvailable 12415 MB
+evaluations: control E479.a_s0@e3c4db17d6230 pull E495.pull_s0@ec1765fdd4323
+graph.vert100_dp     pull - control +1.5321 [+0.9419, +2.1337]  (control 13.0180, pull 14.5500, 22 scenes)
+graph.junction_P     pull - control -0.0598 [-0.0851, -0.0282]  (control 0.5204, pull 0.4605, 22 scenes)
+graph.junction_R     pull - control -0.0276 [-0.0617, +0.0067]  (control 0.5811, pull 0.5535, 22 scenes)
+written /mnt/c/Linux/auto-research-data/runs/lane_center/_scratch/E495/read_s0b.json
+05:40:53 exit 0, lowest MemAvailable 11885 MB
