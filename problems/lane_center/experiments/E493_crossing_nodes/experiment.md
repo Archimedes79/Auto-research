@@ -231,6 +231,16 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    in a quiet window the master chat schedules (every rebase onto a newer `main` re-keys the mutant stamp). Deferring them is safe for the runs
    because task 6's smoke counts check the cover's path inside the runs (no link without a source token under `own`, GT nodes near a token
    without their own above 0); a mutant of jlive_train that survives on a path the runs executed holds the reading back until it is resolved.
+   **Read 2026-12-21 (the bottom-up chat took E493 over from the closed Experiment III chat; CPU only, beside E495.pull_s0, one test at a
+   time, start at 8 GB MemAvailable, stopped below 4, nice 15; logs `<runs>/lane_center/_scratch/E493/test_*.log`):** the fast `research
+   tests lane_center` FAILED first: "champion recipe: the base config against E477.forkall: `stage2.label_cover`: only in the config, with
+   "near"" (an explicit default in `base.json` is a change of the recipe to that test; the idiom is `null` = the trainer's own default, as
+   `gt_intersections`). `base.json` now holds `"label_cover": null` (commit d7bdcb4e; the trainer's default stays "near", `test_lane_train`
+   asserts it); the fast tests then 14 of 14, `research check lane_center E493` clean. `research tests lane_center --all --only test_jtoken`
+   ok (the stored VAL cache of e292_a is there, 873 frames, K 512, so the pin ran on stored frames and its case assertions held);
+   `test_lane_net selftests` ok; `test_jlive_train selftests` ok; `research anchor lane_center E477.forkall_s0`: agree, no difference at
+   tolerance 0 (873 frames). Not yet done: tasks 2 to 5 (no `tools/fork_places.py`, `probe/step_parity.py`, `probe/intervals.py` on the
+   branch; the checks of task 5) and task 6 (the GPU).
 8. **Start:** given by the owner (D237) once tasks 1 to 7 are done (the code review, `research check`, the step check, the budget's share, the smoke
    and its `gpu_mb`, the tests and the anchor), from the branch: `research start` and `research judge --write` run from the worktree's
    `autoresearch/` (its snapshot is the branch's HEAD and the verdict commit lands on the branch; after the rebase, `research index` makes
