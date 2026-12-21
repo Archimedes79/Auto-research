@@ -173,7 +173,7 @@
   "deliver_nms": "dir14",
   "deliver_layers": "skipgap",
   "fork_loss": "all",
-  "label_cover": "near",
+  "label_cover": null,
   "node_pos": "none",
   "assign_map": null,
   "curve_weight": 1.0,
