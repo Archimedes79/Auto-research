@@ -239,8 +239,24 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    asserts it); the fast tests then 14 of 14, `research check lane_center E493` clean. `research tests lane_center --all --only test_jtoken`
    ok (the stored VAL cache of e292_a is there, 873 frames, K 512, so the pin ran on stored frames and its case assertions held);
    `test_lane_net selftests` ok; `test_jlive_train selftests` ok; `research anchor lane_center E477.forkall_s0`: agree, no difference at
-   tolerance 0 (873 frames). Not yet done: tasks 2 to 5 (no `tools/fork_places.py`, `probe/step_parity.py`, `probe/intervals.py` on the
-   branch; the checks of task 5) and task 6 (the GPU).
+   tolerance 0 (873 frames).
+   **Task 3 (D227's CPU step), read 2026-12-21:** `probe/step_parity.py` (born as E495's scratch `cpu_step.py`; batch 2 and 3 steps instead of 8
+   frames, because a CPU batch of 8 needs about 7 GB beside a training; E479.a_s0's weights, float32, no update; results in `<runs>/lane_center/_scratch/E493/step_*.json`,
+   the reference is E479's start commit 63ffb9efc, run with the same script). With every new option off the branch gives the batches (7 tensors), the
+   frames, the losses (3.354355 / 2.688852 / 3.738466) and all 276 gradients a step bit for bit; the only difference is that the logged numbers hold two
+   more keys, `n_nosrc` and `n_noown` (task 1's counts). The first 5 batches at bs 8 are equal as well. The script fails on a known difference:
+   `--gt-intersections nodes` gives other batches and a loss of 11.17 against 3.35 (602 differences). `--label-cover own` alone gives none on these 6
+   frames (the card's own rule: own equals near when every near GT node has a token), so it is no known difference for this script; the stored-frame
+   pin of `test_jtoken` is the test of `own`.
+   **Task 2 (the fork reading), read 2026-12-21:** `tools/fork_places.py` could not come over unchanged: it calls `lane_tok_data.table_graph` and the form
+   `outline_mapnodes`, which went with the archived branch `lane/e484` and are not in `lane_tok_data` now. It was committed byte for byte (f7359ee0), then the
+   few lines it needs were written into the tool (`table_graph(token, form)`: "map" = the stored lane graph, "outline_mapnodes" = the outline form with the
+   stored graph's pieces); nothing else changed. It gives E484's reference values of E479.a: mean of the two seeds 0.260 false forks inside the areas
+   (reference 0.26), 0.038 of them near an outline-only node (0.04), 0.619 false outside (0.62), 1.159 true outside (1.16); per seed
+   0.260 / 0.034 / 0.613 / 1.143 and 0.260 / 0.041 / 0.624 / 1.175 (`_scratch/E493/fork_places_E479a.json`).
+   Not yet done: task 4 (`probe/intervals.py` is written and committed with its test against E479's stored verdict still to run: `--test E479`; a first run was
+   stopped after 12 minutes because the machine was loaded), task 5 (the checks of the TRAIN frames' node counts in the `nodes` tables, which builds the
+   `_nodes1` tables) and task 6 (the GPU).
 8. **Start:** given by the owner (D237) once tasks 1 to 7 are done (the code review, `research check`, the step check, the budget's share, the smoke
    and its `gpu_mb`, the tests and the anchor), from the branch: `research start` and `research judge --write` run from the worktree's
    `autoresearch/` (its snapshot is the branch's HEAD and the verdict commit lands on the branch; after the rebase, `research index` makes
