@@ -134,11 +134,12 @@ a stride that stays at 3 m reads 0.5 to 0.8 m), `tr_stride_hit` and `tr_stride_p
 any other: a stride stuck at a bound reads 1 or 5 m). Also for `land2`: the control point spacing of the read-out's traces and the steps
 a frame, against `tok2`'s (a piped script on `run_tracker`'s traces).
 
-### Readings so far (2026-12-21; VAL, 873 frames; seed 0 of each arm; diagnostics, no record, one seed is an indication)
+### Readings so far (2026-12-21; VAL, 873 frames; `tok2` seeds 0 and 1, `land2` seed 0; diagnostics, no record, one seed is an indication)
 | run | lane graph topo / junction F1 | tracer graph, `LANE_MARKS` topo / junction F1 | `LANE_OWN` topo / junction F1 | turns found, marks / own (of 717) |
 |---|---|---|---|---|
 | `base` (E489 `tracer_s0`; `tracer_s1` in the line below) | 0.8031 / 0.5604 | 0.8404 / 0.6494 | not read | not read |
 | `tok2_s0` | 0.7986 / 0.5698 | 0.8418 / 0.6523 | 0.8427 / 0.6785 | 0.622 / 0.626 |
+| `tok2_s1` | 0.8004 / 0.5469 | 0.8414 / 0.6561 | 0.8421 / 0.6765 | 0.637 / 0.639 |
 | `land2_s0` | 0.7994 / 0.5542 | 0.8409 / 0.6436 | 0.8412 / 0.6452 | 0.642 / 0.644 |
 
 (`base`'s second seed: lane graph 0.8017 / 0.5553, tracer graph with `LANE_MARKS` 0.8404 / 0.6404.)
@@ -147,7 +148,14 @@ a frame, against `tok2`'s (a piped script on `run_tracker`'s traces).
   The gate passes; `land2_s1` follows `tok2_s1` (D238).
 - Question 3, an indication from one seed: with `LANE_OWN` `land2_s0` is 0.0015 below `tok2_s0` in topo F1 and 0.0333 below in junction F1
   (the hypothesis guessed +0.01 to +0.03); with `LANE_MARKS` 0.0009 and 0.0087 below. Turns found are higher for `land2_s0` by 0.020
-  (marks) and 0.018 (own). The margin of question 3 (0.010, or `tok2`'s two seeds' distance) waits for `tok2_s1`.
+  (marks) and 0.018 (own). `tok2`'s two seeds lie 0.0004 / 0.0038 (marks) and 0.0006 / 0.0020 (own) apart in topo / junction F1, so
+  the margin of question 3 stays 0.010. `land2_s0` is then DOWN in junction F1 with `LANE_OWN` (0.6452 against the line 0.6665, `tok2`'s
+  worse seed minus 0.010) and the same in the other three numbers (junction F1 with `LANE_MARKS` 0.6436 is 0.0013 above its line 0.6423).
+  LANDING HURTS needs `land2_s1` DOWN as well, and neither seed UP.
+- Question 2 for `tok2` with both seeds (`LANE_MARKS`, against `base`'s lines): topo F1 0.8418 / 0.8414 (lines 0.8304 / 0.8504) and
+  junction F1 0.6523 / 0.6561 (lines 0.6304 / 0.6594) are inside the lines on both seeds: NOT DIFFERENT, which does not refute the
+  hypothesis (the lower half of the expected gain lies inside the lines). `tok2_s1`'s lane graph is 0.0013 (topo F1) and 0.0084
+  (junction F1) below `base`'s seed 1, inside 0.010 (the guards are the judge's). `tok2_s1` and `land2_s0` were read at batch 4.
 - Read beside a training, so not as a quiet read: `land2_s0` with `--workers 0 --bs 4` (a first try at batch 8 took the GPU total
   to 10.7 GB and the guard stopped it; `tok2_s0` was read at batch 8, so a difference in the last decimals is possible). The replayed
   read-out's first batch was checked against the eager path (`road_eval`'s assert, batch of 4) and passed. The timing block of that
