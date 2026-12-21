@@ -185,7 +185,7 @@ new tables merges two lanes' arm heads: the counts above are for it too.
      asserted to hold removed tokens with GT nodes near them, nodes dropped by the budget and splits whose groups share a target, and a hand
      mutant of the copy failing it; `label_batch` passes the cover on, reached through `LaneNet.labelled` (`net/model/lane_net.py:351`) and `live_batch`
      (`lane_live_data.py:309`); `jlive_train --label-cover near|own` (default near; in the run's args, `jlive_train.py:131`; own only in the
-     live one-run mode, asserted, so the stored caches keep today's labels), `lane_train` `stage2.label_cover`, `base.json` (default near).
+     live one-run mode, asserted, so the stored caches keep today's labels), `lane_train` `stage2.label_cover`, `base.json` (`null` = the trainer's own default, near: the champion-recipe test refuses an explicit "near").
      Two new counts in the stage-2 log, per window: the contracted links without a source token (`n_nosrc`) and the GT nodes near a valid
      token without a token of their own (what `own` contracts over).
    - Spec tests: a toy graph with a connector inside an intersection gives nodes and short links along it in "nodes" and one long link in "map",
@@ -233,7 +233,7 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    without their own above 0); a mutant of jlive_train that survives on a path the runs executed holds the reading back until it is resolved.
    **Read 2026-12-21 (the bottom-up chat took E493 over from the closed Experiment III chat; CPU only, beside E495.pull_s0, one test at a
    time, start at 8 GB MemAvailable, stopped below 4, nice 15; logs `<runs>/lane_center/_scratch/E493/test_*.log`):** the fast `research
-   tests lane_center` FAILED first: "champion recipe: the base config against E477.forkall: `stage2.label_cover`: only in the config, with
+   tests lane_center` FAILED first (the output of that run was not kept; `test_fast.log` is the passing run): "champion recipe: the base config against E477.forkall: `stage2.label_cover`: only in the config, with
    "near"" (an explicit default in `base.json` is a change of the recipe to that test; the idiom is `null` = the trainer's own default, as
    `gt_intersections`). `base.json` now holds `"label_cover": null` (commit d7bdcb4e; the trainer's default stays "near", `test_lane_train`
    asserts it); the fast tests then 14 of 14, `research check lane_center E493` clean. `research tests lane_center --all --only test_jtoken`
@@ -242,9 +242,11 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    tolerance 0 (873 frames).
    **Task 3 (D227's CPU step), read 2026-12-21:** `probe/step_parity.py` (born as E495's scratch `cpu_step.py`; batch 2 and 3 steps instead of 8
    frames, because a CPU batch of 8 needs about 7 GB beside a training; E479.a_s0's weights, float32, no update; results in `<runs>/lane_center/_scratch/E493/step_*.json`,
-   the reference is E479's start commit 63ffb9efc, run with the same script). With every new option off the branch gives the batches (7 tensors), the
-   frames, the losses (3.354355 / 2.688852 / 3.738466) and all 276 gradients a step bit for bit; the only difference is that the logged numbers hold two
-   more keys, `n_nosrc` and `n_noown` (task 1's counts). The first 5 batches at bs 8 are equal as well. The script fails on a known difference:
+   the reference JSONs are those of E479's start commit 63ffb9efc, made by E495's scratch `cpu_step.py` (the same measuring; only its docstring, its default step count and the run name differ), kept next to
+   these as `_scratch/E493/ref_e479start_step.json` and `ref_e479start_frames.json`; that 63ffb9efc is E479's code is this card's premise (E479's own run commit is not in the object database). The four comparisons,
+   run again with the script as revised after the critic's review (it now records the code that ran and fails on other control weights or an empty run), are logged in `_scratch/E493/step_compare.log`). With every new option off the branch gives the batches (7 tensors), the
+   frames, the losses (3.354355 / 2.688852 / 3.738466) and all 276 gradients a step bit for bit; the only differences are the two more logged keys per step, `n_nosrc` and `n_noown`
+   (task 1's counts: 6 entries), and the clock `info/label_s`, which the compare leaves out. The first 5 batches at bs 8 are equal as well. The script fails on a known difference:
    `--gt-intersections nodes` gives other batches and a loss of 11.17 against 3.35 (602 differences). `--label-cover own` alone gives none on these 6
    frames (the card's own rule: own equals near when every near GT node has a token), so it is no known difference for this script; the stored-frame
    pin of `test_jtoken` is the test of `own`.
@@ -265,7 +267,8 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    tables are now warm for D189's timing and the training). Result, `map` against `nodes`: nodes a frame mean 182.2 / 282.8 (+55 %), median 179 / 264, 99th percentile 349 / 574,
    max 490 / 831; frames with more than 285 nodes (where the budget binds at 1.8 tokens per GT node) 6.51 % / **44.65 %**; frames with more than 512 (the token cap) 0.00 % / **4.94 %**;
    links a frame 180.3 / 280.9; long links (chord > 8 m) a frame 11.40 / 2.37 (the nodes on the connectors cut the long links; the frames beyond 512 have 4.21, those up to 285 have 1.11).
-   **The card's stop (more than 10 % beyond 512) is not reached: 4.94 %.** What it means for the arms: in the `nodes` form nearly half of the frames have a budget that binds, and one frame
+   **The card's stop (more than 10 % beyond 512) is not reached: 4.94 %.** Beside it, the VAL figures of this card's own reading (above): nodes a frame 180.5 / 265.2, 7.4 % of the VAL frames beyond 512 (largest 637): the TRAIN frames hold
+   more nodes on average (282.8) but fewer frames beyond 512 (4.94 %), with a longer tail (99th percentile 574, largest 831); the stop is defined on TRAIN, and the scored split's 7.4 % is nearer the line (the card's old assumption that TRAIN is alike VAL holds for the mean, not for the tail). What it means for the arms: in the `nodes` form nearly half of the frames have a budget that binds, and one frame
    in twenty holds more GT nodes than the 512 tokens, so about one batch of 8 in three (1 - 0.9506^8 = 33 %) holds a frame whose GT nodes cannot all have a token of their own: the
    smoke's `LabelOverflow` check and task 1's counts `n_nosrc` / `n_noown` must show what that does to the labels, and the owner reads them beside the verdict.
    Script, JSON and log: `probe/node_counts.py`, `<runs>/lane_center/_scratch/E493/node_counts.json`, `nc_full.log`.

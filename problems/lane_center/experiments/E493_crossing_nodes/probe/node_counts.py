@@ -38,22 +38,34 @@ def summary(form, rec):
 
 out = json.load(open(A.out, encoding="utf-8")) if os.path.exists(A.out) else {}
 done = {}
+t_run = time.time()                                                                            # the budget is for the whole run, all forms
+
+
+def flush():
+    tmp = A.out + ".tmp"
+    json.dump(out, open(tmp, "w", encoding="utf-8"))
+    os.replace(tmp, A.out)
+
+
 for form in A.forms.split(","):
     td = TD.TokData("train", res=2.0, feats=False, tables=True, intersections=form)
-    rec = out.setdefault(form, dict(frames=len(td), rows={}))
+    ident = os.path.basename(os.path.dirname(td.dir))                                           # the cache folder: the lattice, the lane GT signature, TABLE_VERSION and the form's version
+    rec = out.setdefault(form, dict(frames=len(td), cache=ident, rows={}))
+    rec.setdefault("cache", ident)                                                              # a file made before the identity was recorded: taken as of this cache
     assert rec["frames"] == len(td), (form, rec["frames"], len(td))
+    assert rec["cache"] == ident, f"{form}: the rows in {A.out} come from the cache {rec['cache']}, the tables are now {ident}: start a new --out"
     t0, built = time.time(), 0
     for i in range(len(td)):
         if str(i) in rec["rows"]:
             continue
-        if (A.limit and built >= A.limit) or time.time() - t0 > A.budget:
+        if (A.limit and built >= A.limit) or time.time() - t_run > A.budget:
             break
         t = td.table(i)
         rec["rows"][str(i)] = [int(len(t["pos"])), int(len(t["src"])), int(np.sum(t["long"]))]
         built += 1
-    tmp = A.out + ".tmp"
-    json.dump(out, open(tmp, "w", encoding="utf-8"))
-    os.replace(tmp, A.out)
+        if built % 500 == 0:
+            flush()                                                                              # a kill loses at most 500 frames
+    flush()
     left = rec["frames"] - len(rec["rows"])
     print(f"{form}: {len(rec['rows'])} of {rec['frames']} frames done ({built} new in {time.time() - t0:.0f} s, {(time.time() - t0) / max(built, 1):.3f} s a frame), {left} left; "
           f"peak RSS {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.0f} MB", flush=True)

@@ -34,6 +34,12 @@ A = ap.parse_args()
 def compare(pa, pb):
     a, b = (json.load(open(p, encoding="utf-8")) for p in (pa, pb))
     bad = []
+    assert a["steps"] and b["steps"], "a run with no step: nothing is compared"
+    if a.get("control") != b.get("control"):                                                # other weights: not a comparison of the code
+        bad.append(("control", f"{a.get('control')} != {b.get('control')}"))
+    for name, x in (("first", a), ("second", b)):                                            # what is in the file besides the numbers: which code, which options, what was left out
+        print(f"  {name}: code {x.get('code', 'not recorded (made before the script wrote it)')}; options {[t for t in x.get('argv', []) if t not in ('--name',)][-8:]}; "
+              f"info entries left out {x.get('info_dropped', 'not recorded')}")
 
     def walk(x, y, path):
         if isinstance(x, dict) and isinstance(y, dict):
@@ -95,7 +101,21 @@ for e in A.extra:                                                               
     k, _, v = e.partition("=")
     argv += [k] + ([v] if v else [])
 a = JT.parse_args(argv)
-out = dict(tag=A.tag, control=A.control, argv=argv, steps={})
+
+
+def code_identity():
+    """which code this ran: the trainer's file and the HEAD of the checkout it is in (the JSON of a run must say what it measured)"""
+    import subprocess
+    here = os.path.dirname(os.path.abspath(JT.__file__))
+    try:
+        head = subprocess.run(["git", "-C", here, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=20).stdout.strip() or "unknown"
+        dirty = bool(subprocess.run(["git", "-C", here, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True, timeout=20).stdout.strip())
+    except Exception as e:  # noqa: BLE001
+        head, dirty = f"unknown ({type(e).__name__})", None
+    return dict(trainer=JT.__file__, head=head, uncommitted_changes=dirty)
+
+
+out = dict(tag=A.tag, control=A.control, argv=argv, code=code_identity(), info_dropped=[], steps={})
 
 
 class Done(Exception):
@@ -121,6 +141,7 @@ def fake_fit(model, loss_fn, run, *, steps, loader=None, seed=0, **kw):
         loss, info = loss_fn(model, batch)
         model.zero_grad(set_to_none=True)
         loss.backward()
+        out["info_dropped"] = sorted(set(out["info_dropped"]) | {n for n, v in (info or {}).items() if not (isinstance(v, (int, float)) or hasattr(v, "item"))})      # non-numbers are not compared: say which
         out["steps"][f"step{k + 1}"] = dict(
             frames=[str(f) for f in batch["token"]], batch={n: sha(v) for n, v in sorted(batch.items())}, loss=float(loss).hex(),
             info={n: float(v).hex() for n, v in sorted((info or {}).items()) if isinstance(v, (int, float)) or hasattr(v, "item")},
