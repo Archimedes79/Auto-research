@@ -9,7 +9,7 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/pull-train`, `lane/open-ends` | E495 `pull_s0` 0.782 (control 0.802): seed 1 stopped by its rule, verdict next; E493 coded (D237), tasks 4, 5, review open; E490: open-end cut |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 `tok2_s1` trains since 05:00, then `land2_s1` (land2_s0 0.799); E494 checked |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 `tok2_s1` trains since 04:51; `land2_s1` if land2_s0 (0.799) passes its scoring; E494 checked |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
