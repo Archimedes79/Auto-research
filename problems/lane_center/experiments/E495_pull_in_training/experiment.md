@@ -3,7 +3,7 @@
 The card is the json block below: `research check <problem> E495` checks it, `research start` freezes it in the snapshot. What the runs do,
 how the verdict is made and what counts is the card as the snapshot holds it; a changed experiment is a new experiment.
 
-**CLOSED after seed 0 (2026-12-21) by its own pre-registered seed-1 rule (written before the numbers): no verdict; `research judge` says INCOMPLETE ("E495.pull_s1 (not started)"). Seed 0's topo F1 is 0.7823 against the control's 0.8017, more than 0.010 below, so seed 1 was not started; a reading of seed 0 against `E479.a_s0` (section 'Conclusion', not a record) breaks four of five guards, and the stored base v2 stays. The code (branch `lane/pull-train`, default off) is not merged and is not in main; the snapshot tag keeps what ran. The text below is the card as it was written and reviewed.**
+**CLOSED after seed 0 (2026-12-21) by its own pre-registered seed-1 rule (written before the numbers): no verdict; `research judge` says INCOMPLETE ("E495.pull_s1 (not started)"). Seed 0's topo F1 is 0.7823 against the control's 0.8017, more than 0.010 below, so seed 1 was not started; a reading of seed 0 against `E479.a_s0` (section 'Conclusion', not a record) breaks four of five guards, and the stored base v2 stays. The code (branch `lane/pull-train`, default off) is not merged and is not in main (D240: archived as the local tag `archive/lane/e495`, a2f9572b, and the branch dropped); the snapshot tag keeps what ran. The text below is the card as it was written and reviewed.**
 
 ```json card
 {
