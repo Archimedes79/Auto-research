@@ -37,8 +37,19 @@ def fork_points(raw):
     return np.array([xy[j] for j, nb in succ.items() if len(nb) > 1]).reshape(-1, 2)
 
 
+def table_graph(token, form):
+    """the graph a node table of the reading is made from, as E484's `lane_tok_data.table_graph` / `lane_graph` made it for the two forms used here (that module's
+    forms "outline_mapnodes" and "outline_mapnodes_noinside" went with the archived branch lane/e484 and are not in `lane_tok_data` now): "map" = the stored lane
+    graph; "outline_mapnodes" (E476) = the outline form with the stored graph's pieces, so the nodes are placed by the map's intersections while stop / exit and the
+    areas stay the outlines'"""
+    if form == "map":
+        return GtGenerator.load_lane(token)
+    assert form == "outline_mapnodes", form
+    return dict(GtGenerator.load_outline_lane(token), pieces=GtGenerator.load_lane(token)["pieces"])
+
+
 def event_nodes(token, form):
-    g = LTD.table_graph(token, "joint", form)
+    g = table_graph(token, form)
     with QT.lattice(AD.LATTICE):
         nt = QT.node_table(g)
     return np.asarray(nt["pos"])[np.asarray(nt["flags"])[:, :EVENTS].any(1)].reshape(-1, 2)
