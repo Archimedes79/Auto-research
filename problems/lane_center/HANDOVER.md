@@ -8,7 +8,7 @@
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pull-train`, `-pick`, `open-ends` | E495 closed by its seed-1 rule (0.782 vs 0.802, no verdict); E497 behind gate M0 (40 min GPU, any gap); E493 ready: task 6 (25 min) then its start after land2_s1; E490: open-end cut |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pull-train`, `-pick`, `open-ends` | E495 closed by its seed-1 rule (0.782 vs 0.802, no verdict); after land2_s1: E493's task 6 (25 min), E497's gate M0 (20 min), E493's start; E490: open-end cut |
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 `tok2_s1` trains, then `land2_s1` (07:50 - 11:20); E494 checked |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
