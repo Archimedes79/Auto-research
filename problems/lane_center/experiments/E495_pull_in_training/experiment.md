@@ -215,7 +215,13 @@ missing lanes and more vertices on what is delivered. (3) Training with the pull
 gave junction F1 +0.037 / +0.040, topo F1 -0.006 / -0.003, lanes found -0.015 / -0.016; training with it turns the junction gain into a loss and triples the loss of lanes found.
 (4) The mechanism is not tested. The signature (fewer valid tokens, lower coverage from the first window on) fits the card's own "against" case: the pull moves every cell's node before the
 merge (Matrix-NMS radius 1.75 m, no direction) and the pick, so two lanes that run closer than the radius lose a node to the merge more often. The delivery-only reference, which also
-pulls before the merge and also loses lanes found, points the same way.
+pulls before the merge and also loses lanes found, points the same way. **Hedged 2026-12-21 after the critic's cards review of E497, which found two things in these same logs:** (a) the merge
+explains the valid tokens but not obviously the coverage: the gt_cov gap to the control stays 0.016 - 0.020 in every 2500-step window (-0.020, -0.020, -0.018, -0.018, -0.016, -0.018, -0.017,
+-0.016) while the valid-token gap shrinks from -23 to -8 (window means; seed 0 of the control), and gt_cov is measured on the MOVED tokens (a GT node within 1.5 m, cos >= 0.5, greedy), so the
+label geometry and along-line clustering (the pulled tokens sit closer: nn_min 0.68 against 0.73 / 0.76 in the last window) and the starved position of the node head (it keeps only the share 1 - c of
+the head's gradient through the move, while the merge reads that position) are rivals; (b) the delivery-only junction F1 gain was precision (0.520 -> 0.624 and 0.519 -> 0.637) with recall falling
+(0.581 -> 0.553 and 0.594 -> 0.557), dup_frac and vertices per 100 m down: it looks like suppression of junction predictions, not like better junctions, and E428 (TRAIN probe) and E444 had found
+that moving tokens before the stored head lowers junction F1 by 0.09. E497's card (`E497_pull_after_pick`) is built on these: its first test M0 separates the rivals by a forward pass on stored weights.
 
 *What follows.* Nothing is adopted; `base.json` keeps `train_pull: null` and the champion's recipe. The switch stays in the branch `lane/pull-train` (default off, bit equal to the
 champion's step with it off; the fast tests 14 of 14 and the 14 new and changed mutants killed; the full mutant runs of `test_lane_net` and `test_jlive_train` and `--all` are not
