@@ -14,7 +14,7 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
 **GPU order (D235, D238: all trainings back to back; the chat whose run ends tells the next).** E492's second seeds
-(now), E493 (if not ready: E496 first), E496, E494, E497 (M0 and the owner's go); then the quiet test block (`lane/nuscenes-protocol`, 2 h).
+(now), E493 (if not ready: E496 first), E496, E494, E497 (M0, the owner's go); then the quiet test block (`lane/nuscenes-protocol`, 2 h).
 
 **Open with the owner.**
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
