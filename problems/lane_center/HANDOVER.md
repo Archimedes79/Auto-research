@@ -8,13 +8,13 @@
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pull-train`, `-pick`, `open-ends` | E495 closed by its seed-1 rule (0.782 vs 0.802, no verdict); after land2_s1: E493's task 6 (25 min), E497's gate M0 (20 min), E493's start; E490: open-end cut |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 `tok2_s1` 0.800 done; `land2_s1` trains (08:18 - about 11:30); E494 checked |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pull-train`, `-pick`, `open-ends` | E495 closed by its seed-1 rule (0.782 vs 0.802, no verdict); now: E493's task 6 (25 min), E497's gate M0 (20 min), E493's start; E490: open-end cut |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492's four runs done (`land2_s1` 0.797); tracer scoring beside E493, then the judge; E494 checked |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
-**GPU order (D235, D238: all trainings back to back; the chat whose run ends tells the next).** E492's second seeds
-(now), E493, E496, E494, E497 (if M0 passes, D239); then the quiet test block (`lane/nuscenes-protocol`, 2 h).
+**GPU order (D235, D238: all trainings back to back; the chat whose run ends tells the next).** E493 (now:
+task 6 and M0 first), E496, E494, E497 (if M0 passes, D239); then the quiet test block (`lane/nuscenes-protocol`, 2 h).
 
 **Open with the owner.**
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
