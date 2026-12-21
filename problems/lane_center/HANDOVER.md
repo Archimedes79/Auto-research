@@ -8,15 +8,16 @@
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pull-train`, `-pick`, `open-ends` | E495 closed by its seed-1 rule (0.782 vs 0.802, no verdict); now: E493's task 6 (25 min), E497's gate M0 (20 min), E493's start; E490: open-end cut |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends`, `pull-*` | E493 seed 0 trains (12:18 - about 18:00); E495 closed, E497 held (M0: STOP); E490: open-end cut |
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492's four runs done (`land2_s1` 0.797); tracer scoring beside E493, then the judge; E494 checked |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
-**GPU order (D235, D238: all trainings back to back; the chat whose run ends tells the next).** E493 (now:
-task 6 and M0 first), E496, E494, E497 (if M0 passes, D239); then the quiet test block (`lane/nuscenes-protocol`, 2 h).
+**GPU order (D235, D238: all trainings back to back; the chat whose run ends tells the next).** E493 (now),
+E496, E494 (E497 not: M0 failed, D239); then the quiet test block (`lane/nuscenes-protocol`, 2 h).
 
 **Open with the owner.**
+- E497 held (M0: STOP on both seeds): close it, tag `archive/lane/e495`, drop `lane/pull-train` (D176)?
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
 - The tracer's graph as a run's prediction (protected `evaluation/adapter.py`; the tracer chat prepares it).
 - `problem.json` (protected): 13 test modules in neither test list (Q-2026-12-02u), `test_road_truth` at E496's merge.
