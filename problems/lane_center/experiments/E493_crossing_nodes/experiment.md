@@ -22,7 +22,7 @@ work is removed and the first seed runs first, the second only unless STOP (Plan
  "prediction": 0.008,
  "kind": "compare",
  "control": "base",
- "seeds": [0],
+ "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "base": {"from": "E479.a", "note": "the control: base v2 as stored (the champion's recipe plus node_d 128, head_d 128, head_ffn 256, ctx_append 4,8; the close-token step at the delivery), trained at ab543da3; D227's CPU step checks that the start commit gives its step bit for bit"},
@@ -294,6 +294,11 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    its tracer's loss began (steps 0 to 6000), 0.59 to 0.60 s with it; base v2 eager 0.62 s, 3.4 to 3.5 h. `steprule` has no tracer, so about
    2.6 to 2.7 h a run; `nodestep` a few % more (the crossing nodes' label and node-loss work, see Why), about 2.8 h; one training at a time. `base` is stored and not run again. If another card (D235's order puts E495 `train_pull` first) changes
    base v2 before E493 starts, the card is revised before its start: its control and arms are base v2 as E479.a stores it.
+   **Seed 0 read 2026-12-21, 21:45 (both arms finished, evaluate ok; the judge run without `--write`, JSON `_scratch/E493/judge_s0.json`; the seed-0 line of a TIE is an indication only):**
+   `steprule` topo F1 0.8092 against 0.8017 (+0.0075, interval [+0.0025, +0.0116], TIE inside the 0.01 band, the card's prediction 0.008 hit), junction F1 0.5416 (-0.0075), F1@1.0 0.8886, lanes_found 0.7833, dup_frac 0.0121, vert100_dp 13.61, no guard broken;
+   `nodestep` topo F1 0.7992 (-0.0025, TIE), junction F1 **0.3059** (control 0.5491: -0.2432), F1@1.0 0.9020, lanes_found 0.8214, dup_frac 0.0106, vert100_dp 16.93 (+3.92): two guards broken (junction F1 and `vert100_dp`).
+   The STOP line (each arm below topo F1 0.7867 or junction F1 0.5291) is not met: `steprule` is above both lines, `nodestep`'s topo F1 is above its line. So the seeds line is [0, 1] (the only change of the card, as written) and `research start --seeds 1` runs the second seeds of both arms.
+   Timing in training: `steprule` 0.426 s a step at the end (task 6: 0.411), `nodestep` 0.446 s (0.431); `nodestep_s0`'s log has 4.3 h of wall clock between its last logged steps (about 17:11 to 21:31) after a steady 0.44 - 0.45 s a step: most likely the PC was suspended (the process's age in `ps` is 2 h short of its start time), not the run slowed; the run lost no steps.
 
 **Budget:** about 11 GPU hours, about 5.5 when STOP ends it after the first seed (18 before D237: four runs of 4.5 h, eager, an
 estimate too high: base v2 eager took 3.5 to 3.6 h a run); the code of task 1 is about 100 lines with its tests, tasks 2 to 4 about 150 more.
