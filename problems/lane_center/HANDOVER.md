@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (rewritten, not appended; at most 3 KB; kept by the master chat)
 
-**State 2026-12-20.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
+**State 2026-12-21.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
 0.515 / 0.524, 21.2 ms. Base v2 (D228, `E479.a`): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms replayed (E488). The tracer's graph
 (a diagnostic): about 0.84 / 0.65, 41 ms replayed.
 
@@ -8,12 +8,12 @@
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation"; "Experiment III" | `lane/pull-train`, `lane/open-ends` | E495 `train_pull` ready; E490: open-end cut +0.04 - 0.05 junction F1; E493 accepted, coded (D237) |
-| top-down tracer | "Bottom up top down lane center graph generation"; "Experiment I" | `lane/top-down`, `lane/tracer-iii` | E492 `land2_s0` trains; E494 checked |
-| road level, map | "Bottom up lane center graph and road graph generation"; "Experiment II" | `lane/true-road-tokens` | E496 built, reviewed |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pull-train`, `lane/open-ends` | E495 `pull_s0` trains (01:08 - about 04:45); E493 coded, accepted (D237); E490: open-end cut |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 (both seed 0 done, land2_s0 0.799); E494 checked |
+| road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
-**GPU order (D235; the master chat gives the slots).** E492 `land2_s0`, E495, a quiet test block (alone:
+**GPU order (D235; the master chat gives the slots).** E495 (seed 1 after seed 0 is judged), a quiet test block (alone:
 `lane/nuscenes-protocol` 2 h), E492's second seeds, E493, E496, E494 (the owner's go).
 
 **Open with the owner.**
