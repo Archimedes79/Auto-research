@@ -9,8 +9,8 @@ Per variant: the close-token step OFF (the training's definition: `tokens(nms=Fa
 over a batch of 8, the mean over the full batches), and with the step OFF the coverage of the GT nodes by the tokens as the trainer logs it (`labelled`: sum n_gt_assigned / sum n_gt),
 on the variant's own tokens (`gt_cov`, what the trainer would log in that arm) and on the unmoved ones (`gt_cov_raw`), plus the lateral distance of the valid tokens to the GT centre line
 (across the line, tokens within 3 m of it; the median and the mean). With scores: the delivered graphs of 873 frames scored as `deliv.py` did (a diagnostic, no criterion).
-Self-checks, printed as PROBE ERROR (exit 1, the JSON is still written): `none` delivers what is stored (nodes a frame within 2 % on 8 frames); `merge` has at least 8 % fewer valid
-tokens than `none` (E495's own timing: -11.1 %); `pick`'s valid / cell / existence are those of `none` from the same call (by construction, asserted)."""
+Self-checks, printed as PROBE ERROR (exit 1, the JSON is still written): `none` delivers what is stored (nodes a frame within 2 % on 8 frames); `merge` and `pick` move the valid tokens by more than 0.1 m on average and `merge` has fewer valid
+tokens than `none` (the size of the loss is information, E495's own timing was -11.1 % on TRAIN in training steps); `pick`'s valid / cell / existence are those of `none` from the same call (by construction, asserted)."""
 import argparse
 import json
 import os
@@ -40,6 +40,9 @@ from lane_center.training.train import jlive_train as JT  # noqa: E402
 
 BS_STAT, BS_GRAPH = A.bs_stat, 4
 T0 = time.time()
+import subprocess
+HEAD = subprocess.run(["git", "-C", os.path.dirname(LN.__file__), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+print(f"code: {LN.__file__} (checkout HEAD {HEAD}); RESEARCH_REPO={os.environ.get('RESEARCH_REPO')!r} (set by `research py` for its child: the checkout it was started from)", flush=True)
 os.makedirs(A.out, exist_ok=True)
 _snap_grid = QS.snap_grid
 
@@ -96,6 +99,7 @@ def lateral(pos, valid, lines, keep_m=3.0):
 
 def stats(net, variant, data, idx, nms, labels):
     """the numbers of one variant over the frames idx in batches of 8"""
+    shift = []
     n_valid, nnm, nnm_raw, lat, lat_raw, cov = [], [], [], [], [], {"own": [0, 0], "raw": [0, 0], "snap": [0, 0]}
     overflow = 0
     for c in range(0, len(idx), BS_STAT):
@@ -107,6 +111,7 @@ def stats(net, variant, data, idx, nms, labels):
         if len(ii) == BS_STAT:                                                              # the trainer's number: the minimum over a full batch
             nnm.append(JT.nn_min(tk["pos"], tk["valid"]))
             nnm_raw.append(JT.nn_min(pr, tk["valid"]))
+        shift.append(float(((tk["pos"] - pr).norm(dim=-1) * tk["valid"]).sum() / tk["valid"].sum().clamp_min(1)))
         lat.append(lateral(tk["pos"], tk["valid"], b["lines"]))
         lat_raw.append(lateral(pr, tk["valid"], b["lines"]))
         if labels:
@@ -122,7 +127,7 @@ def stats(net, variant, data, idx, nms, labels):
                 except LLD.LabelOverflow:
                     overflow += 1
     lat, lat_raw = np.concatenate(lat), np.concatenate(lat_raw)
-    res = dict(frames=len(idx), n_valid=float(np.mean(n_valid)), nn_min=float(np.nanmean(nnm)), nn_min_raw=float(np.nanmean(nnm_raw)), full_batches=len(nnm),
+    res = dict(shift_mean=float(np.mean(shift)) if shift else float('nan'), frames=len(idx), n_valid=float(np.mean(n_valid)), nn_min=float(np.nanmean(nnm)), nn_min_raw=float(np.nanmean(nnm_raw)), full_batches=len(nnm),
                lateral_med=float(np.median(lat)), lateral_mean=float(lat.mean()), lateral_raw_med=float(np.median(lat_raw)), lateral_raw_mean=float(lat_raw.mean()), n_lat=int(len(lat)))
     if labels:
         res.update(overflow_batches=overflow, **{("gt_cov" if k == "own" else f"gt_cov_{k}"): (v[0] / v[1] if v[1] else float("nan")) for k, v in cov.items() if v[1]})
@@ -180,8 +185,11 @@ for run in A.runs:
     if pull0 is None:
         nv = {v: rep["variants"][v]["nms_off"]["n_valid"] for v in variants}
         rep["merge_vs_none_valid"] = nv["merge"] / nv["none"] - 1
-        if nv["merge"] > 0.92 * nv["none"]:
-            errors.append(f"{run}: `merge` has {nv['merge']:.1f} valid tokens against {nv['none']:.1f}: less than 8 % fewer, the variant is not what E495 trained")
+        sh = {v: rep["variants"][v]["nms_off"]["shift_mean"] for v in ("merge", "pick")}
+        rep["shift_mean"] = sh
+        if sh["merge"] <= 0.1 or sh["pick"] <= 0.1 or nv["merge"] >= nv["none"]:
+            errors.append(f"{run}: the variants do not move or `merge` loses no token (mean shift merge {sh['merge']:.3f} m, pick {sh['pick']:.3f} m; valid merge {nv['merge']:.1f} against none {nv['none']:.1f})")
+        print(f"  merge has {100 * rep['merge_vs_none_valid']:+.1f} % valid tokens against none (E495's own timing on TRAIN in training steps: -11.1 %), mean shift merge {sh['merge']:.3f} m, pick {sh['pick']:.3f} m", flush=True)
     del net
     if A.device == "cuda":
         torch.cuda.empty_cache()
