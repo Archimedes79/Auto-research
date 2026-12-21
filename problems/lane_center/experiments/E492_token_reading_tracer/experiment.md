@@ -259,4 +259,30 @@ from E489's trained network with a control trained the same way (about half the 
   card's rule. One training at a time.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Judged 2026-12-21 (`research judge lane_center E492 --write`, commit b3d485a1 on `lane/tracer-iii`; VAL, 873 frames, 22 scenes, topo F1,
+control `base` = E489 `tracer`, two seeds each, scene bootstrap of the pooled seeds, band 0.01). The warning of the judge: 22 scenes
+are too few for a scene bootstrap, so the intervals are narrower than they should be.
+
+- **Question 1, the lane graph:** `tok2` TIE, gain -0.0029 (interval -0.0081 .. +0.0031), no guard broken (junction F1 0.5583
+  against 0.5579), prediction 0.000 hit: KEEPS. `land2` TIE, gain -0.0041 (interval -0.0090 .. -0.0004), guard `graph.junction_F1`
+  broken (0.5448 against 0.5579, -0.0131 > 0.010): LOST by the card's line, seed 1 alone 0.0197 below. Neither arm is a KEEP.
+- **Question 2, the tracer's graph with `LANE_MARKS` against `base`'s lines:** `tok2` topo F1 0.8418 / 0.8414, junction F1 0.6523 /
+  0.6561; `land2` 0.8409 / 0.8416 and 0.6436 / 0.6471; all inside the lines (0.8304 .. 0.8504, 0.6304 .. 0.6594): NOT DIFFERENT for both.
+  The mean junction F1 of `tok2` is 0.0093 above `base`'s two seeds (topo F1 0.0012): the lower end of the expected gain
+  (+0.01 junction F1) and below the expected topo F1, inside what two seeds can show. With `LANE_OWN` `tok2` reads 0.8427 / 0.8421 and
+  0.6785 / 0.6765, 0.020 to 0.024 of junction F1 above its `LANE_MARKS` graph (the guess was within 0.02); `base` has no `LANE_OWN` reading.
+- **Question 3, `land2` against `tok2`:** junction F1 with `LANE_OWN` 0.6452 / 0.6515 against `tok2`'s 0.6785 / 0.6765, DOWN on both
+  seeds (line 0.6665), neither seed UP in any number: LANDING HURTS. The other three numbers are the same. `land2` finds more turns
+  (0.642 / 0.671 with marks, `tok2` 0.622 / 0.637) at a lower junction precision (0.607 / 0.614, `tok2` 0.630 / 0.639), and its lane graph
+  loses junction F1 (-0.013 against `base`, `tok2` +0.0005); the cause is not parted (the arms differ in what the tracer's loss asks of the node token).
+- **Question 4, time:** not read. The reads of the tracer's graph ran beside a training (`tok2_s1`, `land2_s0`, `land2_s1`) or under
+  conditions that were not recorded (`tok2_s0`); question 4 waits for a quiet machine and does not hold the verdict. The logged `tr_*`
+  terms and the steps a frame of `land2` against `tok2` were not read either.
+- **Learned:** a tracer step that reads the node tokens (`tok2`) keeps the lane graph and its tracer graph is not different from
+  `base`'s; the gain on junctions is about 0.01 at most, below what two seeds show. Landing the step on forks and merges (`land2`) hurts
+  both: it finds more turns, more of its junctions are wrong, and the lane graph loses junction F1. Which of the four changes of `land2`
+  (stride, schedule, `at` term, first read's point) or which part of the read-out made for a 3 m stride does it, stays unparted.
+- **Follows (the master's call, 2026-12-21):** no code merge and no adopt; the champion and base v2 stay. D176 (4): the switch of `land2`
+  leaves the code; `tok2`'s switch stays while E494 (the top-down lines, whose arm is `tok2`'s settings plus `tracer_read: lines`)
+  builds on it, and goes with E494's verdict if E494 is not adopted. The change goes through the fast tests in a quiet window after the
+  trainings. Question 4 is read in that window.
