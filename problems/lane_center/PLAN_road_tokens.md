@@ -857,10 +857,15 @@ owner until they share it).
   pairs. Δ5 the map's roads as a third token set in the same layers (R9; R15 is touched, map tokens could move links). Δ6 a confidence on every link.
 - **Left out on purpose:** the separate pairing step, the top-down lines and tracers (their chats), a road level as filter or completer on the finished graph.
   The lane graph is still read from the token dump: `evaluation/adapter.py` stays.
-- **Build order, cheapest doubt first.** 0 the ceiling of the exchange, carded as E496 (2026-12-20, coded and checked on the branch `lane/true-road-tokens`, tip 604bf0b6, two critic passes, not started: the heavy tests, the smoke run and D235's order of the GPU come first): the joint layers read TRUE road
+- **Build order, cheapest doubt first.** 0 the ceiling of the exchange, carded as E496 (2026-12-20, coded and checked on the branch `lane/true-road-tokens`, two critic passes; the first smoke run on 2026-12-22 stopped at step 50 on its own kill, which asked a gradient of tensors that have none by construction, fixed, tip e5953873; both smoke runs through; `blocked_s0` started 2026-12-22 11:34 on the snapshot a0c8e53c30ee, then `geom_s0`, `full_s0` under the card's pilot rule): the joint layers read TRUE road
   tokens and the token head alone is trained on base v2's frozen B'; all road facts against road tokens that hold only the position, and against the
   pairs blocked; if turns and lane counts add nothing through attention, stop. 1 E473 again on base v2 with the taught pairs,
   open against blocked, two seeds, near / far. 2 map tokens, only if 1 gains. 3 the confidence, beside them.
+- **The map (2026-12-22; the owner in the master chat: "Straßenwissen wäre natürlich auch ein Anknüpfungspunkt für OSM Maps"; a remark, not a go for a build, after "Nicht jetzt" of 2026-12-07).**
+  If E496's gate is met, one candidate for the next card is the same exchange with road tokens built from OSM in place of the true ones, beside the predicted road level.
+  OSM as a network input was never tested, only as an output filter, which gained nothing. What exists: `data/osm/osm_<area>.json` (four areas) and the check of
+  2026-12-06 (road length, connections and lane counts against the road-level GT on VAL; `turn:lanes` is rarely tagged, so the turns of a real map are mostly missing).
+  R15 and R16 stay the owner's to open before any candidate.
 - **What speaks against it.** Both levels read one pyramid (the exchange adds structure, no information; only the map adds information); E463 and E473 tied;
   E473's network was about 15 ms a frame slower than the champion's (read against another session's control); both levels fail far from TRAIN.
 - **For the owner.** (1) May the road level change the lane graph (R16)? (2) Is step 0 the next card? (3) Road output: the bottom-up road graph although its
