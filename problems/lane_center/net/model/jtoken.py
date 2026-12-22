@@ -16,6 +16,9 @@ softmax, read by one Linear after layer 1 and after layer 3 (both readings get t
 Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m}, z^c_ij = q^c_i.k^c_j / sqrt(32) + bias^c(g_ij) + log(w_j + 1e-3)
 + b^c_j on the allowed pairs of `jtok.pair_geometry`, plus one learned none slot per class: p^c(.|i) = softmax over {allowed keys} + {none}. Two
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
+With `mutual` (E498, off by default) both ends of a link choose: the same pair score (q.k + bias) is read a second time per TARGET, a softmax over its allowed
+predecessors and its own none slot, p^c(.|j), with the source's evidence log(w_i + 1e-3) + a^c_i in the place of the destination's. The output `logp` is then the
+smaller of the two (`agree`), and `logp_out` / `logp_in` are the two sides, which the loss reads (each has its own likelihood).
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
 `open_ends` (E490, its own args key `open_ends`), `fork_gate`; `refine_positions` writes the delivered node positions `pos`. The champion delivers with the
 first two (D222, `DELIVER_LAYERS`).
@@ -119,6 +122,17 @@ def wiring_logp(z, zn, cand):
     {the candidates} + {none} (the LAST column); a key outside
     `cand` has probability exactly 0 and a source without a candidate has p(none) = 1"""
     return torch.cat([z.float().masked_fill(~cand, NEG), zn.float()[..., None]], -1).log_softmax(-1)
+
+
+def agree(logp, logp_in, cand):
+    """E498: a link is as probable as the more doubtful of its two ends says. logp (B, 2, K, K + 1) of `wiring_logp` per source, logp_in (B, 2, K, K + 1) the same
+    per TARGET (row = the target, column = its predecessor, the target's none slot last), cand (B, 2, K, K) -> (B, 2, K, K + 1) per source:
+    p(i -> j) = min(p_out(j|i), p_in(i|j)), and what the target refuses goes to the source's none slot of the class, so every row stays a probability distribution
+    and no link gains. No parameter; the gradient reaches the smaller side"""
+    K = cand.shape[-1]
+    lp = torch.where(cand, torch.minimum(logp[..., :K], logp_in[..., :K].transpose(-1, -2)), logp[..., :K])
+    cut = ((logp[..., :K].exp() - lp.exp()) * cand).sum(-1)
+    return torch.cat([lp, torch.logaddexp(logp[..., K], cut.clamp_min(1e-30).log())[..., None]], -1)
 
 
 def link_prob(logp, cand):
@@ -286,7 +300,7 @@ class JTokenHead(nn.Module):
     only in the features: `rfuse` changes `x` before layer 1, `sigma_head` reads `xn` after layer 3 and adds an output; no input width is shared"""
 
     def __init__(self, d=D, heads=4, layers=3, ffn=128, dq=32, live_inputs=False, skip=None, gap=None, fork=None, refine=None, amap=False,
-                 amap_detach=False, road_fuse=False, sigma=0, tok_d=TOK, append_levels=(), append_in=0, ends=None):
+                 amap_detach=False, road_fuse=False, sigma=0, tok_d=TOK, append_levels=(), append_in=0, ends=None, mutual=False):
         super().__init__()
         assert sigma in (0, 1, 2), sigma
         self.amap = bool(amap)
@@ -334,6 +348,11 @@ class JTokenHead(nn.Module):
             self.cnorm, self.cproj = nn.LayerNorm(append_in), nn.Linear(append_in, d)
             nn.init.zeros_(self.cproj.weight)
             nn.init.zeros_(self.cproj.bias)
+        # E498, after every other module (off: no parameter): the target's side of the wiring, the mirror of `dest`, `none_k` and `none_b`
+        self.mutual = bool(mutual)
+        if self.mutual:
+            self.orig = nn.Linear(d, 2)                                     # the source evidence a^c_i
+            self.none_q, self.none_qb = nn.Parameter(torch.randn(2, dq) * 0.1), nn.Parameter(torch.zeros(2))
 
     def set_step(self, n):
         self.step.fill_(n)
@@ -365,13 +384,18 @@ class JTokenHead(nn.Module):
 
     def read_wiring(self, x, wb, logw, cand):
         """the wiring read of the module docstring on the features x (B, K, d): wb (B, 2, K, K) = bias^c(g_ij), logw (B, K) = the log key weight, cand the gate
-        -> (the log-probabilities of `wiring_logp`, LayerNorm(x))"""
+        -> (the log-probabilities of `wiring_logp`, LayerNorm(x), with `mutual` the same per target (`agree`), else None)"""
         B, K, _ = x.shape
         xn = self.lnw(x)
         q, k = (m(xn).view(B, K, 2, self.dq) for m in (self.wq, self.wk))
-        z = torch.einsum("bicd,bjcd->bcij", q, k).float() / math.sqrt(self.dq) + wb + logw[:, None, None, :] + self.dest(xn).float().permute(0, 2, 1)[:, :, None, :]
+        pair = torch.einsum("bicd,bjcd->bcij", q, k).float() / math.sqrt(self.dq) + wb                     # how well i and j fit: both sides read it
+        z = pair + logw[:, None, None, :] + self.dest(xn).float().permute(0, 2, 1)[:, :, None, :]
         zn = torch.einsum("bicd,cd->bci", q, self.none_k).float() / math.sqrt(self.dq) + self.none_b[None, :, None]
-        return wiring_logp(z, zn, cand), xn
+        if not self.mutual:
+            return wiring_logp(z, zn, cand), xn, None
+        zt = pair.transpose(-1, -2) + logw[:, None, None, :] + self.orig(xn).float().permute(0, 2, 1)[:, :, None, :]      # row = the target, column = the source
+        ztn = torch.einsum("bjcd,cd->bcj", k, self.none_q).float() / math.sqrt(self.dq) + self.none_qb[None, :, None]
+        return wiring_logp(z, zn, cand), xn, wiring_logp(zt, ztn, cand.transpose(-1, -2))
 
     def read_sigma(self, xn, logb_pix=None):
         """the scale across the lane line of every token (the sigma chain) from the normalised last-layer features xn (B, K, d) and, with `sigma` 2, the logit
@@ -407,7 +431,10 @@ class JTokenHead(nn.Module):
             x = layer(x, g, lw(w1 if learned else w_in), valid)
         types3, w3 = self.read_types(x)
         wb = self.wbias(g).float().permute(0, 3, 1, 2)                              # bias^c(g_ij)
-        logp, xn = self.read_wiring(x, wb, lw(w3 if learned else w_in), cand)          # the wiring layer
+        logp, xn, logp_in = self.read_wiring(x, wb, lw(w3 if learned else w_in), cand)  # the wiring layer
+        sides = {} if logp_in is None else dict(logp_out=logp, logp_in=logp_in)         # E498: what the likelihood of each side reads
+        if logp_in is not None:
+            logp = agree(logp, logp_in, cand)
         pt = types3.softmax(-1)
         if self.skip is not None:                                           # E399
             logp = skip_suppress(logp, cand, pt[..., 0], chord, self.skip)
@@ -421,7 +448,7 @@ class JTokenHead(nn.Module):
         if self.training:
             self.step += 1
             self._step_py += 1
-        out = dict(logp=logp, cand=cand, scale=scale, types=types3, types1=types1, valid=valid, chord=chord)
+        out = dict(logp=logp, cand=cand, scale=scale, types=types3, types1=types1, valid=valid, chord=chord, **sides)
         if self.amap:                                                       # D172
             out.update(self.assign_map(batch, xn, pos, dirv, valid, pt))
         if self.refine is not None:                                         # E424: the delivered node positions

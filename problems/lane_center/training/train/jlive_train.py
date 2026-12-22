@@ -133,7 +133,7 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table", "gt_intersections",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
-          "node_d", "head_d", "head_ffn", "ctx_append", "compile",
+          "node_d", "head_d", "head_ffn", "ctx_append", "mutual", "compile",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width",
           "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read", "carried")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
@@ -141,7 +141,7 @@ RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
-                       node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=None,
+                       node_d=None, head_d=None, head_ffn=None, ctx_append=None, mutual=None, compile=None,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None,
                        tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None, carried=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
@@ -251,6 +251,8 @@ def parse_args(argv=None):
     ap.add_argument("--head-d", type=int, default=None, dest="head_d", help="E469, with --head-init random: the token head's width (default 64)")
     ap.add_argument("--head-ffn", type=int, default=None, dest="head_ffn", help="E469, with --head-init random: the token head's feed-forward size (default 128)")
     ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
+    ap.add_argument("--mutual", type=int, choices=(0, 1), default=0, help="E498, with --head-init random: 1 = both ends of a link choose (`jtoken` mutual): a second softmax per target over its predecessors, its own likelihood in the loss, "
+                    "and the wiring that the curve loss and the delivery read is the smaller of the two")
     ap.add_argument("--tracer-weight", type=float, default=0.0, dest="tracer_weight", help="with --b-init: the lane tracer's head on the step's pyramid (`jlive_tracer`): its pixel loss from the first step, the tracker's loss from "
                     "--tracer-start, the whole x this; 0 = off")
     ap.add_argument("--tracer-start", type=int, default=6000, dest="tracer_start", help="the first step with the tracker's loss")
@@ -280,6 +282,7 @@ def parse_args(argv=None):
     assert a.b_init or not a.carried, "--carried 1 needs --b-init (the run builds the pyramid that reads the state)"
     assert not (a.carried and (a.backward or a.quarter)), "--carried 1 and the turned items (--backward, --quarter) do not go together"
     assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
+    assert a.head_init == "random" or not a.mutual, "--mutual 1 needs --head-init random (a head run's weights have no target side)"
     assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
     assert (a.head_d is None or (a.head_d > 0 and a.head_d % LN.ARCH["heads"] == 0)) and (a.head_ffn is None or a.head_ffn > 0), \
         f"--head-d {a.head_d} --head-ffn {a.head_ffn}: positive, the width a multiple of the {LN.ARCH['heads']} heads"
@@ -379,7 +382,7 @@ def resolve(a, runs):
         if out[k] is None:
             out.pop(k)
     out["carried"] = CR.SIGNATURE if a.carried else None                                                      # E499: which state the run reads: a resume under another one is refused
-    for k in ("compile", "backward", "quarter", "carried"):                                                           # E487: and a run without the compiled step and the turned items
+    for k in ("mutual", "compile", "backward", "quarter", "carried"):                                                           # E487: and a run without the compiled step and the turned items
         if not out[k]:
             out.pop(k)
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
@@ -1139,6 +1142,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"widths (E469): B''s node head and node token {a.node_d or 64}, the token head {joint.head.proj.out_features} with feed-forward {joint.head.layers[0].ffn[0].out_features} ({n_par(joint.head.parameters())} parameters)")
     if a.ctx_append:
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
+    if a.mutual:
+        run.log("two-sided wiring (E498): every target chooses its predecessors as every source its successors; + the targets' own likelihood (in_s, in_l in the log), and the curve loss and the delivery read the smaller of the two")
     if a.carried:
         run.log(f"carried state (E499): the pyramid adds a zero-initialised convolution of the earlier frames' features ({joint.b.pyr.past.in_channels} channels at 1 m, moved with the car) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters")
     if a.gt_intersections != "map":

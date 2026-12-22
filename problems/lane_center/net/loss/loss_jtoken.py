@@ -50,6 +50,15 @@ def _fork_nll(lp, G, bits, nll):
     return torch.where(n > 0, total / n.clamp_min(1), nll)
 
 
+def _target_nll(lp, G, none_weight):
+    """E498, the mirror of `_source_nll` for a head with `mutual`: per TARGET and class the mean over its GT predecessors i of -log p_in(i|j); a target without
+    one: `none_weight` x -log p_in(none|j). lp (B, 2, K, K + 1) the head's `logp_in` (row = the target), G (B, 2, K, K) the in-class GT links (row = the source)
+    -> (B, 2, K). A GT predecessor is one token (the sources are matched one to one), so no groups are needed: every branch of a merge is asked for"""
+    H = G.transpose(-1, -2)
+    n = H.sum(-1)
+    return torch.where(n > 0, -(lp[..., :H.shape[-1]].masked_fill(~H, 0.0)).sum(-1) / n.clamp_min(1), -lp[..., H.shape[-1]] * none_weight)
+
+
 def assign_nll(P, tgt, dust, w):
     """D172, the assignment of the tokens to the map's pieces: P (B, K, Kmap + 1) the head's `assign` (the dustbin last), tgt (B, K, Kmap) bool the map pieces a
     token belongs to, dust (B, K) bool its label is the dustbin, w (B, K) the label weight (`map_store.assign_targets`; 0 = no label) -> (the weighted mean of
@@ -72,9 +81,11 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"
     tokens of the frame, as torch's weighted mean).
     fork 'any' (default): a source with several GT successors is satisfied by the sum of their probabilities, so by any one of them; 'all': by each of them,
     -log of every successor's probability, averaged (`_fork_nll`; needs batch ygroup (B, K, K)).
+    A head with `mutual` (E498; out holds logp_out and logp_in): the likelihood above reads logp_out, and the targets' own (`_target_nll` on logp_in, the valid
+    tokens with a candidate predecessor, the same frame means) is added at weight 1; info: in_s, in_l.
     scale_w = 0: no scale term, `yscale` is not read"""
     assert fork in FORKS, f"fork {fork!r}: one of {FORKS}"
-    dev, cand, lp, valid = out["logp"].device, out["cand"], out["logp"], out["valid"]
+    dev, cand, lp, valid = out["logp"].device, out["cand"], out.get("logp_out", out["logp"]), out["valid"]
     y, yl = batch["y"].to(dev) > 0, batch["ylong"].to(dev).bool()
     # (B, 2, K, K): the in-gate GT successors of each class (the class of a pair = its token chord)
     G = y[:, None] & cand
@@ -91,6 +102,11 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"
     info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()),
                 gt_outside=float((y & ~cand.any(1)).sum()),
                 gt_class=float((y & cand.any(1) & (yl != (out["chord"] > SHORT))).sum()))
+    if "logp_in" in out:
+        back, cols = _target_nll(out["logp_in"], G, none_weight), cand.any(-2) & valid[:, None]
+        in_s, in_l = (_frame_mean(back[:, c], cols[:, c]) for c in range(2))
+        loss = loss + in_s + in_l
+        info.update(in_s=float(in_s), in_l=float(in_l))
     if not scale_w:
         return loss, info
     ys = batch["yscale"].to(dev).float()
