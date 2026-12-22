@@ -367,4 +367,49 @@ side, `own` on the stored frames in the pin) and a safer matching (the cover sto
 `nodestep` on warm tables taken into task 6.
 
 ## Conclusion
-After `research judge`: the verdict, the numbers with split and denominator, what was learned, what follows.
+Read 2026-12-22, 02:55, after both seeds of both arms (`research judge lane_center E493 --write` at 02:45, 22 VAL scenes / 873 frames, paired scene
+bootstrap 2000 draws, the control `base` = E479.a's stored seeds 0 and 1; all four runs finished with evaluate ok, no kill line fired; the judge's record is
+`verdict.json`, records commit cb2339f1). The judge's line is mechanical (topo F1 only); Q1 to Q3 below are read from its numbers with the card's bars.
+
+**The judge's line.** `steprule` TIE: topo F1 +0.0069 [+0.0022, +0.0114] (0.8086 against 0.8017; seed 0 +0.0075, seed 1 +0.0063), no guard broken, inside the card's
+predicted range (topo F1 -0.003 to +0.008). `nodestep` TIE: topo F1 -0.0023 [-0.0143, +0.0086] (0.7994; seed 0 -0.0025, seed 1 -0.0021), **two guards broken**:
+junction F1 worse by 0.2442 (guard 0.01) and `vert100_dp` worse by 3.88 (guard 1.0). The judge's prediction line (0.008, meant for `nodestep`) is missed (-0.0023);
+for `steprule` it reads hit, a line the card does not read.
+
+| VAL, seeds 0 / 1 | topo F1 | junction F1 | junction P | junction R |
+|---|---|---|---|---|
+| `base` (E479.a, stored) | 0.8017 / 0.8017 | 0.5491 / 0.5537 | 0.520 / 0.519 | 0.581 / 0.594 |
+| `steprule` | 0.8092 / 0.8081 | 0.5416 / 0.5452 | 0.470 / 0.482 | 0.638 / 0.628 |
+| `nodestep` | 0.7992 / 0.7997 | **0.3059 / 0.3085** | **0.226 / 0.227** | 0.472 / 0.480 |
+
+Pooled guards, `base` / `steprule` / `nodestep`: junction F1 0.5514 / 0.5434 / 0.3072; F1@1.0 0.8866 / 0.8883 / 0.9016; lanes found 0.7712 / 0.7826 / 0.8219;
+dup_frac 0.00865 / 0.01124 / 0.01081; `vert100_dp` 13.04 / 13.54 / 16.92. The two seeds of each arm move the same way in every column above (the junction
+collapse of `nodestep` is not a seed draw: -0.2432 on seed 0 and -0.2452 on seed 1).
+
+**Q1 (`nodestep` against `base`): FAILS.** Junction F1 is at or below `base` on both seeds, by 0.24 (the second clause of FAILS; pooled topo F1 is not more than 0.010
+below, so the first clause is not met). The card's expected range for `nodestep` (topo F1 +0.005 to +0.015, junction F1 +0.02 to +0.06 over `base`) is missed on both
+metrics, and the junction change is of the opposite sign and about four times the range's upper end in size (0.24 against 0.06).
+**Q3 (`steprule` against `base`): FAILS by the bars as written** (junction F1 at or below `base` on both seeds: -0.0075 and -0.0085; WORKS would need +0.02 on each
+seed), beside a topo F1 TIE at +0.0069 (interval [+0.0022, +0.0114]). The junction loss is small (about 1.5 times the junction seed spread on record, 0.005) and sits
+in precision (0.520 to 0.470 / 0.519 to 0.482) while recall rises (0.581 to 0.638 / 0.594 to 0.628); no guard is broken.
+**Q2 (`nodestep` against `steprule`): THEY HURT on the per-seed bar:** junction F1 is 0.236 and 0.237 lower on seeds 0 and 1 (the bar needs 0.02 on each seed); pooled
+topo F1 is 0.0092 lower (0.7994 against 0.8086, no interval read). The bar's other half, the pooled junction interval below 0, is the pair run of `probe/intervals.py`
+(task 4), **not run**: the owner asked on 2026-12-22 to shut the PC down at the next opportunity and the run takes about 35 minutes (the master chat: after the
+restart). The gap is about ten times the +-0.025 the card quotes for the pooled junction interval, so the open half is a formality in size, not in rule.
+
+**What the numbers say and do not say.** `nodestep` loses on both sides of the junction score: precision falls by more than half (0.52 to 0.23) and recall by about 0.11
+(0.58 / 0.59 to 0.47 / 0.48), while its lanes found rise by 0.05 and F1@1.0 by 0.015 and topo F1 stays flat: more lanes are found and more false forks and
+merges come with them. This is the shape the card's risk (a) names (new places for false links between connectors inside a crossing) and the shape E483 had
+(a TIE in topo F1 and -0.188 junction F1, traced by E484 to false forks inside the areas); here it is not traced: the reads the card names beside the verdict
+(`tools/fork_places.py` false forks inside the areas, E491's miss reading, `nact_mean`, the labels' counts `n_nosrc` / `n_noown` in the stage-2 logs) are **not made yet**,
+so the cause of the collapse is open. The step in the training with the new rule alone (`steprule`) stays inside its predicted range and costs about 0.008 junction F1
+for +0.007 topo F1: a tie that shows no gain over `base`.
+
+**Put to the owner (fixed by the card):** no change of the labels (Q2 THEY HURT, its interval half open as above); nothing for `steprule` (Q3 does not reach WORKS).
+The next step is the owner's.
+
+**Open after this note** (none runs tonight): `probe/intervals.py` pair run for Q2's interval and the junction intervals (about 35 min, no training beside it); the
+reads beside the verdict above (fork_places on the stored VAL outputs of `nodestep`'s two seeds against E479.a's, the miss reading) to see whether the false forks are inside the
+crossings; the reading with E490's open-ends cut (What follows) waits behind them. The branch's own closing, in a master-scheduled quiet window:
+the `ar-critic` delete review of `_scratch/E493` (61 files, 93.4 MB; the `ref_e479start_*` JSONs go into `probe/` first), then `research rm`, the `parity-e479` worktree,
+the 190 `test_jlive_train` mutants, `tests --all`, the rebase onto main and the merge (`lane/open-ends` first).
