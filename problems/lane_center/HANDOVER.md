@@ -10,11 +10,11 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E493 judged: steprule TIE, nodestep's junction F1 collapsed (both seeds); E495, E497 closed; E490: open-end cut |
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 closed (tok2 TIE, land2 LOST); land2's switch goes after E494; E494 checked |
-| road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 ready |
+| road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 runs |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
-**GPU order (D235, D238: back to back; the chat whose run ends tells the next).** PC off 12-22 03:00 (owner). After the
-restart the master releases E496 (smokes first), then E494; then the quiet test block (`lane/nuscenes-protocol`, 2 h).
+**GPU order (D235, D238: back to back; the chat whose run ends tells the next).** E496 released 12-22, 10:40
+(the owner: "Starten"): smokes, then seed 0 (pilot rules). Then the master releases E494; then the quiet test block (`lane/nuscenes-protocol`, 2 h).
 
 **Open with the owner.**
 - E493's next step (the card names none)?
