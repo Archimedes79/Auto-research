@@ -1,0 +1,30 @@
+E479.a_s0         fork   inside_false 0.260 inside_false_near 0.034 inside_true 0.099 outside_false 0.613 outside_true 1.143
+E479.a_s0         merge  inside_false 0.639 inside_false_near 0.103 inside_true 0.096 outside_false 1.538 outside_true 1.905
+E479.a_s0         mirror inside_false 0.260 inside_false_near 0.034 inside_true 0.099 outside_false 0.613 outside_true 1.143
+E479.a_s0         mirror against fork: largest difference 0.0000 a frame
+E479.a_s1         fork   inside_false 0.260 inside_false_near 0.041 inside_true 0.105 outside_false 0.624 outside_true 1.175
+E479.a_s1         merge  inside_false 0.538 inside_false_near 0.071 inside_true 0.111 outside_false 1.723 outside_true 1.914
+E479.a_s1         mirror inside_false 0.260 inside_false_near 0.041 inside_true 0.105 outside_false 0.624 outside_true 1.175
+E479.a_s1         mirror against fork: largest difference 0.0000 a frame
+E493.steprule_s0  fork   inside_false 0.293 inside_false_near 0.047 inside_true 0.126 outside_false 0.789 outside_true 1.276
+E493.steprule_s0  merge  inside_false 0.714 inside_false_near 0.123 inside_true 0.116 outside_false 2.226 outside_true 2.077
+E493.steprule_s0  mirror inside_false 0.293 inside_false_near 0.047 inside_true 0.126 outside_false 0.789 outside_true 1.276
+E493.steprule_s0  mirror against fork: largest difference 0.0000 a frame
+E493.steprule_s1  fork   inside_false 0.278 inside_false_near 0.034 inside_true 0.102 outside_false 0.759 outside_true 1.235
+E493.steprule_s1  merge  inside_false 0.646 inside_false_near 0.099 inside_true 0.117 outside_false 2.145 outside_true 2.025
+E493.steprule_s1  mirror inside_false 0.278 inside_false_near 0.034 inside_true 0.102 outside_false 0.759 outside_true 1.235
+E493.steprule_s1  mirror against fork: largest difference 0.0000 a frame
+E493.nodestep_s0  fork   inside_false 1.920 inside_false_near 0.426 inside_true 0.082 outside_false 0.573 outside_true 0.838
+E493.nodestep_s0  merge  inside_false 4.667 inside_false_near 0.999 inside_true 0.229 outside_false 2.003 outside_true 1.517
+E493.nodestep_s0  mirror inside_false 1.920 inside_false_near 0.426 inside_true 0.082 outside_false 0.573 outside_true 0.838
+E493.nodestep_s0  mirror against fork: largest difference 0.0000 a frame
+E493.nodestep_s1  fork   inside_false 2.065 inside_false_near 0.483 inside_true 0.080 outside_false 0.486 outside_true 0.859
+E493.nodestep_s1  merge  inside_false 4.762 inside_false_near 0.998 inside_true 0.233 outside_false 1.950 outside_true 1.543
+E493.nodestep_s1  mirror inside_false 2.065 inside_false_near 0.483 inside_true 0.080 outside_false 0.486 outside_true 0.859
+E493.nodestep_s1  mirror against fork: largest difference 0.0000 a frame
+E479.a_s0         fork row against fork_places' stored numbers: largest difference 0.00e+00
+E479.a_s1         fork row against fork_places' stored numbers: largest difference 0.00e+00
+E493.steprule_s0  fork row against fork_places' stored numbers: largest difference 0.00e+00
+E493.steprule_s1  fork row against fork_places' stored numbers: largest difference 0.00e+00
+E493.nodestep_s0  fork row against fork_places' stored numbers: largest difference 0.00e+00
+E493.nodestep_s1  fork row against fork_places' stored numbers: largest difference 0.00e+00

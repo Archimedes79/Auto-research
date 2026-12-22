@@ -400,13 +400,19 @@ a measurable amount in junction F1, and gains topo F1 +0.007.
 [-0.2972, -0.1753] (the bar: at least 0.02 lower on each seed and the pooled interval below 0); topo F1 pooled -0.0092 [-0.0190, +0.0006], seed 0 -0.0100 [-0.0185, -0.0005],
 seed 1 -0.0084 [-0.0203, +0.0026]. The 22-scene warning stands beside every interval here; the junction gap is about ten times the +-0.025 the card quotes for the pooled interval.
 
-**Reads beside the verdict, 2026-12-22, 10:30 to 11:11** (four stored readers, CPU, one at a time; VAL 873 frames; `probe/reads_beside.py` tabulates them from `probe/out/`,
+**Reads beside the verdict, 2026-12-22, 10:30 to 11:17** (five stored readers, CPU, one at a time; VAL 873 frames; `probe/reads_beside.py` tabulates them from `probe/out/`,
 its output is `probe/out/reads_beside.txt`; E479.a's rows of E491's and E490's readers are those readers' own stored outputs, `fork_places` was run on E479.a again). Seeds 0 / 1, `base` (E479.a) / `steprule` / `nodestep`:
 - *Where the false forks are* (`tools/fork_places.py`, E484's reading; its E479.a rows reproduce the card's reference 0.260 / 0.260): false forks inside the map's intersection areas
   a frame 0.260 / 0.260, 0.293 / 0.278, **1.920 / 2.065**; outside the areas false 0.613 / 0.624, 0.789 / 0.759, 0.573 / 0.486 and true 1.143 / 1.175, 1.276 / 1.235, 0.838 / 0.859.
   So all of `nodestep`'s extra false forks (+1.66 / +1.81 a frame) are inside the crossings, none outside, and it has fewer true forks outside (-0.30 / -0.32). Of the inside ones 0.426 / 0.483
-  (22 to 23 %; E479.a 13 to 16 %) are near an outline-only event node, so E484's stop / exit mechanism is not the main one; this is E483's signature (0.95 inside) at twice its size. Read for forks only:
-  the places of the false merges were not read.
+  (22 to 23 %; E479.a 13 to 16 %) are near an outline-only event node, so E484's stop / exit mechanism is not the main one; this is E483's signature (0.95 inside) at twice its size. This reading counts forks only; the merges are the next bullet.
+- *Where the false merges are* (`probe/merge_places.py`, 2026-12-22 11:15, written for this: `fork_places`' reading with predecessors for successors, the same truth, inside test, box and 3 m, the
+  same six runs; two checks passed before the merges were read: its fork row equals `fork_places`' stored numbers on all six runs to 1e-9, and the merge reading on the delivered graph and the score GT with every
+  link reversed equals the fork numbers exactly, difference 0.0000 a frame; `probe/out/merge_places_E493.json`, `merge_places.txt`). False merges a frame inside the intersection areas: `base` 0.639 / 0.538,
+  `steprule` 0.714 / 0.646, **`nodestep` 4.667 / 4.762**; outside the areas: 1.538 / 1.723, 2.226 / 2.145, **2.003 / 1.950**. So `nodestep`'s extra false merges against `base` are +4.03 / +4.22 a frame inside and +0.47 / +0.23
+  outside, against `steprule` +3.95 / +4.12 inside and -0.22 / -0.20 outside: the extra false merges lie inside the crossings, as the forks do (together +5.7 / +6.0 a frame inside against `base`, the false junctions
+  of E490's count +5.8 / +5.8). Of the inside ones 0.999 / 0.998 (21 %; `base` 16 % / 13 %) are near an outline-only event node. True merges inside the areas rise (0.229 / 0.233 against 0.096 / 0.111) and fall outside
+  (1.517 / 1.543 against 1.905 / 1.914).
 - *The junction counts* (E491's reader on the same dumps): junctions delivered a frame 5.99 / 6.14, 7.28 / 6.99, **11.20 / 11.33** against 5.36 true; false ones 2.87 / 2.96, 3.85 / 3.62, **8.67 / 8.75**
   (merges 2.08 / 2.17, 2.89 / 2.72, **6.33 / 6.39**; splits 0.76 / 0.76, 0.93 / 0.87, **2.07 / 2.11**); matched 2720 / 2781, 2988 / 2940, 2211 / 2247 of 4681. Of the missed true junctions,
   `nodestep` has 0.57 / 0.55 with a delivered junction 3 to 10 m away (`displaced`; 0.25 / 0.26 for `base`, 0.33 / 0.29 for `steprule`), and only 0.16 / 0.16 with an arm missing (0.40 / 0.44, 0.39 / 0.42);
@@ -425,9 +431,10 @@ its output is `probe/out/reads_beside.txt`; E479.a's rows of E491's and E490's r
   0.049 / 0.051; node precision gate 0.727 against 0.935, as the card says by construction (the stored VAL tables have no nodes inside crossings), not a kill line.
 
 **What the numbers say and do not say.** `nodestep` loses on both sides of the junction score: precision falls by more than half (0.52 to 0.23) and recall by about 0.11 (0.58 / 0.59 to 0.47 / 0.48), while its
-lanes found rise by 0.05 and F1@1.0 by 0.015 and topo F1 stays flat. Its extra false forks lie inside the crossings (the card's risk (a), new places for false links between connectors inside a crossing, is
-where they are), it delivers three times the false merges and 2.7 times the false splits of `base`, they are lane-to-lane links and bubbles as much as open ends, and the true junctions it misses are mostly displaced ones. Not
-read: why the head wires them (the labels' own pairs on the crossing connectors, the head's flags there), where the false merges lie, and what the budget (456 of 512 tokens before the cut) takes. The step in the
+lanes found rise by 0.05 and F1@1.0 by 0.015 and topo F1 stays flat. Its extra false junctions lie inside the crossings (the card's risk (a), new places for false links between connectors inside a crossing, is
+where they are), it delivers three times the false merges and 2.7 times the false splits of `base`, both kinds inside the crossings (merges +4.0 / +4.2 a frame inside, forks +1.7 / +1.8), they are lane-to-lane links and
+bubbles as much as open ends, and the true junctions it misses are mostly displaced ones. Not read: why the head wires them (the labels' own pairs on the crossing connectors, the head's flags there), and what the budget
+(456 of 512 tokens before the cut) takes. The step in the
 training with the new rule alone (`steprule`) stays inside its predicted range and costs about 0.008 junction F1 (inside its interval) for +0.007 topo F1: a tie that shows no gain over `base`.
 
 **Put to the owner (fixed by the card):** no change of the labels (Q2 THEY HURT, both halves of its bar met); nothing for `steprule` (Q3 does not reach WORKS). The next step is the owner's. From the card's

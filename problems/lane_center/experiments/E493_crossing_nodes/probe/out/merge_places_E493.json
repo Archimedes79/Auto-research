@@ -1,0 +1,144 @@
+{
+ "split": "val",
+ "frames": 873,
+ "per_frame": {
+  "E479.a_s0": {
+   "fork": {
+    "inside_false": 0.2600229095074456,
+    "inside_false_near": 0.03436426116838488,
+    "inside_true": 0.09851088201603665,
+    "outside_false": 0.6128293241695304,
+    "outside_true": 1.143184421534937
+   },
+   "merge": {
+    "inside_false": 0.6391752577319587,
+    "inside_false_near": 0.10309278350515463,
+    "inside_true": 0.09621993127147767,
+    "outside_false": 1.5383734249713632,
+    "outside_true": 1.9049255441008017
+   },
+   "mirror": {
+    "inside_false": 0.2600229095074456,
+    "inside_false_near": 0.03436426116838488,
+    "inside_true": 0.09851088201603665,
+    "outside_false": 0.6128293241695304,
+    "outside_true": 1.143184421534937
+   }
+  },
+  "E479.a_s1": {
+   "fork": {
+    "inside_false": 0.2600229095074456,
+    "inside_false_near": 0.041237113402061855,
+    "inside_true": 0.10538373424971363,
+    "outside_false": 0.6242840778923253,
+    "outside_true": 1.175257731958763
+   },
+   "merge": {
+    "inside_false": 0.5383734249713631,
+    "inside_false_near": 0.07101947308132875,
+    "inside_true": 0.1111111111111111,
+    "outside_false": 1.722794959908362,
+    "outside_true": 1.9140893470790379
+   },
+   "mirror": {
+    "inside_false": 0.2600229095074456,
+    "inside_false_near": 0.041237113402061855,
+    "inside_true": 0.10538373424971363,
+    "outside_false": 0.6242840778923253,
+    "outside_true": 1.175257731958763
+   }
+  },
+  "E493.steprule_s0": {
+   "fork": {
+    "inside_false": 0.293241695303551,
+    "inside_false_near": 0.046964490263459335,
+    "inside_true": 0.12600229095074456,
+    "outside_false": 0.7892325315005727,
+    "outside_true": 1.2760595647193584
+   },
+   "merge": {
+    "inside_false": 0.713631156930126,
+    "inside_false_near": 0.12256586483390607,
+    "inside_true": 0.1156930126002291,
+    "outside_false": 2.225658648339061,
+    "outside_true": 2.0767468499427264
+   },
+   "mirror": {
+    "inside_false": 0.293241695303551,
+    "inside_false_near": 0.046964490263459335,
+    "inside_true": 0.12600229095074456,
+    "outside_false": 0.7892325315005727,
+    "outside_true": 1.2760595647193584
+   }
+  },
+  "E493.steprule_s1": {
+   "fork": {
+    "inside_false": 0.27835051546391754,
+    "inside_false_near": 0.03436426116838488,
+    "inside_true": 0.10194730813287514,
+    "outside_false": 0.7594501718213058,
+    "outside_true": 1.2348224513172967
+   },
+   "merge": {
+    "inside_false": 0.6460481099656358,
+    "inside_false_near": 0.09851088201603665,
+    "inside_true": 0.11683848797250859,
+    "outside_false": 2.145475372279496,
+    "outside_true": 2.025200458190149
+   },
+   "mirror": {
+    "inside_false": 0.27835051546391754,
+    "inside_false_near": 0.03436426116838488,
+    "inside_true": 0.10194730813287514,
+    "outside_false": 0.7594501718213058,
+    "outside_true": 1.2348224513172967
+   }
+  },
+  "E493.nodestep_s0": {
+   "fork": {
+    "inside_false": 1.9198167239404353,
+    "inside_false_near": 0.4261168384879725,
+    "inside_true": 0.08247422680412371,
+    "outside_false": 0.572737686139748,
+    "outside_true": 0.8384879725085911
+   },
+   "merge": {
+    "inside_false": 4.666666666666667,
+    "inside_false_near": 0.9988545246277205,
+    "inside_true": 0.2290950744558992,
+    "outside_false": 2.0034364261168385,
+    "outside_true": 1.5166093928980526
+   },
+   "mirror": {
+    "inside_false": 1.9198167239404353,
+    "inside_false_near": 0.4261168384879725,
+    "inside_true": 0.08247422680412371,
+    "outside_false": 0.572737686139748,
+    "outside_true": 0.8384879725085911
+   }
+  },
+  "E493.nodestep_s1": {
+   "fork": {
+    "inside_false": 2.0652920962199315,
+    "inside_false_near": 0.4833906071019473,
+    "inside_true": 0.08018327605956473,
+    "outside_false": 0.4856815578465063,
+    "outside_true": 0.8591065292096219
+   },
+   "merge": {
+    "inside_false": 4.761741122565865,
+    "inside_false_near": 0.997709049255441,
+    "inside_true": 0.2325315005727377,
+    "outside_false": 1.9495990836197021,
+    "outside_true": 1.5429553264604812
+   },
+   "mirror": {
+    "inside_false": 2.0652920962199315,
+    "inside_false_near": 0.4833906071019473,
+    "inside_true": 0.08018327605956473,
+    "outside_false": 0.4856815578465063,
+    "outside_true": 0.8591065292096219
+   }
+  }
+ }
+}
