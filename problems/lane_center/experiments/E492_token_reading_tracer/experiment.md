@@ -173,7 +173,7 @@ a frame, against `tok2`'s (a piped script on `run_tracker`'s traces).
   E493's step at most 0.506 s): their timing blocks are no numbers for question 4.
 - Files: `runs/E492.<run>/tracer_marks/`, `tracer_own/` (`road_val.json`, `road_val.pkl`), `score_vs_<run>.json` and `score_vs_E489.tracer_s<n>.json`
   (and `score_vs_E492.tok2_s0.json` for `land2_s0`, `score_vs_E492.land2_s0.json` for `land2_s1`); the logs are
-  `_scratch/E492/<run>_scoring.log`.
+  `probe/<run>_scoring.log`, with the GPU and memory watched beside each read in `probe/<run>_scoring.guard` (the peaks quoted above; `tok2_s0` has neither).
 
 ## Time a frame
 The lane path is base v2's (13.3 ms replayed, E488): no arm changes it. The tracer's graph alone read 41 ms replayed for `base`. One
@@ -250,8 +250,9 @@ from E489's trained network with a control trained the same way (about half the 
   What shows that so far is the test alone (the stride gets a gradient; a trace on the places has no loss). The run's own
   `tr_stride_error` says it: about 0.5 to 0.8 m if the stride stays at 3 m, lower if it lands.
 - The replayed read-out against the eager one on that network (the piped script loaded `time_land2e`'s `model.pt` and printed its
-  head's 1,254,692 parameters; that file stays in the experiment's scratch until the first `land2` run's `road_eval --replay` has
-  repeated the check, since such a run cannot be made again bit for bit; 12 VAL frames, both decodes, about 2,270 nodes a frame):
+  head's 1,254,692 parameters; that file was kept until `land2_s0`'s `road_eval --replay` had
+  repeated the check (2026-12-21) and was deleted with the scratch on 2026-12-23; that assert repeats the network half only, the step as a CUDA graph against the eager step was compared on this network
+  alone; 12 VAL frames, both decodes, about 2,270 nodes a frame):
   the network part replayed against eager, no frame differs node for node; the step as a CUDA graph against the step run eagerly,
   the same edges in every frame, nodes within 8 mm. Its control points lie 2.2 to 3.0 m apart (median 2.95): the long strides of a trained head are
   not in this check.

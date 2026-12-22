@@ -1,0 +1,190 @@
+=== Mon Dec 21 08:20:09 CET 2026 road_eval --decode marks (workers 0, bs 4)
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.9597748807684698,
+  "points_covered": 0.9530391466237295,
+  "f1": 0.9563951541755663,
+  "wrong_way": 0.011238243433133044,
+  "lateral_median_m": 0.2030898727227609,
+  "path_right": 0.9341401577586612,
+  "path_found": 0.9042042050070763,
+  "path_f": 0.9189284399801979,
+  "turns_found": 0.7908333333333334,
+  "turns": 7200,
+  "kinks_above_8deg": 0.017504148475133315
+ },
+ "car": {
+  "points_covered": 0.95694874305769,
+  "path_found": 0.8729299668620448,
+  "turns_found": 0.6373779637377964,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": {
+  "seed": 0.2,
+  "on": 0.5,
+  "branch": 0.25,
+  "cool": 1,
+  "radius": 0.9,
+  "cover": true,
+  "steps": 45,
+  "seeds": 40,
+  "traces": 64,
+  "covered": 1.5,
+  "loop": true,
+  "car": true,
+  "part": 0.1,
+  "bridge": 0.0,
+  "stub": 12.0,
+  "marks": {
+   "thr": 0.5,
+   "tol": 2.5,
+   "reach": 24.0
+  }
+ },
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "time": {
+  "lanes_ms_median": 65.91713900706964,
+  "both_ms_median": 204.80110599601176,
+  "roads_ms_median": 141.2823344944627,
+  "roads_replay_ms_median": 121.47314100002404
+ },
+ "replay": true,
+ "bs": 4,
+ "model": {
+  "path": "runs/E492.tok2_s1/model.pt",
+  "sha256": "b975eebd515cf25c8286cf46453e37ac335e236d56462fe52fa25c21f68e5bcd"
+ }
+}
+=== Mon Dec 21 08:25:38 CET 2026 road_eval --decode own (workers 0, bs 4)
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.9597539933623912,
+  "points_covered": 0.9530482036832042,
+  "f1": 0.9563893441408519,
+  "wrong_way": 0.011228235900298417,
+  "lateral_median_m": 0.2031474092487224,
+  "path_right": 0.9343990857863796,
+  "path_found": 0.9040014788242301,
+  "path_f": 0.9189489729533571,
+  "turns_found": 0.7905555555555556,
+  "turns": 7200,
+  "kinks_above_8deg": 0.017504571488412182
+ },
+ "car": {
+  "points_covered": 0.9569916299150125,
+  "path_found": 0.8727197523349413,
+  "turns_found": 0.6387726638772664,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": {
+  "seed": 0.2,
+  "on": 0.5,
+  "branch": 0.25,
+  "cool": 1,
+  "radius": 0.9,
+  "cover": true,
+  "steps": 45,
+  "seeds": 40,
+  "traces": 64,
+  "covered": 1.5,
+  "loop": true,
+  "car": true,
+  "part": 0.1,
+  "bridge": 0.0,
+  "stub": 12.0,
+  "marks": {
+   "thr": 0.5,
+   "tol": 2.5,
+   "reach": 24.0,
+   "source": "tracer"
+  }
+ },
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "time": {
+  "lanes_ms_median": 67.50048850517487,
+  "both_ms_median": 179.36306999035878,
+  "roads_ms_median": 95.05751750111813,
+  "roads_replay_ms_median": 116.76196550251916
+ },
+ "replay": true,
+ "bs": 4,
+ "model": {
+  "path": "runs/E492.tok2_s1/model.pt",
+  "sha256": "b975eebd515cf25c8286cf46453e37ac335e236d56462fe52fa25c21f68e5bcd"
+ }
+}
+=== Mon Dec 21 08:31:02 CET 2026 road_score against E492.tok2_s1
+topo_F1            0.8004   0.8414   0.8421
+topo_P             0.8418   0.8592   0.8601
+topo_R             0.7629   0.8243   0.8249
+junction_F1        0.5469   0.6561   0.6765
+junction_P         0.5033   0.6387   0.6566
+junction_R         0.5988   0.6744   0.6977
+F1@0.5             0.7138   0.7501   0.7503
+F1@1.0             0.8884   0.9081   0.9082
+lanes_found        0.7783   0.8228   0.8231
+heading_err_deg    7.9000   7.2300   7.2250
+dup_frac           0.0100   0.0125   0.0139
+vert100_dp        13.3096  10.8510  10.8613
+runs/E492.tok2_s1/tracer_marks/road_val.pkl  topo_F1 minus the run's: +0.0410  95 % +0.0271 .. +0.0518
+runs/E492.tok2_s1/tracer_marks/road_val.pkl  junction_F1 minus the run's: +0.1091  95 % +0.0784 .. +0.1373
+runs/E492.tok2_s1/tracer_own/road_val.pkl  topo_F1 minus the run's: +0.0418  95 % +0.0279 .. +0.0524
+runs/E492.tok2_s1/tracer_own/road_val.pkl  junction_F1 minus the run's: +0.1296  95 % +0.0956 .. +0.1592
+=== Mon Dec 21 08:36:02 CET 2026 road_score against E489.tracer_s1
+topo_F1            0.8017   0.8414   0.8421
+topo_P             0.8429   0.8592   0.8601
+topo_R             0.7643   0.8243   0.8249
+junction_F1        0.5553   0.6561   0.6765
+junction_P         0.5271   0.6387   0.6566
+junction_R         0.5868   0.6744   0.6977
+F1@0.5             0.7160   0.7501   0.7503
+F1@1.0             0.8860   0.9081   0.9082
+lanes_found        0.7734   0.8228   0.8231
+heading_err_deg    7.9227   7.2300   7.2250
+dup_frac           0.0090   0.0125   0.0139
+vert100_dp        12.9703  10.8510  10.8613
+runs/E492.tok2_s1/tracer_marks/road_val.pkl  topo_F1 minus the run's: +0.0397  95 % +0.0276 .. +0.0512
+runs/E492.tok2_s1/tracer_marks/road_val.pkl  junction_F1 minus the run's: +0.1007  95 % +0.0689 .. +0.1267
+runs/E492.tok2_s1/tracer_own/road_val.pkl  topo_F1 minus the run's: +0.0404  95 % +0.0284 .. +0.0519
+runs/E492.tok2_s1/tracer_own/road_val.pkl  junction_F1 minus the run's: +0.1212  95 % +0.0887 .. +0.1493
+=== Mon Dec 21 08:40:28 CET 2026 done
