@@ -230,7 +230,7 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    For the runs of 20000 steps: `steprule` about 2.3 h, `nodestep` about 2.4 h of steps before predict and evaluate (the card's estimate above, 2.6 - 2.7 h and 2.8 h, was a little high). First valid token at step 24 (both `steprule`) and 16 (`nodestep`); last logged `n_valid` 475 / 474 / 466;
    `n_nosrc` 0.0 in all three, `n_noown` 5.5 / 5.9 / 13.1 (GT nodes near a token without their own, a batch's count at the last logged step: above 0 as the card expects, and `nodestep` has more crossing nodes).
    Memory: peak **allocated** 8.73 GB eager, 6.63 GB compiled (both arms); peak reserved 9.88 GB eager and 14.66 GB compiled. The peak allocated is the trainer's own `gpu_gb` (E492.land2_s1 logs 6.634, E489 compiled 6.98), below 7000 MB, so **`gpu_mb` stays 8000** (no change of the card). The reserved 14.66 GB is
-   above the card's 12.3 GB and so cannot be dedicated memory: most likely the compile's first step (23 s) spilling over into shared memory, a transient (not read off a per-step trace; E495's compiled probe showed the same gap, 10.77 GB reserved against 6.37 GB allocated), not a steady claim; E489 and E492's compiled runs started alone on the card with it. The card's sentence "the reserved memory under `gpu_mb` 8000" is read as the allocated peak,
+   above the card's 12.3 GB and so cannot be dedicated memory: the per-step trace in the logs (read 2026-12-22 in `t6_steprule_comp.log` and `t6_nodestep_comp.log`, kept in `probe/scratch_copies/`) shows reserved at 10.85 GB at steps 50 and 100 and 14.66 GB from step 200 in both arms: the rise came between steps 101 and 200, not in the compile's first step (23 s) as first written here, and its cause is not read (E495's compiled probe showed the same gap, 10.77 GB reserved against 6.37 GB allocated). It was no steady claim of the training: the four 20000-step runs peaked at 6.65 GB allocated and 6.77 GB reserved (their stage-2 logs); E489 and E492's compiled runs started alone on the card with it. The card's sentence "the reserved memory under `gpu_mb` 8000" is read as the allocated peak,
    because a `gpu_mb` of the reserved peak (15.7 GB) could never be met (a step waits forever above what an idle card has free, about 11.1 GB). A light job of another chat beside the run starts after the compile step (about the first 200 steps), not at the start.
 7. **Tests (the master chat, 2026-12-20: E493 starts from its branch, as E495 and E496):** before the start, one at a time, beside a
    training as the only side job (start at 8 GB MemAvailable or more, stop below 4; after the queue the master chat set): `research tests
@@ -441,5 +441,13 @@ training with the new rule alone (`steprule`) stays inside its predicted range a
 "What follows": the uncertainty half stays the owner's choice first; the open-ends cut on `nodestep` is not supported by the reads above; the step that spares the arm heads was not tried, and its premise (the rule's jumps failing) is not shown by
 `steprule`, which ties.
 
-**Open after this note.** The branch's own closing, in a master-scheduled quiet window: the `ar-critic` delete review of `_scratch/E493` (61 files, 93.4 MB; the `ref_e479start_*` JSONs go into `probe/` first, the
-reads' small outputs are in `probe/out/` already), then `research rm`, the `parity-e479` worktree, the 190 `test_jlive_train` mutants, `tests --all`, the rebase onto main and the merge (`lane/open-ends` first).
+**Where the scratch files went (2026-12-22).** The scratch files this card cites as `_scratch/E493/<name>` are byte copies in `probe/scratch_copies/<name>` (27 files, 1.1 MB: the node counts, E479's
+start-commit references `ref_e479start_*.json`, the four step JSONs and `step_compare.log`, the timing JSONs and `t6_*` logs, the test logs, `judge_s0.json`, the fork readings of E479.a and E483.d, `fork_E483d.log`;
+sha256 checked against the scratch by the `ar-critic` delete review, verdict GO after these copies). The rest of the scratch (89 files, 108 MB: the E491 and E490 readers' per-junction row pickles, which the commands in
+`probe/reads_beside.py` regenerate in about two minutes a run; seven copies of E479.a's start weights, identical to the kept run folders'; the smokes' run-like folders and small logs; the readers' JSONs, equal to
+`probe/out/`) goes with `research rm`. A later `step_parity.py --compare` names the copied `ref_e479start_*.json` by path (it takes both paths as arguments).
+
+The `parity-e479` worktree (E479's start commit 63ffb9efc, an ancestor of `main`, the step parity's checkout) was clean and is removed with `git worktree remove` (no force); a later compare recreates it
+from the commit.
+
+**Open after this note.** The branch's own closing, in a master-scheduled quiet window: the 190 `test_jlive_train` mutants, `tests --all`, the rebase onto main and the merge (`lane/open-ends` first).

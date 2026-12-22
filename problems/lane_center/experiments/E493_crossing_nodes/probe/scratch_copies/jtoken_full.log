@@ -1,0 +1,129 @@
+06:17:35 MemAvailable 12737 MB
+/mnt/c/Linux/auto-research/.claude/worktrees/open-ends/problems/lane_center/net/loss/loss_jtoken.py:91: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:835.)
+  info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()),
+likelihood: the loss by hand on two frames (three GT successors incl. one with ylong against the token chord, empty G -> none, GT link outside the gate -> none, masked sources, padding, a frame without a long source, the per-frame normalisation), mutants (no none slot, swapped direction, no gate, global mean, no valid mask) fail, the none slot trains the empty sources and pushes their candidates down: ok
+none_weight: the loss by hand with W = 0.5 on the two hand frames (empty-G sources x W in both classes, the none class of the CE x W, normalised by the sum of the weights), W = 1 = the loss of before, mutants (the weight on the non-empty sources too, no weight on the none sources, the CE divided by the token count) fail, a source with a GT successor is untouched: ok
+fork_all: by hand on two frames (three successors, one held by two tokens, one in the long class; none weight 0.5 too), one successor per source = the default loss, the default ignores the groups, mutants (groups merged, the sum instead of the mean) fail, the weak branch of a fork gets a pull only with 'all'; the labels' groups of a live batch of two frames split exactly the target pairs, one bit per GT successor (four successors, one reached over an uncovered node, a token that serves two), mutants (no contraction, the last successor only, the third merged) fail: ok
+label_cover: 'near' = label_frame and the groups before E493 bit for bit on 6 random frames (digest {'frame': '6a41a8ca8be6e2ba', 'groups': 'c1cfe3370f3c9b9c'}); the live copy = label_frame, and its groups = those without the handed-on matching, on them and on 12 stored VAL frames (map and nodes tables, before and after the close-token step, K 512 and 384; the cases per form: {'map': {'removed': 2032, 'noown': 556, 'budget': 37, 'shared': 6, 'more': 0, 'own_links': 3752}, 'nodes': {'removed': 2300, 'noown': 827, 'budget': 331, 'shared': 30, 'more': 11, 'own_links': 4901}}); 'own': the hand toys and the stored frames after the step, no link without a source token, the groups split the targets, a fork's removed arm head gives its split node a second group; 14 mutants fail: ok
+skip_suppress: chain with a jump (only the jump damped, mass to none, gradient flows, a dropped node covers nothing), brute-force walks on a random graph, head off = bit for bit, same state keys, build_head: ok
+close_gaps: a gap between an open end and an open start is closed (best candidate only; not below the lower threshold, not at a source with a successor, not over a dropped node), rows stay distributions, never falls with the pair's own probability, brute force on a random graph, head off = bit for bit, skip then gaps, build_head: ok
+fork_gate: a second successor only at a fork (mass to none), one successor untouched, rows stay distributions, never falls with the pair's own probability, gradient to the fork probability, brute force on a random graph, head, build_head: ok
+open_ends: an open end beside a chain is cut on either side (its mass to none), nothing else moves at a mark, a predecessor, a long open end, no going chain, a node not kept, both sides at once; 14 textual mutants fail; brute force, each side exercised; the read-out = the hard rule on 300 random frames (93 / 94 cut; near misses per side [{'pred': 84, 'mark': 150, 'long': 46, 'nogo': 59}, {'pred': 107, 'mark': 102, 'long': 50, 'nogo': 54}]); rows stay distributions, no none falls; gradients; the flag columns; length 0 and an empty frame; the head's order, build_head: ok
+refine_positions: straight lanes and arcs stay, a zig-zag shrinks, only delivered short links move nodes, the offset scaled inside its cell, gradients, head / dump / graph carry the refined positions: ok
+layers_train: the none slot keeps half its mass under a lift; the loss behind skip, gap and fork layers is finite, every gradient finite: ok
+wiring_logp: sums to 1 over {candidates} + none, exactly 0 outside the gate, p(none) = 1 without a candidate; the ungated mutant leaks: ok
+decode: p >= 0.3 and p >= p(none), both ends kept (p_none < 0.5, 0.5 itself dropped), forks keep both branches, a padded source / destination never forms a link; mutants (thr 0.2, no end rule, no valid mask) differ: ok
+head: shapes, probabilities sum to 1, the candidates are the allowed gate split by an independent token distance (padding neither key nor source), gradient reaches every parameter, order and padding leave the valid outputs alone (padding mutant fails): ok; parameters 127131 (0.127 M)
+key_bias: after the switch a links-only loss moves the head's own type reading (layer 1 grad 4.04e-02, last layer 2.74e-01), before it not (SWITCH = 0 mutant fails); the step mirror follows load_state_dict; no gradient into the cached inputs (cut mutant fails): ok
+writer_free: the forward runs on a batch without y / ylong / yscale / ytype / gt_* and ignores them when present; a forward that reads one is caught: ok
+overfit (key weights input): loss 5.880 -> 0.008 (0.00 x) in 100 steps on 8 frames; decode of record: source recall 1.000, link precision 1.000, hits against the transposed GT 0
+overfit (key weights own): loss 6.044 -> 0.012 (0.00 x) in 100 steps on 8 frames; decode of record: source recall 1.000, link precision 1.000, hits against the transposed GT 0
+06:17:54 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, synthetic batches, K 48
+/mnt/c/Linux/auto-research/.claude/worktrees/open-ends/problems/lane_center/training/trainer.py:176: FutureWarning: `torch.cuda.amp.GradScaler(args...)` is deprecated. Please use `torch.amp.GradScaler('cuda', args...)` instead.
+  scaler = torch.cuda.amp.GradScaler(enabled=use_amp and amp == "fp16")
+06:17:54 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:17:54 FAILED at step 11 KeyboardInterrupt('kill')
+06:17:55 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, synthetic batches, K 48
+06:17:55 resumed from /mnt/c/Linux/auto-research-data/runs/lane_center/_scratch/e365/tmp0k5gwqpb/t_s0/ckpt.pt at step 10
+06:17:55 first loss of this process: 2.2280 (head step 10 at this forward; before any update of this process)
+06:17:55 step 20/20 loss 2.8016 lr 6.82e-06 0.012 s/step nll_s 1.289 nll_l 0.182 ce1 0.578 ce3 0.579 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.013 gpu_gb 0.000 gpu_res_gb 0.000
+06:17:55 done 20
+06:17:55 done t_s0
+06:17:55 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, synthetic batches, K 48
+06:17:55 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:17:56 step 20/20 loss 2.8016 lr 6.82e-06 0.030 s/step nll_s 1.289 nll_l 0.182 ce1 0.578 ce3 0.579 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.013 gpu_gb 0.000 gpu_res_gb 0.000
+06:17:56 done 20
+06:17:56 done t_noload
+06:17:56 jtoken bs 2: 6 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 1, head seed 1, ident e273_p
+06:17:56 first loss of this process: 6.3818 (head step 0 at this forward; before any update of this process)
+06:17:56 step 6/6 loss 4.2291 lr 9.55e-05 0.026 s/step nll_s 1.350 nll_l 0.364 ce1 1.452 ce3 1.195 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.172 gpu_gb 0.000 gpu_res_gb 0.000
+06:17:56 done 6
+06:17:56 done t_real
+06:17:56 jtoken bs 2: 2 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, ident e292_a
+06:17:56 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:17:57 step 2/2 loss 5.4105 lr 1.00e-03 0.019 s/step nll_s 1.409 nll_l 0.981 ce1 2.415 ce3 2.109 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.274 gpu_gb 0.000 gpu_res_gb 0.000
+06:17:57 done 2
+06:17:57 done t_def
+trainer: smoke on synthetic batches (20 steps, kill at 12, resume from the checkpoint of step 10, the step buffer = 20), run-directory files, loss parts logged, another recipe (lr / ident / none weight) refused, no loader import; a non-smoke run through a fake loader (ident passed, (None, batches) unpacked): ok
+06:17:57 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, synthetic batches, K 48
+06:17:57 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:17:57 step 20/20 loss 2.8016 lr 6.82e-06 0.024 s/step nll_s 1.289 nll_l 0.182 ce1 0.578 ce3 0.579 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.013 gpu_gb 0.000 gpu_res_gb 0.000
+06:17:57 done 20
+06:17:57 done r
+06:17:57 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, synthetic batches, K 48
+06:17:57 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:17:58 step 20/20 loss 2.8016 lr 6.82e-06 0.022 s/step nll_s 1.289 nll_l 0.182 ce1 0.578 ce3 0.579 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.013 gpu_gb 0.000 gpu_res_gb 0.000
+06:17:58 done 20
+06:17:58 done r2
+arch_options: defaults = the old head (127131 parameters, 20 smoke steps reproduce the recorded loss 2.8015905 and the weights, also with --none-weight 1), the architecture is the constant (64, 4, 3, 128); an old config resumes with the defaults and another recipe is refused; a stored run's removed options (prior, teacher, init, token_drop, none_weight_near, d, heads, layers, ffn, pos_loss, distill_from, distill_weight, distill_sha256, noise_pos, noise_e, cache, K, rounds, wire_weight, msg, pos_head, curve_w, node_w, min_e, pix, token_snap) at their off value resume and load, another value is refused with its name and tag: ok
+live_inputs: the default = the head of before bit for bit (outputs, every parameter gradient; the champion's loss after the switch), no gradient into the inputs; live_inputs=True: the same outputs and parameter gradients, a gradient on every float input (sum |grad|: tok 4.13e+00, pos 4.42e-02, dirv 1.27e-01, e 4.66e-02, e_raw 4.75e-02, flags 2.72e-01, s 6.38e-02, uout 5.24e-02, uin 3.94e-02); textual mutants (the detach kept under live_inputs, the option ignored, the detach dropped under the default) fail; the full live gradient of every float input against float64 central differences (h 1e-06, step 0 and after the switch): largest relative error 2.3e-07 <= 0.0001, textual mutants (the geometry path cut, the key weight of layers 2 - 3 cut before the switch) fail; build_head / load_model read it from the args (absent = False), not in arch or the state keys: ok
+append (E469): off = the champion's tensors, on = zero at the start and read after, the widths of the run's args: ok
+sigma_head: sigma 0 = the old head (no key, no output), sigma 1 / 2 take the old state with the three new tensors missing and give every old output bit for bit; the scale starts at 0.3 m (0.05 m common), is scale(w . LN(x) + c) of a known weight, stays in [0.1, 4] (4.00 m at a huge weight), the new tensors get a gradient and the zero weight leaks none into the trunk; the pixel logit is read, needed, cut unless live; 66 / 67 parameters; textual mutants (the zero initialisation lost, the unnormalised feature read, no bound) fail: ok
+sigma_with_road_fuse: the road-fused head's tensors and outputs are the combined head's bit for bit (the scale 0.3 m); the scale reads the road tokens through the features (its gradient reaches the cross-attention's projection); the road tokens are needed: ok
+06:18:02 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, synthetic batches, K 48
+06:18:02 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:18:02 step 20/20 loss 2.8016 lr 6.82e-06 0.024 s/step nll_s 1.289 nll_l 0.182 ce1 0.578 ce3 0.579 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.013 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:02 done 20
+06:18:02 done s0
+06:18:02 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0 (--head-seed), synthetic batches, K 48
+06:18:02 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:18:03 step 20/20 loss 2.8016 lr 6.82e-06 0.022 s/step nll_s 1.289 nll_l 0.182 ce1 0.578 ce3 0.579 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.013 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:03 done 20
+06:18:03 done s0h0
+06:18:03 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 2 (--head-seed), synthetic batches, K 48
+06:18:03 first loss of this process: 6.2372 (head step 0 at this forward; before any update of this process)
+06:18:03 step 20/20 loss 3.0269 lr 6.82e-06 0.020 s/step nll_s 1.305 nll_l 0.190 ce1 0.580 ce3 0.614 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.116 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:03 done 20
+06:18:03 done s0h2
+06:18:04 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 2, head seed 2, synthetic batches, K 48
+06:18:04 first loss of this process: 6.2372 (head step 0 at this forward; before any update of this process)
+06:18:04 step 20/20 loss 3.0269 lr 6.82e-06 0.021 s/step nll_s 1.305 nll_l 0.190 ce1 0.580 ce3 0.614 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.116 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:04 done 20
+06:18:04 done s2
+06:18:04 jtoken bs 2: 1 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, ident e292_a
+06:18:04 first loss of this process: 5.8841 (head step 0 at this forward; before any update of this process)
+06:18:04 step 1/1 loss 5.8841 lr 1.00e-03 0.020 s/step nll_s 1.495 nll_l 1.648 ce1 2.643 ce3 2.549 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.290 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:04 done 1
+06:18:04 done f0
+06:18:05 jtoken bs 2: 1 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0 (--head-seed), ident e292_a
+06:18:05 first loss of this process: 5.8841 (head step 0 at this forward; before any update of this process)
+06:18:05 step 1/1 loss 5.8841 lr 1.00e-03 0.028 s/step nll_s 1.495 nll_l 1.648 ce1 2.643 ce3 2.549 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.290 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:05 done 1
+06:18:05 done f0h0
+06:18:05 jtoken bs 2: 1 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 2 (--head-seed), ident e292_a
+06:18:05 first loss of this process: 6.7314 (head step 0 at this forward; before any update of this process)
+06:18:05 step 1/1 loss 6.7314 lr 1.00e-03 0.022 s/step nll_s 1.467 nll_l 2.647 ce1 2.414 ce3 2.412 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.410 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:05 done 1
+06:18:05 done f0h2
+06:18:06 jtoken bs 2: 1 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, ident e292_a
+06:18:06 first loss of this process: 7.3909 (head step 0 at this forward; before any update of this process)
+06:18:06 step 1/1 loss 7.3909 lr 1.00e-03 0.790 s/step nll_s 1.863 nll_l 3.181 ce1 2.283 ce3 2.123 gt_links 606.000 pos_pairs 602.000 gt_outside 4.000 gt_class 0.000 scale_l1 0.290 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:06 done 1
+06:18:06 done c0
+06:18:07 jtoken bs 2: 1 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 2 (--head-seed), ident e292_a
+06:18:07 first loss of this process: 8.4433 (head step 0 at this forward; before any update of this process)
+06:18:07 step 1/1 loss 8.4433 lr 1.00e-03 0.744 s/step nll_s 1.780 nll_l 4.433 ce1 2.070 ce3 2.086 gt_links 634.000 pos_pairs 629.000 gt_outside 5.000 gt_class 0.000 scale_l1 0.306 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:07 done 1
+06:18:07 done c0h2
+head_seed: --seed 0 --head-seed 2 reads the seed-0 cache, initialises and orders the data as --seed 2 (step-0 weights and the loss curve equal), not as --seed 0; --head-seed 0 = the default run bit for bit; head_seed in the recipe (another one refused); the log names both seeds and 127131 parameters; a shuffling DataLoader as the loader: first batch batch10 (default, --head-seed 0) vs batch2 (--head-seed 2); real loader: both runs read be292_a_0_K512_9ad1d4ce30_v1, first batch ['01b9632b370c4b428d9270d20a871cd9', '8a6c52baf6e14950a7d845d6c6b9656d'] vs ['29e056fc277543c9bc42310b122c640e', 'ff52109950e1404ab0ff7ebde92dd9a0']: ok
+06:18:08 jtoken bs 2: 20 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, none weight 0.25, synthetic batches, K 48
+06:18:08 first loss of this process: 4.6472 (head step 0 at this forward; before any update of this process)
+06:18:08 step 20/20 loss 2.2022 lr 6.82e-06 0.021 s/step nll_s 1.069 nll_l 0.144 ce1 0.417 ce3 0.412 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.008 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:08 done 20
+06:18:08 done champ
+06:18:09 jtoken bs 8: 1 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 2 (--head-seed), none weight 0.25, ident e292_a
+06:18:10 first loss of this process: 4.5520 (head step 0 at this forward; before any update of this process)
+06:18:12 step 1/1 loss 4.5520 lr 1.00e-03 2.934 s/step nll_s 0.956 nll_l 1.129 ce1 2.404 ce3 2.220 gt_links 2778.000 pos_pairs 2751.000 gt_outside 27.000 gt_class 0.000 scale_l1 0.310 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:12 done 1
+06:18:12 done twin
+champion: the forward, the loss and the gradient sums of a seeded head at head step 0 / 1005 are the recorded ones to 1e-9, the stored head e373_cb_s0 (step 12000) too; 127131 parameters, the champion's output keys; the 20 smoke steps of the champion recipe: first loss 4.647190, last 1.631366, the log row and the weights as recorded; one step on the real cache: E373's rebuilt init, the first batch of its order, first loss 4.5520 against E373's logged 4.5516: ok
+curve: on the line ~0, 0.2 m across = 0.2, against the direction 1.0, far off 2.0, the conditional mean (no pull to none), the gradient across the line only: ok
+06:18:13 jtoken bs 2: 2 steps, lr 0.001, trainable 127131 parameters (0.127 M: the whole head, d 64 layers 3 heads 4 ffn 128; B' is cached), cache seed 0, head seed 0, fork loss all, ident e292_a
+06:18:13 first loss of this process: 6.0313 (head step 0 at this forward; before any update of this process)
+06:18:13 step 2/2 loss 5.4105 lr 1.00e-03 0.026 s/step nll_s 1.409 nll_l 0.981 ce1 2.415 ce3 2.109 gt_links 64.000 pos_pairs 64.000 gt_outside 0.000 gt_class 0.000 scale_l1 0.274 gpu_gb 0.000 gpu_res_gb 0.000
+06:18:13 done 2
+06:18:13 done t_fork
+fork_data: a labelled toy cache gives the live path's groups, another GT table is refused, stage 1 'all' reads them (recipe and smoke refused), 40 stored VAL frames with 131 forking sources: ok
+test_jtoken ok
+06:18:15 exit 0, lowest MemAvailable 9859 MB

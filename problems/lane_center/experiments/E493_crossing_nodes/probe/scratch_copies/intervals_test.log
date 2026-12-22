@@ -1,0 +1,14 @@
+05:42:19 MemAvailable 12374 MB
+a pooled lo: recomputed 0.01268018631429429 stored 0.01268018631429429 ok
+a pooled hi: recomputed 0.025458574650183904 stored 0.025458574650183904 ok
+a pooled diff: recomputed 0.01932405706657514 stored 0.01932405706657514 ok
+a pooled control: recomputed 0.7823976348357574 stored 0.7823976348357574 ok
+a pooled variant: recomputed 0.8017216919023326 stored 0.8017216919023326 ok
+a seed 0 lo: recomputed 0.009751974776372348 stored 0.009751974776372348 ok
+a seed 0 hi: recomputed 0.024591020808288223 stored 0.024591020808288223 ok
+a seed 0 diff: recomputed 0.017628042021160306 stored 0.017628042021160306 ok
+a seed 1 lo: recomputed 0.013769251818980088 stored 0.013769251818980088 ok
+a seed 1 hi: recomputed 0.027561506748646575 stored 0.027561506748646575 ok
+a seed 1 diff: recomputed 0.021016573552625206 stored 0.021016573552625206 ok
+the stored verdict of E479 against its recomputation: 11 of 11 numbers equal
+05:47:39 exit 0, lowest MemAvailable 12164 MB

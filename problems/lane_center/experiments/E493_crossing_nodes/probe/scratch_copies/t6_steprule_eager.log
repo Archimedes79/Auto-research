@@ -1,0 +1,337 @@
+arm steprule | steps 20000 bs 8 workers 4 compile 0 token_nms dir14 deliver_nms None label_cover own gt_intersections map
+11:44:13 jlive arm s4 + pyramid: head from a random init (seed 0, sha256 of its start state ff4c8576aa93, head step 0), B' built as stage 0 builds it ({'width': 48, 'soft_nms': ['mnms', 1.75, 0.1]}, seed 0), its pyramid and its node head at the seeded init (no stored network), the rest as built and not trained, start state _scratch/E493/time_steprule_eager/start (sha256 b4f86b84ead0), live_inputs True, train_nodes 1, train_pyr 1; trained: the head (508091 parameters) + B''s node head (345640 parameters, 38 tensors) + B''s pyramid (2096708 parameters, 57 tensors, lr x 1.0, its own clip group); loss: the head's (none weight 0.25) + 1.0 x B''s node loss; 20000 steps, bs 8, lr 0.001 (cosine, 5 % warm-up, every group), clip 3.0 per group (fit's joint clip off), head seed 0 (data order), B' seed 0, K 512, label gate off
+11:44:13 E467 one run from a random init: the pyramid, B''s node head and the head train together; + 1.0 x the pixel loss; the head's terms ramped over the first 0 steps, the pyramid shielded from the head's loss for the first 0 steps; the node gate on 150 VAL frames every 1000 steps; the relative kill rules are off (the card's own kill list)
+11:44:13 steps on top: token_nms {'along': 1.4, 'side': 1.4, 'width': 0.02, 'gamma': 12.0, 'protect': 1.0}, deliver_nms None, output_snap {'sigma': 1.0, 'half': 1, 'mass0': 0.1, 'heading': 1.0, 'chord': 0.8, 'chord_mass0': 0.2}
+11:44:13 delivered with the soft output layers 'skipgap' (D222): written into the model's args at the export, the training runs without them: {'skip_suppress': {'sigma': 0.03, 'hops': 5, 'm': 8, 't_short': 0.3, 't_long': 0.2, 'keep': 0.6}, 'close_gaps': {'sigma': 0.01, 'sigma_lo': 0.01, 'gamma': 16.0, 'lo': 0.03, 'lo_long': 0.02, 't_short': 0.3, 't_long': 0.2, 'keep': 0.6}}
+11:44:13 wiring loss at forks: 'all' (every GT successor of a source counts)
+11:44:13 B''s node position loss: 'none' (no position term: the positions move through the curve loss, D177)
+11:44:13 + 1.0 x the curve loss (D177): every link's curve on the GT lane centre, in its direction (curves: 8 samples, top 3 successors per source and class)
+11:44:13 widths (E469): B''s node head and node token 128, the token head 128 with feed-forward 256 (508091 parameters)
+11:44:13 appended context (E469): the pyramid's 4 m and 8 m maps sampled at every token (336 channels), added to its embedding through a zero-initialised projection
+11:44:13 label cover 'own' (E493): a GT node counts as covered only when a token is assigned to it, the links are contracted over a node near a token but without its own (n_noown in the log; n_nosrc stays 0)
+11:44:13 fit's loss-spike guard rolls back at 1.5 x the best 100-step mean of the total loss (fit's own: 1.2)
+/mnt/c/Linux/auto-research/.claude/worktrees/open-ends/problems/lane_center/training/trainer.py:176: FutureWarning: `torch.cuda.amp.GradScaler(args...)` is deprecated. Please use `torch.amp.GradScaler('cuda', args...)` instead.
+  scaler = torch.cuda.amp.GradScaler(enabled=use_amp and amp == "fp16")
+11:44:17 step 1 frames ['01b9632b370c4b428d9270d20a871cd9', '8a6c52baf6e14950a7d845d6c6b9656d', '746c901b7159490897d1ebf574775870', '60019549bfe64e2cbaec3d3f8f480d05', '0982b4c9783041e0af7db20da8cddd1c', '30d2d1e393ef48b1a3f866d8519dceda', '6ee58012d69c4d19b628cc7afde5e9d1', '1b06707dc2534ce985413fdc9e2a7eec']
+/mnt/c/Linux/auto-research/.claude/worktrees/open-ends/problems/lane_center/net/loss/loss_jtoken.py:91: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:835.)
+  info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()),
+11:44:17 first loss of this process: 0.0000 (head step 0 at this forward; before any update of this process)
+step 1: 2.360 s
+11:44:18 step 2 frames ['9904b65fa0b948d89be314f374026fa5', '6849da83768e415286b136009dfb819f', '1aaeb104f86f4baa904d37ef70a47345', '62e8780e62f54a248679d952c88faab5', '85d1c474f3cf4a4cbf82e5484115dc8a', 'f7bce2611f5943a0bd4679fbc840f335', 'f11293d508d446a18e87d62e0d27d461', '6c57e112d5944e16bb9ac629510e0f50']
+step 2: 0.497 s
+11:44:19 step 3 frames ['46c0110fc70e483ea7f1ea2eb4f238e8', 'd660b70cd21a4169b848f189d6e38789', '8b62da4f48874839b8f896b9635a02d2', '07d7497c778b466ab078c277ce80c82a', '6eb152276f2e4958abf8f6e38841c938', '9fae34fd95ec4e6290b57e6a4026bd34', '47dbc138df8844e5a35884fb2efdd260', 'feebfdb3a688420fb15872a4f8d21942']
+step 3: 0.482 s
+11:44:19 step 4 frames ['6cc6f049a97444af9dad02626a28a8f8', '72a781eb2ec94c4a99a458062cbf1e79', 'feb4bb71ca9944aeb402ea0706f479eb', 'd2aa45610e3c4d018c13b842f1aa2ac1', '087066c62df340bba2e4a12936375a4e', '28dd7697c7394100a5da9e2212aed18d', '8bb6c96a85c64cd6be8d5d9002ed12a0', 'fcc48d9cdc5a4d06a1ed2bd681ad7c9e']
+step 4: 0.491 s
+11:44:20 step 5 frames ['b0f8f02993d64f318c5d062e46b865d2', '0c6531af20104c98bc422765bd080ee7', '34caa21ef8594cb188bc52649f57e4b3', '344a3126710c4325be807acb3ced601d', 'b4849b201f024ca5bf68ab298b379ce7', 'f32317aad7104ef68e7cfedb7770ac70', 'c8163885fad8494d83e35d8dea5a7cf0', '1166b3eaf12b4ad1a582249964cb1f2e']
+step 5: 0.475 s
+step 6: 0.465 s
+step 7: 0.441 s
+step 8: 0.436 s
+step 9: 0.459 s
+step 10: 0.447 s
+step 11: 0.454 s
+step 12: 0.505 s
+step 13: 0.451 s
+step 14: 0.451 s
+step 15: 0.443 s
+step 16: 0.443 s
+step 17: 0.454 s
+step 18: 0.456 s
+step 19: 0.374 s
+step 20: 0.465 s
+step 21: 0.454 s
+step 22: 0.475 s
+step 23: 0.473 s
+11:44:29 step 24: the head's loss gives B''s node head a gradient of norm 15.09 (> 0: s4)
+11:44:29 step 24: the head's loss gives B''s pyramid a gradient of norm 41.01; pyramid tensors without it: ['lines05.weight', 'lines05.bias']
+11:44:29 step 24: B''s node loss gives B''s pyramid a gradient of norm 4.884 (> 0)
+step 24: 0.939 s
+step 25: 0.545 s
+step 26: 0.524 s
+step 27: 0.482 s
+step 28: 0.490 s
+step 29: 0.528 s
+step 30: 0.522 s
+step 31: 0.451 s
+step 32: 0.579 s
+step 33: 0.501 s
+step 34: 0.495 s
+step 35: 0.552 s
+step 36: 0.496 s
+step 37: 0.501 s
+step 38: 0.508 s
+step 39: 0.529 s
+step 40: 0.576 s
+step 41: 0.578 s
+step 42: 0.603 s
+step 43: 0.534 s
+step 44: 0.574 s
+step 45: 0.544 s
+step 46: 0.607 s
+step 47: 0.530 s
+step 48: 0.547 s
+step 49: 0.638 s
+11:44:43 clock: 0.519 s/step over the last 40 steps of this process; over all 50 steps so far: peak GPU allocated 8.73 GB, reserved 9.88 GB, valid tokens in the largest frame 426; GT links outside the gate in this batch 16 of 367, ylong against the token chord class 0; loss parts nll_s 0.374 nll_l 0.180 ce1 0.900 ce3 0.874 scale_l1 0.183
+step 50: 0.547 s
+step 51: 0.563 s
+step 52: 0.530 s
+step 53: 0.614 s
+step 54: 0.596 s
+step 55: 0.567 s
+step 56: 0.598 s
+step 57: 0.560 s
+step 58: 0.553 s
+step 59: 0.527 s
+step 60: 0.597 s
+step 61: 0.577 s
+step 62: 0.603 s
+step 63: 0.616 s
+step 64: 0.579 s
+step 65: 0.536 s
+step 66: 0.545 s
+step 67: 0.589 s
+step 68: 0.675 s
+step 69: 0.546 s
+step 70: 0.607 s
+step 71: 0.536 s
+step 72: 0.478 s
+step 73: 0.564 s
+step 74: 0.585 s
+step 75: 0.559 s
+step 76: 0.570 s
+step 77: 0.552 s
+step 78: 0.609 s
+step 79: 0.573 s
+step 80: 0.533 s
+step 81: 0.537 s
+step 82: 0.570 s
+step 83: 0.593 s
+step 84: 0.567 s
+step 85: 0.623 s
+step 86: 0.585 s
+step 87: 0.574 s
+step 88: 0.567 s
+step 89: 0.534 s
+step 90: 0.611 s
+step 91: 0.581 s
+step 92: 0.525 s
+step 93: 0.610 s
+step 94: 0.525 s
+step 95: 0.560 s
+step 96: 0.542 s
+step 97: 0.593 s
+step 98: 0.572 s
+step 99: 0.580 s
+11:45:11 clock: 0.570 s/step over the last 50 steps of this process; over all 100 steps so far: peak GPU allocated 8.73 GB, reserved 9.88 GB, valid tokens in the largest frame 512; GT links outside the gate in this batch 21 of 618, ylong against the token chord class 0; loss parts nll_s 0.336 nll_l 0.074 ce1 0.658 ce3 0.670 scale_l1 0.160
+11:45:12 step 100/20000 loss 19.9937 lr 1.00e-04 0.568 s/step nll_s 0.336 nll_l 0.074 ce1 0.658 ce3 0.670 gt_links 618.000 pos_pairs 597.000 gt_outside 21.000 gt_class 0.000 scale_l1 0.160 gpu_gb 8.731 gpu_res_gb 9.884 px 10.128 px_centre 5.837 px_events 1.546 px_lines 1.564 px_road 1.180 curve 1.666 curve_lat 1.570 curve_links 1496.375 nn_min 1.572 pos_grad_max 0.003 head 1.153 b_loss 4.847 b_e 0.245 b_flags 2.940 b_off -0.000 b_dir 1.001 b_s 0.527 b_u 1.184 b_start nan b_mean 6.967 h_start nan overflow 0.000 pair_cov 0.966 gt_cov 0.179 n_valid 280.649 label_s 0.030 n_nosrc 0.000 n_noown 0.609 cov_start nan cov_mean 0.180 nact_start nan nact_mean 439.386 clip_head 1.000 clip_nodes 0.450 upd_head 0.026 gn_head 0.862 gn_nodes 6.665 gn_pyr 9.992 pshare 0.570 clip_pyr 0.300 upd_nodes 0.028 upd_pyr 0.032
+step 100: 0.626 s
+step 101: 0.564 s
+step 102: 0.543 s
+step 103: 0.552 s
+step 104: 0.605 s
+step 105: 0.547 s
+step 106: 0.532 s
+step 107: 0.535 s
+step 108: 0.550 s
+step 109: 0.580 s
+step 110: 0.591 s
+step 111: 0.560 s
+step 112: 0.539 s
+step 113: 0.606 s
+step 114: 0.569 s
+step 115: 0.524 s
+step 116: 0.580 s
+step 117: 0.506 s
+step 118: 0.518 s
+step 119: 0.607 s
+step 120: 0.579 s
+step 121: 0.571 s
+step 122: 0.616 s
+step 123: 0.538 s
+step 124: 0.560 s
+step 125: 0.578 s
+step 126: 0.625 s
+step 127: 0.525 s
+step 128: 0.561 s
+step 129: 0.590 s
+step 130: 0.573 s
+step 131: 0.520 s
+step 132: 0.541 s
+step 133: 0.550 s
+step 134: 0.629 s
+step 135: 0.558 s
+step 136: 0.604 s
+step 137: 0.602 s
+step 138: 0.610 s
+step 139: 0.532 s
+step 140: 0.591 s
+step 141: 0.642 s
+step 142: 0.632 s
+step 143: 0.591 s
+step 144: 0.598 s
+step 145: 0.656 s
+step 146: 0.576 s
+step 147: 0.574 s
+step 148: 0.581 s
+step 149: 0.531 s
+step 150: 0.603 s
+step 151: 0.527 s
+step 152: 0.541 s
+step 153: 0.598 s
+step 154: 0.541 s
+step 155: 0.521 s
+step 156: 0.542 s
+step 157: 0.538 s
+step 158: 0.594 s
+step 159: 0.579 s
+step 160: 0.577 s
+step 161: 0.564 s
+step 162: 0.559 s
+step 163: 0.516 s
+step 164: 0.559 s
+step 165: 0.604 s
+step 166: 0.625 s
+step 167: 0.600 s
+step 168: 0.537 s
+step 169: 0.567 s
+step 170: 0.519 s
+step 171: 0.554 s
+step 172: 0.633 s
+step 173: 0.590 s
+step 174: 0.633 s
+step 175: 0.507 s
+step 176: 0.552 s
+step 177: 0.562 s
+step 178: 0.541 s
+step 179: 0.568 s
+step 180: 0.551 s
+step 181: 0.580 s
+step 182: 0.548 s
+step 183: 0.578 s
+step 184: 0.593 s
+step 185: 0.604 s
+step 186: 0.559 s
+step 187: 0.540 s
+step 188: 0.595 s
+step 189: 0.626 s
+step 190: 0.555 s
+step 191: 0.572 s
+step 192: 0.601 s
+step 193: 0.557 s
+step 194: 0.569 s
+step 195: 0.495 s
+step 196: 0.585 s
+step 197: 0.604 s
+step 198: 0.593 s
+step 199: 0.514 s
+11:46:08 clock: 0.570 s/step over the last 100 steps of this process; over all 200 steps so far: peak GPU allocated 8.73 GB, reserved 9.88 GB, valid tokens in the largest frame 503; GT links outside the gate in this batch 11 of 544, ylong against the token chord class 0; loss parts nll_s 0.267 nll_l 0.039 ce1 0.354 ce3 0.346 scale_l1 0.116
+11:46:09 step 200: update share of the head's loss on B''s node head 0.504 (one step, preconditioned by AdamW's v_hat), gradient-norm share 0.528
+11:46:09 step 200/20000 loss 15.7748 lr 2.00e-04 0.570 s/step nll_s 0.267 nll_l 0.039 ce1 0.354 ce3 0.346 gt_links 544.000 pos_pairs 533.000 gt_outside 11.000 gt_class 0.000 scale_l1 0.116 gpu_gb 8.731 gpu_res_gb 9.884 px 9.200 px_centre 5.637 px_events 1.221 px_lines 1.409 px_road 0.934 curve 1.216 curve_lat 1.098 curve_links 1748.125 nn_min 1.427 pos_grad_max 0.007 head 0.713 b_loss 3.120 b_e 0.168 b_flags 1.496 b_off -0.000 b_dir 0.982 b_s 0.264 b_u 0.791 b_start 5.499 b_mean 5.499 h_start 1.050 overflow 0.000 pair_cov 0.963 gt_cov 0.362 n_valid 486.603 label_s 0.032 n_nosrc 0.000 n_noown 1.663 cov_start 0.272 cov_mean 0.272 nact_start 847.878 nact_mean 847.878 ushare 0.504 gshare 0.528 clip_head 1.000 clip_nodes 0.415 upd_head 0.042 gn_head 2.322 gn_nodes 7.234 gn_pyr 21.672 pshare 0.694 clip_pyr 0.138 upd_nodes 0.026 upd_pyr 0.052
+step 200: 0.709 s
+step 201: 0.543 s
+step 202: 0.595 s
+step 203: 0.560 s
+step 204: 0.573 s
+step 205: 0.593 s
+step 206: 0.555 s
+step 207: 0.593 s
+step 208: 0.588 s
+step 209: 0.592 s
+step 210: 0.680 s
+step 211: 0.573 s
+step 212: 0.604 s
+step 213: 0.611 s
+step 214: 0.593 s
+step 215: 0.610 s
+step 216: 0.641 s
+step 217: 0.591 s
+step 218: 0.552 s
+step 219: 0.519 s
+step 220: 0.506 s
+step 221: 0.621 s
+step 222: 0.594 s
+step 223: 0.606 s
+step 224: 0.629 s
+step 225: 0.560 s
+step 226: 0.648 s
+step 227: 0.518 s
+step 228: 0.542 s
+step 229: 0.530 s
+step 230: 0.696 s
+step 231: 0.527 s
+step 232: 0.586 s
+step 233: 0.537 s
+step 234: 0.569 s
+step 235: 0.575 s
+step 236: 0.536 s
+step 237: 0.630 s
+step 238: 0.567 s
+step 239: 0.607 s
+step 240: 0.565 s
+step 241: 0.614 s
+step 242: 0.569 s
+step 243: 0.612 s
+step 244: 0.551 s
+step 245: 0.596 s
+step 246: 0.601 s
+step 247: 0.560 s
+step 248: 0.638 s
+step 249: 0.547 s
+step 250: 0.567 s
+step 251: 0.608 s
+step 252: 0.588 s
+step 253: 0.560 s
+step 254: 0.548 s
+step 255: 0.547 s
+step 256: 0.559 s
+step 257: 0.599 s
+step 258: 0.580 s
+step 259: 0.550 s
+step 260: 0.589 s
+step 261: 0.576 s
+step 262: 0.630 s
+step 263: 0.559 s
+step 264: 0.592 s
+step 265: 0.537 s
+step 266: 0.633 s
+step 267: 0.540 s
+step 268: 0.548 s
+step 269: 0.565 s
+step 270: 0.587 s
+step 271: 0.661 s
+step 272: 0.549 s
+step 273: 0.619 s
+step 274: 0.604 s
+step 275: 0.573 s
+step 276: 0.568 s
+step 277: 0.593 s
+step 278: 0.526 s
+step 279: 0.548 s
+step 280: 0.565 s
+step 281: 0.532 s
+step 282: 0.624 s
+step 283: 0.512 s
+step 284: 0.622 s
+step 285: 0.620 s
+step 286: 0.587 s
+step 287: 0.556 s
+step 288: 0.558 s
+step 289: 0.586 s
+step 290: 0.606 s
+step 291: 0.605 s
+step 292: 0.577 s
+step 293: 0.537 s
+step 294: 0.627 s
+step 295: 0.575 s
+step 296: 0.573 s
+step 297: 0.582 s
+step 298: 0.597 s
+step 299: 0.549 s
+11:47:07 clock: 0.582 s/step over the last 100 steps of this process; over all 300 steps so far: peak GPU allocated 8.73 GB, reserved 9.88 GB, valid tokens in the largest frame 504; GT links outside the gate in this batch 50 of 1248, ylong against the token chord class 0; loss parts nll_s 0.449 nll_l 0.093 ce1 0.557 ce3 0.561 scale_l1 0.146
+11:47:07 step 300/20000 loss 13.8693 lr 3.00e-04 0.574 s/step nll_s 0.449 nll_l 0.093 ce1 0.557 ce3 0.561 gt_links 1248.000 pos_pairs 1198.000 gt_outside 50.000 gt_class 0.000 scale_l1 0.146 gpu_gb 8.731 gpu_res_gb 9.884 px 7.492 px_centre 4.243 px_events 1.264 px_lines 1.315 px_road 0.671 curve 0.876 curve_lat 0.874 curve_links 1625.875 nn_min 1.002 pos_grad_max 0.014 head 1.174 b_loss 3.138 b_e 0.170 b_flags 1.800 b_off -0.000 b_dir 0.417 b_s 0.361 b_u 0.839 b_start 5.499 b_mean 3.807 h_start 1.050 overflow 0.000 pair_cov 0.967 gt_cov 0.545 n_valid 475.146 label_s 0.037 n_nosrc 0.000 n_noown 5.518 cov_start 0.272 cov_mean 0.455 nact_start 847.878 nact_mean 1243.316 clip_head 1.000 clip_nodes 0.185 upd_head 0.043 gn_head 1.262 gn_nodes 16.239 gn_pyr 12.710 pshare 0.421 clip_pyr 0.236 upd_nodes 0.033 upd_pyr 0.086
+step 300: 0.653 s
+11:47:07 FAILED at step 300 Done()
+steprule_eager: steps 101-300: mean 0.576 s, median 0.574, min 0.495, max 0.709; first step 2.4 s; peak GPU 8.73 GB allocated, 9.88 GB reserved; losses finite True; first step with a valid token 24; valid tokens (last logged) 475.14625; n_nosrc 0.0, n_noown 5.5175 (logged at steps [1, 2, 3, 4, 5, 6]...)
+written /mnt/c/Linux/auto-research-data/runs/lane_center/_scratch/E493/time_steprule_eager.json

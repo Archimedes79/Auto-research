@@ -1,0 +1,104 @@
+{
+ "problem": "lane_center",
+ "passed": true,
+ "tests": [
+  {
+   "test": "champion recipe: the base config against E477.forkall",
+   "passed": true,
+   "exit": 0,
+   "seconds": 0.0,
+   "last": ""
+  },
+  {
+   "test": "lane_center.net.tests.test_net_layering",
+   "passed": true,
+   "exit": 0,
+   "seconds": 15.0,
+   "last": "test_net_layering passed: 22 prep, 21 model, 8 loss, 10 training, 28 evaluation modules; no import goes up a layer or out of net/, none between training/ and evaluation/ (2 named exceptions, 21 plante"
+  },
+  {
+   "test": "lane_center.evaluation.tests.test_evaluator_hash",
+   "passed": true,
+   "exit": 0,
+   "seconds": 1.9,
+   "last": "test_evaluator_hash passed: the 27 files of the scored path are the evaluator hash 28e6878b464e (../../GtGenerator/sparse_gt.py, __init__.py, evaluation/__init__.py, evaluation/adapter.py, evaluation/"
+  },
+  {
+   "test": "lane_center.evaluation.sparse_lanes.selftest",
+   "passed": true,
+   "exit": 0,
+   "seconds": 3.1,
+   "last": "sparse_lanes selftest passed"
+  },
+  {
+   "test": "lane_center.evaluation.jtiming",
+   "passed": true,
+   "exit": 0,
+   "seconds": 1.7,
+   "last": "jtiming selftest ok"
+  },
+  {
+   "test": "lane_center.net.tests.merged_source",
+   "passed": true,
+   "exit": 0,
+   "seconds": 0.3,
+   "last": "merged_source selftest ok: every model with a loss module reads as one module, no definition twice; an import of the other half as a module is refused"
+  },
+  {
+   "test": "lane_center.net.tests.mutant selftest",
+   "passed": true,
+   "exit": 0,
+   "seconds": 2.2,
+   "last": "mutant selftest ok: a copy stands in for its module, an unmutated copy passes as the program, a mutated one fails; a full mutant pass spares the next run of the same inputs (not a changed one, a faile"
+  },
+  {
+   "test": "lane_center.net.tests.test_qmnms",
+   "passed": true,
+   "exit": 0,
+   "seconds": 2.5,
+   "last": "test_qmnms ok: the layer equals the numpy reference on the nodes above the threshold; the gradient reaches the weaker node and both positions, none is dead at the extremes"
+  },
+  {
+   "test": "lane_center.net.tests.test_sections",
+   "passed": true,
+   "exit": 0,
+   "seconds": 7.9,
+   "last": "test_sections ok"
+  },
+  {
+   "test": "lane_center.net.tests.test_qgraph",
+   "passed": true,
+   "exit": 0,
+   "seconds": 11.2,
+   "last": "test_qgraph ok"
+  },
+  {
+   "test": "lane_center.net.tests.test_e2e_reach",
+   "passed": true,
+   "exit": 0,
+   "seconds": 15.8,
+   "last": "test_e2e_reach ok: the output loss reaches the token head, the node head and the pyramid; the features and the hard steps carry none"
+  },
+  {
+   "test": "lane_center.net.tests.test_lane_train",
+   "passed": true,
+   "exit": 0,
+   "seconds": 4.4,
+   "last": "test_lane_train ok: the argv of the base config, every key of a block reaches its option, from_run, the random head of E456, the one run of E457, the outline labels of D221, the crossing nodes and lab"
+  },
+  {
+   "test": "lane_center.net.tests.test_foundation",
+   "passed": true,
+   "exit": 0,
+   "seconds": 1.9,
+   "last": "test_foundation passed: recipe hashes, projection and layout, frame rule (no TEST row), comparison, writer (new, interrupted, refused), missing pieces, command lines"
+  },
+  {
+   "test": "archdraw check training/architecture.json",
+   "passed": true,
+   "exit": 0,
+   "seconds": 0.9,
+   "last": "check ok: training/architecture.json (41 boxes, 44 arrows, main path (bold): 17 stages = 7 learned, 3 fixed-differentiable, 1 frozen, 6 rule steps)"
+  }
+ ]
+}

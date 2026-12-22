@@ -1,0 +1,7 @@
+05:49:38 MemAvailable 12507 MB
+map: 8414 of 8414 frames done (8414 new in 74 s, 0.009 s a frame), 0 left; peak RSS 830 MB
+map    8414 TRAIN frames: nodes a frame mean 182.2, median 179, 99th percentile 349, max 490; more than 285: 6.51 %, more than 512: 0.00 %; links a frame 180.3, long links a frame 11.40 (frames beyond 512: 0.00; frames up to 285: 10.95)
+nodes: 8414 of 8414 frames done (8414 new in 468 s, 0.056 s a frame), 0 left; peak RSS 843 MB
+nodes  8414 TRAIN frames: nodes a frame mean 282.8, median 264, 99th percentile 574, max 831; more than 285: 44.65 %, more than 512: 4.94 %; links a frame 280.9, long links a frame 2.37 (frames beyond 512: 4.21; frames up to 285: 1.11)
+the card's stop (more than 10 % of the TRAIN frames beyond 512 nodes): not reached (4.94 %)
+05:58:48 exit 0, lowest MemAvailable 11521 MB

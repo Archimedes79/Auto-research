@@ -1,0 +1,20 @@
+{
+ "split": "val",
+ "frames": 873,
+ "per_frame": {
+  "E479.a_s0": {
+   "inside_false": 0.2600229095074456,
+   "inside_false_near": 0.03436426116838488,
+   "inside_true": 0.09851088201603665,
+   "outside_false": 0.6128293241695304,
+   "outside_true": 1.143184421534937
+  },
+  "E479.a_s1": {
+   "inside_false": 0.2600229095074456,
+   "inside_false_near": 0.041237113402061855,
+   "inside_true": 0.10538373424971363,
+   "outside_false": 0.6242840778923253,
+   "outside_true": 1.175257731958763
+  }
+ }
+}

@@ -1,0 +1,177 @@
+{
+ "tag": "frames_old",
+ "control": "E479.a_s0",
+ "argv": [
+  "--name",
+  "_scratch/E495/cpu_step_frames_old",
+  "--seed",
+  "0",
+  "--head-init",
+  "random",
+  "--ident",
+  "e292_a",
+  "--none-weight",
+  "0.25",
+  "--train-nodes",
+  "1",
+  "--live-inputs",
+  "1",
+  "--b-weight",
+  "1.0",
+  "--train-pyr",
+  "1",
+  "--pyr-lr-mult",
+  "1.0",
+  "--node-lr-mult",
+  "1.0",
+  "--output-snap",
+  "map",
+  "--deliver-nms",
+  "dir14",
+  "--deliver-layers",
+  "skipgap",
+  "--fork-loss",
+  "all",
+  "--node-pos",
+  "none",
+  "--curve-weight",
+  "1.0",
+  "--guard-ratio",
+  "1.5",
+  "--b-init",
+  "random",
+  "--pixel-weight",
+  "1.0",
+  "--token-ramp",
+  "0",
+  "--pyr-shield",
+  "0",
+  "--node-d",
+  "128",
+  "--head-d",
+  "128",
+  "--head-ffn",
+  "256",
+  "--ctx-append",
+  "4,8",
+  "--steps",
+  "20000",
+  "--bs",
+  "8",
+  "--lr",
+  "0.001",
+  "--workers",
+  "4",
+  "--bs",
+  "8",
+  "--workers",
+  "0"
+ ],
+ "steps": {
+  "step1": {
+   "frames": [
+    "01b9632b370c4b428d9270d20a871cd9",
+    "8a6c52baf6e14950a7d845d6c6b9656d",
+    "746c901b7159490897d1ebf574775870",
+    "60019549bfe64e2cbaec3d3f8f480d05",
+    "0982b4c9783041e0af7db20da8cddd1c",
+    "30d2d1e393ef48b1a3f866d8519dceda",
+    "6ee58012d69c4d19b628cc7afde5e9d1",
+    "1b06707dc2534ce985413fdc9e2a7eec"
+   ],
+   "batch": {
+    "lines": "c4c61d75cc2eb45fb584",
+    "pixels": "2b0de48b11b098e4d644",
+    "row": "31ca0b5d429a16c9627c",
+    "table": "c80d60314da424fd9190",
+    "targets": "b7ee4f92085eeec8a0d6",
+    "token": "f1d92008f7730cfbc354",
+    "x": "bdecde3650f1b69afd07"
+   }
+  },
+  "step2": {
+   "frames": [
+    "9904b65fa0b948d89be314f374026fa5",
+    "6849da83768e415286b136009dfb819f",
+    "1aaeb104f86f4baa904d37ef70a47345",
+    "62e8780e62f54a248679d952c88faab5",
+    "85d1c474f3cf4a4cbf82e5484115dc8a",
+    "f7bce2611f5943a0bd4679fbc840f335",
+    "f11293d508d446a18e87d62e0d27d461",
+    "6c57e112d5944e16bb9ac629510e0f50"
+   ],
+   "batch": {
+    "lines": "61714a9e19bf2af35a9d",
+    "pixels": "f89f2a5c835023c0bc1e",
+    "row": "a9cd648877edafccc912",
+    "table": "45b60f0ce8f1a4ddb237",
+    "targets": "d275067ed151311e0947",
+    "token": "cb145c66364f5c946116",
+    "x": "1a1e344e3a1d073df79b"
+   }
+  },
+  "step3": {
+   "frames": [
+    "46c0110fc70e483ea7f1ea2eb4f238e8",
+    "d660b70cd21a4169b848f189d6e38789",
+    "8b62da4f48874839b8f896b9635a02d2",
+    "07d7497c778b466ab078c277ce80c82a",
+    "6eb152276f2e4958abf8f6e38841c938",
+    "9fae34fd95ec4e6290b57e6a4026bd34",
+    "47dbc138df8844e5a35884fb2efdd260",
+    "feebfdb3a688420fb15872a4f8d21942"
+   ],
+   "batch": {
+    "lines": "8d2eff226358bae1fec9",
+    "pixels": "b1a5064460f418e769a2",
+    "row": "7da27e3381262224d97d",
+    "table": "aeccfa197b9d1987400e",
+    "targets": "fc196203c1aead10836e",
+    "token": "ed171da78bf890fb9ce6",
+    "x": "c343f9ff4284f4814d47"
+   }
+  },
+  "step4": {
+   "frames": [
+    "6cc6f049a97444af9dad02626a28a8f8",
+    "72a781eb2ec94c4a99a458062cbf1e79",
+    "feb4bb71ca9944aeb402ea0706f479eb",
+    "d2aa45610e3c4d018c13b842f1aa2ac1",
+    "087066c62df340bba2e4a12936375a4e",
+    "28dd7697c7394100a5da9e2212aed18d",
+    "8bb6c96a85c64cd6be8d5d9002ed12a0",
+    "fcc48d9cdc5a4d06a1ed2bd681ad7c9e"
+   ],
+   "batch": {
+    "lines": "7d370683e1e5575e5c01",
+    "pixels": "a959ef99da54c9d53949",
+    "row": "c1fa25806d39d96310b5",
+    "table": "314eb109696fe586166c",
+    "targets": "ec3f74ce257bcf4c7101",
+    "token": "6c6c7ff5502767360508",
+    "x": "2d7657b480ace74d7786"
+   }
+  },
+  "step5": {
+   "frames": [
+    "b0f8f02993d64f318c5d062e46b865d2",
+    "0c6531af20104c98bc422765bd080ee7",
+    "34caa21ef8594cb188bc52649f57e4b3",
+    "344a3126710c4325be807acb3ced601d",
+    "b4849b201f024ca5bf68ab298b379ce7",
+    "f32317aad7104ef68e7cfedb7770ac70",
+    "c8163885fad8494d83e35d8dea5a7cf0",
+    "1166b3eaf12b4ad1a582249964cb1f2e"
+   ],
+   "batch": {
+    "lines": "61751f17f884b5c47ace",
+    "pixels": "3c11d2450b38c3459dde",
+    "row": "96a873ae7033d6a59b76",
+    "table": "178186170517715854e6",
+    "targets": "d78ae1b187eade77d55d",
+    "token": "8b8d232beea9c1e8f03d",
+    "x": "114905814a5de85bb94f"
+   }
+  }
+ }
+}

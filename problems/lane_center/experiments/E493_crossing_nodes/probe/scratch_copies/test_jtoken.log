@@ -1,0 +1,20 @@
+{
+ "problem": "lane_center",
+ "passed": true,
+ "tests": [
+  {
+   "test": "lane_center.net.tests.test_jtoken",
+   "passed": true,
+   "exit": 0,
+   "seconds": 41.3,
+   "last": "test_jtoken ok"
+  },
+  {
+   "test": "lane_center.evaluation.tests.test_jtoken_eval",
+   "passed": true,
+   "exit": 0,
+   "seconds": 232.9,
+   "last": "test_jtoken_eval ok"
+  }
+ ]
+}
