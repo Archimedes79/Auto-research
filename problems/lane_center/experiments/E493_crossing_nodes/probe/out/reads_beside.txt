@@ -1,0 +1,37 @@
+== fork_places (false / true forks a frame; inside = inside the map's intersection areas; near = near an outline-only event node)
+E479.a_s0          inside_false 0.260 (near 0.034) inside_true 0.099 outside_false 0.613 outside_true 1.143
+E479.a_s1          inside_false 0.260 (near 0.041) inside_true 0.105 outside_false 0.624 outside_true 1.175
+E493.steprule_s0   inside_false 0.293 (near 0.047) inside_true 0.126 outside_false 0.789 outside_true 1.276
+E493.steprule_s1   inside_false 0.278 (near 0.034) inside_true 0.102 outside_false 0.759 outside_true 1.235
+E493.nodestep_s0   inside_false 1.920 (near 0.426) inside_true 0.082 outside_false 0.573 outside_true 0.838
+E493.nodestep_s1   inside_false 2.065 (near 0.483) inside_true 0.080 outside_false 0.486 outside_true 0.859
+
+== E491 miss reading (delivered / true junctions a frame, matched, precision, recall; shares of the missed by cause)
+E479.a_s0          delivered 5.99 true 5.36 matched 2720 P 0.520 R 0.581 | missed: displaced 0.25 arms_covered 0.33 one_arm 0.21 more_arms 0.19 | open arm a connector 0.51
+E479.a_s1          delivered 6.14 true 5.36 matched 2781 P 0.518 R 0.594 | missed: displaced 0.26 arms_covered 0.29 one_arm 0.23 more_arms 0.21 | open arm a connector 0.55
+E493.steprule_s0   delivered 7.28 true 5.36 matched 2988 P 0.470 R 0.638 | missed: displaced 0.33 arms_covered 0.27 one_arm 0.21 more_arms 0.18 | open arm a connector 0.53
+E493.steprule_s1   delivered 6.99 true 5.36 matched 2940 P 0.482 R 0.628 | missed: displaced 0.29 arms_covered 0.28 one_arm 0.22 more_arms 0.20 | open arm a connector 0.55
+E493.nodestep_s0   delivered 11.20 true 5.36 matched 2211 P 0.226 R 0.472 | missed: displaced 0.57 arms_covered 0.27 one_arm 0.08 more_arms 0.08 | open arm a connector 0.30
+E493.nodestep_s1   delivered 11.33 true 5.36 matched 2247 P 0.227 R 0.480 | missed: displaced 0.55 arms_covered 0.29 one_arm 0.08 more_arms 0.08 | open arm a connector 0.30
+
+== E490 diagnostic, false delivered junctions a frame and their structure (stub = an arm ends within 12 m; bubble = two arms meet again)
+E479.a_s0          false 2.87 | merge 2.08: stub 0.53 lane_to_lane 0.24 bubble 0.08 off_lane 0.14 | split 0.76: stub 0.22 lane_to_lane 0.44 bubble 0.21 off_lane 0.12 | stubs 1.30 a frame (0.45 of false), lengths {'under_3m': 911, '3_to_6m': 132, '6_to_12m': 91}
+                   ceiling (all false stubs gone, no true one lost): P 0.665 R 0.581 F1 0.620 (own 0.549)
+E479.a_s1          false 2.96 | merge 2.17: stub 0.56 lane_to_lane 0.25 bubble 0.08 off_lane 0.11 | split 0.76: stub 0.18 lane_to_lane 0.45 bubble 0.24 off_lane 0.14 | stubs 1.36 a frame (0.46 of false), lengths {'under_3m': 950, '3_to_6m': 148, '6_to_12m': 90}
+                   ceiling (all false stubs gone, no true one lost): P 0.666 R 0.594 F1 0.628 (own 0.554)
+E493.steprule_s0   false 3.85 | merge 2.89: stub 0.54 lane_to_lane 0.24 bubble 0.10 off_lane 0.12 | split 0.93: stub 0.15 lane_to_lane 0.42 bubble 0.27 off_lane 0.17 | stubs 1.72 a frame (0.45 of false), lengths {'under_3m': 1201, '3_to_6m': 187, '6_to_12m': 110}
+                   ceiling (all false stubs gone, no true one lost): P 0.616 R 0.638 F1 0.627 (own 0.542)
+E493.steprule_s1   false 3.62 | merge 2.72: stub 0.52 lane_to_lane 0.26 bubble 0.09 off_lane 0.13 | split 0.87: stub 0.19 lane_to_lane 0.43 bubble 0.25 off_lane 0.13 | stubs 1.60 a frame (0.44 of false), lengths {'under_3m': 1104, '3_to_6m': 166, '6_to_12m': 125}
+                   ceiling (all false stubs gone, no true one lost): P 0.624 R 0.628 F1 0.626 (own 0.545)
+E493.nodestep_s0   false 8.67 | merge 6.33: stub 0.52 lane_to_lane 0.28 bubble 0.14 off_lane 0.07 | split 2.07: stub 0.14 lane_to_lane 0.41 bubble 0.39 off_lane 0.07 | stubs 3.66 a frame (0.42 of false), lengths {'under_3m': 1830, '3_to_6m': 696, '6_to_12m': 669}
+                   ceiling (all false stubs gone, no true one lost): P 0.336 R 0.472 F1 0.393 (own 0.306)
+E493.nodestep_s1   false 8.75 | merge 6.39: stub 0.50 lane_to_lane 0.29 bubble 0.13 off_lane 0.08 | split 2.11: stub 0.13 lane_to_lane 0.43 bubble 0.39 off_lane 0.06 | stubs 3.56 a frame (0.41 of false), lengths {'under_3m': 1743, '3_to_6m': 744, '6_to_12m': 619}
+                   ceiling (all false stubs gone, no true one lost): P 0.331 R 0.480 F1 0.392 (own 0.308)
+
+== stage-2 log, mean of the rows from step 18000 (E479.a: gt_cov and n_valid are before the step, the arms' after it; n_nosrc / n_noown only in the arms)
+E479.a_s0          rows 21 gt_cov 0.992 n_valid 319.604 nact_mean 326.877 gate_node_prec_2m 0.936 gate_node_rec_2m 0.934 nll_s 0.069
+E479.a_s1          rows 21 gt_cov 0.989 n_valid 323.450 nact_mean 330.440 gate_node_prec_2m 0.934 gate_node_rec_2m 0.933 nll_s 0.066
+E493.steprule_s0   rows 21 gt_cov 0.915 n_valid 229.928 nact_mean 343.274 n_nosrc 0.000 n_noown 13.685 gate_node_prec_2m 0.935 gate_node_rec_2m 0.934 nll_s 0.049
+E493.steprule_s1   rows 21 gt_cov 0.914 n_valid 223.985 nact_mean 334.176 n_nosrc 0.000 n_noown 13.659 gate_node_prec_2m 0.936 gate_node_rec_2m 0.935 nll_s 0.051
+E493.nodestep_s0   rows 21 gt_cov 0.877 n_valid 291.607 nact_mean 456.697 n_nosrc 0.000 n_noown 26.440 gate_node_prec_2m 0.727 gate_node_rec_2m 0.955 nll_s 0.132
+E493.nodestep_s1   rows 21 gt_cov 0.880 n_valid 286.543 nact_mean 454.331 n_nosrc 0.000 n_noown 26.769 gate_node_prec_2m 0.727 gate_node_rec_2m 0.956 nll_s 0.139
