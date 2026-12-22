@@ -9,12 +9,12 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E493 judged: steprule TIE, nodestep's junction F1 collapsed (both seeds); E495, E497 closed; E490: open-end cut |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 closed; land2's switch goes after E494; E494 released |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 closed; land2's switch goes after E494; E494 runs |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 seed 0: gate not met |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
 **GPU order (D235, D238: back to back; the chat whose run ends tells the next).** E496's seed 1 stopped 12-22,
-15:40 by the master (gate out of reach). E494 runs next; then the quiet test block (`lane/nuscenes-protocol`, 2 h).
+15:40 by the master (gate out of reach). E494 runs since 16:07; then the quiet test block (`lane/nuscenes-protocol`, 2 h).
 
 **Open with the owner.**
 - After E496: the road path's next step; its seed 1? E493's next step?
