@@ -9,15 +9,15 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E493 judged: steprule TIE, nodestep's junction F1 collapsed (both seeds); E495, E497 closed; E490: open-end cut |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 closed (tok2 TIE, land2 LOST); land2's switch goes after E494; E494 checked |
-| road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 runs |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E492 closed; land2's switch goes after E494; E494 released |
+| road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496 seed 0: gate not met |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | tests, then merge and push |
 
-**GPU order (D235, D238: back to back; the chat whose run ends tells the next).** E496 released 12-22, 10:40
-(the owner: "Starten"): smokes, then seed 0 (pilot rules). Then the master releases E494; then the quiet test block (`lane/nuscenes-protocol`, 2 h).
+**GPU order (D235, D238: back to back; the chat whose run ends tells the next).** E496's seed 1 stopped 12-22,
+15:40 by the master (gate out of reach). E494 runs next; then the quiet test block (`lane/nuscenes-protocol`, 2 h).
 
 **Open with the owner.**
-- E493's next step (the card names none)?
+- After E496: the road path's next step; its seed 1? E493's next step?
 - Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a record's time replayed (E488)?
 - The tracer's graph as a run's prediction (protected `evaluation/adapter.py`; the tracer chat prepares it).
 - `problem.json` (protected): 13 test modules in neither test list (Q-2026-12-02u), `test_road_truth` at E496's merge.
