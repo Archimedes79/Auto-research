@@ -1,0 +1,18 @@
+200 frames 45 s
+400 frames 91 s
+600 frames 139 s
+800 frames 186 s
+base                 873 {'F1@0.5': 0.712, 'F1@1.0': 0.8868, 'lanes_found': 0.7708, 'split6_P': 0.6452, 'split6_R': 0.5079, 'split6_F1': 0.5684, 'merge6_P': 0.5126, 'merge6_R': 0.7316, 'merge6_F1': 0.6028, 'split_F1': 0.5324, 'merge_F1': 0.5525, 'topo_R': 0.7665, 'topo_F1': 0.8031, 'dup_frac': 0.0076, 'junction_P': 0.5302, 'junction_R': 0.5928, 'junction_F1': 0.5598, 'vert100_dp': 12.8099, 'heading_err_deg': 7.7627} 270 s
+base + ends          873 {'F1@0.5': 0.7122, 'F1@1.0': 0.8871, 'lanes_found': 0.7703, 'split6_P': 0.6931, 'split6_R': 0.5035, 'split6_F1': 0.5833, 'merge6_P': 0.6486, 'merge6_R': 0.7216, 'merge6_F1': 0.6832, 'split_F1': 0.5481, 'merge_F1': 0.631, 'topo_R': 0.7664, 'topo_F1': 0.8033, 'dup_frac': 0.0074, 'junction_P': 0.6293, 'junction_R': 0.5868, 'junction_F1': 0.6073, 'vert100_dp': 12.1655, 'heading_err_deg': 7.7248} 335 s
+mutual               873 {'F1@0.5': 0.7152, 'F1@1.0': 0.8877, 'lanes_found': 0.7758, 'split6_P': 0.6301, 'split6_R': 0.5718, 'split6_F1': 0.5995, 'merge6_P': 0.6137, 'merge6_R': 0.7363, 'merge6_F1': 0.6694, 'split_F1': 0.54, 'merge_F1': 0.6161, 'topo_R': 0.7714, 'topo_F1': 0.8045, 'dup_frac': 0.011, 'junction_P': 0.58, 'junction_R': 0.6159, 'junction_F1': 0.5974, 'vert100_dp': 12.6919, 'heading_err_deg': 7.998} 402 s
+mutual + ends        873 {'F1@0.5': 0.7154, 'F1@1.0': 0.8879, 'lanes_found': 0.7754, 'split6_P': 0.6939, 'split6_R': 0.5643, 'split6_F1': 0.6224, 'merge6_P': 0.7084, 'merge6_R': 0.7264, 'merge6_F1': 0.7173, 'split_F1': 0.5656, 'merge_F1': 0.666, 'topo_R': 0.7715, 'topo_F1': 0.8049, 'dup_frac': 0.0108, 'junction_P': 0.6563, 'junction_R': 0.6108, 'junction_F1': 0.6327, 'vert100_dp': 12.238, 'heading_err_deg': 7.979} 468 s
+mutual, source side  873 {'F1@0.5': 0.7142, 'F1@1.0': 0.8873, 'lanes_found': 0.776, 'split6_P': 0.6189, 'split6_R': 0.5709, 'split6_F1': 0.594, 'merge6_P': 0.4708, 'merge6_R': 0.7617, 'merge6_F1': 0.5819, 'split_F1': 0.5353, 'merge_F1': 0.5323, 'topo_R': 0.7738, 'topo_F1': 0.8046, 'dup_frac': 0.0096, 'junction_P': 0.4958, 'junction_R': 0.6259, 'junction_F1': 0.5533, 'vert100_dp': 13.3138, 'heading_err_deg': 8.1182} 536 s
+mutual - base: {'topo_F1': {'diff': 0.0013, 'lo': -0.0051, 'hi': 0.0073}, 'junction_F1': {'diff': 0.0376, 'lo': 0.0156, 'hi': 0.0597}}
+mutual + ends - base + ends: {'topo_F1': {'diff': 0.0016, 'lo': -0.0049, 'hi': 0.0075}, 'junction_F1': {'diff': 0.0254, 'lo': 0.0003, 'hi': 0.0496}}
+mutual - base + ends: {'topo_F1': {'diff': 0.0012, 'lo': -0.0052, 'hi': 0.0071}, 'junction_F1': {'diff': -0.01, 'lo': -0.0325, 'hi': 0.0147}}
+base + ends - base: {'topo_F1': {'diff': 0.0001, 'lo': 0.0, 'hi': 0.0003}, 'junction_F1': {'diff': 0.0476, 'lo': 0.0362, 'hi': 0.0587}}
+mutual + ends - mutual: {'topo_F1': {'diff': 0.0004, 'lo': 0.0002, 'hi': 0.0006}, 'junction_F1': {'diff': 0.0353, 'lo': 0.0268, 'hi': 0.0451}}
+mutual - mutual, source side: {'topo_F1': {'diff': -0.0001, 'lo': -0.0014, 'hi': 0.0015}, 'junction_F1': {'diff': 0.0441, 'lo': 0.0338, 'hi': 0.0546}}
+base on the 727 frames the pre-test did not read: {'topo_F1': 0.8034, 'junction_F1': 0.5637}
+mutual on the 727 frames the pre-test did not read: {'topo_F1': 0.8042, 'junction_F1': 0.5995}
+701 s

@@ -113,5 +113,20 @@ On the code that trains (the short class only), by the master chat; reviewed twi
 Topology F1 0.8043 against 0.8031 (+0.0012, -0.0051 .. +0.0073), junction F1 0.5966 against 0.5604, lanes found 0.7756 / 0.7706, F1@1.0 0.8876 / 0.8868, dup_frac
 0.0107 / 0.0076, vert100_dp 12.70 / 12.81: no guard broken. The seed line is met (junction F1 above 0.5604, topology F1 above 0.7931): seed 1 is added to `seeds`.
 
+Question 2 on seed 0 (`probe/read_ends.py`, `probe/read_ends_s0.txt`; the 873 VAL frames decoded once more on the GPU: 0.8045 / 0.5974 for `mutual`, the stored
+run reads 0.8043 / 0.5966):
+
+| delivered graph | topo F1 | junction F1 | P | R | merges within 6 m P / R |
+|---|---|---|---|---|---|
+| `base` | 0.8031 | 0.5598 | 0.530 | 0.593 | 0.513 / 0.732 |
+| `base` + open-end layer | 0.8033 | 0.6073 | 0.629 | 0.587 | 0.649 / 0.722 |
+| `mutual` | 0.8045 | 0.5974 | 0.580 | 0.616 | 0.614 / 0.736 |
+| `mutual` + open-end layer | 0.8049 | 0.6327 | 0.656 | 0.611 | 0.708 / 0.726 |
+| `mutual`, its source side alone | 0.8046 | 0.5533 | 0.496 | 0.626 | 0.471 / 0.762 |
+
+`mutual` against `base` with the layer: junction F1 -0.010 (-0.033 .. +0.015), at the edge of REPLACED. The layer on `mutual` still adds +0.035 (+0.027 .. +0.045):
+ADDS. Both together against `base` with the layer: +0.025 (+0.0003 .. +0.0496). The gain is the target's side, not the training (the source side alone 0.5533).
+On the 727 frames the pre-test did not read: 0.5995 against 0.5637. One seed; no label before both.
+
 ## Conclusion
 Seed 1 to come.
