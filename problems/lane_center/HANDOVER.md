@@ -1,21 +1,21 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-23, 03:30.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
+**State 2026-12-23, 06:25.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
 0.515 / 0.524, 21.2 ms. Base v2 (D228, `E479.a`): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms (E488). The tracer's graph
-(a diagnostic, E492 `tok2`): 0.842 / 0.654; 41 ms (E489's).
+(a diagnostic, E492 `tok2`): 0.842 / 0.678 with its own forks (`LANE_OWN`).
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E493, E495, E497 closed; E490: open-end cut, waits for its merge |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494, two seeds: trained walk no gain, lane graph kept; next: which lines to tie |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: trained walk no gain. A learned pointer replaces 4 join rules, level; next: real walks |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496: gate not met; rests |
-| two-sided wiring | the master chat | `lane/mutual-wiring` | E498 seed 0 trains (to 05:30) |
-| carried state | the master chat | `lane/carried-state` | E499 seed 0 starts by itself after it |
+| two-sided wiring | the master chat | `lane/mutual-wiring` | E498 seed 0: 0.804 / 0.597; seed 1 follows |
+| carried state | the master chat | `lane/carried-state` | E499 seed 0 trains (to 09:40) |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for a quiet 2 h |
 
-**GPU order (D241: the agents choose, busy through the night).** E498, then E499; seed 1 by each card's rule. Tests by day.
+**GPU order (D241: the agents choose, busy through the night).** E499 seed 0, E498 seed 1; then by the cards. Tests by day.
 
 **Found 2026-12-23 (CPU probes).** Part of the TRAIN / VAL gap seems to sit in the frozen features (own overfit not ruled out);
 more than one earlier frame, moved with the car, helps a probe (E499). The lines lose junctions at false ties (E494).
