@@ -1,0 +1,2 @@
+E499.carried_s0 short 0.40 links/frame 161.6 {'topo_F1': 0.8232, 'junction_F1': 0.6339, 'junction_P': 0.6477, 'junction_R': 0.6206, 'lanes_found': 0.8059, 'dup_frac': 0.0092}
+E499.carried_s0 short 0.50 links/frame 159.9 {'topo_F1': 0.815, 'junction_F1': 0.6438, 'junction_P': 0.6822, 'junction_R': 0.6095, 'lanes_found': 0.8012, 'dup_frac': 0.0098}
