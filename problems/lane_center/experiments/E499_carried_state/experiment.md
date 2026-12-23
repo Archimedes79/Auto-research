@@ -23,9 +23,7 @@ time; the earlier states were trained on 3 keyframes, though read over whole sce
  "prediction": 0.01,
  "kind": "compare",
  "control": "base",
- "seeds": [
-  0
- ],
+ "seeds": [0, 1],
  "steps": [
   "stage2",
   "predict",
@@ -127,3 +125,7 @@ predict step through the new input; `probe/state_off.py` whose gain it is, after
   what was tried. "Not in the chain: ... a past state" changes only at an adoption by the owner.
 - R3: one convolution (17,328 parameters) and one warp a frame; the added ms is measured apart.
 `DESIGN.md` changes only at an adoption.
+
+## Seed 0 (2026-12-23, VAL, 873 frames, `research compare` against E489.tracer_s0, a diagnostic)
+Topology F1 0.8277 against 0.8031 (+0.0246, +0.0135 .. +0.0342), junction F1 0.6186 / 0.5604, lanes found 0.8090 / 0.7706, F1@1.0 0.9088 / 0.8868, dup_frac 0.0087 /
+0.0076, vert100_dp 12.19 / 12.81: no guard broken. The seed line (0.8081) is met: seed 1 is added to `seeds`. Whose gain it is: `probe/state_off_s0.txt`.
