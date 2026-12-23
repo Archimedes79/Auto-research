@@ -1,42 +1,101 @@
-"""E499's mechanism reads on trained networks, no training, VAL, a diagnostic (the card's (a) and (b)): the same frames through a run with the carried state as it is (`state`), with an empty one (`empty`: what a
-restart of the system costs) and with the state of a frame of another scene (`other`), and through the control; decoded by the champion's rule, scored by the problem's scorer; besides by the age of the state
-(keyframes since the scene's start: 0-1, 2-5, 6 and more), where the control is read on the same frames.
-    python -P state_off.py <run> [--control E489.tracer_s0] [--step 1] [--dev cuda] [--out x.json]        `--selftest`: the control itself with an untrained entrance: all rows must be the same"""
-import argparse, json, os, time, warnings
-import numpy as np, torch
-warnings.filterwarnings("ignore")
-from lane_center.evaluation import adapter as AD, lane_predict as LPR, qgraph_eval as QE
-from lane_center.net.model import lane_net as LN, lane_readout as RO, pyramid as PY
-from lane_center.net.prep import carried as CR, lane_live_data as LLD, qtargets as QT
+"""whose gain is it: E499's reads on trained networks, no training, VAL, a diagnostic. The same frames through the control and through a run with the carried state: as it is (`state`), built without the
+car's motion (`still`), of a frame of another scene (`other`), none (`empty`: what a restart costs). Decoded by the champion's rule, scored by the problem's scorer, the differences with the paired scene
+bootstrap, over all frames and by the state's age (keyframes since the scene's start); besides the share of GT nodes with a valid token near (the label step's rule).
+    python -P state_off.py <run> [--control E489.tracer_s0] [--step 1] [--dev cuda] [--out x.json] [--same]        --same: a stand-in with an untrained entrance: every row must be the control's"""
+import argparse
+import json
+import os
+import time
+import warnings
+
+import numpy as np
+import torch
+
+from lane_center.evaluation import adapter as AD
+from lane_center.evaluation import qgraph_eval as QE
+from lane_center.net.model import lane_net as LN
+from lane_center.net.model import lane_readout as RO
+from lane_center.net.prep import carried as CR
+from lane_center.net.prep import lane_live_data as LLD
+from lane_center.net.prep import lane_tokcache as LC
+from lane_center.net.prep import qtargets as QT
 from lane_center.training import bflc_paths as BP
-ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--control", default="E489.tracer_s0"); ap.add_argument("--step", type=int, default=1); ap.add_argument("--dev", default="cpu")
-ap.add_argument("--out"); ap.add_argument("--selftest", action="store_true"); a = ap.parse_args(); T0 = time.time(); torch.set_num_threads(3)
-load = lambda r: LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, r, "model.pt"), a.dev, 512)  # noqa: E731
-(net, ck), (ctl, _) = load(a.run), load(a.control)
-if a.selftest:
-    net.b.pyr.past = torch.nn.Conv2d(PY.PAST, net.b.pyr.w, 3, 1, 1).to(a.dev); [torch.nn.init.zeros_(p) for p in net.b.pyr.past.parameters()]
-assert net.b.pyr.past is not None, f"{a.run} reads no carried state"
-V = LPR.live_data("val", 0, ck["args"]["ident"], carried=True if a.selftest else ck["b_args"]["carried"])
-scenes = json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"]["val"]; P = CR._poses(V.tokens, scenes); sc = [p[1] for p in P]; when = [p[2] for p in P]; N = len(V)
-age = [sum(s == sc[i] and t < when[i] for s, t in zip(sc, when)) for i in range(N)]
-far = [next(j % N for j in range(i + N // 2, i + 2 * N) if sc[j % N] != sc[i] and age[j % N] >= 6) for i in range(N)]
-fr = {f.token: f for f in AD.frames_of("val", AD.gt_splits(os.path.join(BP.RUNS, a.control)))}; pred, F, A = {k: [] for k in ("control", "state", "empty", "other")}, [], []
-def run(n, x):
-    x = x[None].to(a.dev); _, tk = n.tokens(x, P=n.pyramid(x)); out = n.head(LN.head_batch(tk, None)); t = LLD.tokens_np(LLD.host_tokens(n.delivered(tk, out)), 0)
-    return RO.graph(t, RO.batch_dump(out, dict(token=[None], row=[-1], tokens_np=[t]))[0], t["valid"], RO.D115)
-with torch.no_grad():
-    for i in range(0, N, a.step):
-        x = V[i]["x"]; c = x.shape[0] - CR.PACKED; F.append(fr[V.tokens[i]]); A.append(age[i])
-        pred["control"].append(run(ctl, x[:c])); pred["state"].append(run(net, x)); pred["empty"].append(run(net, torch.cat([x[:c], torch.zeros_like(x[c:])]))); pred["other"].append(run(net, torch.cat([x[:c], V[far[i]]["x"][c:]])))
-        if len(F) % 100 == 0: print(len(F), "frames %.0f s" % (time.time() - T0), flush=True)
-A, res = np.array(A), {}
-with QT.lattice(AD.LATTICE):
-    for name, m in (("all", A >= 0), ("age 0-1", A < 2), ("age 2-5", (A >= 2) & (A < 6)), ("age 6+", A >= 6)):
-        for k in pred:
-            if (name != "all" and k in ("empty", "other")) or not m.any(): continue
-            g = QE.score_frames([p for p, u in zip(pred[k], m) if u], [f for f, u in zip(F, m) if u], records=True, lean=True)[0]["graph"]
-            res[f"{name}/{k}"] = {n: round(float(g[n]), 4) for n in ("topo_F1", "junction_F1", "lanes_found", "F1@1.0", "dup_frac") if n in g}; print("%-8s %-8s" % (name, k), int(m.sum()), res[f"{name}/{k}"], flush=True)
-if a.selftest:
-    assert res["all/control"] == res["all/state"] == res["all/empty"] == res["all/other"]; print("selftest ok")
-if a.out: json.dump(res, open(a.out, "w"), indent=1)
-print("%.0f s" % (time.time() - T0))
+
+NAMES = ("control", "state", "still", "other", "empty")
+KEYS = ("topo_F1", "topo_P", "topo_R", "junction_F1", "lanes_found", "F1@1.0")
+
+
+def main():
+    warnings.filterwarnings("ignore")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("run")
+    ap.add_argument("--control", default="E489.tracer_s0")
+    ap.add_argument("--step", type=int, default=1)
+    ap.add_argument("--dev", default="cpu")
+    ap.add_argument("--out")
+    ap.add_argument("--same", action="store_true")
+    a = ap.parse_args()
+    t0 = time.time()
+    torch.set_num_threads(3)
+    (net, ck), (ctl, _) = (LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, r, "model.pt"), a.dev, 512) for r in (a.run, a.control))
+    V = LLD.LiveData("val", 0, ck["args"]["ident"], carried=net.b.carried)
+    n = len(V)
+    P = CR._poses(V.tokens, json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"]["val"])
+    age = [sum(q[1] == p[1] and q[2] < p[2] for q in P) for p in P]
+    far = [next(j % n for j in range(i + n // 2, i + 2 * n) if P[j % n][1] != P[i][1] and age[j % n] >= 6) for i in range(n)]
+    fr = {f.token: f for f in AD.frames_of("val", AD.gt_splits(os.path.join(BP.RUNS, a.control)))}
+    pred, cov, F, A = {k: [] for k in NAMES}, {k: [0, 0] for k in NAMES}, [], []
+
+    def run(k, m, x, table):
+        x = x[None].to(a.dev)
+        _, tk = m.tokens(x, P=m.pyramid(x))
+        out = m.head(LN.head_batch(tk, None))
+        t = LLD.tokens_np(LLD.host_tokens(m.delivered(tk, out)), 0)
+        pred[k].append(RO.graph(t, RO.batch_dump(out, dict(token=[None], row=[-1], tokens_np=[t]))[0], t["valid"], RO.D115))
+        near = LC.near_matrix(t["pos"], t["dirv"], t["valid"], table["pos"], table["dirv"])[0]
+        cov[k][0] += int(near.any(0).sum())
+        cov[k][1] += near.shape[1]
+
+    with torch.no_grad():                                                    # the recursion with a car that never moves: its reads are `still`
+        for i, r in CR.recursion([(np.eye(4), p[1], p[2]) for p in P], lambda i: CR.at_1m(V[i]["x"][:CR.C])):
+            if i % a.step:
+                continue
+            o = V[i]
+            x, own, table = o["x"], o["x"][:CR.C], o["table"]
+            F.append(fr[V.tokens[i]])
+            A.append(age[i])
+            run("control", ctl, own, table)
+            run("state", net, x, table)
+            run("still", net, torch.cat([own, CR.pack(r).to(x)]), table)
+            run("other", net, torch.cat([own, V[far[i]]["x"][CR.C:]]), table)
+            run("empty", net, torch.cat([own, torch.zeros_like(x[CR.C:])]), table)
+            if len(F) % 100 == 0:
+                print(len(F), f"frames {time.time() - t0:.0f} s", flush=True)
+    A, res = np.array(A), {}
+    with QT.lattice(AD.LATTICE):
+        for name, m in (("all", A >= 0), ("age 0-1", A < 2), ("age 2-5", (A >= 2) & (A < 6)), ("age 6+", A >= 6)):
+            if not m.any():
+                continue
+            G, rec = [f for f, u in zip(F, m) if u], {}
+            for k in NAMES:
+                out, rec[k] = QE.score_frames([p for p, u in zip(pred[k], m) if u], G, records=True, lean=True)
+                res[f"{name}/{k}"] = {q: round(float(out["graph"][q]), 4) for q in KEYS if q in out["graph"]}
+                print(f"{name:<8} {k:<8}", len(G), res[f"{name}/{k}"], flush=True)
+            if len({f.scene for f in G}) < 3:
+                continue
+            for u, v in (("state", "control"), ("state", "still"), ("state", "other"), ("state", "empty")):
+                d = QE.paired(rec[u], rec[v], G)
+                res[f"{name}/{u}-{v}"] = {q: d[q] for q in ("topo_F1", "junction_F1") if q in d}
+                print(f"{name:<8} {u} - {v}", res[f"{name}/{u}-{v}"], flush=True)
+    res["nodes with a token"] = {k: round(c[0] / max(c[1], 1), 4) for k, c in cov.items()}
+    print("GT nodes with a valid token near:", res["nodes with a token"])
+    if a.same:
+        assert all(res["all/control"] == res[f"all/{k}"] for k in NAMES) and len(set(res["nodes with a token"].values())) == 1
+        print("the stand-in reads as the control in every row")
+    if a.out:
+        json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1, default=lambda v: [float(w) for w in np.ravel(v)])
+    print(f"{time.time() - t0:.0f} s")
+
+
+if __name__ == "__main__":
+    main()
