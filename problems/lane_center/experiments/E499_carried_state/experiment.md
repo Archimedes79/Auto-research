@@ -129,3 +129,24 @@ predict step through the new input; `probe/state_off.py` whose gain it is, after
 ## Seed 0 (2026-12-23, VAL, 873 frames, `research compare` against E489.tracer_s0, a diagnostic)
 Topology F1 0.8277 against 0.8031 (+0.0246, +0.0135 .. +0.0342), junction F1 0.6186 / 0.5604, lanes found 0.8090 / 0.7706, F1@1.0 0.9088 / 0.8868, dup_frac 0.0087 /
 0.0076, vert100_dp 12.19 / 12.81: no guard broken. The seed line (0.8081) is met: seed 1 is added to `seeds`. Whose gain it is: `probe/state_off_s0.txt`.
+
+Whose gain (`probe/state_off.py`, the same 873 frames through both networks on the GPU; `probe/state_off_s0.txt`), topology F1 by the state's age in keyframes:
+
+| read | all 873 | age 0-1 (44) | age 2-5 (88) | age 6+ (741) |
+|---|---|---|---|---|
+| `base` (E489.tracer_s0) | 0.8031 | 0.7992 | 0.8165 | 0.8017 |
+| `carried`, its state | 0.8277 | 0.7865 | 0.8294 | 0.8302 |
+| ... built without the car's motion | 0.5988 | 0.6960 | 0.5652 | 0.5960 |
+| ... of another scene | 0.1552 | 0.1631 | 0.1447 | 0.1560 |
+| ... empty | 0.7878 | 0.7783 | 0.7980 | 0.7871 |
+
+Age 6+: `carried` - `base` +0.0285 (+0.0158 .. +0.0401), state - still +0.234 (+0.178 .. +0.283), state - other +0.674 (+0.633 .. +0.712): on this seed the note's
+condition for "the gain is the memory's" is met. It grows with the age and is not there in a scene's first second (-0.013, 44 frames, the interval holds 0). `still`
+and `other` are far from what the network was trained on: they say that it leans on the place of the past, not how much a small pose error costs.
+What R2 asks for: topology recall 0.7969 against 0.7665, lanes found 0.8088 / 0.7708, ground-truth nodes with a valid token near 0.9034 / 0.8902: all three rise.
+A restart (an empty state) costs 0.040 (0.028 .. 0.051) and reads 0.015 below `base`: the network leans on its memory; a drop-out of the state in training is
+not tried. One seed; the label waits for seed 1.
+
+The tracer's graph of the same network (`road_eval --decode marks`, `road_score` against the run's own lane graph; `probe/tracer_s0_score.log`; beside a training, its
+times are no measure): topology F1 0.8590, junction F1 0.6674, lanes found 0.8491, F1@0.5 0.7839, heading error 6.08 deg, dup_frac 0.0089. E489.tracer_s0's reads 0.8404 /
+0.6494 (E492's card). Against the run's lane graph +0.031 (+0.018 .. +0.043) and +0.049 (+0.011 .. +0.082). A diagnostic, one seed.
