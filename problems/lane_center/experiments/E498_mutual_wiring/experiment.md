@@ -15,7 +15,7 @@ this approach is the agent's.
  "prediction": 0.0,
  "kind": "compare",
  "control": "base",
- "seeds": [0],
+ "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
  "arms": {
   "base": {"from": "E489.tracer", "note": "the control: base v2 with the tracer's loss in its run, compiled, as stored; topo F1 0.8031 / 0.8017, junction F1 0.5604 / 0.5553"},
@@ -109,5 +109,9 @@ On the code that trains (the short class only), by the master chat; reviewed twi
 3. Before or beside: the open-end layer on `base` (predict and evaluate, minutes), the reference of question 2.
 4. The readings above, the cost in a quiet window, the verdict, the conclusion.
 
+## Seed 0 (2026-12-23, VAL, `research compare` against E489.tracer_s0, a diagnostic)
+Topology F1 0.8043 against 0.8031 (+0.0012, -0.0051 .. +0.0073), junction F1 0.5966 against 0.5604, lanes found 0.7756 / 0.7706, F1@1.0 0.8876 / 0.8868, dup_frac
+0.0107 / 0.0076, vert100_dp 12.70 / 12.81: no guard broken. The seed line is met (junction F1 above 0.5604, topology F1 above 0.7931): seed 1 is added to `seeds`.
+
 ## Conclusion
-Not run.
+Seed 1 to come.
