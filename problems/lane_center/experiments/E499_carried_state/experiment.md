@@ -149,7 +149,9 @@ not tried. One seed; the label waits for seed 1.
 
 The tracer's graph of the same network (`road_eval --decode marks`, `road_score` against the run's own lane graph; `probe/tracer_s0_score.log`; beside a training, its
 times are no measure): topology F1 0.8590, junction F1 0.6674, lanes found 0.8491, F1@0.5 0.7839, heading error 6.08 deg, dup_frac 0.0089. E489.tracer_s0's reads 0.8404 /
-0.6494 (E492's card). Against the run's lane graph +0.031 (+0.018 .. +0.043) and +0.049 (+0.011 .. +0.082). A diagnostic, one seed.
+0.6494 (E492's card). Against the run's lane graph +0.031 (+0.018 .. +0.043) and +0.049 (+0.011 .. +0.082). A diagnostic.
+Seed 1 (`probe/tracer_s1_score.log`): topology F1 0.8633, junction F1 0.6579, lanes found 0.8546, F1@0.5 0.7840, heading error 5.95 deg, dup_frac 0.0086; against the run's lane graph +0.038 (+0.026 .. +0.049)
+and +0.063 (+0.029 .. +0.094). E489.tracer_s1's reads 0.8404 / 0.6404: the memory lifts the traced lines by 0.019 / 0.023 topology F1 and 0.018 / 0.018 junction F1.
 
 How well the car must know its motion (`probe/pose_error.py`, `probe/pose_error_s0.txt`; the trained network, the state rebuilt with a wrong motion: every step from one keyframe to the next is wrong by
 its own draw, the errors add up along the memory; one draw a level, VAL, a diagnostic):
@@ -166,6 +168,8 @@ Random errors of an ordinary odometry cost next to nothing; a turn rate that is 
 motion in training; training with such errors is not tried.
 
 E490's open-end layer on this network, no training (E501's `probe/read_net.py`, `read_memory_s0.txt`): junction F1 0.6601 against 0.6188 (+0.041, +0.031 .. +0.054) at the same topology F1 0.8277.
+On seed 1 (`read_memory_s1.txt`): 0.6501 against 0.5950 (+0.055, +0.041 .. +0.071), topology F1 0.8253 against 0.8249. Memory and layer against the base with the layer: junction F1 +0.053 (+0.020 .. +0.086) and
++0.048 (+0.027 .. +0.069), topology F1 +0.024 on both.
 
 A memory that weighs a look by the distance it was taken from (`probe/gap_near.py`, `gap_near.txt`; the small probe on the frozen features, 3 seeds, CPU): AP of the 2 m lane cells on VAL 0.8291 with the
 plain mean, 0.8311 / 0.8304 with near looks counting more (20 m / 10 m), 0.8306 with a memory of 15 s besides; on other TRAIN scenes the sign changes from seed to seed. The state itself was worth +0.015 on
@@ -178,5 +182,25 @@ this probe. Not worth a training; the plain mean stays.
 | junction F1 | 0.5604 / 0.5553 | 0.6186 / 0.5951 | +0.049 |
 | lanes found | 0.7706 / 0.7734 | 0.8090 / 0.8071 | +0.036 |
 
-Seed 1 alone +0.0234 (+0.0156 .. +0.0307). No guard broken. By the note: **HELPS**. Whose gain on seed 1 (`state_off.py`) is read beside the next training; the trained control with the present
-frame in the state's place is E500, before R2 changes.
+Seed 1 alone +0.0234 (+0.0156 .. +0.0307). No guard broken. By the note: **HELPS**. The trained control with the present frame in the state's place is E500, before R2 changes.
+
+Whose gain on seed 1 (`probe/state_off_s1.txt`), topology F1: `base` 0.8016, the state 0.8249, without the car's motion 0.5955, of another scene 0.1587, empty 0.7872 (seed 0: 0.7878). Age 6+:
+`carried` - `base` +0.0258 (+0.0160 .. +0.0353), state - still +0.234 (+0.175 .. +0.286), state - other +0.665 (+0.623 .. +0.705). With seed 0 the note's condition is met on both seeds: **THE GAIN IS THE
+MEMORY'S**. By age: -0.002 (0-1 keyframes), +0.017 (+0.005 .. +0.027; 2-5), +0.026 (6+). What R2 asks for rises here too: topology recall 0.7895 / 0.7643, lanes found 0.8070 / 0.7735, ground-truth nodes with a
+valid token near 0.9002 / 0.8875. An empty state costs 0.038 and reads 0.014 below `base`: the same dependence as on seed 0, the question of E502.
+
+### A start without a past: the present frame is the first look (no training)
+A training with empty states (a share of the items) was planned and withdrawn: a rule of the read does it. Where the state knows nothing (W <= W_MIN), it reads as if it had seen the present frame ONCE:
+M = the present features at 1 m, C = 0.1, what the second frame of a parked car has. `probe/state_off.py --rows ...`: `look` = no past anywhere, `filled` = the state as it is with this rule for its empty places.
+The rule and its weight were fixed on every second frame of seed 0 (`start_s0_half.txt`), then read on all frames of seed 1 (`start_s1.txt`); topology F1:
+
+| read | seed 0, 437 frames | seed 1, 873 frames |
+|---|---|---|
+| `base` | 0.8028 | 0.8016 |
+| empty state, zeros (today) | 0.7861 | 0.7872 |
+| empty state, the rule (`look`) | 0.8009; - `base` -0.002 (-0.012 .. +0.009) | 0.8025; - `base` +0.001 (-0.003 .. +0.004) |
+| the state, zeros where nothing is known (today) | 0.8264 | 0.8249 |
+| the state, the rule (`filled`) | 0.8273; +0.001 (-0.000 .. +0.002) | 0.8251; +0.000 (-0.001 .. +0.001) |
+
+The price of a restart is gone and a full state loses nothing. The weight 1 (`parked`) reads the same as 0.1. Not all of it is even: at 2-5 keyframes of seed 1 (88 frames) the rule costs 0.005 (0.000 .. 0.010).
+It belongs into `carried.read` when the state is merged (one line, a new VERSION; the stored states stay: the rule needs only the read and the present frame). A diagnostic, VAL.
