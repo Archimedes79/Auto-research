@@ -210,13 +210,14 @@ def sample_paths(roads, succ, curves, count, rng, need=52.0, ego=0.0, ahead=(0.0
 
 class RoadData(torch.utils.data.Dataset):
     """the frames of a split ("train", "val": the frames of the lane token data, data/splits.json): x the frame's features as the lane head reads them, maps =
-    `targets`, the arrays of `sample_paths` (paths=0: none), row. The ground truth is `truth_graph(token, graph)`; `ego` as in `sample_paths`"""
+    `targets`, the arrays of `sample_paths` (paths=0: none), row. The ground truth is `truth_graph(token, graph)`; `ego` as in `sample_paths`; carried (E499): x with the carried
+    state that the network reads (`QGraph.carried`)"""
 
-    def __init__(self, split, paths=PATHS, truth=True, graph="road", ego=0.0):
+    def __init__(self, split, paths=PATHS, truth=True, graph="road", ego=0.0, carried=False):
         from lane_center.net.prep import lane_tok_data as LT
 
         assert graph in GRAPHS, f"graph {graph!r}: one of {GRAPHS}"
-        self.td = LT.TokData(split, res=2.0, cache=None, feats=True, tables=False)
+        self.td = LT.TokData(split, res=2.0, cache=None, feats=True, tables=False, carried=carried)
         self.split, self.paths, self.truth, self.graph, self.ego = split, paths, truth, graph, ego
 
     def __len__(self):

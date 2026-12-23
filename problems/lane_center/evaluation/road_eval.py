@@ -227,7 +227,7 @@ def evaluate(net, split="val", every=1, bs=8, workers=4, decode=None, graph="roa
     None the graph's own (`road_readout.DECODE` / `LANE_DECODE`); replay: the graphs come from `lane_replay.Roads` (the network part as a CUDA graph)"""
     decode = decode or (RR.DECODE if graph == "road" else RR.LANE_DECODE)
     dev = next(net.parameters()).device
-    data = RT.RoadData(split, truth=False)
+    data = RT.RoadData(split, truth=False, carried=getattr(getattr(net, "b", None), "carried", False))      # E499: the state this network reads
     pick = list(range(0, len(data), every))
     loader = torch.utils.data.DataLoader(torch.utils.data.Subset(data, pick), bs, num_workers=workers)
     measures, car, graphs, fast = Measures(), Measures(), {}, {}

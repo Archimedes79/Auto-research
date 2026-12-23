@@ -41,7 +41,8 @@ REMOVED = dict(ev_w=1.0, node_w_evt=0.0, node_w_inter=0.0, long_match=0.0, tier_
 
 class QGraph(torch.nn.Module):
     def __init__(self, width=48, f05=32, d=64, soft_nms=None, pix_sigma=False, carried=False):
-        """carried: the pyramid reads the carried state too (E499, `pyramid.PyramidHead(carried=)`), a property of the model as pix_sigma.
+        """carried: the pyramid reads the carried state too (E499, `pyramid.PyramidHead(carried=)`), a property of the model as pix_sigma; the value is the state's signature
+        (`net/prep/carried.py`), kept as `self.carried`: what feeds the network asks its data set for exactly this state.
         pix_sigma: the addition of the sigma chain to the pyramid (`pyramid.PyramidHead`: the pixel scale across the line); a property of the model, it travels
         with the checkpoint (args['pix_sigma'], read by `from_args`), off: the network is the old one.
         soft_nms = None (the E273 head) or ('mnms', radius m, sigma) of `qmnms.matrix_nms_logit` (E292: the one-pass Matrix-NMS decay right after the node
@@ -56,7 +57,8 @@ class QGraph(torch.nn.Module):
             # (radius m, sigma): the asserts of `qmnms.matrix_nms_logit` apply when it runs, here at build time
             self.mnms = (float(soft_nms[1]), float(soft_nms[2]))
             assert 0.0 < self.mnms[0] <= 2.0 and self.mnms[1] > 0.0, soft_nms
-        self.pyr = PyramidHead(width=width, f05=f05, pix_sigma=pix_sigma, carried=carried)
+        self.pyr = PyramidHead(width=width, f05=f05, pix_sigma=pix_sigma, carried=bool(carried))
+        self.carried = carried
         self.nodes = QN.NodeHead(c2=3 * width, c1=width, c05=f05, d=d)
         self.links = QL.LinkHead(d=d)
         self.menc = QA.MapEncoder(d=d)
@@ -123,7 +125,7 @@ def from_args(args):
     held = {k: args[k] for k, v in REMOVED.items() if args.get(k) not in (None, v)}
     assert not held, f"the run's args hold {held}: options of the lane head that no longer exist (the tag v1 keeps them)"
     return QGraph(width=int(args.get("width", 48)), d=int(args.get("node_d") or 64), soft_nms=args.get("soft_nms"),      # node_d: the width of the node head and
-                  pix_sigma=bool(args.get("pix_sigma")), carried=bool(args.get("carried")))                  # node token (E469), absent = 64
+                  pix_sigma=bool(args.get("pix_sigma")), carried=args.get("carried") or False)                  # node token (E469), absent = 64
 
 
 def trainable_params(model, phase):

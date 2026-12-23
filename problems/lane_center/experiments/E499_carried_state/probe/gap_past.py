@@ -3,7 +3,8 @@ are known, and the share that is known). CPU, a diagnostic; rule R2 (the past on
 import json, sys, time, numpy as np, torch, warnings; warnings.filterwarnings("ignore"); torch.set_num_threads(3)
 import torch.nn as nn, torch.nn.functional as F, GtGenerator
 from lane_center.net.prep import lane_live_data as LLD
-nA, nB, nV, steps = map(int, sys.argv[1:5]); T0 = time.time(); S = json.load(open("/mnt/c/Linux/auto-research/problems/lane_center/data/splits.json"))["scenes"]; nu = GtGenerator.light_nuscenes(__import__("GtGenerator.suite", fromlist=["x"]).default_root("v1.0-trainval"), "v1.0-trainval", S["train"] + S["val"], radars=False); print("poses open %.0f s" % (time.time() - T0), flush=True)
+from lane_center.training import bflc_paths as BP
+nA, nB, nV, steps = map(int, sys.argv[1:5]); T0 = time.time(); S = json.load(open("/mnt/c/Linux/auto-research/problems/lane_center/data/splits.json"))["scenes"]; nu = GtGenerator.light_nuscenes(BP.NUSC, "v1.0-trainval", S["train"] + S["val"], radars=False); print("poses open %.0f s" % (time.time() - T0), flush=True)
 def pose(tok): s = nu.get("sample", tok); return GtGenerator.pose_matrix(nu.get("ego_pose", nu.get("sample_data", s["data"]["CAM_FRONT"])["ego_pose_token"])), s["scene_token"]
 xs = (torch.arange(100) + .5) - 50; G = torch.stack(torch.meshgrid(xs, xs, indexing="ij"), -1)                                 # the cell (i, j) lies at ego x = j - 49.5, ego y = 49.5 - i (measured: the moved past fits the present with 0.87, no motion 0.71)
 def warp(m, Tn, To):

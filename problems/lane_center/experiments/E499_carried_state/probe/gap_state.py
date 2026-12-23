@@ -2,10 +2,10 @@
 alone (the present is the probe's first input). `last` = the previous keyframe (0.5 s) alone, g 0.7 and g 0.9 = a memory of about 1.5 s and 5 s. Whole scenes in order; every fourth frame is read. CPU, a diagnostic."""
 import json, sys, time, numpy as np, torch, warnings; warnings.filterwarnings("ignore"); torch.set_num_threads(3)
 import torch.nn as nn, torch.nn.functional as F, GtGenerator
-from GtGenerator.suite import default_root
+from lane_center.training import bflc_paths as BP
 from lane_center.net.prep import lane_live_data as LLD
 nA, nB, steps = map(int, sys.argv[1:4]); T0 = time.time(); S_ = json.load(open("/mnt/c/Linux/auto-research/problems/lane_center/data/splits.json"))["scenes"]
-nu = GtGenerator.light_nuscenes(default_root("v1.0-trainval"), "v1.0-trainval", S_["train"] + S_["val"], radars=False); A = torch.tensor([[0., 1.], [-1., 0.]])
+nu = GtGenerator.light_nuscenes(BP.NUSC, "v1.0-trainval", S_["train"] + S_["val"], radars=False); A = torch.tensor([[0., 1.], [-1., 0.]])
 def pose(tok): s = nu.get("sample", tok); return GtGenerator.pose_matrix(nu.get("ego_pose", nu.get("sample_data", s["data"]["CAM_FRONT"])["ego_pose_token"])), s["scene_token"]
 xs = (torch.arange(100) + .5) - 50; G = torch.stack(torch.meshgrid(xs, xs, indexing="ij"), -1); WAYS = ("last", "g 0.7", "g 0.9"); g_ = torch.tensor([0., .7, .9])[:, None, None, None]
 def grid(Tn, To): R = torch.tensor(np.linalg.inv(To) @ Tn).float(); p = ((G @ A.T) @ R[:2, :2].T + R[:2, 3]) @ A; return torch.stack([p[..., 1], p[..., 0]], -1)[None] / 50

@@ -13,6 +13,7 @@ import types
 import numpy as np
 import torch
 
+from lane_center.net.prep import carried as CR
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import map_sim as MS
 from lane_center.net.prep import qtargets as QT
@@ -59,6 +60,7 @@ def toy_batch(B=2):
 def main():
     from lane_center.net.prep import targets as TG
     TG._selftest()                                                  # the cell targets, also the GPU's fast distance against cdist bit for bit
+    carried_state()
     torch.manual_seed(0)
     B = 2
     m = QGraph(width=16, f05=16, d=32)
@@ -267,6 +269,28 @@ def killed(name, check, mod, *args):
         print(f"  mutant '{name}' fails {check.__name__}: {type(e).__name__} {str(e)[:90]!r}")
         return
     raise RuntimeError(f"the mutant '{name}' passed {check.__name__}")
+
+
+def carried_state():
+    """E499: the recursion of the carried state and the pyramid's entrance by hand (the two modules' self-tests), `from_args`, and textual mutants of the recursion that its self-test must fail"""
+    CR._selftest()
+    PY._selftest()
+    on, off = from_args(dict(width=16, carried=CR.SIGNATURE)), from_args(dict(width=16))
+    assert on.pyr.past is not None and off.pyr.past is None and set(on.state_dict()) - set(off.state_dict()) == {"pyr.past.weight", "pyr.past.bias"}
+    for w in (16, 48):                                                                          # the whole network starts as without the state, and so does what is drawn after it
+        torch.manual_seed(3)
+        off, r0 = from_args(dict(width=w, node_d=32)), torch.rand(3)
+        torch.manual_seed(3)
+        on, r1 = from_args(dict(width=w, node_d=32, carried=CR.SIGNATURE)), torch.rand(3)
+        assert all(torch.equal(v, on.state_dict()[k]) for k, v in off.state_dict().items()) and torch.equal(r0, r1), "the option moves the other tensors' start or the random numbers after them"
+    selftest = lambda mod: mod._selftest()      # noqa: E731
+    selftest.__name__ = "the self-test"
+    for name, old, new in (("the car's motion the other way", "np.linalg.inv(last[0]) @ T)", "np.linalg.inv(T) @ last[0])"), ("a scene's state goes on in the next one", "and last[1] == scene", ""),
+                           ("the present frame in its own state", "        yield i, read(state)\n        last = (T, scene, x1(i))", "        last = (T, scene, x1(i))\n        yield i, read(torch.cat([last[2], last[2][:1]]))"),
+                           ("the list's order for the time's", "key=lambda i: (P[i][1], P[i][2])", "key=lambda i: P[i][1]"), ("no fading", "new = KEEP * state + new", "new = state + new"),
+                           ("left and right swapped", "_AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])", "_AXES = torch.tensor([[0.0, 1.0], [1.0, 0.0]])"),
+                           ("a sum for the mean", "state[:C] / w.clamp_min(W_MIN)", "state[:C]"), ("the motion's shift halved", "+ R[:2, 3]) @ _AXES", "+ R[:2, 3] / 2) @ _AXES")):
+        killed(name, selftest, mutated(CR.__file__, (old, new)))
 
 
 def zero_init(py):

@@ -20,7 +20,7 @@ for bit; it is made after the old layers and touches none of the maps, so a stor
                            bias that gives 0.3 m; returned as `logb1` (B, 1, 100, 100) beside the maps; a separate conv, not a 13th channel of centre1, so that
                            every stored state dict and `load_e271` still fit
 `added_params()` lists its tensors (stage 0's phase 10 trains only these: the stored body stays as it is).
-The carried state (E499; `carried`, off by default, made last: then every other tensor starts as without it): the input has 10 channels more, the packed read of
+The carried state (E499; `carried`, off by default; every other tensor of the network starts as without it): the input has 10 channels more, the packed read of
 what the EARLIER frames said about every place (`net/prep/carried.py`: 39 features and their weight at 1 m, a pixel shuffle to 0.5 m), and one convolution of it,
 zero at its start, is added to the stem's 1 m features: s = stem(x) + past(state). From there it reaches every map and the node grid.
 Axes: rows = x (right), columns = y (forward), 0.5 m cells on the input, origin -50 m.
@@ -84,7 +84,8 @@ class PyramidHead(nn.Module):
             nn.init.constant_(self.logb1.bias, QF.raw_of(QF.SIG_INIT))
         self.past = None
         if carried:
-            self.past = nn.Conv2d(PAST, w, 3, 1, 1)
+            with torch.random.fork_rng(devices=[]):                         # draws nothing from the run's random numbers: what is built after the pyramid (the node head) starts as without it
+                self.past = nn.Conv2d(PAST, w, 3, 1, 1)
             nn.init.zeros_(self.past.weight)
             nn.init.zeros_(self.past.bias)
 
@@ -172,8 +173,12 @@ def _selftest():
         st = torch.zeros(2, PAST, 100, 100)
         a = m(torch.cat([x[:, :C_IN], F.pixel_shuffle(st, 2)], 1))["feat1"]
         st[:, 7, 30, 60] = 100.0
+        seen = []
+        hook = m.past.register_forward_hook(lambda mod, i, o: seen.append(o))
         d = (m(torch.cat([x[:, :C_IN], F.pixel_shuffle(st, 2)], 1))["feat1"] - a).abs().sum(1)[0]
-    assert divmod(int(d.argmax()), 100) in [(i, j) for i in range(28, 33) for j in range(58, 63)], divmod(int(d.argmax()), 100)
+        hook.remove()
+    assert seen[0].abs().sum((0, 1)).nonzero().tolist() == [[30, 60]], "what is added to the stem lies on the state's own cell"
+    assert max(abs(int(d.argmax()) // 100 - 30), abs(int(d.argmax()) % 100 - 60)) <= 1, divmod(int(d.argmax()), 100)
     for bad in (x[:, :C_IN], torch.cat([x, x[:, :1]], 1)):
         try:
             m(bad)

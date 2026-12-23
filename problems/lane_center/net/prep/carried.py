@@ -1,5 +1,5 @@
 """The carried state (E499, rule R2: the past only as a state of the previous step at feature level): what the camera + radar features of the EARLIER keyframes said about every place of the present
-one, moved along with the car. No parameter and no training: the features are frozen, so the state is an input like them; what the network makes of it is learned (`pyramid.PyramidHead(past=)`).
+one, moved along with the car. No parameter and no training: the features are frozen, so the state is an input like them; what the network makes of it is learned (`pyramid.PyramidHead(carried=)`).
 
     S(t), W(t) = move(KEEP x S(t-1) + x(t-1), KEEP x W(t-1) + 1)            x = the 39 normalised features at 1 m; move = the car's motion from t-1 to t, bilinear, 0 outside the window
     read as    M = S / W where W > W_MIN, else 0, and C = W x (1 - KEEP)     C in 0 .. 1: how much past a place has; the present frame is NOT in it (it is the network's other input)
@@ -23,7 +23,7 @@ from lane_center.net.prep import frames as FR
 from lane_center.net.prep.errors import LaneError
 
 KEEP, W_MIN, VERSION = 0.9, 0.05, 1
-SIGNATURE = f"carried_v{VERSION}_g{round(100 * KEEP)}"                     # which state: it names the stored folder and travels with a run (`b_args['carried']`)
+SIGNATURE = f"carried_v{VERSION}_g{round(100 * KEEP)}"                     # which state (VERSION: every other number here, W_MIN too): it names the stored folder and travels with a run (its args, `b_args['carried']`)
 C, N, HALF = 39, 100, 50.0
 PACKED = (C + 1) // 4                                                        # the channels of the packed read at 0.5 m
 _AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])                              # ego (x, y) = _AXES @ (row, column) in metres; a turn: its inverse is its transpose
@@ -99,22 +99,25 @@ def _poses(tokens, scenes):
     return out
 
 
+def recursion(P, x1):
+    """yields (i, the read of frame i) for the frames of P = [(pose, scene, time)], scene by scene in the order of time; x1(i) = frame i's features at 1 m, asked for only AFTER frame i's read is
+    out: the present frame cannot be in it"""
+    state = last = None
+    for i in sorted(range(len(P)), key=lambda i: (P[i][1], P[i][2])):
+        T, scene, _ = P[i]
+        state = carry(state, last[2], np.linalg.inv(last[0]) @ T) if last is not None and last[1] == scene else None      # a new scene: nothing is known yet
+        yield i, read(state)
+        last = (T, scene, x1(i))
+
+
 def _states(split):
-    """yields (row, the packed read) of every frame of the split ("train" | "val"), scene by scene in the order of time"""
+    """yields (the frame's place in the split, its feature row, the split's length, the packed read) of every frame of the split ("train" | "val")"""
     from lane_center.net.prep import lane_tok_data as TD
     from lane_center.training import bflc_paths as BP
     ds = TD.TokData(split, res=2.0, feats=True, tables=False)
     P = _poses(ds.tokens, json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"][split])
-    order = sorted(range(len(P)), key=lambda i: (P[i][1], P[i][2]))
-    state = last = None
-    for i in order:
-        T, scene, _ = P[i]
-        if last is None or last[1] != scene:
-            state = None                                                     # a new scene: nothing is known yet
-        else:
-            state = carry(state, last[2], np.linalg.inv(last[0]) @ T)
-        yield i, ds.rows[i], len(ds), pack(read(state)).half().numpy()
-        last = (T, scene, at_1m(ds[i]["x"]))
+    for i, r in recursion(P, lambda i: at_1m(ds[i]["x"])):
+        yield i, ds.rows[i], len(ds), pack(r).half().numpy()
 
 
 def build(split):
@@ -139,7 +142,7 @@ def build(split):
 
 
 def _selftest():
-    """the recursion by hand: a car that drives 7 m forward and 3 m left and turns sees a mark of the previous frame where it now lies; two steps weigh the older frame by KEEP; the read is the
+    """the recursion by hand, also over a list out of order with two scenes: a car that drives 7 m forward and 3 m left and turns sees a mark of the previous frame where it now lies; two steps weigh the older frame by KEEP; the read is the
     weighted mean and its weight; what left the window is unknown; pack / unpack give the numbers back"""
     x = torch.zeros(C, N, N)
     step = np.eye(4)
@@ -161,23 +164,46 @@ def _selftest():
     r = read(carry(None, a, far))
     assert float(r[:, :, 45:].abs().max()) == 0.0 and torch.allclose(r[0, :, 5:35], torch.full((N, 30), 2.0)), "the road beyond the previous window is unknown"
     assert float(read(None).abs().max()) == 0.0
+    drive = lambda m: np.array([[1.0, 0, 0, m], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])  # noqa: E731
+    P = [(drive(9.0), "b", 5), (drive(4.0), "a", 2), (drive(0.0), "a", 1), (drive(6.0), "a", 3)]      # a list out of order, two scenes; frame i's features are all 10 + i
+    out = dict(recursion(P, lambda i: torch.full((C, N, N), 10.0 + i)))
+    assert [float(out[i][C].max()) for i in (0, 2)] == [0.0, 0.0], "the first frame of a scene knows nothing"
+    assert torch.allclose(out[1][0, :, :95], torch.full((N, 95), 12.0)) and torch.allclose(out[3][0, :, :90], torch.full((N, 90), (KEEP * 12.0 + 11.0) / (1 + KEEP))), "the earlier frames alone, the older one by KEEP"
     y = torch.randn(3, C + 1, N, N)
     assert pack(y).shape == (3, PACKED, 2 * N, 2 * N) and torch.equal(unpack(pack(y)), y)
     print("carried selftest ok: the motion's direction and turn, the weights of two steps, the window's edge, the packing")
 
 
-def check(n=40):
-    """the stored states against the present: the moved past must fit the present frame's features better than the past that is not moved (the axes and the motion are right), VAL, the map channels"""
+def check(step=4):
+    """the axes and the motion on real drives: four VAL scenes with the most driving; the past moved by the car's motion must fit the present features better than the one that is not moved, the one
+    moved the other way and the one mirrored left to right; the stored reads of these frames are the recursion's (to the rounding of the chained poses)"""
     from lane_center.net.prep import lane_tok_data as TD
+    from lane_center.training import bflc_paths as BP
     ds, st = TD.TokData("val", res=2.0, feats=True, tables=False), Carried("val")
-    c = []
-    for i in np.linspace(3, len(ds) - 1, n).astype(int):
-        r, x = unpack(torch.from_numpy(st[ds.rows[i]]).float()), at_1m(ds[int(i)]["x"])
-        v = r[C] > 0.15
-        if v.any():
-            c.append(np.mean([np.corrcoef(r[k][v], x[k][v])[0, 1] for k in range(32, C)]))
-    print(f"the carried past against the present, {len(c)} VAL frames: correlation {np.mean(c):.3f}")
-    return float(np.mean(c))
+    P = _poses(ds.tokens, json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"]["val"])
+    of = {}
+    for i, p in enumerate(P):
+        of.setdefault(p[1], []).append(i)
+    way = lambda s: sum(np.linalg.norm(P[a][0][:3, 3] - P[b][0][:3, 3]) for a, b in zip(of[s], of[s][1:]))  # noqa: E731
+    M = np.diag([1.0, -1.0, 1.0, 1.0])
+    ways = dict(moved=lambda T: T, still=lambda T: np.eye(4), inverse=np.linalg.inv, mirrored=lambda T: M @ T @ M)
+    c, same = {k: [] for k in ways}, []
+    for s in sorted(of, key=way)[-4:]:
+        x = {i: at_1m(ds[i]["x"]) for i in of[s][:12]}
+        for k, f in ways.items():
+            at, Q = np.eye(4), []
+            for a, i in enumerate(of[s][:12]):                               # the scene's poses with every step read this way
+                at = at @ f(np.linalg.inv(P[of[s][a - 1]][0]) @ P[i][0]) if a else at
+                Q.append((at, 0, a))
+            for a, r in recursion(Q, lambda a: x[of[s][a]]):
+                i, v = of[s][a], r[C] > 0.15
+                if k == "moved" and a % step == 0:
+                    same.append(np.allclose(st[ds.rows[i]], pack(r).half().numpy(), atol=2e-2))
+                if a >= 4 and a % step == 0:
+                    c[k].append(np.mean([np.corrcoef(r[q][v], x[i][q][v])[0, 1] for q in range(32, C)]))
+    c = {k: round(float(np.mean(v)), 3) for k, v in c.items()}
+    print("the carried past against the present, correlation:", c, "| stored reads as the recursion's:", sum(same), "of", len(same))
+    assert all(c["moved"] > c[k] + 0.02 for k in ways if k != "moved") and all(same), "the motion or the axes are wrong, or the stored states are another code's"
 
 
 if __name__ == "__main__":
@@ -186,6 +212,6 @@ if __name__ == "__main__":
         for s_ in (sys.argv[2:] or ("val", "train")):
             build(s_)
     elif what == "check":
-        assert check() > 0.6
+        check()
     else:
         _selftest()

@@ -378,6 +378,7 @@ def resolve(a, runs):
     for k in ("node_d", "head_d", "head_ffn", "ctx_append"):                                    # E469: so does a run without the widths and the appended context
         if out[k] is None:
             out.pop(k)
+    out["carried"] = CR.SIGNATURE if a.carried else None                                                      # E499: which state the run reads: a resume under another one is refused
     for k in ("compile", "backward", "quarter", "carried"):                                                           # E487: and a run without the compiled step and the turned items
         if not out[k]:
             out.pop(k)
@@ -442,7 +443,7 @@ def build(args, runs):
     if args.get("b_init"):                                                                      # E457: B' as stage 0 builds it, its pyramid the E271 head's (E467, 'random': the pyramid keeps its seeded init)
         p = _abs(args["e271_from"]) if args["b_init"] == "e271" else None
         assert p is None or BP.file_sha256(p) == args["e271_sha256"], f"{p} changed since the run was resolved"
-        one_b = dict(B_ARGS, **({"node_d": args["node_d"]} if args.get("node_d") else {}), **({"carried": CR.SIGNATURE} if args.get("carried") else {}))      # E469: B''s node head and node token wider; E499: its pyramid reads the carried state
+        one_b = dict(B_ARGS, **({"node_d": args["node_d"]} if args.get("node_d") else {}), **({"carried": args["carried"]} if args.get("carried") else {}))      # E469: B''s node head and node token wider; E499: its pyramid reads the carried state
         T.seed_all(args["seed"])
         b_args, b = dict(one_b), LN.build_b(one_b)
         if p is not None:

@@ -179,7 +179,7 @@ def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None, pos="l1"):
     dev = _dev(model)
     prec, rec, prec2, rec2, err, err_lat, rec_flag, n_flag = [], [], [], [], [], [], np.zeros(8), np.zeros(8)
     centres = QN.cell_centres("cpu")[0]
-    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers, carried=model.pyr.past is not None)) as batches:
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers, carried=getattr(model, "carried", False))) as batches:
         for b in batches:
             # the forward path: the node head and the Matrix-NMS layer when the model has it
             no = model(b, upto="nodes")["no"]
