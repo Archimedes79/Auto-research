@@ -71,7 +71,7 @@ def live_source(path, ck, kw, K):
     `b_shas` of the state that runs"""
     own = "b_state" in ck
     assert own or not ck["args"].get("train_nodes"), f"{path}: a run that trained B''s node head (train_nodes) must carry it (b_state): no fall-back to {DU.base_b(kw)}"
-    wide = own and bool((ck.get("b_args") or {}).get("node_d"))             # E469: the base B' has another node width: the file's own b_args say the architecture
+    wide = own and any((ck.get("b_args") or {}).get(k) for k in ("node_d", "carried"))      # E469, E499: the base B' has another node width or no carried state: the file's own b_args say the architecture
     net = LN.LaneNet.from_checkpoint(path, "cpu", K, b_run=None if wide else BP.resolve(DU.base_b(kw)))[0]
     src = dict(kind="b_state" if own else "base", file=DU.file_id(path if own else os.path.join(BP.resolve(DU.base_b(kw)), "model.pt")), arch="b_args" if wide else DU.base_b(kw),
                **DU.b_shas(net.b.state_dict()))
@@ -83,10 +83,11 @@ def frames_collate(b):
     return dict(x=torch.stack([o["x"] for o in b]), token=[o["token"] for o in b], row=torch.tensor([o["row"] for o in b]))
 
 
-def live_data(split, seed, ident):
+def live_data(split, seed, ident, carried=False):
     """the frames of a live read-out: `lane_live_data.LiveData` without the GT tables (x, token, row; the frames of the cache of B' seed `seed`, its order
-    asserted): no ground truth is read"""
-    return LLD.LiveData(split, seed, ident, tables=False)
+    asserted): no ground truth is read; carried (E499): x with the carried state, its
+    signature as the run's `b_args` name it"""
+    return LLD.LiveData(split, seed, ident, tables=False, **(dict(carried=carried) if carried else {}))
 
 
 def live_records(out, b):
@@ -124,7 +125,7 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
     scale of each token) and `btok0` (the head's own), float16, and `pos_pre` / `dirv_pre` (`add_scales`)"""
     src, b_source = live_source(os.path.join(runs, a.run, "model.pt"), ck, kw, ds.K)
     src = src.to(dev)
-    data = live_data(a.split, kw["seed"], kw["ident"])
+    data = live_data(a.split, kw["seed"], kw["ident"], **{k: v for k, v in (ck.get("b_args") or {}).items() if k == "carried"})
     assert list(data.tokens) == list(ds.tokens) and [int(r) for r in data.rows] == [int(r) for r in ds.rows], "the live frames are not the frames of the cache, in its order"
     frames, exact, bs = [], [], LIVE_BS if a.bs is None else a.bs
     store = MST.load(a.split) if src.head.amap else None                    # D172: the fixed maps of the frames (the map store, an input like the features)

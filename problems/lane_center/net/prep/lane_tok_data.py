@@ -23,6 +23,7 @@ import torch
 
 from lane_center.training import bflc_paths as BP  # where code, data and runs are
 import GtGenerator  # the ground truth: its public interface only
+from lane_center.net.prep import carried as CR
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import lane_parting as LPT
 from lane_center.net.prep import lane_table as LTB
@@ -92,8 +93,9 @@ class TokData(torch.utils.data.Dataset):
     table cache): every frame of the split, VAL still exactly data/splits.json['val'] (the predict step; the rows of TRAIN are still counted on
     graph_gt_train.pkl, `frames.Frames`)"""
 
-    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint", table=None, intersections="map"):
-        """splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (the GT tool's parted lane graphs: `lane_graph`);
+    def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint", table=None, intersections="map", carried=False):
+        """carried (E499): x has the packed carried state behind the 39 features (`carried.Carried`: 49 channels);
+        splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (the GT tool's parted lane graphs: `lane_graph`);
         table: "refined" gives the stored lane GT the refined table too (the parted GT has it always: `frame_table`, `lane_table`)"""
         if splits not in LPT.SPLITS:
             raise LaneError(f"gt splits {splits!r}: one of {LPT.SPLITS}")
@@ -108,6 +110,7 @@ class TokData(torch.utils.data.Dataset):
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
         self.qd = LD.QData("train" if split == "train" else "val_clean", map_mode="error", pixels=False, held=tables)
         self.split, self.res, self.feats, self.tables = split, float(res), feats, tables
+        self.carried = CR.Carried(self.qd.bd.part, carried) if carried else None
         cache = cache if tables else None
         self.rows = [int(self.qd.bd.rows[k]) for k in self.qd.ks]
         self.tokens = [self.qd.tokens[r] for r in self.rows]
@@ -145,7 +148,8 @@ class TokData(torch.utils.data.Dataset):
             self.qd._open()
             bd = self.qd.bd
             x = np.concatenate([np.asarray(m[self.rows[i]], np.float32) for m in self.qd.mm], 0)
-            out["x"] = torch.from_numpy(((x - bd.mean[:39, None, None]) / bd.std[:39, None, None]).astype(np.float16))
+            x = ((x - bd.mean[:39, None, None]) / bd.std[:39, None, None]).astype(np.float16)
+            out["x"] = torch.from_numpy(x if self.carried is None else np.concatenate([x, self.carried[self.rows[i]]], 0))
         return out
 
 

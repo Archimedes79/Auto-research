@@ -1,0 +1,7 @@
+poses open 10 s
+loaded 62 s; share of cells with a past 0.85
+correlation of the moved past with the present, the 7 map channels, VAL: 0.84 (a wrong warp would be near 0)
+now   seed 0  AP other TRAIN scenes 0.8613 | VAL 0.8183 81 s
+past  seed 0  AP other TRAIN scenes 0.8698 | VAL 0.8321 102 s
+now   seed 1  AP other TRAIN scenes 0.8623 | VAL 0.8171 127 s
+past  seed 1  AP other TRAIN scenes 0.8695 | VAL 0.8332 156 s

@@ -20,6 +20,9 @@ for bit; it is made after the old layers and touches none of the maps, so a stor
                            bias that gives 0.3 m; returned as `logb1` (B, 1, 100, 100) beside the maps; a separate conv, not a 13th channel of centre1, so that
                            every stored state dict and `load_e271` still fit
 `added_params()` lists its tensors (stage 0's phase 10 trains only these: the stored body stays as it is).
+The carried state (E499; `carried`, off by default, made last: then every other tensor starts as without it): the input has 10 channels more, the packed read of
+what the EARLIER frames said about every place (`net/prep/carried.py`: 39 features and their weight at 1 m, a pixel shuffle to 0.5 m), and one convolution of it,
+zero at its start, is added to the stem's 1 m features: s = stem(x) + past(state). From there it reaches every map and the node grid.
 Axes: rows = x (right), columns = y (forward), 0.5 m cells on the input, origin -50 m.
 Run the self-test: python -P -m lane_center.net.model.pyramid
 """
@@ -31,6 +34,8 @@ from lane_center.net.model import qfuse as QF
 from lane_center.net.model import qnodes as QN
 from lane_center.net.model.head import C_IN, block
 
+
+PAST = C_IN + 1                                                              # the carried state at 1 m: the features' weighted mean and its weight
 
 # the levels a token head can read beside its node token: metres -> (the output of the forward, its channels per width)
 CONTEXT = {4: ("feat4", 3), 8: ("feat8", 4)}
@@ -49,7 +54,7 @@ def context_at(P, pos, levels):
 
 
 class PyramidHead(nn.Module):
-    def __init__(self, c_in=C_IN, width=48, f05=32, pix_sigma=False):
+    def __init__(self, c_in=C_IN, width=48, f05=32, pix_sigma=False, carried=False):
         super().__init__()
         w = width
         self.c_in, self.w, self.f05 = c_in, w, f05
@@ -77,10 +82,18 @@ class PyramidHead(nn.Module):
             self.logb1 = nn.Conv2d(w, 1, 1)
             nn.init.zeros_(self.logb1.weight)
             nn.init.constant_(self.logb1.bias, QF.raw_of(QF.SIG_INIT))
+        self.past = None
+        if carried:
+            self.past = nn.Conv2d(PAST, w, 3, 1, 1)
+            nn.init.zeros_(self.past.weight)
+            nn.init.zeros_(self.past.bias)
 
     def forward(self, x):
-        x = x[:, : self.c_in]
+        state, x = x[:, self.c_in:], x[:, : self.c_in]
         s = self.stem(x)
+        if self.past is not None:
+            assert state.shape[1] == PAST // 4, f"{state.shape[1]} channels after the {self.c_in} features: a pyramid with the carried state reads {PAST // 4} (`net/prep/carried.py`)"
+            s = s + self.past(F.pixel_unshuffle(state, 2))
         a = self.e1(s)
         b = self.e2(a)
         c = self.e3(b)
@@ -143,6 +156,30 @@ def _selftest():
     dead = [n for n, p in m.named_parameters() if p.grad is None or float(p.grad.abs().sum()) == 0.0]
     assert not dead, dead
     assert len(m.added_params()) == 2 and not PyramidHead(width=16, f05=16).added_params()
+    # the carried state: every other tensor starts as without it; at the start (weight 0) the maps are the old ones whatever the state says; it learns, and then the state moves the maps
+    torch.manual_seed(0)
+    old = PyramidHead(width=16, f05=16)
+    torch.manual_seed(0)
+    m = PyramidHead(width=16, f05=16, carried=True)
+    assert set(m.state_dict()) - set(old.state_dict()) == {"past.weight", "past.bias"} and all(torch.equal(v, m.state_dict()[k]) for k, v in old.state_dict().items())
+    x = torch.cat([x[:, :C_IN], torch.randn(2, PAST // 4, 200, 200)], 1)
+    y, z = m(x), old(x)
+    assert all(torch.equal(y[k], z[k]) for k in z)
+    sum(v.square().mean() for v in y.values()).backward()
+    assert float(m.past.weight.grad.abs().sum()) > 0
+    with torch.no_grad():
+        m.past.weight[:, 7, 1, 1] = 1.0                                     # reads channel 7 of the state in place: a mark at the 1 m cell (30, 60) moves the maps there and not far away
+        st = torch.zeros(2, PAST, 100, 100)
+        a = m(torch.cat([x[:, :C_IN], F.pixel_shuffle(st, 2)], 1))["feat1"]
+        st[:, 7, 30, 60] = 100.0
+        d = (m(torch.cat([x[:, :C_IN], F.pixel_shuffle(st, 2)], 1))["feat1"] - a).abs().sum(1)[0]
+    assert divmod(int(d.argmax()), 100) in [(i, j) for i in range(28, 33) for j in range(58, 63)], divmod(int(d.argmax()), 100)
+    for bad in (x[:, :C_IN], torch.cat([x, x[:, :1]], 1)):
+        try:
+            m(bad)
+            raise SystemExit("an input without its carried state was accepted")
+        except AssertionError:
+            pass
     print("pyramid selftest ok")
 
 

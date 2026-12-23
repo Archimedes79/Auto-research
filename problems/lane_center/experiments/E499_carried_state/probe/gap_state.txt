@@ -1,0 +1,9 @@
+[398, 120, 220] frames, loaded 141 s
+seed 0 now    AP other TRAIN scenes 0.8347 | VAL 0.8073 164 s
+seed 0 last   AP other TRAIN scenes 0.8346 | VAL 0.8108 184 s
+seed 0 g 0.7  AP other TRAIN scenes 0.8397 | VAL 0.8222 205 s
+seed 0 g 0.9  AP other TRAIN scenes 0.8423 | VAL 0.8224 226 s
+seed 1 now    AP other TRAIN scenes 0.8339 | VAL 0.8052 259 s
+seed 1 last   AP other TRAIN scenes 0.8319 | VAL 0.8063 305 s
+seed 1 g 0.7  AP other TRAIN scenes 0.8396 | VAL 0.8155 348 s
+seed 1 g 0.9  AP other TRAIN scenes 0.8426 | VAL 0.8202 392 s

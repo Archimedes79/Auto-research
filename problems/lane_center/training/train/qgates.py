@@ -51,8 +51,8 @@ UNREAD = "gate could not be read"  # the start of the reason of a gate that fail
 NO_REF = "none"                    # E467: `gate(model, 3, NO_REF)`: the node numbers of a run that starts from no E271 head (stage 0 never passes it)
 
 
-def val_batches(map_mode, n, bs=4, workers=2):
-    ds = LD.QData("val_clean", map_mode=map_mode, pixels=True)
+def val_batches(map_mode, n, bs=4, workers=2, carried=False):
+    ds = LD.QData("val_clean", map_mode=map_mode, pixels=True, carried=carried)
     if ds.missing != 0:
         raise LaneError(f"{ds.missing} VAL frames have no stored lane GT: the gates would read another set of frames")
     ks = np.linspace(0, len(ds) - 1, min(n, len(ds))).astype(int)
@@ -179,7 +179,7 @@ def gate_nodes(model, ref, n, workers, prec_min=None, rec_min=None, pos="l1"):
     dev = _dev(model)
     prec, rec, prec2, rec2, err, err_lat, rec_flag, n_flag = [], [], [], [], [], [], np.zeros(8), np.zeros(8)
     centres = QN.cell_centres("cpu")[0]
-    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers)) as batches:
+    with torch.no_grad(), control.opened(val_batches("exact", n, workers=workers, carried=model.pyr.past is not None)) as batches:
         for b in batches:
             # the forward path: the node head and the Matrix-NMS layer when the model has it
             no = model(b, upto="nodes")["no"]

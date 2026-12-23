@@ -1,0 +1,10 @@
+8414 TRAIN frames; 360 150 150 loaded 28 s
+shift VAL - other TRAIN of the channel means, in std: mean |.| 0.085; the same between fitted and other 0.086; channel std ratio VAL / other 0.891
+plain              AP other TRAIN scenes 0.8542 | VAL 0.8132 42 s
+plain, seed 1      AP other TRAIN scenes 0.8645 | VAL 0.8193 69 s
+per-frame norm     AP other TRAIN scenes 0.8519 | VAL 0.8106 84 s
+noise 0.5          AP other TRAIN scenes 0.8535 | VAL 0.8139 100 s
+channel drop 0.2   AP other TRAIN scenes 0.8442 | VAL 0.8040 115 s
+channel gain 0.3   AP other TRAIN scenes 0.8441 | VAL 0.8055 130 s
+blocks 0.15        AP other TRAIN scenes 0.8518 | VAL 0.8108 144 s
+smooth noise 0.7   AP other TRAIN scenes 0.8526 | VAL 0.8129 158 s

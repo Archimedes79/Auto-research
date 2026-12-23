@@ -1,0 +1,191 @@
+"""The carried state (E499, rule R2: the past only as a state of the previous step at feature level): what the camera + radar features of the EARLIER keyframes said about every place of the present
+one, moved along with the car. No parameter and no training: the features are frozen, so the state is an input like them; what the network makes of it is learned (`pyramid.PyramidHead(past=)`).
+
+    S(t), W(t) = move(KEEP x S(t-1) + x(t-1), KEEP x W(t-1) + 1)            x = the 39 normalised features at 1 m; move = the car's motion from t-1 to t, bilinear, 0 outside the window
+    read as    M = S / W where W > W_MIN, else 0, and C = W x (1 - KEEP)     C in 0 .. 1: how much past a place has; the present frame is NOT in it (it is the network's other input)
+KEEP 0.9 at 2 keyframes a second: a memory of about 5 s. The state starts empty at the first frame of a scene. One step costs one warp and one addition.
+
+    carry(state, x1, step)      one step of the recursion, the ONE place that holds the formula (the stored states and a live system)      state (40, 100, 100) or None = S and W before the move
+    read(state)                 (39 + 1, 100, 100): M and C
+    pack / unpack               (.., 40, 100, 100) <-> (.., 10, 200, 200): the same numbers in the layout of the 0.5 m features, so an item stays ONE tensor (49 channels) on every path
+    Carried(part)[row]          the stored read of a feature row, packed, float16         python -P -m lane_center.net.prep.carried build | check
+Axes: rows = right, columns = forward (`pyramid`'s); the ego frame has x forward, y left: ego x = column, ego y = - row.
+Never TEST: the states are made for the rows of TRAIN and VAL alone; the file of the part `val` holds no other row (its index says so)."""
+import json
+import os
+import sys
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+from lane_center.net.prep import frames as FR
+from lane_center.net.prep.errors import LaneError
+
+KEEP, W_MIN, VERSION = 0.9, 0.05, 1
+SIGNATURE = f"carried_v{VERSION}_g{round(100 * KEEP)}"                     # which state: it names the stored folder and travels with a run (`b_args['carried']`)
+C, N, HALF = 39, 100, 50.0
+PACKED = (C + 1) // 4                                                        # the channels of the packed read at 0.5 m
+_AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])                              # ego (x, y) = _AXES @ (row, column) in metres; a turn: its inverse is its transpose
+
+
+def grid_of(step):
+    """step (4, 4) = the pose of the present ego frame in the previous one -> the sampling grid (1, N, N, 2) of `grid_sample`: where every present cell lay in the previous window"""
+    c = (torch.arange(N) + 0.5) * (2 * HALF / N) - HALF
+    g = torch.stack(torch.meshgrid(c, c, indexing="ij"), -1)
+    R = torch.as_tensor(np.asarray(step), dtype=torch.float32)
+    p = ((g @ _AXES.T) @ R[:2, :2].T + R[:2, 3]) @ _AXES
+    return torch.stack([p[..., 1], p[..., 0]], -1)[None] / HALF
+
+
+def carry(state, x1, step):
+    """the state of the present frame from the previous frame's state (None = empty), the previous frame's features x1 (39, 100, 100) at 1 m and the car's motion"""
+    new = torch.cat([x1, torch.ones_like(x1[:1])])
+    if state is not None:
+        new = KEEP * state + new
+    return F.grid_sample(new[None], grid_of(step).to(new.device), mode="bilinear", padding_mode="zeros", align_corners=False)[0]
+
+
+def read(state):
+    """M and C of the module docstring; an empty state (None) reads as zeros"""
+    if state is None:
+        return torch.zeros(C + 1, N, N)
+    w = state[C:]
+    return torch.cat([state[:C] / w.clamp_min(W_MIN) * (w > W_MIN), w * (1.0 - KEEP)])
+
+
+pack = lambda s: F.pixel_shuffle(s, 2)  # noqa: E731
+unpack = lambda p: F.pixel_unshuffle(p, 2)  # noqa: E731
+
+
+def at_1m(x):
+    """the 39 normalised features (39, 200, 200) at 1 m, float32"""
+    return F.avg_pool2d(x[None].float(), 2)[0]
+
+
+def paths(part):
+    d = os.path.join(FR.D, "feats", SIGNATURE)
+    return os.path.join(d, f"{part}.npy"), os.path.join(d, f"{part}.json")
+
+
+class Carried:
+    """the stored reads of a part ("train" | "val"), opened at the first item (a loader's worker opens its own); want: True, or the signature of the state a run was trained with (another one
+    is refused)"""
+
+    def __init__(self, part, want=True):
+        if want is not True and want != SIGNATURE:
+            raise LaneError(f"the run reads the carried state {want!r}, this code makes {SIGNATURE!r}")
+        self.path, meta = paths(part)
+        if not os.path.exists(meta):
+            raise LaneError(f"no carried states {meta}: python -P -m lane_center.net.prep.carried build")
+        self.at = {int(r): i for i, r in enumerate(json.load(open(meta))["rows"])}
+        self.mm = None
+
+    def __getitem__(self, row):
+        if self.mm is None:
+            self.mm = np.load(self.path, mmap_mode="r")
+        return np.asarray(self.mm[self.at[int(row)]])
+
+
+def _poses(tokens, scenes):
+    """per sample token the pose of the ego frame at its front camera's time (the frame of the features and of the lane GT) and its scene"""
+    import GtGenerator
+    from lane_center.training import bflc_paths as BP
+    nu = GtGenerator.light_nuscenes(BP.NUSC, "v1.0-trainval", scenes, radars=False)
+    out = []
+    for t in tokens:
+        s = nu.get("sample", t)
+        out.append((GtGenerator.pose_matrix(nu.get("ego_pose", nu.get("sample_data", s["data"]["CAM_FRONT"])["ego_pose_token"])), s["scene_token"], s["timestamp"]))
+    return out
+
+
+def _states(split):
+    """yields (row, the packed read) of every frame of the split ("train" | "val"), scene by scene in the order of time"""
+    from lane_center.net.prep import lane_tok_data as TD
+    from lane_center.training import bflc_paths as BP
+    ds = TD.TokData(split, res=2.0, feats=True, tables=False)
+    P = _poses(ds.tokens, json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"][split])
+    order = sorted(range(len(P)), key=lambda i: (P[i][1], P[i][2]))
+    state = last = None
+    for i in order:
+        T, scene, _ = P[i]
+        if last is None or last[1] != scene:
+            state = None                                                     # a new scene: nothing is known yet
+        else:
+            state = carry(state, last[2], np.linalg.inv(last[0]) @ T)
+        yield i, ds.rows[i], len(ds), pack(read(state)).half().numpy()
+        last = (T, scene, at_1m(ds[i]["x"]))
+
+
+def build(split):
+    path, meta = paths("train" if split == "train" else "val")
+    if os.path.exists(meta):
+        print(meta, "exists: nothing to do")
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    mm = rows = None
+    for n, (i, row, total, p) in enumerate(_states(split)):
+        if mm is None:
+            mm, rows = np.lib.format.open_memmap(path + ".part", mode="w+", dtype=np.float16, shape=(total, *p.shape)), [None] * total
+        mm[i], rows[i] = p, int(row)
+        if n % 500 == 0:
+            print(split, n, "of", total, flush=True)
+    assert None not in rows
+    mm.flush()
+    del mm
+    os.replace(path + ".part", path)
+    json.dump(dict(version=VERSION, keep=KEEP, w_min=W_MIN, split=split, rows=rows), open(meta, "w"))
+    print("written", path)
+
+
+def _selftest():
+    """the recursion by hand: a car that drives 7 m forward and 3 m left and turns sees a mark of the previous frame where it now lies; two steps weigh the older frame by KEEP; the read is the
+    weighted mean and its weight; what left the window is unknown; pack / unpack give the numbers back"""
+    x = torch.zeros(C, N, N)
+    step = np.eye(4)
+    step[:2, 3] = (7.0, 3.0)                                                 # the present car stands at ego (7, 3) of the previous frame
+    x[0, 60, 80] = 1.0                                                       # row 60 = 10.5 m right, column 80 = 30.5 m ahead
+    s = carry(None, x, step)
+    at = (s[0] > 0.5).nonzero().tolist()
+    assert at == [[63, 73]], at                                              # 3 m farther right, 7 m less ahead
+    yaw = np.eye(4)
+    yaw[:2, :2] = [[0.0, -1.0], [1.0, 0.0]]                                  # the car turned left by 90 degrees: what was ahead is on its right
+    at = (carry(None, x, yaw)[0] > 0.5).nonzero().tolist()
+    assert at == [[80, 39]], at                                              # ahead 30.5 m -> right 30.5 m; right 10.5 m -> behind 10.5 m
+    a, b, stay = torch.full((C, N, N), 2.0), torch.full((C, N, N), 5.0), np.eye(4)
+    s = carry(carry(None, a, stay), b, stay)
+    r = read(s)
+    assert torch.allclose(s[C], torch.full((N, N), 1.0 + KEEP)) and torch.allclose(r[0], torch.full((N, N), (2.0 * KEEP + 5.0) / (1.0 + KEEP))) and torch.allclose(r[C], torch.full((N, N), (1 + KEEP) * (1 - KEEP)))
+    far = np.eye(4)
+    far[0, 3] = 60.0
+    r = read(carry(None, a, far))
+    assert float(r[:, :, 45:].abs().max()) == 0.0 and torch.allclose(r[0, :, 5:35], torch.full((N, 30), 2.0)), "the road beyond the previous window is unknown"
+    assert float(read(None).abs().max()) == 0.0
+    y = torch.randn(3, C + 1, N, N)
+    assert pack(y).shape == (3, PACKED, 2 * N, 2 * N) and torch.equal(unpack(pack(y)), y)
+    print("carried selftest ok: the motion's direction and turn, the weights of two steps, the window's edge, the packing")
+
+
+def check(n=40):
+    """the stored states against the present: the moved past must fit the present frame's features better than the past that is not moved (the axes and the motion are right), VAL, the map channels"""
+    from lane_center.net.prep import lane_tok_data as TD
+    ds, st = TD.TokData("val", res=2.0, feats=True, tables=False), Carried("val")
+    c = []
+    for i in np.linspace(3, len(ds) - 1, n).astype(int):
+        r, x = unpack(torch.from_numpy(st[ds.rows[i]]).float()), at_1m(ds[int(i)]["x"])
+        v = r[C] > 0.15
+        if v.any():
+            c.append(np.mean([np.corrcoef(r[k][v], x[k][v])[0, 1] for k in range(32, C)]))
+    print(f"the carried past against the present, {len(c)} VAL frames: correlation {np.mean(c):.3f}")
+    return float(np.mean(c))
+
+
+if __name__ == "__main__":
+    what = sys.argv[1] if len(sys.argv) > 1 else "test"
+    if what == "build":
+        for s_ in (sys.argv[2:] or ("val", "train")):
+            build(s_)
+    elif what == "check":
+        assert check() > 0.6
+    else:
+        _selftest()
