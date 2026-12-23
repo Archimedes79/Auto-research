@@ -1,0 +1,16 @@
+fit frames 60 36 s
+few loss 0.638 -> 0.493 51 s
+own loss 0.430 -> 0.318 64 s
+0 67 s
+240 139 s
+480 213 s
+720 284 s
+base                 146 {'topo_F1': 0.8019, 'junction_F1': 0.5445, 'junction_P': 0.4995, 'junction_R': 0.5985, 'lanes_found': 0.7609, 'vert100_dp': 12.9362}
+few_short_plain      146 {'topo_F1': 0.8003, 'junction_F1': 0.5834, 'junction_P': 0.5875, 'junction_R': 0.5793, 'lanes_found': 0.7609, 'vert100_dp': 12.3334}
+few_short_best       146 {'topo_F1': 0.8012, 'junction_F1': 0.5777, 'junction_P': 0.5713, 'junction_R': 0.5844, 'lanes_found': 0.7614, 'vert100_dp': 12.4616}
+own_short_best       146 {'topo_F1': 0.8028, 'junction_F1': 0.5736, 'junction_P': 0.5596, 'junction_R': 0.5882, 'lanes_found': 0.7617, 'vert100_dp': 12.5104}
+base_ends            146 {'topo_F1': 0.8023, 'junction_F1': 0.5995, 'junction_P': 0.6057, 'junction_R': 0.5934, 'lanes_found': 0.7609, 'vert100_dp': 12.2095}
+few_short_plain_ends 146 {'topo_F1': 0.8006, 'junction_F1': 0.6195, 'junction_P': 0.6691, 'junction_R': 0.5767, 'lanes_found': 0.7609, 'vert100_dp': 11.9162}
+base_0.4             146 {'topo_F1': 0.7937, 'junction_F1': 0.5725, 'junction_P': 0.5576, 'junction_R': 0.5882, 'lanes_found': 0.7574, 'vert100_dp': 12.7907}
+base_0.5             146 {'topo_F1': 0.7845, 'junction_F1': 0.5836, 'junction_P': 0.5989, 'junction_R': 0.5691, 'lanes_found': 0.7504, 'vert100_dp': 12.7751}
+420 s
