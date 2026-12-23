@@ -121,3 +121,46 @@ outputs differentiable (R1); what stays a rule is named in E490, E492 and `DESIG
 
 ## Design delta
 None of its own: those of E492, E498 and E499.
+
+## Seed 0 (2026-12-23, VAL; diagnostics but for the run's own record): STOPPED ON ONE SEED
+Topology F1 0.8212 against 0.8277 (-0.0065, -0.0125 .. +0.0001), junction F1 0.6041 against 0.6186: below the stop line of 0.6086, so seed 1 is not trained and no label is given.
+
+| graph (`probe/read_one_s0.txt`, `tracer_s0_score.log`) | topo F1 | junction F1 | P | R |
+|---|---|---|---|---|
+| `memory` | 0.8277 | 0.6188 | 0.607 | 0.631 |
+| `memory` + open-end layer | 0.8277 | 0.6601 | 0.698 | 0.626 |
+| `one` | 0.8212 | 0.6038 | 0.609 | 0.599 |
+| `one` + open-end layer | 0.8216 | 0.6347 | 0.679 | 0.596 |
+| lines of `memory`, the node head's marks | 0.8590 | 0.6674 | 0.651 | 0.685 |
+| lines of `one`, the node head's marks | 0.8613 | 0.6739 | 0.669 | 0.679 |
+| lines of `one`, own marks | 0.8620 | 0.6902 | 0.685 | 0.696 |
+
+Question 3: `one` + layer against `memory` + layer: junction F1 -0.025 (-0.065 .. +0.009). The wiring does not pay on the memory.
+Question 2: the lines with own marks against `memory`'s: junction F1 +0.0228 (+0.0049 .. +0.0424), topology F1 +0.0030 (`probe/lines_own_s0.json`): over the line on this seed. With the node
+head's marks +0.0065 (-0.0115 .. +0.0252): most of the gain is the tracer's own word on where a line forks.
+
+### The headings broke (`probe/directions.py`, `repaired.py`, `recover*.py`, `who_turns.py`)
+The training log shows it first: from step 16900 on `b_dir` (1 - cos of the node heads' heading) rose from 0.005 to about 0.09 and `gt_cov` fell from 0.995 to 0.96, and neither came back.
+On every fourth VAL frame, the share of the cells with a GT node whose heading is more than 90 deg off:
+
+| run | all | with the car | oncoming | across |
+|---|---|---|---|---|
+| base v2, `E489.tracer` s0 / s1 | 0.022 / 0.021 | 0.004 / 0.004 | 0.012 / 0.009 | 0.054 / 0.050 |
+| `E492.tok2` s0 / s1 | 0.021 / 0.022 | 0.004 / 0.002 | 0.012 / 0.013 | 0.050 / 0.054 |
+| `E499.carried` s0 / s1 | 0.017 / 0.017 | 0.005 / 0.002 | 0.013 / 0.014 | 0.034 / 0.037 |
+| `E498.mutual` s0 / s1 | 0.044 / 0.030 | 0.053 / 0.014 | 0.023 / 0.029 | 0.055 / 0.051 |
+| `E501.one` s0 | 0.052 | 0.006 | 0.120 | 0.034 |
+
+- All three runs with `mutual` are worse than all six without it, in Boston (right-hand traffic) as in Singapore. Two of the three broke visibly in the log: E498 s0 from step 5600 (its log healed later),
+  E501 too late to heal.
+- What it cost, an estimate: with the memory network's heading put into the 8.6 cells a frame where the two disagree by more than 90 deg, `one` reads 0.8246 / 0.6096, with the layer 0.8249 / 0.6431:
+  +0.003 topology F1, +0.008 junction F1. It stays 0.017 below `memory` + layer. In E498 s0 the same repair changes nothing (-0.001 / -0.003).
+- A guess that was wrong: that 1 - cos cannot turn a heading back that is 180 deg off, its pull being zero there. The node loss alone heals the net in 100 steps at 1e-4 and in 200 at 1e-5, with
+  1 - cos as with |raw - t|^2 / 2, and so does the whole loss with a fresh optimiser at 1e-4, batch 2 (0.053 to 0.018 in 100 steps; one arm, stopped there).
+- Which term turns (`who_turns_s0.txt`, 30 batches of 2): on the 487 cells beyond 135 deg only the direction loss pulls, weakly, and no other term holds them. On the 56 cells between 45 and
+  90 deg the "none" terms push away from the GT heading, and the target side's is the largest of them (-17 against +12 of the direction loss). A sill, but few cells: a hint, no proof.
+- Open: why the last 3000 steps did not heal it (the late rate, the optimiser's state, the clipping).
+
+## Conclusion
+Stopped on one seed. The three gains do not add: the two-sided wiring brings nothing on top of the memory and the free open-end layer, and it harms the headings in every run that has it. It rests
+(E498's switch stays off). The memory and the token-reading lines go on without it: E502.

@@ -1,0 +1,76 @@
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.9745627540796488,
+  "points_covered": 0.9636449632685922,
+  "f1": 0.9690731090916255,
+  "wrong_way": 0.007314835799311469,
+  "lateral_median_m": 0.1781730282904962,
+  "path_right": 0.9488463678920722,
+  "path_found": 0.9184451546220618,
+  "path_f": 0.9333982814829811,
+  "turns_found": 0.8147222222222222,
+  "turns": 7200,
+  "kinks_above_8deg": 0.016830214976217294
+ },
+ "car": {
+  "points_covered": 0.9620236878408611,
+  "path_found": 0.8921857977222398,
+  "turns_found": 0.6722454672245467,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": {
+  "seed": 0.2,
+  "on": 0.5,
+  "branch": 0.25,
+  "cool": 1,
+  "radius": 0.9,
+  "cover": true,
+  "steps": 45,
+  "seeds": 40,
+  "traces": 64,
+  "covered": 1.5,
+  "loop": true,
+  "car": true,
+  "part": 0.1,
+  "bridge": 0.0,
+  "stub": 12.0,
+  "marks": {
+   "thr": 0.5,
+   "tol": 2.5,
+   "reach": 24.0
+  }
+ },
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "time": {
+  "lanes_ms_median": 55.52262749552028,
+  "both_ms_median": 165.57686700252816,
+  "roads_ms_median": 121.43627949990332,
+  "roads_replay_ms_median": 104.98920749523677
+ },
+ "replay": false,
+ "bs": 4,
+ "model": {
+  "path": "/mnt/c/Linux/auto-research-data/runs/lane_center/E501.one_s0/model.pt",
+  "sha256": "bc1f6fbb541250f9ec0c9c0a5bebd6855fa762f9abdda2710d1f8b7c576a99a8"
+ }
+}

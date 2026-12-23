@@ -1,0 +1,44 @@
+{
+ "cos_long": {
+  "before": {
+   "wrong": 0.0529,
+   "with_the_car": 0.0054,
+   "oncoming": 0.1226,
+   "across": 0.0341,
+   "loss": 0.1106,
+   "angle_median": 2.48,
+   "angle_mean_right": 4.461,
+   "length": 9.87
+  },
+  "step100": {
+   "wrong": 0.0156,
+   "with_the_car": 0.0067,
+   "oncoming": 0.0094,
+   "across": 0.033,
+   "loss": 0.0354,
+   "angle_median": 2.07,
+   "angle_mean_right": 3.678,
+   "length": 10.0
+  },
+  "step200": {
+   "wrong": 0.0156,
+   "with_the_car": 0.0065,
+   "oncoming": 0.0091,
+   "across": 0.0336,
+   "loss": 0.0357,
+   "angle_median": 2.01,
+   "angle_mean_right": 3.638,
+   "length": 9.77
+  },
+  "step300": {
+   "wrong": 0.0157,
+   "with_the_car": 0.0072,
+   "oncoming": 0.0083,
+   "across": 0.034,
+   "loss": 0.0352,
+   "angle_median": 2.01,
+   "angle_mean_right": 3.592,
+   "length": 9.74
+  }
+ }
+}

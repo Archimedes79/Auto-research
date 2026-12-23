@@ -1,0 +1,58 @@
+20:36:25 jlive arm s4 + pyramid: head from a random init (seed 0, sha256 of its start state 70164cbbca2d, head step 0), B' built as stage 0 builds it ({'width': 48, 'soft_nms': ['mnms', 1.75, 0.1]}, seed 0), its pyramid and its node head at the seeded init (no stored network), the rest as built and not trained, start state _scratch/E501/who_turns/start (sha256 cce9f04565fa), live_inputs True, train_nodes 1, train_pyr 1; trained: the head (508253 parameters) + B''s node head (345640 parameters, 38 tensors) + B''s pyramid (2114036 parameters, 59 tensors, lr x 1.0, its own clip group); loss: the head's (none weight 0.25) + 1.0 x B''s node loss; 20000 steps, bs 2, lr 0.001 (cosine, 5 % warm-up, every group), clip 3.0 per group (fit's joint clip off), head seed 0 (data order), B' seed 0, K 512, label gate off
+20:36:25 E467 one run from a random init: the pyramid, B''s node head and the head train together; + 1.0 x the pixel loss; the head's terms ramped over the first 0 steps, the pyramid shielded from the head's loss for the first 0 steps; the node gate on 150 VAL frames every 1000 steps; the relative kill rules are off (the card's own kill list)
+20:36:25 + the lane tracer in the one run (weight 1.0): a road head of 1254692 parameters on the step's pyramid (1/2 m), its pixel loss from step 1, the tracker's loss from step 6000, ramped over 2000 steps; lane GT form 9ad1d4ce30, 0.15 of the paths from under the car; its step reads the node tokens (--tracer-read tok2: {'reads': 2, 'maps': True, 'land': False}), and its loss trains the node head through them
+20:36:25 steps on top: token_nms None, deliver_nms {'along': 1.4, 'side': 1.4, 'width': 0.02, 'gamma': 12.0, 'protect': 1.0}, output_snap {'sigma': 1.0, 'half': 1, 'mass0': 0.1, 'heading': 1.0, 'chord': 0.8, 'chord_mass0': 0.2}
+20:36:25 delivered with the soft output layers 'skipgap' (D222): written into the model's args at the export, the training runs without them: {'skip_suppress': {'sigma': 0.03, 'hops': 5, 'm': 8, 't_short': 0.3, 't_long': 0.2, 'keep': 0.6}, 'close_gaps': {'sigma': 0.01, 'sigma_lo': 0.01, 'gamma': 16.0, 'lo': 0.03, 'lo_long': 0.02, 't_short': 0.3, 't_long': 0.2, 'keep': 0.6}}
+20:36:25 wiring loss at forks: 'all' (every GT successor of a source counts)
+20:36:25 B''s node position loss: 'none' (no position term: the positions move through the curve loss, D177)
+20:36:25 + 1.0 x the curve loss (D177): every link's curve on the GT lane centre, in its direction (curves: 8 samples, top 3 successors per source and class)
+20:36:25 widths (E469): B''s node head and node token 128, the token head 128 with feed-forward 256 (508253 parameters)
+20:36:25 appended context (E469): the pyramid's 4 m and 8 m maps sampled at every token (336 channels), added to its embedding through a zero-initialised projection
+20:36:25 two-sided wiring (E498): every target chooses its short predecessors as every source its successors; + the targets' own likelihood (in_s in the log), and the curve loss and the delivery read the smaller of the two; the long links stay the sources' choice
+20:36:25 carried state (E499), carried_v1_g90: the pyramid adds a zero-initialised convolution of the earlier frames's features (40 channels at 1 m) to its 1 m stem; 17328 parameters
+20:36:25 compiled (--compile 1): the pyramid, the node head, the self-attention layers and the element-by-element chains of the losses; expandable GPU segments
+20:36:25 fit's loss-spike guard rolls back at 1.5 x the best 100-step mean of the total loss (fit's own: 1.2)
+20:36:25 RESUMED at step 19910: a new process draws a new batch order, the pair with the twin arm is broken from here
+/mnt/c/Linux/auto-research/.claude/worktrees/one-network/problems/lane_center/net/loss/loss_jtoken.py:112: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:835.)
+  info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()),
+20:37:09 first loss of this process: 0.3771 (head step 20000 at this forward; before any update of this process)
+20:39:00 step 19911: the tracer's loss gives B''s node head a gradient of norm 0.336 through the tokens its step reads (> 0)
+20:39:04 step 19911: the head's loss gives B''s node head a gradient of norm 5.533 (> 0: s4)
+20:39:17 step 19911: the head's loss gives B''s pyramid a gradient of norm 4.053; pyramid tensors without it: ['lines05.weight', 'lines05.bias']
+20:39:18 step 19911: B''s node loss gives B''s pyramid a gradient of norm 0.679 (> 0)
+20:39:19 step 19911: the tracer's loss gives the pyramid a gradient of norm 1.667 (> 0)
+1 cells 434, more than 90 deg off 0.016
+2 cells 446, more than 90 deg off 0.022
+3 cells 357, more than 90 deg off 0.118
+4 cells 533, more than 90 deg off 0.036
+5 cells 206, more than 90 deg off 0.063
+6 cells 305, more than 90 deg off 0.102
+7 cells 461, more than 90 deg off 0.078
+8 cells 259, more than 90 deg off 0.069
+9 cells 262, more than 90 deg off 0.046
+10 cells 407, more than 90 deg off 0.071
+11 cells 484, more than 90 deg off 0.056
+12 cells 365, more than 90 deg off 0.058
+13 cells 339, more than 90 deg off 0.059
+14 cells 420, more than 90 deg off 0.019
+15 cells 414, more than 90 deg off 0.053
+16 cells 437, more than 90 deg off 0.076
+17 cells 455, more than 90 deg off 0.066
+18 cells 350, more than 90 deg off 0.040
+19 cells 343, more than 90 deg off 0.015
+20 cells 318, more than 90 deg off 0.019
+21 cells 497, more than 90 deg off 0.012
+22 cells 287, more than 90 deg off 0.052
+23 cells 454, more than 90 deg off 0.031
+24 cells 307, more than 90 deg off 0.059
+25 cells 400, more than 90 deg off 0.037
+26 cells 260, more than 90 deg off 0.038
+27 cells 391, more than 90 deg off 0.038
+28 cells 196, more than 90 deg off 0.066
+29 cells 394, more than 90 deg off 0.000
+30 cells 458, more than 90 deg off 0.037
+right, below 45     10657 cells direction +0.90 (0.00 away)  sources: link +0.38 (0.48 away)  sources: none -0.04 (0.52 away)  targets: link +0.52 (0.49 away)  targets: none +0.00 (0.50 away)  types +0.09 (0.49 away)  curve +2.33 (0.32 away)
+45 - 90                56 cells direction +12.09 (0.00 away)  sources: link +2.45 (0.43 away)  sources: none -13.09 (0.64 away)  targets: link +8.34 (0.39 away)  targets: none -16.71 (0.68 away)  types -8.21 (0.55 away)  curve +3.06 (0.25 away)
+90 - 135               39 cells direction +11.54 (0.00 away)  sources: link -2.94 (0.51 away)  sources: none -0.61 (0.36 away)  targets: link -0.35 (0.49 away)  targets: none -1.70 (0.44 away)  types -3.56 (0.54 away)  curve -0.24 (0.49 away)
+above 135             487 cells direction +2.05 (0.00 away)  sources: link +0.00 (0.52 away)  sources: none +0.02 (0.48 away)  targets: link -0.02 (0.46 away)  targets: none +0.00 (0.48 away)  types -0.05 (0.51 away)  curve -0.08 (0.50 away)

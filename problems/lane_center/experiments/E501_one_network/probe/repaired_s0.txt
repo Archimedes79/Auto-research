@@ -1,0 +1,18 @@
+200 frames 111 s
+400 frames 219 s
+600 frames 318 s
+800 frames 424 s
+{'E501.one_s0': {'cells_changed_a_frame': 8.62}, 'E498.mutual_s0': {'cells_changed_a_frame': 5.58}}
+E501.one_s0                          873 {'topo_F1': 0.8212, 'topo_R': 0.7864, 'topo_P': 0.8593, 'junction_F1': 0.6038, 'junction_P': 0.6085, 'junction_R': 0.5992, 'lanes_found': 0.8004, 'F1@0.5': 0.7476, 'F1@1.0': 0.9056, 'heading_err_deg': 6.9556} 539 s
+E501.one_s0 + ends                   873 {'topo_F1': 0.8216, 'topo_R': 0.7866, 'topo_P': 0.8598, 'junction_F1': 0.6347, 'junction_P': 0.6793, 'junction_R': 0.5956, 'lanes_found': 0.8001, 'F1@0.5': 0.7476, 'F1@1.0': 0.9057, 'heading_err_deg': 6.9388} 609 s
+E501.one_s0 repaired                 873 {'topo_F1': 0.8246, 'topo_R': 0.7902, 'topo_P': 0.8622, 'junction_F1': 0.6096, 'junction_P': 0.6203, 'junction_R': 0.5992, 'lanes_found': 0.8038, 'F1@0.5': 0.7495, 'F1@1.0': 0.907, 'heading_err_deg': 6.9477} 684 s
+E501.one_s0 repaired + ends          873 {'topo_F1': 0.8249, 'topo_R': 0.7903, 'topo_P': 0.8628, 'junction_F1': 0.6431, 'junction_P': 0.6977, 'junction_R': 0.5965, 'lanes_found': 0.8037, 'F1@0.5': 0.7495, 'F1@1.0': 0.9071, 'heading_err_deg': 6.9255} 759 s
+E498.mutual_s0                       873 {'topo_F1': 0.8045, 'topo_R': 0.7714, 'topo_P': 0.8405, 'junction_F1': 0.5974, 'junction_P': 0.58, 'junction_R': 0.6159, 'lanes_found': 0.7758, 'F1@0.5': 0.7152, 'F1@1.0': 0.8877, 'heading_err_deg': 7.998} 834 s
+E498.mutual_s0 + ends                873 {'topo_F1': 0.8049, 'topo_R': 0.7715, 'topo_P': 0.8412, 'junction_F1': 0.6327, 'junction_P': 0.6563, 'junction_R': 0.6108, 'lanes_found': 0.7754, 'F1@0.5': 0.7154, 'F1@1.0': 0.8879, 'heading_err_deg': 7.979} 910 s
+E498.mutual_s0 repaired              873 {'topo_F1': 0.8036, 'topo_R': 0.7698, 'topo_P': 0.8406, 'junction_F1': 0.5949, 'junction_P': 0.5792, 'junction_R': 0.6114, 'lanes_found': 0.7752, 'F1@0.5': 0.7156, 'F1@1.0': 0.8878, 'heading_err_deg': 7.9439} 990 s
+E498.mutual_s0 repaired + ends       873 {'topo_F1': 0.804, 'topo_R': 0.7699, 'topo_P': 0.8413, 'junction_F1': 0.632, 'junction_P': 0.6595, 'junction_R': 0.6067, 'lanes_found': 0.7749, 'F1@0.5': 0.7158, 'F1@1.0': 0.8879, 'heading_err_deg': 7.9259} 1067 s
+E501.one_s0 repaired - E501.one_s0: {'topo_F1': {'diff': 0.0034, 'lo': 0.0017, 'hi': 0.0051}, 'junction_F1': {'diff': 0.0058, 'lo': -0.0046, 'hi': 0.0139}}
+E501.one_s0 repaired + ends - E501.one_s0 + ends: {'topo_F1': {'diff': 0.0033, 'lo': 0.0016, 'hi': 0.005}, 'junction_F1': {'diff': 0.0084, 'lo': -0.0023, 'hi': 0.0165}}
+E498.mutual_s0 repaired - E498.mutual_s0: {'topo_F1': {'diff': -0.0008, 'lo': -0.0015, 'hi': -0.0001}, 'junction_F1': {'diff': -0.0025, 'lo': -0.0056, 'hi': 0.001}}
+E498.mutual_s0 repaired + ends - E498.mutual_s0 + ends: {'topo_F1': {'diff': -0.0008, 'lo': -0.0015, 'hi': -0.0001}, 'junction_F1': {'diff': -0.0007, 'lo': -0.0044, 'hi': 0.0033}}
+1113 s

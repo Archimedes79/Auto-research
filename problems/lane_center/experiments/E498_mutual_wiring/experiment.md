@@ -157,3 +157,9 @@ HELPS (2026-12-23, two seeds, VAL): when both ends of a short link choose, the l
 the training (E490's layer) alone brings slightly more (+0.047 against +0.035 junction F1), so `mutual` is no reason for a new network by itself; it is worth taking where a
 network is trained anyway, with the layer on top (+0.023 over the layer alone, one of two seeds clear of 0). It goes into the one network of E501. The switch stays, default off. Open: its
 time in a quiet window, the 190 mutants of `test_jlive_train` and `--all` before a merge.
+
+## Afterwards (2026-12-23, evening): the headings
+E501 (the same switch on the memory network) lost a part of its headings late in the training, and a look back shows the same harm here: the share of VAL nodes whose heading is more than 90 deg off is
+0.044 / 0.030 for `mutual` against 0.022 / 0.021 for `base` (`E501_one_network/probe/directions_s0.txt`, `directions_s1.txt`); seed 0's `b_dir` jumped at step 5600 (0.43 at 5800) and healed in the log only.
+It did not cost this card's scores (the headings of `base` put in: -0.001 topology F1, -0.003 junction F1). HELPS stands for base v2; on the memory network the wiring brought nothing (E501), so the
+switch rests: default off, not taken into the next network.

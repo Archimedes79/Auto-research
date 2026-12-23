@@ -1,0 +1,4 @@
+cos_long before {'wrong': 0.0529, 'with_the_car': 0.0054, 'oncoming': 0.1226, 'across': 0.0341, 'loss': 0.1106, 'angle_median': 2.48, 'angle_mean_right': 4.461, 'length': 9.87}
+cos_long 100 train dir 0.0272 {'wrong': 0.0213, 'with_the_car': 0.006, 'oncoming': 0.0269, 'across': 0.0335, 'loss': 0.0477, 'angle_median': 2.3, 'angle_mean_right': 4.133, 'length': 9.92} 42 s
+cos_long 200 train dir 0.0279 {'wrong': 0.017, 'with_the_car': 0.0067, 'oncoming': 0.0138, 'across': 0.0328, 'loss': 0.0392, 'angle_median': 2.26, 'angle_mean_right': 4.054, 'length': 9.97} 70 s
+cos_long 300 train dir 0.0237 {'wrong': 0.0166, 'with_the_car': 0.0067, 'oncoming': 0.0123, 'across': 0.0331, 'loss': 0.0381, 'angle_median': 2.19, 'angle_mean_right': 3.966, 'length': 10.01} 98 s

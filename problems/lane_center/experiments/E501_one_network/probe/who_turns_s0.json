@@ -1,0 +1,126 @@
+{
+ "right, below 45": {
+  "cells": 10657,
+  "direction": {
+   "mean": 0.9,
+   "away": 0.0
+  },
+  "sources: link": {
+   "mean": 0.378,
+   "away": 0.478
+  },
+  "sources: none": {
+   "mean": -0.043,
+   "away": 0.516
+  },
+  "targets: link": {
+   "mean": 0.521,
+   "away": 0.487
+  },
+  "targets: none": {
+   "mean": 0.003,
+   "away": 0.504
+  },
+  "types": {
+   "mean": 0.088,
+   "away": 0.495
+  },
+  "curve": {
+   "mean": 2.335,
+   "away": 0.318
+  }
+ },
+ "45 - 90": {
+  "cells": 56,
+  "direction": {
+   "mean": 12.092,
+   "away": 0.0
+  },
+  "sources: link": {
+   "mean": 2.45,
+   "away": 0.429
+  },
+  "sources: none": {
+   "mean": -13.091,
+   "away": 0.643
+  },
+  "targets: link": {
+   "mean": 8.342,
+   "away": 0.393
+  },
+  "targets: none": {
+   "mean": -16.708,
+   "away": 0.679
+  },
+  "types": {
+   "mean": -8.215,
+   "away": 0.554
+  },
+  "curve": {
+   "mean": 3.064,
+   "away": 0.25
+  }
+ },
+ "90 - 135": {
+  "cells": 39,
+  "direction": {
+   "mean": 11.535,
+   "away": 0.0
+  },
+  "sources: link": {
+   "mean": -2.941,
+   "away": 0.513
+  },
+  "sources: none": {
+   "mean": -0.607,
+   "away": 0.359
+  },
+  "targets: link": {
+   "mean": -0.351,
+   "away": 0.487
+  },
+  "targets: none": {
+   "mean": -1.699,
+   "away": 0.436
+  },
+  "types": {
+   "mean": -3.565,
+   "away": 0.538
+  },
+  "curve": {
+   "mean": -0.238,
+   "away": 0.487
+  }
+ },
+ "above 135": {
+  "cells": 487,
+  "direction": {
+   "mean": 2.048,
+   "away": 0.0
+  },
+  "sources: link": {
+   "mean": 0.002,
+   "away": 0.515
+  },
+  "sources: none": {
+   "mean": 0.017,
+   "away": 0.485
+  },
+  "targets: link": {
+   "mean": -0.022,
+   "away": 0.464
+  },
+  "targets: none": {
+   "mean": 0.0,
+   "away": 0.48
+  },
+  "types": {
+   "mean": -0.046,
+   "away": 0.507
+  },
+  "curve": {
+   "mean": -0.076,
+   "away": 0.497
+  }
+ }
+}

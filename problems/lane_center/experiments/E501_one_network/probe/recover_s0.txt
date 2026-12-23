@@ -1,0 +1,8 @@
+cos before {'wrong': 0.0529, 'with_the_car': 0.0054, 'oncoming': 0.1226, 'across': 0.0341, 'loss': 0.1106, 'angle_median': 2.48, 'angle_mean_right': 4.461, 'length': 9.87}
+cos 100 train dir 0.0065 {'wrong': 0.0158, 'with_the_car': 0.0075, 'oncoming': 0.0086, 'across': 0.0335, 'loss': 0.0358, 'angle_median': 2.08, 'angle_mean_right': 3.684, 'length': 1.0} 47 s
+cos 200 train dir 0.0093 {'wrong': 0.0157, 'with_the_car': 0.0076, 'oncoming': 0.008, 'across': 0.0336, 'loss': 0.0355, 'angle_median': 2.01, 'angle_mean_right': 3.579, 'length': 0.98} 80 s
+cos 300 train dir 0.0132 {'wrong': 0.0159, 'with_the_car': 0.0074, 'oncoming': 0.0089, 'across': 0.0336, 'loss': 0.0354, 'angle_median': 2.0, 'angle_mean_right': 3.542, 'length': 0.96} 113 s
+vector before {'wrong': 0.0529, 'with_the_car': 0.0054, 'oncoming': 0.1226, 'across': 0.0341, 'loss': 0.1106, 'angle_median': 2.48, 'angle_mean_right': 4.461, 'length': 9.87}
+vector 100 train dir 0.0077 {'wrong': 0.0152, 'with_the_car': 0.0075, 'oncoming': 0.008, 'across': 0.0323, 'loss': 0.0353, 'angle_median': 2.36, 'angle_mean_right': 4.001, 'length': 0.97} 146 s
+vector 200 train dir 0.0043 {'wrong': 0.0148, 'with_the_car': 0.0074, 'oncoming': 0.0078, 'across': 0.0311, 'loss': 0.035, 'angle_median': 2.31, 'angle_mean_right': 3.948, 'length': 0.96} 172 s
+vector 300 train dir 0.0150 {'wrong': 0.0148, 'with_the_car': 0.0064, 'oncoming': 0.0085, 'across': 0.0316, 'loss': 0.0351, 'angle_median': 2.2, 'angle_mean_right': 3.88, 'length': 0.99} 199 s
