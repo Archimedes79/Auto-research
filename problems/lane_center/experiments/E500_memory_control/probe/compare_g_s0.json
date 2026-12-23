@@ -1,0 +1,52 @@
+{
+ "control": "E489.tracer_s0",
+ "variant": "E500.present_s0",
+ "by": "research compare (a diagnostic, never a verdict)",
+ "pooled": {
+  "control": 0.8031256664661623,
+  "variant": 0.8053470946127415,
+  "diff": 0.0022214281465791075,
+  "lo": -0.003103801200993206,
+  "hi": 0.008476991122388172,
+  "n_scenes": 22
+ },
+ "seeds": {
+  "0": {
+   "control": 0.8031256664661623,
+   "variant": 0.8053470946127415,
+   "diff": 0.0022214281465791075,
+   "lo": -0.003103801200993206,
+   "hi": 0.008476991122388172
+  }
+ },
+ "guards": {
+  "graph.junction_F1": {
+   "control": 0.5604118300191784,
+   "variant": 0.544732399960282,
+   "better": "high"
+  },
+  "graph.F1@1.0": {
+   "control": 0.8867542784298927,
+   "variant": 0.8907101039220995,
+   "better": "high"
+  },
+  "graph.lanes_found": {
+   "control": 0.7706439949184013,
+   "variant": 0.7746017785595622,
+   "better": "high"
+  },
+  "graph.dup_frac": {
+   "control": 0.007638965523775764,
+   "variant": 0.008315966611316044,
+   "better": "low"
+  },
+  "graph.vert100_dp": {
+   "control": 12.807505328331466,
+   "variant": 12.996518787413747,
+   "better": "low"
+  }
+ },
+ "warnings": [
+  "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+ ]
+}

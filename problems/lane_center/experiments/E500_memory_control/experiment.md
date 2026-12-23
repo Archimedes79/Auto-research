@@ -105,3 +105,8 @@ The weight is 1, as the state's is where a place was seen for a long time; with 
 
 ## After it
 The option's value 2 goes when this card closes, whatever it says, unless the label is THE ENTRANCE'S (D176).
+
+## The run
+Seed 0 started 2026-12-23 19:57. It stopped at 21:14, step 7689: a loader worker got ENOMEM on a read over the Windows drive (`page allocation failure: order:4`, the fourth of the day; 10 GB were free, in
+small pieces), while a light job of the master chat read its frames beside it. Resumed at 21:20 from the checkpoint of step 7500 (`research resume --failed`): another batch order from there on, the
+same recipe. The card compares scores, not steps, so the reading stands.
