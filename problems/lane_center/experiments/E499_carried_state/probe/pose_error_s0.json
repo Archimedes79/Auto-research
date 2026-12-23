@@ -1,0 +1,92 @@
+{
+ "largest_difference_exact_stored": 0.0,
+ "control": {
+  "topo_F1": 0.8031,
+  "topo_R": 0.7665,
+  "junction_F1": 0.5598,
+  "lanes_found": 0.7708,
+  "F1@1.0": 0.8868
+ },
+ "stored": {
+  "topo_F1": 0.8277,
+  "topo_R": 0.7969,
+  "junction_F1": 0.6188,
+  "lanes_found": 0.8088,
+  "F1@1.0": 0.9089
+ },
+ "exact": {
+  "topo_F1": 0.8277,
+  "topo_R": 0.7969,
+  "junction_F1": 0.6188,
+  "lanes_found": 0.8088,
+  "F1@1.0": 0.9089
+ },
+ "1 %, 0.05 deg": {
+  "topo_F1": 0.8268,
+  "topo_R": 0.7958,
+  "junction_F1": 0.6139,
+  "lanes_found": 0.808,
+  "F1@1.0": 0.908
+ },
+ "3 %, 0.2 deg": {
+  "topo_F1": 0.8248,
+  "topo_R": 0.794,
+  "junction_F1": 0.622,
+  "lanes_found": 0.8056,
+  "F1@1.0": 0.9055
+ },
+ "10 %, 0.5 deg": {
+  "topo_F1": 0.7988,
+  "topo_R": 0.7682,
+  "junction_F1": 0.6075,
+  "lanes_found": 0.7671,
+  "F1@1.0": 0.8826
+ },
+ "bias 0.2 deg": {
+  "topo_F1": 0.8087,
+  "topo_R": 0.7768,
+  "junction_F1": 0.6231,
+  "lanes_found": 0.7798,
+  "F1@1.0": 0.8897
+ },
+ "1 %, 0.05 deg - exact": {
+  "diff": -0.0009,
+  "lo": -0.0027,
+  "hi": 0.0008
+ },
+ "1 %, 0.05 deg - control": {
+  "diff": 0.0237,
+  "lo": 0.0119,
+  "hi": 0.0342
+ },
+ "3 %, 0.2 deg - exact": {
+  "diff": -0.0029,
+  "lo": -0.0057,
+  "hi": 0.0002
+ },
+ "3 %, 0.2 deg - control": {
+  "diff": 0.0217,
+  "lo": 0.0094,
+  "hi": 0.0339
+ },
+ "10 %, 0.5 deg - exact": {
+  "diff": -0.0289,
+  "lo": -0.0377,
+  "hi": -0.0209
+ },
+ "10 %, 0.5 deg - control": {
+  "diff": -0.0043,
+  "lo": -0.0181,
+  "hi": 0.0101
+ },
+ "bias 0.2 deg - exact": {
+  "diff": -0.019,
+  "lo": -0.0335,
+  "hi": -0.0084
+ },
+ "bias 0.2 deg - control": {
+  "diff": 0.0056,
+  "lo": -0.0157,
+  "hi": 0.0228
+ }
+}

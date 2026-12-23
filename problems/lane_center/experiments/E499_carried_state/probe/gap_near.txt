@@ -1,0 +1,17 @@
+[398, 120, 220] frames, loaded 149 s
+seed 0 mean          AP other TRAIN scenes 0.8468 | VAL 0.8281 229 s
+seed 0 near 20       AP other TRAIN scenes 0.8527 | VAL 0.8284 304 s
+seed 0 near 10       AP other TRAIN scenes 0.8544 | VAL 0.8283 379 s
+seed 0 long near 20  AP other TRAIN scenes 0.8531 | VAL 0.8280 458 s
+seed 1 mean          AP other TRAIN scenes 0.8674 | VAL 0.8322 571 s
+seed 1 near 20       AP other TRAIN scenes 0.8652 | VAL 0.8357 679 s
+seed 1 near 10       AP other TRAIN scenes 0.8618 | VAL 0.8328 788 s
+seed 1 long near 20  AP other TRAIN scenes 0.8579 | VAL 0.8327 898 s
+seed 2 mean          AP other TRAIN scenes 0.8569 | VAL 0.8272 1011 s
+seed 2 near 20       AP other TRAIN scenes 0.8574 | VAL 0.8292 1127 s
+seed 2 near 10       AP other TRAIN scenes 0.8603 | VAL 0.8302 1241 s
+seed 2 long near 20  AP other TRAIN scenes 0.8575 | VAL 0.8312 1360 s
+mean          mean of 3 seeds: other TRAIN 0.8570 | VAL 0.8291; against `mean`, seed by seed: TRAIN [0.0, 0.0, 0.0] | VAL [0.0, 0.0, 0.0]
+near 20       mean of 3 seeds: other TRAIN 0.8584 | VAL 0.8311; against `mean`, seed by seed: TRAIN [0.0059, -0.0022, 0.0004] | VAL [0.0003, 0.0035, 0.0021]
+near 10       mean of 3 seeds: other TRAIN 0.8588 | VAL 0.8304; against `mean`, seed by seed: TRAIN [0.0076, -0.0055, 0.0034] | VAL [0.0002, 0.0006, 0.003]
+long near 20  mean of 3 seeds: other TRAIN 0.8562 | VAL 0.8306; against `mean`, seed by seed: TRAIN [0.0063, -0.0094, 0.0006] | VAL [-0.0001, 0.0005, 0.0041]

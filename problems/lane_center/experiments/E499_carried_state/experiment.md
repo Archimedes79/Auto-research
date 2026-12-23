@@ -150,3 +150,33 @@ not tried. One seed; the label waits for seed 1.
 The tracer's graph of the same network (`road_eval --decode marks`, `road_score` against the run's own lane graph; `probe/tracer_s0_score.log`; beside a training, its
 times are no measure): topology F1 0.8590, junction F1 0.6674, lanes found 0.8491, F1@0.5 0.7839, heading error 6.08 deg, dup_frac 0.0089. E489.tracer_s0's reads 0.8404 /
 0.6494 (E492's card). Against the run's lane graph +0.031 (+0.018 .. +0.043) and +0.049 (+0.011 .. +0.082). A diagnostic, one seed.
+
+How well the car must know its motion (`probe/pose_error.py`, `probe/pose_error_s0.txt`; the trained network, the state rebuilt with a wrong motion: every step from one keyframe to the next is wrong by
+its own draw, the errors add up along the memory; one draw a level, VAL, a diagnostic):
+
+| error of every step: share of the way, turn | topology F1 | against the right motion | against `base` |
+|---|---|---|---|
+| none (the state rebuilt: the stored one, bit for bit) | 0.8277 | | +0.0246 |
+| 1 %, 0.05 deg | 0.8268 | -0.0009 (-0.0027 .. +0.0008) | +0.0237 (+0.0119 .. +0.0342) |
+| 3 %, 0.2 deg | 0.8248 | -0.0029 (-0.0057 .. +0.0002) | +0.0217 (+0.0094 .. +0.0339) |
+| 10 %, 0.5 deg | 0.7988 | -0.0289 (-0.0377 .. -0.0209) | -0.0043 (-0.0181 .. +0.0101) |
+| the turn wrong by 0.2 deg in every step, the same way | 0.8087 | -0.0190 (-0.0335 .. -0.0084) | +0.0056 (-0.0157 .. +0.0228) |
+
+Random errors of an ordinary odometry cost next to nothing; a turn rate that is off by 0.4 deg/s all the time takes most of the gain, errors of 10 % and 0.5 deg all of it. The network never saw a wrong
+motion in training; training with such errors is not tried.
+
+E490's open-end layer on this network, no training (E501's `probe/read_net.py`, `read_memory_s0.txt`): junction F1 0.6601 against 0.6188 (+0.041, +0.031 .. +0.054) at the same topology F1 0.8277.
+
+A memory that weighs a look by the distance it was taken from (`probe/gap_near.py`, `gap_near.txt`; the small probe on the frozen features, 3 seeds, CPU): AP of the 2 m lane cells on VAL 0.8291 with the
+plain mean, 0.8311 / 0.8304 with near looks counting more (20 m / 10 m), 0.8306 with a memory of 15 s besides; on other TRAIN scenes the sign changes from seed to seed. The state itself was worth +0.015 on
+this probe. Not worth a training; the plain mean stays.
+
+## Both seeds (2026-12-23, VAL, 873 frames, `research judge`: KEEP)
+| | `base` s0 / s1 | `carried` s0 / s1 | pooled |
+|---|---|---|---|
+| topology F1 | 0.8031 / 0.8017 | 0.8277 / 0.8251 | +0.0240 (+0.0153 .. +0.0318) |
+| junction F1 | 0.5604 / 0.5553 | 0.6186 / 0.5951 | +0.049 |
+| lanes found | 0.7706 / 0.7734 | 0.8090 / 0.8071 | +0.036 |
+
+Seed 1 alone +0.0234 (+0.0156 .. +0.0307). No guard broken. By the note: **HELPS**. Whose gain on seed 1 (`state_off.py`) is read beside the next training; the trained control with the present
+frame in the state's place is E500, before R2 changes.
