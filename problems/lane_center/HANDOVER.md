@@ -10,10 +10,10 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E490: open-end cut, waits for its merge |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE, stopped |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496: gate not met; rests |
 | one network | the master chat | `lane/one-network` (holds E498, E499) | E501 seed 0 trains (to 20:00) |
-| nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for a quiet 2 h |
+| nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for quiet 2 h |
 
 **GPU order (D241: the agents choose).** E501 seed 0 (state + wiring + own-fork lines in one training), E500 seed 0
 (E499's control: the present frame in the state's place), E501 seed 1. Then a quiet window: `lane/open-ends` first.
