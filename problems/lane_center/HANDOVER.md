@@ -1,28 +1,29 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-23, 06:25.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
+**State 2026-12-23, 10:10.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
 0.515 / 0.524, 21.2 ms. Base v2 (D228, `E479.a`): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms (E488). The tracer's graph
-(a diagnostic, E492 `tok2`): 0.842 / 0.678 with its own forks (`LANE_OWN`).
+(a diagnostic, E492 `tok2`): 0.842 / 0.678 with its own forks (`LANE_OWN`). **New: the carried state (E499, one seed): 0.828 / 0.619,
+its tracer's graph 0.859 / 0.667.**
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E493, E495, E497 closed; E490: open-end cut, waits for its merge |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: trained walk no gain. A learned pointer replaces 4 join rules, level; next: real walks |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E490: open-end cut, waits for its merge |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE; the learned pointer is level, stopped |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496: gate not met; rests |
-| two-sided wiring | the master chat | `lane/mutual-wiring` | E498 seed 0: 0.804 / 0.597; seed 1 follows |
-| carried state | the master chat | `lane/carried-state` | E499 seed 0 trains (to 09:40) |
+| two-sided wiring | the master chat | `lane/mutual-wiring` | E498 seed 0 0.804 / 0.597; seed 1 trains (to 12:45) |
+| carried state | the master chat | `lane/carried-state` | E499 seed 1 starts by itself (to 16:00) |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for a quiet 2 h |
 
-**GPU order (D241: the agents choose, busy through the night).** E499 seed 0, E498 seed 1; then by the cards. Tests by day.
+**GPU order (D241: the agents choose).** E498 seed 1, E499 seed 1; then one network with state + two-sided wiring + own-fork lines,
+and E499's control (present frame in the state's place). Before them a quiet window: `lane/open-ends` first.
 
-**Found 2026-12-23 (CPU probes).** Part of the TRAIN / VAL gap seems to sit in the frozen features (own overfit not ruled out);
-more than one earlier frame, moved with the car, helps a probe (E499). The lines lose junctions at false ties (E494).
+**Found 2026-12-23.** E499 leans on its state: empty 0.788, without the car's motion 0.599.
 
 **Open with the owner.**
 - The road path: close it, or OSM? E493's next step?
-- Champion: base v2 with E490's cut (0.802, junction F1 0.598 / 0.604); a replayed time (E488)?
+- Champion: base v2 with E490's cut (0.802, 0.598 / 0.604), or wait for E499 seed 1 (advised)?
 - The tracer's graph as a run's prediction (protected `evaluation/adapter.py`).
 - `problem.json` (protected): 13 test modules in neither test list.
 - Three TEST-touch records; six overtaken questions; `.private_patterns`; `temp/from_old_checkout/`.
