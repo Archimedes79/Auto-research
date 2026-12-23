@@ -128,5 +128,32 @@ run reads 0.8043 / 0.5966):
 ADDS. Both together against `base` with the layer: +0.025 (+0.0003 .. +0.0496). The gain is the target's side, not the training (the source side alone 0.5533).
 On the 727 frames the pre-test did not read: 0.5995 against 0.5637. One seed; no label before both.
 
+## Both seeds (2026-12-23, VAL; the judge, `probe/intervals.py`, `probe/thresholds.txt`)
+| score | `base` s0 / s1 | `mutual` s0 / s1 | pooled difference (95 %, 22 scenes) |
+|---|---|---|---|
+| topology F1 | 0.8031 / 0.8017 | 0.8043 / 0.8060 | +0.0027 (-0.0010 .. +0.0071) |
+| junction F1 | 0.5604 / 0.5553 | 0.5966 / 0.5892 | +0.0351 (+0.0165 .. +0.0525); s0 +0.0362, s1 +0.0339, each interval above 0 |
+
+Guards, pooled: lanes found 0.7764 against 0.7720, F1@1.0 0.8878 / 0.8864, dup_frac 0.0105 / 0.0083, vert100_dp 12.56 / 12.89: none broken.
+QUESTION 1: **HELPS**. The last clause: at the short threshold 0.4 `base` has topology F1 0.7946, already below `mutual`'s 0.8052, so 0.3 is the strictest that counts, and there `mutual` is +0.035.
+
+QUESTION 2 (`probe/read_ends_s0.txt`, `read_ends_s1.txt`), junction F1:
+| delivered graph | s0 | s1 | mean |
+|---|---|---|---|
+| `base` | 0.5598 | 0.5555 | 0.558 |
+| `base` + open-end layer | 0.6073 | 0.6022 | 0.605 |
+| `mutual` | 0.5974 | 0.5898 | 0.594 |
+| `mutual` + open-end layer | 0.6327 | 0.6224 | 0.628 |
+| `mutual`, its source side alone | 0.5533 | 0.5548 | 0.554 |
+
+Not REPLACED: `mutual` is 0.011 below `base` with the layer (s0 -0.010, s1 -0.012; the line was 0.010, each interval holds 0). ADDS: the layer brings +0.035 / +0.033 on `mutual`.
+Both together are +0.023 above `base` with the layer (s0 +0.025, +0.0003 .. +0.050; s1 +0.020, -0.005 .. +0.043) at topology F1 +0.003.
+(a) The mechanism is the expected one: merges within 6 m, precision 0.614 / 0.636 against 0.513 / 0.509, recall 0.736 / 0.705 against 0.732 / 0.727. (c) The gain is the target's side, not
+the training: decoded by the source side alone the same network reads as `base`. (e) On the 727 frames the pre-test did not read: 0.5995 / 0.5934 against 0.5637 / 0.5573. (d) The
+tracer's graph of these runs is not read; the switch does not touch the tracer.
+
 ## Conclusion
-Seed 1 to come.
+HELPS (2026-12-23, two seeds, VAL): when both ends of a short link choose, the lane graph draws fewer false merges at the same lanes. The free clean-up of open ends after
+the training (E490's layer) alone brings slightly more (+0.047 against +0.035 junction F1), so `mutual` is no reason for a new network by itself; it is worth taking where a
+network is trained anyway, with the layer on top (+0.023 over the layer alone, one of two seeds clear of 0). It goes into the one network of E501. The switch stays, default off. Open: its
+time in a quiet window, the 190 mutants of `test_jlive_train` and `--all` before a merge.
