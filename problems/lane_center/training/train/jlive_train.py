@@ -251,8 +251,8 @@ def parse_args(argv=None):
     ap.add_argument("--head-d", type=int, default=None, dest="head_d", help="E469, with --head-init random: the token head's width (default 64)")
     ap.add_argument("--head-ffn", type=int, default=None, dest="head_ffn", help="E469, with --head-init random: the token head's feed-forward size (default 128)")
     ap.add_argument("--ctx-append", type=levels, default=None, dest="ctx_append", help="E469, with --b-init: pyramid levels in m (e.g. 4,8) sampled at every token and appended to the head's token embedding")
-    ap.add_argument("--mutual", type=int, choices=(0, 1), default=0, help="E498, with --head-init random: 1 = both ends of a link choose (`jtoken` mutual): a second softmax per target over its predecessors, its own likelihood in the loss, "
-                    "and the wiring that the curve loss and the delivery read is the smaller of the two")
+    ap.add_argument("--mutual", type=int, choices=(0, 1), default=0, help="E498, with --head-init random: 1 = both ends of a short link choose (`jtoken` mutual): a second softmax per target over its short predecessors, its own likelihood in the loss, "
+                    "and the short links that the curve loss and the delivery read have the smaller of the two; the long links stay the sources' choice")
     ap.add_argument("--tracer-weight", type=float, default=0.0, dest="tracer_weight", help="with --b-init: the lane tracer's head on the step's pyramid (`jlive_tracer`): its pixel loss from the first step, the tracker's loss from "
                     "--tracer-start, the whole x this; 0 = off")
     ap.add_argument("--tracer-start", type=int, default=6000, dest="tracer_start", help="the first step with the tracker's loss")
@@ -1143,7 +1143,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.ctx_append:
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
     if a.mutual:
-        run.log("two-sided wiring (E498): every target chooses its predecessors as every source its successors; + the targets' own likelihood (in_s, in_l in the log), and the curve loss and the delivery read the smaller of the two")
+        run.log("two-sided wiring (E498): every target chooses its short predecessors as every source its successors; + the targets' own likelihood (in_s in the log), and the curve loss and the delivery read the smaller of the two; the long links stay the sources' choice")
     if a.carried:
         run.log(f"carried state (E499): the pyramid adds a zero-initialised convolution of the earlier frames' features ({joint.b.pyr.past.in_channels} channels at 1 m, moved with the car) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters")
     if a.gt_intersections != "map":

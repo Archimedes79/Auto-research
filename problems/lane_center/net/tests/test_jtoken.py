@@ -1956,49 +1956,75 @@ def test_append():
 
 
 def _mutual_hand(mod):
-    """the targets' likelihood and `agree` by hand, on random logits over the two hand frames with a merge added: F1 gets the links 1 -> 2 and 3 -> 2 besides
-    0 -> 2, so token 2 has the true predecessors 0 and 1 in the short class (3 is no candidate)"""
-    f1 = dict(F1, gt=F1["gt"] + [(1, 2), (3, 2)])
-    out, b, frames = _hand((f1, F2))
+    """the targets' likelihood and `agree` by hand, on random logits over two hand frames. The first: the chain 0 -> 1 -> 2 with the skip 0 -> 2 (2 asks for 1
+    alone) and long links into 4, which stay as they came; the second: a merge of short links 0 -> 2, 1 -> 2, 1 without a true predecessor, and a padded token 3 that is no target"""
+    f1 = dict(F1, gt=[(0, 1), (0, 2), (1, 2), (0, 3), (3, 4), (0, 4), (1, 4), (3, 0)])
+    out, b, frames = _hand((f1, dict(F2, short={0: [2], 1: [2], 2: [1, 3]}, gt=[(0, 2), (1, 2)])))
+    G = torch.zeros(1, 3, 3, dtype=torch.bool)
+    G[0, 0, 1] = G[0, 1, 0] = G[0, 0, 2] = G[0, 1, 2] = True
+    assert torch.equal(mod._direct(G), G), "a loop empties no target"
     g = torch.Generator().manual_seed(4)
     B, K = 2, 5
-    zt, ztn = torch.randn(B, 2, K, K, generator=g), torch.randn(B, 2, K, generator=g)                     # row = the target
-    back = out["cand"].transpose(-1, -2)
+    zt, ztn = torch.randn(B, K, K, generator=g), torch.randn(B, K, generator=g)                           # row = the target
+    back = out["cand"][:, 0].transpose(-1, -2)
     lo, li = mod.wiring_logp(out["z"], out["zn"], out["cand"]).detach(), mod.wiring_logp(zt, ztn, back)
     both = mod.agree(lo, li, out["cand"])
     per = []
     for f, frame in enumerate(frames):
-        res = []
-        for c, cs in enumerate((frame["short"], frame["long"])):
-            ins = {j: [i for i, js in cs.items() if j in js] for j in range(K)}                            # target -> its candidate sources
-            rows = []
-            for j, srcs in ins.items():
-                if not srcs or not frame["valid"][j]:
-                    continue
-                den = lse(*[float(zt[f, c, j, i]) for i in srcs], float(ztn[f, c, j]))
-                true = [i for i in srcs if (i, j) in frame["gt"]]
-                rows.append(sum(den - float(zt[f, c, j, i]) for i in true) / len(true) if true else 0.5 * (den - float(ztn[f, c, j])))
-            res.append(sum(rows) / len(rows) if rows else None)
-        per.append(res)
-        for c, cs in enumerate((frame["short"], frame["long"])):
-            for i in range(K):
-                js = cs.get(i, [])
-                want = {j: min(math.exp(float(lo[f, c, i, j])), math.exp(float(li[f, c, j, i]))) for j in js}
-                got = both[f, c, i].exp()
-                assert all(abs(float(got[j]) - (want.get(j, 0.0))) < 1e-6 for j in range(K)), (f, c, i, got, want)
-                assert abs(float(got[K]) - (1 - sum(want.values()))) < 1e-6, "what the targets refuse belongs to the source's none slot"
-    want = [(lambda v: sum(v) / len(v))([p[k] for p in per if p[k] is not None]) for k in range(2)]
+        cs = frame["short"]
+        ins = {j: [i for i, js in cs.items() if j in js] for j in range(K)}                                # target -> its candidate sources
+        rows = []
+        for j, srcs in ins.items():
+            if not srcs or not frame["valid"][j]:
+                continue
+            den = lse(*[float(zt[f, j, i]) for i in srcs], float(ztn[f, j]))
+            true = [i for i in srcs if (i, j) in frame["gt"]]
+            link = lambda a, d: d in cs.get(a, []) and (a, d) in frame["gt"]  # noqa: B023,E731
+            true = [i for i in true if not any(link(i, h) and link(h, j) for h in range(K))]               # a skip over another predecessor is not asked for
+            rows.append(sum(den - float(zt[f, j, i]) for i in true) / len(true) if true else 0.5 * (den - float(ztn[f, j])))
+        per.append(sum(rows) / len(rows))
+        for i in range(K):
+            js = cs.get(i, [])
+            want = {j: min(math.exp(float(lo[f, 0, i, j])), math.exp(float(li[f, j, i]))) for j in js}
+            got = both[f, 0, i].exp()
+            assert all(abs(float(got[j]) - (want.get(j, 0.0))) < 1e-6 for j in range(K)), (f, i, got, want)
+            assert abs(float(got[K]) - (1 - sum(want.values()))) < 1e-6, "what the targets refuse belongs to the source's none slot"
+    assert torch.equal(both[:, 1], lo[:, 1]), "the long links are the sources' choice alone"
+    want = sum(per) / len(per)
     full = dict(out, logp=both, logp_out=lo, logp_in=li)
     loss, info = mod.jtoken_loss(full, b, none_weight=0.5)
-    assert abs(info["in_s"] - want[0]) < 1e-5 and abs(info["in_l"] - want[1]) < 1e-5, (info["in_s"], info["in_l"], want)
+    assert abs(info["in_s"] - want) < 1e-5, (info["in_s"], want)
     old, iold = mod.jtoken_loss(dict(out, logp=lo), b, none_weight=0.5)
     assert info["nll_s"] == iold["nll_s"] and info["nll_l"] == iold["nll_l"], "the sources' likelihood reads their own side, not the smaller of the two"
-    assert abs(float(loss) - float(old) - want[0] - want[1]) < 1e-5, "the targets' likelihood joins at weight 1"
+    assert abs(float(loss) - float(old) - want) < 1e-5, "the targets' likelihood joins at weight 1"
+
+
+def _mutual_read(mod):
+    """the target side of `read_wiring` by loops from the head's own layers: per target of the short class a softmax over its candidate sources of
+    q_i . k_j / sqrt(dq) + bias(i, j) + the source's log weight + the source's own term, and the target's none slot k_j . none_q / sqrt(dq) + none_qb"""
+    torch.manual_seed(5)
+    head = mod.JTokenHead(live_inputs=True, mutual=True).eval()
+    K, g = 6, torch.Generator().manual_seed(6)
+    r = lambda *s: torch.randn(*s, generator=g)  # noqa: E731
+    with torch.no_grad():
+        for p in (head.orig.weight, head.orig.bias, head.none_q, head.none_qb, head.none_k, head.none_b, head.dest.weight, head.dest.bias):
+            p.copy_(r(*p.shape))
+        x, wb, logw, cand = r(2, K, head.wq.in_features), r(2, 2, K, K), r(2, K), torch.rand(2, 2, K, K, generator=g) > 0.35
+        li = head.read_wiring(x, wb, logw, cand)[2]
+        w = head.lnw(x)
+        q, k, a, s = head.wq(w).view(2, K, 2, -1), head.wk(w).view(2, K, 2, -1), head.orig(w), math.sqrt(head.dq)
+        for f in range(2):
+            for j in range(K):
+                z = {i: float(q[f, i, 0] @ k[f, j, 0]) / s + float(wb[f, 0, i, j]) + float(logw[f, i]) + float(a[f, i, 0]) for i in range(K) if cand[f, 0, i, j]}
+                none = float(k[f, j, 0] @ head.none_q) / s + float(head.none_qb)
+                den = lse(*z.values(), none)
+                assert abs(float(li[f, j, K]) - (none - den)) < 1e-4, "the target's none slot"
+                assert all(abs(float(li[f, j, i]) - (v - den)) < 1e-4 for i, v in z.items()), "the target's softmax over its sources"
 
 
 def test_mutual():
-    """E498: both ends of a link choose. Off = the head of before, bit for bit; the targets' likelihood and the smaller of the two by hand; the head: rows and
-    columns are distributions over the gate, every new tensor learns, a padded token changes nothing; a false merge beside a true chain falls and a true merge
+    """E498: both ends of a short link choose. Off = the head of before, bit for bit; the targets' likelihood and the smaller of the two by hand; the head: rows and
+    columns are distributions over the gate, the long class is the head's of before, every new tensor learns, a padded token changes nothing; a false merge beside a true chain falls and a true merge
     stays; textual mutants"""
     torch.manual_seed(3)
     base = JK.JTokenHead(live_inputs=True)
@@ -2011,11 +2037,12 @@ def test_mutual():
     with torch.no_grad():
         o, m = base.eval()(b), head.eval()(b)
     assert torch.equal(o["logp"], m["logp_out"]) and torch.equal(o["types"], m["types"]) and "logp_in" not in o and "logp_out" not in o, "the source side is the wiring of before"
-    K, cand = 48, m["cand"]
-    p, pi = m["logp"][..., :K].exp() * cand, m["logp_in"][..., :K].exp() * cand.transpose(-1, -2)
-    assert torch.allclose(m["logp"].exp().sum(-1), torch.ones(2, 2, K), atol=1e-5) and torch.allclose(m["logp_in"].exp().sum(-1), torch.ones(2, 2, K), atol=1e-5)
-    assert torch.allclose(p, torch.minimum(o["logp"][..., :K].exp() * cand, pi.transpose(-1, -2)), atol=1e-6) and float(p.sum(-2).max()) <= 1 + 1e-5, "no target takes more than one predecessor's mass"
-    assert float((p.sum(-2) - (o["logp"][..., :K].exp() * cand).sum(-2)).max()) <= 1e-6, "no link gains"
+    K, cand, sc = 48, m["cand"], m["cand"][:, 0]
+    p, pi, po = m["logp"][:, 0, :, :K].exp() * sc, m["logp_in"][..., :K].exp() * sc.transpose(-1, -2), o["logp"][:, 0, :, :K].exp() * sc
+    assert torch.allclose(m["logp"].exp().sum(-1), torch.ones(2, 2, K), atol=1e-5) and torch.allclose(m["logp_in"].exp().sum(-1), torch.ones(2, K), atol=1e-5)
+    assert torch.allclose(p, torch.minimum(po, pi.transpose(-1, -2)), atol=1e-6) and float(p.sum(-2).max()) <= 1 + 1e-5, "no target takes more than one short predecessor's mass"
+    assert float((p - po).max()) <= 1e-6 and float((po - p).max()) > 0.01, "no link gains, and some lose"
+    assert torch.equal(m["logp"][:, 1], o["logp"][:, 1]), "the long class is the head's of before"
     # padding: the same frame with its padded tokens moved gives the same wiring among the valid ones
     v = b["valid"].bool()
     pb = dict(b, pos=torch.where(v[..., None], b["pos"], b["pos"] + 3.0), tok=torch.where(v[..., None], b["tok"], b["tok"] - 1.0))
@@ -2038,22 +2065,33 @@ def test_mutual():
     sure, none = torch.full((1, 2, 3, 3), 5.0), torch.zeros(1, 2, 3)
     lo = JK.wiring_logp(sure, none, cand3)
     for own, want in ((torch.tensor([6.0, 0.0, 0.0]), (0.99, 0.01)), (torch.tensor([6.0, 6.0, 0.0]), (0.5, 0.5))):
-        zt = own.expand(1, 2, 3, 3)
-        got = JK.agree(lo, JK.wiring_logp(zt, none, cand3.transpose(-1, -2)), cand3)[0, 0, :2, 2].exp()
+        got = JK.agree(lo, JK.wiring_logp(own.expand(1, 3, 3), none[:, 0], cand3[:, 0].transpose(-1, -2)), cand3)[0, 0, :2, 2].exp()
         assert abs(float(got[0]) - want[0]) < 0.02 and abs(float(got[1]) - want[1]) < 0.02, (got, want)
     _mutual_hand(JK)
-    for old, new in (("torch.minimum(logp[..., :K], logp_in[..., :K].transpose(-1, -2))", "torch.minimum(logp[..., :K], logp_in[..., :K])"),            # the target side read as a source side
-                     ("torch.minimum(logp[..., :K], logp_in", "torch.maximum(logp[..., :K], logp_in"),
-                     ("    H = G.transpose(-1, -2)\n", "    H = G\n"),
+    _mutual_read(JK)
+    for old, new in (("zt = pair[:, 0].transpose(-1, -2) + logw", "zt = pair[:, 0] + logw"), ("zt = pair[:, 0].transpose(-1, -2) + logw", "zt = pair[:, 1].transpose(-1, -2) + logw"),
+                     ("zt = pair[:, 0].transpose(-1, -2) + logw[:, None, :] + ", "zt = pair[:, 0].transpose(-1, -2) + "),
+                     ("zt = pair[:, 0].transpose(-1, -2) + logw[:, None, :]", "zt = pair[:, 0].transpose(-1, -2) + logw[:, :, None]"),
+                     ("self.orig(xn).float().transpose(-1, -2)", "self.orig(xn).float()"),
+                     ("ztn = (k[:, :, 0] @ self.none_q)", "ztn = (q[:, :, 0] @ self.none_q)"), ("ztn = (k[:, :, 0] @ self.none_q)", "ztn = (k[:, :, 1] @ self.none_q)"),
+                     ("wiring_logp(zt, ztn, cand[:, 0].transpose(-1, -2))", "wiring_logp(zt, ztn, cand[:, 1].transpose(-1, -2))")):
+        must_fail(_mutual_read, _mutant((old, new)))
+    for old, new in (("torch.minimum(out[..., :K], logp_in[..., :K].transpose(-1, -2))", "torch.minimum(out[..., :K], logp_in[..., :K])"),              # the target side read as a source side
+                     ("torch.minimum(out[..., :K], logp_in", "torch.maximum(out[..., :K], logp_in"),
+                     ("-1), logp[:, 1]], 1)", "-1), logp[:, 0]], 1)"),
+                     ("H = _direct(G).transpose(-1, -2)", "H = _direct(G)"),
+                     ("H = _direct(G).transpose(-1, -2)", "H = G.transpose(-1, -2)"),                                                                          # the skips asked for
+                     ("return torch.where(D.any(-2, keepdim=True), D, G)", "return D"),
                      (".sum(-1) / n.clamp_min(1), -lp[..., H.shape[-1]] * none_weight)", ".sum(-1), -lp[..., H.shape[-1]] * none_weight)"),                    # the sum over the predecessors
                      ("-lp[..., H.shape[-1]] * none_weight)", "-lp[..., H.shape[-1]])"),
                      ('out.get("logp_out", out["logp"])', 'out["logp"]'),
-                     ("cand.any(-2) & valid[:, None]", "cand.any(-1) & valid[:, None]"),
-                     ("loss = loss + in_s + in_l", "loss = loss + in_s"),
-                     ("torch.logaddexp(logp[..., K], cut.clamp_min(1e-30).log())", "logp[..., K]")):
+                     ("cand[:, 0].any(-2) & valid)", "cand[:, 0].any(-1) & valid)"), ("cand[:, 0].any(-2) & valid)", "cand[:, 0].any(-2))"),
+                     ('_target_nll(out["logp_in"], G[:, 0], none_weight)', '_target_nll(out["logp_in"], G.any(1), none_weight)'),                            # the long links asked for
+                     ("loss = loss + in_s", "loss = loss"),
+                     ("torch.logaddexp(out[..., K], cut.clamp_min(1e-30).log())", "out[..., K]")):
         must_fail(_mutual_hand, _mutant((old, new)))
-    print("mutual (E498): off = the head bit for bit, the targets' likelihood and the smaller of the two by hand (a merge, two classes, none weight 0.5), distributions, padding, "
-          "gradients to every tensor and from the curve loss's side, a stub falls and a true merge stays, 9 mutants fail: ok")
+    print("mutual (E498): off = the head bit for bit, the targets' likelihood and the smaller of the two by hand (a merge, a skip, two classes, none weight 0.5), the target side of the "
+          "read by loops, distributions, padding, gradients to every tensor and from the curve loss's side, the long class untouched, a stub falls and a true merge stays, 21 mutants fail: ok")
 
 
 TESTS = [test_likelihood, test_none_weight, test_fork_all, test_skip_suppress, test_close_gaps, test_fork_gate, test_open_ends, test_refine_positions, test_layers_train,

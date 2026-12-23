@@ -16,9 +16,10 @@ softmax, read by one Linear after layer 1 and after layer 3 (both readings get t
 Wiring (on top of layer 3): class c in {short: chord <= 8 m, long: chord > 8 m}, z^c_ij = q^c_i.k^c_j / sqrt(32) + bias^c(g_ij) + log(w_j + 1e-3)
 + b^c_j on the allowed pairs of `jtok.pair_geometry`, plus one learned none slot per class: p^c(.|i) = softmax over {allowed keys} + {none}. Two
 handle scales per pair from an MLP of (x_i, x_j, g_ij).
-With `mutual` (E498, off by default) both ends of a link choose: the same pair score (q.k + bias) is read a second time per TARGET, a softmax over its allowed
-predecessors and its own none slot, p^c(.|j), with the source's evidence log(w_i + 1e-3) + a^c_i in the place of the destination's. The output `logp` is then the
-smaller of the two (`agree`), and `logp_out` / `logp_in` are the two sides, which the loss reads (each has its own likelihood).
+With `mutual` (E498, off by default) both ends of a SHORT link choose: the short class's pair score (q.k + bias) is read a second time per TARGET, a softmax over
+its allowed predecessors and its own none slot, p(.|j), with the source's evidence log(w_i + 1e-3) + a_i in the place of the destination's. The output `logp` of the
+class is then the smaller of the two (`agree`), and `logp_out` / `logp_in` are the two sides, which the loss reads (each has its own likelihood). The long links stay
+the sources' choice alone: many of them end in one node by right, and the target's choice drops those (E498, `probe/head_only.txt`).
 Soft output layers (no parameter; off unless a run's args name them, `OUTPUT_LAYERS`), in this order after the wiring: `skip_suppress`, `close_gaps`,
 `open_ends` (E490, its own args key `open_ends`), `fork_gate`; `refine_positions` writes the delivered node positions `pos`. The champion delivers with the
 first two (D222, `DELIVER_LAYERS`).
@@ -125,14 +126,14 @@ def wiring_logp(z, zn, cand):
 
 
 def agree(logp, logp_in, cand):
-    """E498: a link is as probable as the more doubtful of its two ends says. logp (B, 2, K, K + 1) of `wiring_logp` per source, logp_in (B, 2, K, K + 1) the same
-    per TARGET (row = the target, column = its predecessor, the target's none slot last), cand (B, 2, K, K) -> (B, 2, K, K + 1) per source:
+    """E498: a SHORT link is as probable as the more doubtful of its two ends says. logp (B, 2, K, K + 1) of `wiring_logp` per source, logp_in (B, K, K + 1) the
+    short class per TARGET (row = the target, column = its predecessor, the target's none slot last), cand (B, 2, K, K) -> (B, 2, K, K + 1) per source:
     p(i -> j) = min(p_out(j|i), p_in(i|j)), and what the target refuses goes to the source's none slot of the class, so every row stays a probability distribution
-    and no link gains. No parameter; the gradient reaches the smaller side"""
-    K = cand.shape[-1]
-    lp = torch.where(cand, torch.minimum(logp[..., :K], logp_in[..., :K].transpose(-1, -2)), logp[..., :K])
-    cut = ((logp[..., :K].exp() - lp.exp()) * cand).sum(-1)
-    return torch.cat([lp, torch.logaddexp(logp[..., K], cut.clamp_min(1e-30).log())[..., None]], -1)
+    and no link gains; the long class as it came. No parameter; the gradient reaches the smaller side"""
+    K, c, out = cand.shape[-1], cand[:, 0], logp[:, 0]
+    lp = torch.where(c, torch.minimum(out[..., :K], logp_in[..., :K].transpose(-1, -2)), out[..., :K])
+    cut = ((out[..., :K].exp() - lp.exp()) * c).sum(-1)
+    return torch.stack([torch.cat([lp, torch.logaddexp(out[..., K], cut.clamp_min(1e-30).log())[..., None]], -1), logp[:, 1]], 1)
 
 
 def link_prob(logp, cand):
@@ -351,8 +352,8 @@ class JTokenHead(nn.Module):
         # E498, after every other module (off: no parameter): the target's side of the wiring, the mirror of `dest`, `none_k` and `none_b`
         self.mutual = bool(mutual)
         if self.mutual:
-            self.orig = nn.Linear(d, 2)                                     # the source evidence a^c_i
-            self.none_q, self.none_qb = nn.Parameter(torch.randn(2, dq) * 0.1), nn.Parameter(torch.zeros(2))
+            self.orig = nn.Linear(d, 1)                                     # the source evidence a_i
+            self.none_q, self.none_qb = nn.Parameter(torch.randn(dq) * 0.1), nn.Parameter(torch.zeros(1))
 
     def set_step(self, n):
         self.step.fill_(n)
@@ -384,7 +385,7 @@ class JTokenHead(nn.Module):
 
     def read_wiring(self, x, wb, logw, cand):
         """the wiring read of the module docstring on the features x (B, K, d): wb (B, 2, K, K) = bias^c(g_ij), logw (B, K) = the log key weight, cand the gate
-        -> (the log-probabilities of `wiring_logp`, LayerNorm(x), with `mutual` the same per target (`agree`), else None)"""
+        -> (the log-probabilities of `wiring_logp`, LayerNorm(x), with `mutual` the short class per target (`agree`), else None)"""
         B, K, _ = x.shape
         xn = self.lnw(x)
         q, k = (m(xn).view(B, K, 2, self.dq) for m in (self.wq, self.wk))
@@ -393,9 +394,9 @@ class JTokenHead(nn.Module):
         zn = torch.einsum("bicd,cd->bci", q, self.none_k).float() / math.sqrt(self.dq) + self.none_b[None, :, None]
         if not self.mutual:
             return wiring_logp(z, zn, cand), xn, None
-        zt = pair.transpose(-1, -2) + logw[:, None, None, :] + self.orig(xn).float().permute(0, 2, 1)[:, :, None, :]      # row = the target, column = the source
-        ztn = torch.einsum("bjcd,cd->bcj", k, self.none_q).float() / math.sqrt(self.dq) + self.none_qb[None, :, None]
-        return wiring_logp(z, zn, cand), xn, wiring_logp(zt, ztn, cand.transpose(-1, -2))
+        zt = pair[:, 0].transpose(-1, -2) + logw[:, None, :] + self.orig(xn).float().transpose(-1, -2)      # the short class: row = the target, column = the source
+        ztn = (k[:, :, 0] @ self.none_q).float() / math.sqrt(self.dq) + self.none_qb
+        return wiring_logp(z, zn, cand), xn, wiring_logp(zt, ztn, cand[:, 0].transpose(-1, -2))
 
     def read_sigma(self, xn, logb_pix=None):
         """the scale across the lane line of every token (the sigma chain) from the normalised last-layer features xn (B, K, d) and, with `sigma` 2, the logit

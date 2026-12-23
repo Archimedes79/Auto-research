@@ -1,0 +1,6 @@
+E489.tracer_s0 short 0.40 links/frame 161.8 {'topo_F1': 0.7953, 'junction_F1': 0.5844, 'junction_P': 0.5876, 'junction_R': 0.5813, 'lanes_found': 0.7661, 'dup_frac': 0.0085}
+E489.tracer_s0 short 0.50 links/frame 159.2 {'topo_F1': 0.7844, 'junction_F1': 0.5979, 'junction_P': 0.6316, 'junction_R': 0.5676, 'lanes_found': 0.7603, 'dup_frac': 0.0094}
+E489.tracer_s1 short 0.40 links/frame 161.9 {'topo_F1': 0.7938, 'junction_F1': 0.576, 'junction_P': 0.5791, 'junction_R': 0.573, 'lanes_found': 0.7681, 'dup_frac': 0.0101}
+E489.tracer_s1 short 0.50 links/frame 159.3 {'topo_F1': 0.7819, 'junction_F1': 0.5887, 'junction_P': 0.6212, 'junction_R': 0.5595, 'lanes_found': 0.7602, 'dup_frac': 0.0111}
+
+[exited with code 0]
