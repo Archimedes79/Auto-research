@@ -203,7 +203,8 @@ MUTANTS = [
     ("the tracer's targets are not asked of the loader", "**({\"tracer\": a.tracer_ego} if a.tracer_weight else {}), ", ""),
     ("the tracer's loss does not reach the loss", "            loss = loss + tracer_w * loss_t\n", "            pass\n"),
     ("the tracer's head gets no optimiser group", "if a.train_pyr else []) + tracer\n", "if a.train_pyr else [])\n"),
-    ("--tracer-weight without --b-init is accepted", "assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight),", "assert True,"),
+    ("the loader is asked for the stored state whatever the run names (E500)", "{\"carried\": CR.OPTION[a.carried]} if", "{\"carried\": True} if"),
+    ("--tracer-weight without --b-init is accepted","assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight),", "assert True,"),
     ("a run without the tracer keeps its keys in the args", "        for k in (\"tracer_weight\", \"tracer_start\", \"tracer_ramp\", \"tracer_ego\"):\n            out.pop(k)\n", "        pass\n"),
     ("the tracer's head is not in model.pt", "torch.save(dict(tracer, state=joint.head.state_dict(),", "torch.save(dict(state=joint.head.state_dict(),"),
     ("the pixel loss does not reach the loss (E457)", "            loss = loss + pixel_w * loss_px\n", "            pass\n"),
@@ -1661,6 +1662,22 @@ def e457_start(T, w, tmp, e271, gh):
     got = T.resolve(T.parse_args(one(["--node-d", "32", "--head-d", "32", "--head-ffn", "40", "--ctx-append", "4,8"])), tmp)
     assert [got[k] for k in e469] == [32, 32, 40, [4, 8]], [got.get(k) for k in e469]
     assert "carried" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--carried", "1"])), tmp)["carried"] == T.CR.SIGNATURE, "E499: unset, the args of before the option"
+    assert T.resolve(T.parse_args(one(["--carried", "2"])), tmp)["carried"] == T.CR.CONTROL != T.CR.SIGNATURE, "E500: the control names itself"
+    real_batches, asked = T.batches, []
+
+    def ask(*x, **k):                                                                           # what `train` asks its loader for: the very state the run's args name (the stored past in the control's place would train unseen)
+        asked.append(k.get("carried"))
+        raise LookupError("asked")
+    T.batches = ask
+    try:
+        for n in ("0", "1", "2"):
+            try:
+                T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n])), runs=tmp)
+            except LookupError:
+                pass
+    finally:
+        T.batches = real_batches
+    assert asked == [None, T.CR.SIGNATURE, T.CR.CONTROL], asked
     # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
     p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
     got = LD.collate_pixels([p1, p2])

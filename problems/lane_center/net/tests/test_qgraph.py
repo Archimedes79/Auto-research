@@ -289,6 +289,7 @@ def carried_state():
                            ("the present frame in its own state", "        yield i, read(state)\n        last = (T, scene, x1(i))", "        last = (T, scene, x1(i))\n        yield i, read(torch.cat([last[2], last[2][:1]]))"),
                            ("the list's order for the time's", "key=lambda i: (P[i][1], P[i][2])", "key=lambda i: P[i][1]"), ("no fading", "new = KEEP * state + new", "new = state + new"),
                            ("left and right swapped", "_AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])", "_AXES = torch.tensor([[0.0, 1.0], [1.0, 0.0]])"),
+                           ("the control reads the stored states", "Present() if want == CONTROL else Carried", "Carried"), ("the control without its weight", "torch.ones_like(at[:1])", "torch.zeros_like(at[:1])"),
                            ("a sum for the mean", "state[:C] / w.clamp_min(W_MIN)", "state[:C]"), ("the motion's shift halved", "+ R[:2, 3]) @ _AXES", "+ R[:2, 3] / 2) @ _AXES")):
         killed(name, selftest, mutated(CR.__file__, (old, new)))
 

@@ -219,6 +219,7 @@ def test_width_context():
         refused(lambda: parsed(with_block(chain_of(), "stage2", head_run="h", **{k: v}), "stage2"), "need --head-init random")
     refused(lambda: parsed(with_block(on, "stage2", node_d=100), "stage2"), "a positive multiple of 8")
     assert off["carried"] == 0 and parsed(with_block(on, "stage2", carried=1), "stage2")["carried"] == 1                                         # E499: the carried state
+    assert parsed(with_block(on, "stage2", carried=2), "stage2")["carried"] == 2                                                                # E500: its control
     refused(lambda: parsed(with_block(chain_of(), "stage2", head_run="h", carried=1), "stage2"), "need")
     refused(lambda: parsed(with_block(on, "stage2", carried=1, quarter=0.5), "stage2"), "do not go together")
     refused(lambda: parsed(with_block(on, "stage2", head_d=130), "stage2"), "a multiple of the 4 heads")

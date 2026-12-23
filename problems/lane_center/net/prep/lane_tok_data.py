@@ -94,7 +94,7 @@ class TokData(torch.utils.data.Dataset):
     graph_gt_train.pkl, `frames.Frames`)"""
 
     def __init__(self, split="train", res=2.5, cache=CACHE, feats=True, tables=True, splits="joint", table=None, intersections="map", carried=False):
-        """carried (E499): x has the packed carried state behind the 39 features (`carried.Carried`: 49 channels);
+        """carried (E499): x has the packed carried state behind the 39 features (`carried.store`: 49 channels);
         splits (D188): where the lane GT's splits and merges lie, "joint" (as stored) or "parting" (the GT tool's parted lane graphs: `lane_graph`);
         table: "refined" gives the stored lane GT the refined table too (the parted GT has it always: `frame_table`, `lane_table`)"""
         if splits not in LPT.SPLITS:
@@ -110,7 +110,7 @@ class TokData(torch.utils.data.Dataset):
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
         self.qd = LD.QData("train" if split == "train" else "val_clean", map_mode="error", pixels=False, held=tables)
         self.split, self.res, self.feats, self.tables = split, float(res), feats, tables
-        self.carried = CR.Carried(self.qd.bd.part, carried) if carried else None
+        self.carried = CR.store(self.qd.bd.part, carried) if carried else None
         cache = cache if tables else None
         self.rows = [int(self.qd.bd.rows[k]) for k in self.qd.ks]
         self.tokens = [self.qd.tokens[r] for r in self.rows]
@@ -149,7 +149,7 @@ class TokData(torch.utils.data.Dataset):
             bd = self.qd.bd
             x = np.concatenate([np.asarray(m[self.rows[i]], np.float32) for m in self.qd.mm], 0)
             x = ((x - bd.mean[:39, None, None]) / bd.std[:39, None, None]).astype(np.float16)
-            out["x"] = torch.from_numpy(x if self.carried is None else np.concatenate([x, self.carried[self.rows[i]]], 0))
+            out["x"] = torch.from_numpy(x if self.carried is None else self.carried.behind(x, self.rows[i]))
         return out
 
 

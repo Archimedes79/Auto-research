@@ -263,8 +263,8 @@ def parse_args(argv=None):
                     "land2 = tok2 whose step says its stride and puts its control point on the fork, the merge or the end of the way")
     ap.add_argument("--backward", type=float, default=0.0, help="E487: the share of the training items that come turned back to front with every lane driven the other way (`lane_live_data.backward`; 0 = off)")
     ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
-    ap.add_argument("--carried", type=int, choices=(0, 1), default=0, help="E499, with --b-init: 1 = the pyramid also reads the carried state (`net/prep/carried.py`: what the features of the earlier frames of the scene said about every place, moved with the car), "
-                    "one convolution that starts at zero")
+    ap.add_argument("--carried", type=int, choices=tuple(CR.OPTION), default=0, help="E499, with --b-init: 1 = the pyramid also reads the carried state (`net/prep/carried.py`: what the features of the earlier frames of the scene said about every place, moved with the car), "
+                    "one convolution that starts at zero; 2 = E500's control: the same convolution reads the present frame's own features instead, no past")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
                     "the first step compiles for 1 - 2 minutes")
     a = ap.parse_args(argv)
@@ -279,8 +279,8 @@ def parse_args(argv=None):
     assert a.gt_intersections == "map" or (a.b_init and a.gt_splits == "joint" and not a.gt_table), \
         "--gt-intersections outline is built for the one run (--b-init) on the stored splits, without --gt-table"
     assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
-    assert a.b_init or not a.carried, "--carried 1 needs --b-init (the run builds the pyramid that reads the state)"
-    assert not (a.carried and (a.backward or a.quarter)), "--carried 1 and the turned items (--backward, --quarter) do not go together"
+    assert a.b_init or not a.carried, "--carried needs --b-init (the run builds the pyramid that reads the state)"
+    assert not (a.carried and (a.backward or a.quarter)), "--carried and the turned items (--backward, --quarter) do not go together"
     assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
     assert a.head_init == "random" or not a.mutual, "--mutual 1 needs --head-init random (a head run's weights have no target side)"
     assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
@@ -381,7 +381,7 @@ def resolve(a, runs):
     for k in ("node_d", "head_d", "head_ffn", "ctx_append"):                                    # E469: so does a run without the widths and the appended context
         if out[k] is None:
             out.pop(k)
-    out["carried"] = CR.SIGNATURE if a.carried else None                                                      # E499: which state the run reads: a resume under another one is refused
+    out["carried"] = CR.OPTION[a.carried] or None                                                      # E499: which state the run reads: a resume under another one is refused
     for k in ("mutual", "compile", "backward", "quarter", "carried"):                                                           # E487: and a run without the compiled step and the turned items
         if not out[k]:
             out.pop(k)
@@ -1096,7 +1096,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         compile_step(joint)
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
                      **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"intersections": a.gt_intersections} if a.gt_intersections != "map" else {}),
-                     **({"pixels": True} if a.pixel_weight else {}), **({"tracer": a.tracer_ego} if a.tracer_weight else {}), **({"back": a.backward} if a.backward else {}), **({"quarter": a.quarter} if a.quarter else {}), **({"carried": True} if a.carried else {}))
+                     **({"pixels": True} if a.pixel_weight else {}), **({"tracer": a.tracer_ego} if a.tracer_weight else {}), **({"back": a.backward} if a.backward else {}), **({"quarter": a.quarter} if a.quarter else {}), **({"carried": CR.OPTION[a.carried]} if a.carried else {}))
     run = T.Run(a.name, root=runs)
     params = param_groups(joint, a)                                                             # E393 / E456: the pyramid and B''s node head at their multiples of the schedule's lr, each its own AdamW group (trainer.fit's lr_mult)
     tn = bool(a.train_nodes)
@@ -1145,7 +1145,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.mutual:
         run.log("two-sided wiring (E498): every target chooses its short predecessors as every source its successors; + the targets' own likelihood (in_s in the log), and the curve loss and the delivery read the smaller of the two; the long links stay the sources' choice")
     if a.carried:
-        run.log(f"carried state (E499): the pyramid adds a zero-initialised convolution of the earlier frames' features ({joint.b.pyr.past.in_channels} channels at 1 m, moved with the car) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters")
+        run.log(f"carried state (E499), {CR.OPTION[a.carried]}: the pyramid adds a zero-initialised convolution of the {'present frame' if a.carried == 2 else 'earlier frames'}'s features ({joint.b.pyr.past.in_channels} channels at 1 m) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters")
     if a.gt_intersections != "map":
         import GtGenerator
         run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}); the node gate reads the stored VAL GT")

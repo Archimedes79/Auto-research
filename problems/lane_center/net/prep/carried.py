@@ -9,6 +9,8 @@ KEEP 0.9 at 2 keyframes a second: a memory of about 5 s. The state starts empty 
     read(state)                 (39 + 1, 100, 100): M and C
     pack / unpack               (.., 40, 100, 100) <-> (.., 10, 200, 200): the same numbers in the layout of the 0.5 m features, so an item stays ONE tensor (49 channels) on every path
     Carried(part)[row]          the stored read of a feature row, packed, float16         python -P -m lane_center.net.prep.carried build | check
+    Present                     E500's control: the PRESENT frame's own features at 1 m with the weight 1 in the state's place (the same entrance and parameters, no past, no stored file)
+    store(part, want)           the one of the two that a run names; both put their channels behind an item's 39 features (`behind`)
 Axes: rows = right, columns = forward (`pyramid`'s); the ego frame has x forward, y left: ego x = column, ego y = - row.
 Never TEST: the states are made for the rows of TRAIN and VAL alone; the file of the part `val` holds no other row (its index says so)."""
 import json
@@ -24,6 +26,8 @@ from lane_center.net.prep.errors import LaneError
 
 KEEP, W_MIN, VERSION = 0.9, 0.05, 1
 SIGNATURE = f"carried_v{VERSION}_g{round(100 * KEEP)}"                     # which state (VERSION: every other number here, W_MIN too): it names the stored folder and travels with a run (its args, `b_args['carried']`)
+CONTROL = "present_v1"                                                       # E500's control, the other value of `b_args['carried']`
+OPTION = {0: False, 1: SIGNATURE, 2: CONTROL}                                # the trainer's --carried
 C, N, HALF = 39, 100, 50.0
 PACKED = (C + 1) // 4                                                        # the channels of the packed read at 0.5 m
 _AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])                              # ego (x, y) = _AXES @ (row, column) in metres; a turn: its inverse is its transpose
@@ -85,6 +89,22 @@ class Carried:
         if self.mm is None:
             self.mm = np.load(self.path, mmap_mode="r")
         return np.asarray(self.mm[self.at[int(row)]])
+
+    def behind(self, x, row):
+        """the item's features x (39, 200, 200), float16, with the packed read of its row behind them"""
+        return np.concatenate([x, self[row]], 0)
+
+
+class Present:
+    """the control's read (module docstring): what the recursion would add to its state for this frame, unmoved"""
+
+    def behind(self, x, row):
+        at = at_1m(torch.from_numpy(x))
+        return np.concatenate([x, pack(torch.cat([at, torch.ones_like(at[:1])])).half().numpy()], 0)
+
+
+def store(part, want=True):
+    return Present() if want == CONTROL else Carried(part, want)
 
 
 def _poses(tokens, scenes):
@@ -169,6 +189,10 @@ def _selftest():
     out = dict(recursion(P, lambda i: torch.full((C, N, N), 10.0 + i)))
     assert [float(out[i][C].max()) for i in (0, 2)] == [0.0, 0.0], "the first frame of a scene knows nothing"
     assert torch.allclose(out[1][0, :, :95], torch.full((N, 95), 12.0)) and torch.allclose(out[3][0, :, :90], torch.full((N, 90), (KEEP * 12.0 + 11.0) / (1 + KEEP))), "the earlier frames alone, the older one by KEEP"
+    x = np.random.RandomState(0).randn(C, 2 * N, 2 * N).astype(np.float16)
+    got = store("val", CONTROL).behind(x, 7)
+    r = unpack(torch.from_numpy(got[C:]).float())
+    assert got.dtype == np.float16 and np.array_equal(got[:C], x) and bool((r[C] == 1.0).all()) and torch.allclose(r[:C], torch.from_numpy(x).float().reshape(C, N, 2, N, 2).mean((2, 4)), atol=1e-3), "the control"
     y = torch.randn(3, C + 1, N, N)
     assert pack(y).shape == (3, PACKED, 2 * N, 2 * N) and torch.equal(unpack(pack(y)), y)
     print("carried selftest ok: the motion's direction and turn, the weights of two steps, the window's edge, the packing")
