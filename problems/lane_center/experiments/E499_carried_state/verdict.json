@@ -1,0 +1,120 @@
+{
+ "experiment": "E499",
+ "problem": "lane_center",
+ "tag": "lane_center/E499",
+ "snapshot": "18f2540ba16ac73770005905e2447b21c100be5e",
+ "control": "base",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {
+  "max_seed_spread": 0.01
+ },
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "carried": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0240 >= 0.01 and its interval [+0.0153, +0.0318] lies above 0",
+   "gain": 0.024005592132507636,
+   "interval": [
+    0.015250373996947874,
+    0.031821712407316446
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.8024110324717811,
+     "variant": 0.8264166246042888,
+     "diff": 0.024005592132507636,
+     "lo": 0.015250373996947874,
+     "hi": 0.031821712407316446,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.8031256664661623,
+      "variant": 0.8277389591308195,
+      "diff": 0.02461329266465717,
+      "lo": 0.013537729802645625,
+      "hi": 0.03419765714220075
+     },
+     "1": {
+      "control": 0.8016956907548112,
+      "variant": 0.8250863935140782,
+      "diff": 0.023390702759267024,
+      "lo": 0.015626837712085416,
+      "hi": 0.030709970454560233
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.557878787878788,
+      "variant": 0.6068474505287405,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.886362529362099,
+      "variant": 0.9097596055955894,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7720365484217727,
+      "variant": 0.808047493403694,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.008339571441938804,
+      "variant": 0.008011767529465195,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 12.888939538957203,
+      "variant": 12.18125121620614,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.01,
+   "prediction_hit": false,
+   "guards_broken": []
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "316e14c1cd21",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-24 15:36",
+ "control_check": {
+  "scores": {
+   "0": 0.8031256664661623,
+   "1": 0.8016956907548112
+  },
+  "floor": 0.5,
+  "max_seed_spread": 0.01,
+  "problems": []
+ },
+ "verdict": "DONE"
+}
