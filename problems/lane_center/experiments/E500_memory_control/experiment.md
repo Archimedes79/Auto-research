@@ -135,3 +135,7 @@ By the state's age (`probe/state_age_s0.txt`), topology F1, `present` - `base`: 
 must be for a state without a past; E499's gain grows with the age (+0.026 at 6+).
 
 **Open:** the option's value 2 goes from the code at the merge (D176).
+
+## Where the code is (2026-12-24)
+The control's option (`--carried 2`, `present_v1`) went from the code before the merge (D176): the tag `lane_center/E500` keeps it, and E500.present is read with that tag's code. The CPU check of the control's
+start is kept beside this card: `probe/cpu_off.json` and `probe/cpu_present.json` (`E499 probe/cpu_step.py`): the same loss on both steps, the 303 gradients of before equal, only the two tensors of the entrance new.

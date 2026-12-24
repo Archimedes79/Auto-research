@@ -163,3 +163,7 @@ E501 (the same switch on the memory network) lost a part of its headings late in
 0.044 / 0.030 for `mutual` against 0.022 / 0.021 for `base` (`E501_one_network/probe/directions_s0.txt`, `directions_s1.txt`); seed 0's `b_dir` jumped at step 5600 (0.43 at 5800) and healed in the log only.
 It did not cost this card's scores (the headings of `base` put in: -0.001 topology F1, -0.003 junction F1). HELPS stands for base v2; on the memory network the wiring brought nothing (E501), so the
 switch rests: default off, not taken into the next network.
+
+## Where the code is (2026-12-24)
+The switch `mutual` does not enter main (D176: neither adopted nor kept by a decision). The tag `lane_center/E501` keeps its code; a stored run with `mutual` 1 is refused by the present code with that tag's name
+(`lane_net.REMOVED`).

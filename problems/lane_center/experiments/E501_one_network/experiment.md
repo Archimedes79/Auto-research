@@ -112,7 +112,7 @@ outputs differentiable (R1); what stays a rule is named in E490, E492 and `DESIG
 
 ## Checked before the start (2026-12-23)
 - The branch is the union of `lane/carried-state` and `lane/mutual-wiring`: what it adds to the second is what the first adds to `main`, line by line, but for the three option lists that both extend.
-- Two real training steps on the CPU with all three switches (E499.carried_s0's stored weights, batch 2, the tracker's loss from step 1; `E499 probe/cpu_step.py`): finite, 323 tensors; the state's entrance,
+- Two real training steps on the CPU (`probe/cpu_one.json`) with all three switches (E499.carried_s0's stored weights, batch 2, the tracker's loss from step 1; `E499 probe/cpu_step.py`): finite, 323 tensors; the state's entrance,
   the target's likelihood (`in_s` 0.76 / 1.11 at its random start) and the tracer's read all have a gradient; without one are only the old link layers of B' that no run of this recipe uses.
 - `research tests lane_center` (the fast list) and `test_jtoken mutual`: passed on this branch. The mutants of `test_jlive_train` and `--all`: in a quiet window, before a merge.
 - Reviewed by a critic (cards and code, 2026-12-23): revise; every point taken in: the threshold clause, the free competitor (question 3), what follows for each answer, E500 first in the proposal, an
