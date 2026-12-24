@@ -112,3 +112,61 @@ module (R1; the seeds, the stop and the join of the traced lines stay rule steps
 
 ## Design delta
 None of its own: those of E492 and E499.
+
+## The runs
+- Seed 0: 2026-12-23, 23:38 to 2026-12-24, 02:58; seed 1: 03:22 to 06:41; no fault. Both start as their control does: seed 0 token head ff4c8576aa93 and start state cce9f04565fa, seed 1 cceb4fc96c03 and
+  874f753497b4, each with the first batch of `E499.carried` of the same seed.
+- After seed 0 was read, `read_net.py` and `lines_pair.py` learned to pool seeds; nothing else in them changed. The reading of both seeds computed seed 0 again: the same numbers in every digit.
+
+## Seed 0 (2026-12-24, VAL, 873 frames, 22 scenes; diagnostics but for the run's own record)
+No stop line is crossed (topology F1 >= 0.8177, junction F1 with the layer >= 0.640, off90 <= 0.025, the other guards): seed 1 is trained.
+
+| graph (`probe/read_s0.txt`, `lines_*_s0.json`) | topo F1 | junction F1 | P | R |
+|---|---|---|---|---|
+| `memory` | 0.8277 | 0.6188 | 0.607 | 0.631 |
+| `memory` + open-end layer | 0.8277 | 0.6601 | 0.698 | 0.626 |
+| `lines` | 0.8247 | 0.6053 | 0.598 | 0.613 |
+| `lines` + open-end layer | 0.8248 | 0.6479 | 0.692 | 0.609 |
+| traced lines of `memory`, the node head's marks | 0.8590 | 0.6674 | 0.651 | 0.684 |
+| traced lines of `lines`, the node head's marks | 0.8608 | 0.6732 | 0.656 | 0.691 |
+| traced lines of `lines`, own marks | 0.8614 | 0.6862 | 0.669 | 0.704 |
+
+- The traced lines, own marks against `memory`'s: junction F1 +0.0188 (-0.0040 .. +0.0444), topology F1 +0.0024 (-0.0028 .. +0.0078). Over the 0.015, but the interval holds 0: open until both seeds are pooled.
+  With the node head's marks +0.0058 (-0.0126 .. +0.0283): as in E501, most of it is the tracer's own word on where a line forks.
+- The lane graph with the layer on both: topology F1 -0.0029 (-0.0104 .. +0.0045), junction F1 -0.0122 (-0.0473 .. +0.0200). Inside the noise, the junction F1 a little past the 0.010 that counts pooled.
+  The raw junction F1 falls by 0.0125, past the problem's guard of 0.010 on this seed; no other guard moves by more than 0.002 the wrong way.
+- The headings: 0.0162 of the cells are more than 90 deg off, 0.0119 of the oncoming ones: as the memory network (0.017), not as the three with `mutual` (0.030 to 0.052). On this seed `carried` and tok2
+  together do not turn headings.
+
+## Both seeds (2026-12-24, 07:45, VAL, 873 frames, 22 scenes; `research judge`: TIE, -0.0018, -0.0068 .. +0.0035, no guard broken)
+**By the note: not LINES BETTER (its interval just holds 0), KEEPS, BROKEN. `lines` is not proposed; E499.carried is.**
+
+| graph (`probe/read_both.txt`, `lines_*_both.json`) | topo F1 s0 / s1 | junction F1 s0 / s1 |
+|---|---|---|
+| `memory` + open-end layer | 0.8277 / 0.8253 | 0.6601 / 0.6501 |
+| `lines` + open-end layer | 0.8248 / 0.8251 | 0.6479 / 0.6473 |
+| traced lines of `memory`, the node head's marks | 0.8590 / 0.8633 | 0.6674 / 0.6579 |
+| traced lines of `lines`, the node head's marks | 0.8608 / 0.8642 | 0.6732 / 0.6579 |
+| traced lines of `lines`, own marks | 0.8614 / 0.8648 | 0.6862 / 0.6725 |
+
+1. **The traced lines**, own marks against `memory`'s: junction F1 pooled +0.0167 (-0.0006 .. +0.0353), seed 1 alone +0.0146 (-0.0112 .. +0.0485), topology F1 +0.0020 (-0.0016 .. +0.0059). The size is there on
+   both seeds, the interval misses 0 by 0.0006: by the line written before the numbers this is no LINES BETTER. With the node head's marks +0.0030 (-0.0161 .. +0.0233): the training itself brings nothing on
+   the memory; what there is comes from the tracer's own marks. On base v2 the same switch gave +0.029 / +0.036: the memory already gives the lines most of it.
+2. **The lane graph** with the layer on both: topology F1 -0.0016 (-0.0066 .. +0.0033), junction F1 -0.0076 (-0.0282 .. +0.0110); the raw junction F1 -0.0034, inside the problem's guard. KEEPS.
+3. **The headings**: 0.0162 on seed 0, **0.0286** on seed 1, over the line of 0.025: BROKEN. This time it is nodes with the car's own direction (0.035 of them, 0.002 to 0.005 in the healthy networks), in
+   8 % of the frames. The two-sided wiring is not in this network: **E501's reading, that `mutual` turns the headings, was not the whole cause.**
+
+What the break costs here, an estimate (`probe/repaired_s1.json`, E499.carried's heading where the two disagree by more than 90 deg, 4.5 cells a frame): topology F1 -0.003 (-0.011 .. +0.001), junction F1
+with the layer +0.005 (-0.000 .. +0.011). Nothing that shows in the scores; it matters to whoever drives on the graph, and a third training may break worse.
+
+**What the logs say about it** (`b_dir`, every 100 steps). Most networks have single bursts above 0.03 between step 5000 and 15000 and heal them; after step 15000 the eight healthy ones have none in 50. The two that stay broken burst late: E501 s0 from step 17000 (29 of 50), E502 s1 from step 15100 (12 of 50), at a learning rate below 1.6e-4. E498 s0 burst from step 5600 on, at 8.6e-4, and
+its log healed. Of the networks with the carried state AND the token read, two of three broke; with one of the two alone none of four. Few trainings: a pointer, no cause.
+
+The state's gain on this network (`probe/state_off_s*.txt`, against base v2 seed 0): +0.0215 (+0.0100 .. +0.0333) and +0.0216 (+0.0121 .. +0.0313) topology F1; an empty state costs 0.035 and 0.040, as in E499.
+
+## Conclusion
+The memory network stays the best lane graph, and it is the simpler one: E499.carried with E490's free open-end layer is what goes to the owner. The token-reading tracer gives a junction gain on top that two
+seeds do not prove, and it came with turned headings once in two trainings. It rests as an option (`tracer_read` stays off).
+
+**Open:** the cause of the late heading bursts, before the two are trained together again. Ready: the direction loss `vector` of `E501 probe/recover.py` (its pull does not vanish at 180 deg; that the present loss
+cannot heal was refuted there, so it is one arm, not the known fix). The ms of the state's step and of the token read wait for a quiet window.

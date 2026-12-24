@@ -1,0 +1,38 @@
+200 frames 28 s
+400 frames 51 s
+600 frames 75 s
+800 frames 100 s
+seed 0
+E499.carried             873 {'F1@0.5': 0.7522, 'F1@1.0': 0.9089, 'lanes_found': 0.8088, 'split6_P': 0.7262, 'split6_R': 0.5502, 'split6_F1': 0.6261, 'merge6_P': 0.5772, 'merge6_R': 0.7498, 'merge6_F1': 0.6523, 'split_F1': 0.5865, 'merge_F1': 0.6116, 'topo_R': 0.7969, 'topo_F1': 0.8277, 'dup_frac': 0.0087, 'junction_P': 0.6069, 'junction_R': 0.6311, 'junction_F1': 0.6188, 'vert100_dp': 12.1927, 'heading_err_deg': 6.737} 169 s
+E499.carried + ends      873 {'F1@0.5': 0.7525, 'F1@1.0': 0.9089, 'lanes_found': 0.8084, 'split6_P': 0.7611, 'split6_R': 0.5489, 'split6_F1': 0.6378, 'merge6_P': 0.7067, 'merge6_R': 0.7415, 'merge6_F1': 0.7237, 'split_F1': 0.5989, 'merge_F1': 0.6834, 'topo_R': 0.7968, 'topo_F1': 0.8277, 'dup_frac': 0.0085, 'junction_P': 0.6983, 'junction_R': 0.6259, 'junction_F1': 0.6601, 'vert100_dp': 11.6732, 'heading_err_deg': 6.7073} 226 s
+E502.lines               873 {'F1@0.5': 0.7542, 'F1@1.0': 0.9082, 'lanes_found': 0.8075, 'split6_P': 0.7168, 'split6_R': 0.5352, 'split6_F1': 0.6129, 'merge6_P': 0.5792, 'merge6_R': 0.7367, 'merge6_F1': 0.6485, 'split_F1': 0.5745, 'merge_F1': 0.601, 'topo_R': 0.792, 'topo_F1': 0.8247, 'dup_frac': 0.0075, 'junction_P': 0.5975, 'junction_R': 0.6133, 'junction_F1': 0.6053, 'vert100_dp': 12.1133, 'heading_err_deg': 6.9226} 284 s
+E502.lines + ends        873 {'F1@0.5': 0.7542, 'F1@1.0': 0.9082, 'lanes_found': 0.8068, 'split6_P': 0.7483, 'split6_R': 0.5291, 'split6_F1': 0.6199, 'merge6_P': 0.7073, 'merge6_R': 0.7264, 'merge6_F1': 0.7167, 'split_F1': 0.5858, 'merge_F1': 0.6702, 'topo_R': 0.792, 'topo_F1': 0.8248, 'dup_frac': 0.0072, 'junction_P': 0.6924, 'junction_R': 0.6088, 'junction_F1': 0.6479, 'vert100_dp': 11.5954, 'heading_err_deg': 6.8936} 343 s
+E499.carried + ends - E499.carried: {'topo_F1': {'diff': -0.0, 'lo': -0.0002, 'hi': 0.0002}, 'junction_F1': {'diff': 0.0414, 'lo': 0.0308, 'hi': 0.0535}}
+E502.lines - E499.carried: {'topo_F1': {'diff': -0.0031, 'lo': -0.0106, 'hi': 0.0044}, 'junction_F1': {'diff': -0.0135, 'lo': -0.0469, 'hi': 0.016}}
+E502.lines - E499.carried + ends: {'topo_F1': {'diff': -0.0031, 'lo': -0.0106, 'hi': 0.0045}, 'junction_F1': {'diff': -0.0548, 'lo': -0.0892, 'hi': -0.0217}}
+E502.lines + ends - E499.carried: {'topo_F1': {'diff': -0.0029, 'lo': -0.0105, 'hi': 0.0045}, 'junction_F1': {'diff': 0.0292, 'lo': -0.0087, 'hi': 0.0633}}
+E502.lines + ends - E499.carried + ends: {'topo_F1': {'diff': -0.0029, 'lo': -0.0104, 'hi': 0.0045}, 'junction_F1': {'diff': -0.0122, 'lo': -0.0473, 'hi': 0.02}}
+E502.lines + ends - E502.lines: {'topo_F1': {'diff': 0.0001, 'lo': -0.0001, 'hi': 0.0003}, 'junction_F1': {'diff': 0.0426, 'lo': 0.0306, 'hi': 0.0583}}
+200 frames 400 s
+400 frames 425 s
+600 frames 448 s
+800 frames 472 s
+seed 1
+E499.carried             873 {'F1@0.5': 0.7535, 'F1@1.0': 0.9107, 'lanes_found': 0.807, 'split6_P': 0.7008, 'split6_R': 0.5128, 'split6_F1': 0.5922, 'merge6_P': 0.5593, 'merge6_R': 0.7383, 'merge6_F1': 0.6365, 'split_F1': 0.5576, 'merge_F1': 0.5961, 'topo_R': 0.7895, 'topo_F1': 0.8249, 'dup_frac': 0.0074, 'junction_P': 0.5833, 'junction_R': 0.6071, 'junction_F1': 0.595, 'vert100_dp': 12.1719, 'heading_err_deg': 6.8375} 542 s
+E499.carried + ends      873 {'F1@0.5': 0.7539, 'F1@1.0': 0.9108, 'lanes_found': 0.8062, 'split6_P': 0.7379, 'split6_R': 0.5097, 'split6_F1': 0.6029, 'merge6_P': 0.735, 'merge6_R': 0.7248, 'merge6_F1': 0.7299, 'split_F1': 0.5701, 'merge_F1': 0.6908, 'topo_R': 0.7897, 'topo_F1': 0.8253, 'dup_frac': 0.0072, 'junction_P': 0.708, 'junction_R': 0.6009, 'junction_F1': 0.6501, 'vert100_dp': 11.4799, 'heading_err_deg': 6.801} 603 s
+E502.lines               873 {'F1@0.5': 0.7524, 'F1@1.0': 0.9097, 'lanes_found': 0.8093, 'split6_P': 0.7114, 'split6_R': 0.5093, 'split6_F1': 0.5936, 'merge6_P': 0.5636, 'merge6_R': 0.7324, 'merge6_F1': 0.637, 'split_F1': 0.5556, 'merge_F1': 0.6049, 'topo_R': 0.7904, 'topo_F1': 0.8248, 'dup_frac': 0.0078, 'junction_P': 0.5934, 'junction_R': 0.6103, 'junction_F1': 0.6017, 'vert100_dp': 12.227, 'heading_err_deg': 6.8992} 660 s
+E502.lines + ends        873 {'F1@0.5': 0.7526, 'F1@1.0': 0.9097, 'lanes_found': 0.809, 'split6_P': 0.739, 'split6_R': 0.5053, 'split6_F1': 0.6002, 'merge6_P': 0.7121, 'merge6_R': 0.7248, 'merge6_F1': 0.7184, 'split_F1': 0.5651, 'merge_F1': 0.6846, 'topo_R': 0.7905, 'topo_F1': 0.8251, 'dup_frac': 0.0075, 'junction_P': 0.696, 'junction_R': 0.605, 'junction_F1': 0.6473, 'vert100_dp': 11.6431, 'heading_err_deg': 6.8663} 718 s
+E499.carried + ends - E499.carried: {'topo_F1': {'diff': 0.0003, 'lo': 0.0001, 'hi': 0.0005}, 'junction_F1': {'diff': 0.0551, 'lo': 0.0405, 'hi': 0.0713}}
+E502.lines - E499.carried: {'topo_F1': {'diff': -0.0002, 'lo': -0.0057, 'hi': 0.0062}, 'junction_F1': {'diff': 0.0067, 'lo': -0.011, 'hi': 0.024}}
+E502.lines - E499.carried + ends: {'topo_F1': {'diff': -0.0005, 'lo': -0.0061, 'hi': 0.0058}, 'junction_F1': {'diff': -0.0484, 'lo': -0.0657, 'hi': -0.0303}}
+E502.lines + ends - E499.carried: {'topo_F1': {'diff': 0.0001, 'lo': -0.0057, 'hi': 0.0067}, 'junction_F1': {'diff': 0.0523, 'lo': 0.0261, 'hi': 0.0797}}
+E502.lines + ends - E499.carried + ends: {'topo_F1': {'diff': -0.0002, 'lo': -0.0059, 'hi': 0.0063}, 'junction_F1': {'diff': -0.0028, 'lo': -0.0197, 'hi': 0.0145}}
+E502.lines + ends - E502.lines: {'topo_F1': {'diff': 0.0003, 'lo': 0.0, 'hi': 0.0005}, 'junction_F1': {'diff': 0.0456, 'lo': 0.0327, 'hi': 0.0611}}
+pooled
+E499.carried + ends - E499.carried: {'topo_F1': {'diff': 0.0002, 'lo': 0.0, 'hi': 0.0003}, 'junction_F1': {'diff': 0.0483, 'lo': 0.0363, 'hi': 0.0615}}
+E502.lines - E499.carried: {'topo_F1': {'diff': -0.0016, 'lo': -0.0066, 'hi': 0.0032}, 'junction_F1': {'diff': -0.0034, 'lo': -0.0218, 'hi': 0.0136}}
+E502.lines - E499.carried + ends: {'topo_F1': {'diff': -0.0018, 'lo': -0.0068, 'hi': 0.0031}, 'junction_F1': {'diff': -0.0517, 'lo': -0.0715, 'hi': -0.0324}}
+E502.lines + ends - E499.carried: {'topo_F1': {'diff': -0.0014, 'lo': -0.0064, 'hi': 0.0034}, 'junction_F1': {'diff': 0.0408, 'lo': 0.0164, 'hi': 0.0666}}
+E502.lines + ends - E499.carried + ends: {'topo_F1': {'diff': -0.0016, 'lo': -0.0066, 'hi': 0.0033}, 'junction_F1': {'diff': -0.0076, 'lo': -0.0282, 'hi': 0.011}}
+E502.lines + ends - E502.lines: {'topo_F1': {'diff': 0.0002, 'lo': 0.0001, 'hi': 0.0003}, 'junction_F1': {'diff': 0.0441, 'lo': 0.0325, 'hi': 0.0599}}
+834 s
