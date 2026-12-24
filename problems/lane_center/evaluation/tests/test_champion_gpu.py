@@ -62,7 +62,7 @@ def main(argv=None):
           + f", tokens equal to the cache on {meta['tokens_exact_frames']} (the stored dump: tokens_exact {r['meta']['tokens_exact']}); graphs at the decode {dict(d._asdict())} equal on {len(got) - len(g_bad)}; "
           f"{sum(len(p['nodes']['e']) for p in want)} nodes, {sum(len(p['links']['src']) for p in want)} links")
     net = PR.live_source(os.path.join(BP.RUNS, a.run, "model.pt"), r["ck"], r["kw"], r["ds"].K)[0].to("cuda")
-    data = PR.live_data("val", r["kw"]["seed"], r["kw"]["ident"])
+    data = PR.live_data("val", r["kw"]["seed"], r["kw"]["ident"], net.b.carried)
     one, e_gap = [], 0.0
     noisy = ("e", "dirv") if net.out_snap else ("e",)                                          # the node fields that carry the head's batch noise
     for c in range(0, a.n, PR.LIVE_BS):

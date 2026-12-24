@@ -156,9 +156,9 @@ def main(argv=None):
         import torch
         from lane_center.net.model import lane_net as LN
         from lane_center.net.prep import lane_tok_data as TD
-        data = TD.TokData(a.split, 2.0, feats=True)
-        assert list(data.tokens) == [f.token for f in frames]
         net = LN.LaneNet.from_checkpoint(os.path.join(run_dir, "model.pt"), "cuda")[0]
+        data = TD.TokData(a.split, 2.0, feats=True, carried=net.b.carried)
+        assert list(data.tokens) == [f.token for f in frames]
         c1 = -49.5 + np.arange(100)
         GX, GY = np.meshgrid(c1, c1, indexing="ij")
     cov = {s: [] for s in STAGES}

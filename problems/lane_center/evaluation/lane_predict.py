@@ -128,6 +128,8 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
     src = src.to(dev)
     data = live_data(a.split, kw["seed"], kw["ident"], **{k: v for k, v in (ck.get("b_args") or {}).items() if k == "carried"})
     assert list(data.tokens) == list(ds.tokens) and [int(r) for r in data.rows] == [int(r) for r in ds.rows], "the live frames are not the frames of the cache, in its order"
+    given, wants = getattr(getattr(getattr(data, "td", None), "carried", None), "want", False), getattr(getattr(src, "b", None), "carried", False)
+    assert given == wants, f"the frames come with the carried state {given}, the network reads {wants}"
     frames, exact, bs = [], [], LIVE_BS if a.bs is None else a.bs
     store = MST.load(a.split) if src.head.amap else None                    # D172: the fixed maps of the frames (the map store, an input like the features)
     for n, b in enumerate(batches(data, idx, collate=frames_collate)):
@@ -149,7 +151,8 @@ def live_dump(a, ck, kw, ds, idx, dev, runs):
     # as the token fixture records it
     env = dict(torch=torch.__version__, cuda=torch.version.cuda, cudnn=torch.backends.cudnn.version(),
                gpu=torch.cuda.get_device_name(0) if dev == "cuda" else None)
-    meta = dict(live=True, b_source=b_source, bs_b=bs, bs_head=HEAD_BS, device=dev, env=env, tokens_exact=all(exact), tokens_exact_frames=int(sum(exact)))
+    meta = dict(live=True, b_source=b_source, bs_b=bs, bs_head=HEAD_BS, device=dev, env=env, tokens_exact=all(exact), tokens_exact_frames=int(sum(exact)),
+                **({"carried": given} if given else {}))                                 # E503: the read of the carried state that the frames were given
     if dev == "cuda":
         ms, meta["cost"] = measure_cost(src, data, idx, store, replay=bool(getattr(a, "replay", False)))
         for f, t in zip(frames, ms):
@@ -210,8 +213,8 @@ def measure_cost(net, data, idx, store=None, replay=False):
     torch.cuda.reset_peak_memory_stats()
     ms = [float(JTG.timed(lambda x=xs(i), mp=mps(i): forward(x, mp), True)[1]) for i in idx]
     peak = torch.cuda.max_memory_allocated() / 2**20
+    after = _quiet_sample()                                                 # before anything else runs: the verdict is on the timed frames, the same for every network
     own = {} if not net.b.carried else dict(state_ms=float(np.median([JTG.timed(lambda x=xs(i): step(x), True)[1] for i in idx])))
-    after = _quiet_sample()
     quiet, line = JTG.quiet_verdict(before[0], after[0], before[1], after[1])
     others = sorted(set(before[2]) | set(after[2]))
     params = sum(p.numel() for m in (net.b.pyr, net.b.nodes, net.head) + ((net.ctx,) if net.ctx is not None else ()) for p in m.parameters())      # D200: the context module too

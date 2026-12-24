@@ -293,8 +293,39 @@ def carried_state():
                            ("the start rule nowhere", "r[C:] > W_MIN * (1.0 - KEEP)", "r[C:] > -1.0"), ("the start rule for a run in training too", "self.look = want == DELIVERED", "self.look = True"),
                            ("the start rule for no run", "self.look = want == DELIVERED", "self.look = False"), ("a live system without the start rule", "pack(first_look(read(state).to(own), own))", "pack(read(state).to(own))"),
                            ("a live system hands on the present frame's state for the next one's", "return (state, own), ", "return (None, own), "),
-                           ("a sum for the mean", "state[:C] / w.clamp_min(W_MIN)", "state[:C]"), ("the motion's shift halved", "+ R[:2, 3]) @ _AXES", "+ R[:2, 3] / 2) @ _AXES")):
+                           ("no threshold", "KEEP, W_MIN, VERSION = 0.9, 0.05, 1", "KEEP, W_MIN, VERSION = 0.9, 0.0, 1"), ("a ten times larger threshold", "KEEP, W_MIN, VERSION = 0.9, 0.05, 1", "KEEP, W_MIN, VERSION = 0.9, 0.5, 1"),
+                           ("a sliver of a look read as one", " * (w > W_MIN), w * (1.0 - KEEP)", ", w * (1.0 - KEEP)"), ("the nearest cell for the mean of four", 'mode="bilinear"', 'mode="nearest"'),
+                           ("states of other numbers accepted", "if any(have.get(k) != v for k, v in MADE_BY.items()):", "if False:"), ("a sum for the mean", "state[:C] / w.clamp_min(W_MIN)", "state[:C]"), ("the motion's shift halved", "+ R[:2, 3]) @ _AXES", "+ R[:2, 3] / 2) @ _AXES")):
         killed(name, selftest, mutated(CR.__file__, (old, new)))
+    state_of_the_readers()
+
+
+def state_of_the_readers():
+    """E503: which read of the carried state a network's name brings to it, on real VAL frames through every data set that takes one (`lane_predict.live_data` = the predict step, `road_targets.RoadData`,
+    `lane_gt_data.QData` = the gate): at the first frame of a drive the plain read is empty and the delivered one is the frame's own features with the weight of one look; elsewhere both hold a past"""
+    import os
+    from lane_center.evaluation import lane_predict as PR
+    from lane_center.net.prep import road_targets as RT
+    if not os.path.exists(CR.paths("val")[1]):
+        print(f"state_of_the_readers: SKIPPED (no stored states {CR.paths('val')[1]})")
+        return
+    plain, stored = PR.live_data("val", 0, "e292_a", CR.SIGNATURE), CR.Carried("val")
+    past = lambda i: float(CR.unpack(torch.from_numpy(np.array(stored[plain.rows[i]])).float())[CR.C].max())      # noqa: E731
+    first = next(i for i in range(len(plain)) if past(i) == 0.0)
+    later = next(i for i in range(first, len(plain)) if past(i) > 0.3)
+    for want in (CR.SIGNATURE, CR.DELIVERED):
+        for name, ds in (("predict", PR.live_data("val", 0, "e292_a", want)), ("road", RT.RoadData("val", paths=0, truth=False, carried=want)),
+                         ("gate", LD.QData("val_clean", map_mode="exact", pixels=False, held=False, carried=want))):
+            for i in (first, later):
+                x = ds[i]["x"].float()
+                assert x.shape[0] == CR.C + CR.PACKED and torch.equal(x[:CR.C], plain[i]["x"][:CR.C].float()), (name, want, "the frame's own features")
+                M, own, there = CR.unpack(x[CR.C:]), CR.at_1m(x[:CR.C]), past(i) > 0
+                if there:
+                    assert float(M[CR.C].max()) > 0.3 and not torch.allclose(M[:CR.C], own, atol=2e-3), (name, want, "a later frame reads its past")
+                elif want == CR.DELIVERED:
+                    assert torch.allclose(M[:CR.C], own, atol=2e-3) and torch.allclose(M[CR.C], torch.tensor(1 - CR.KEEP), atol=1e-4), (name, "the start rule did not reach this reader")
+                else:
+                    assert not M.any(), (name, "the plain read of a first frame is empty")
 
 
 def zero_init(py):

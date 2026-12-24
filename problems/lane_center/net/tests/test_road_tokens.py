@@ -407,7 +407,7 @@ def real(run="E441.curves_s0", n=2):
         print(f"real check skipped: {path} is not there")
         return
     base, ck = LN.LaneNet.from_checkpoint(path)
-    ds = LLD.LiveData("val", ck["args"]["seed"], ck["args"].get("ident") or "e292_a", tables=False)
+    ds = LLD.LiveData("val", ck["args"]["seed"], ck["args"].get("ident") or "e292_a", tables=False, carried=base.b.carried)
     x = torch.stack([ds[i]["x"] for i in range(n)])
     head = LN.build_head(dict(ck["args"], ctx="road"))
     miss = head.load_state_dict(ck["state"], strict=False)

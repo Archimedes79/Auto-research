@@ -101,7 +101,7 @@ def evaluate(run, runs=None, dev="cuda"):
     net = LN.LaneNet.from_checkpoint(os.path.join(runs, run, "model.pt"), dev)[0]
     store = MST.load("val") if net.head.amap else None
     frames = QE.val_frames()
-    data = LLD.LiveData("val", 0, "e292_a", tables=False)                     # the inputs in the order of the VAL frames (asserted against the stored cache)
+    data = LLD.LiveData("val", 0, "e292_a", tables=False, carried=net.b.carried)                     # the inputs in the order of the VAL frames (asserted against the stored cache)
     rows = {"node head": [], "after snap": []}
     crv = {"node head": [], "delivered": []}
     shift, unl, n_kept = [], [], 0

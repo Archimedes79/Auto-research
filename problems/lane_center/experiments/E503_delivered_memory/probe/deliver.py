@@ -2,7 +2,7 @@
 writes a delivery) and whose b_args name the read of the carried state with the start rule (`carried.DELIVERED`). Every tensor and every other entry is the source's, bit for bit; `import.json` beside it
 says the source, both sha256 and what was added.
 
-    python3 -m research py lane_center <this file> <source run> <out>            # E499.carried_s0 e503_memory_s0, both below the runs root
+    python3 -m research py lane_center <this file> <source run> <out> [start]    # E499.carried_s0 e503_memory_s0, both below the runs root; `start`: the start rule alone (the arm `start`)
 
 Nothing is overwritten: <out> must not exist; it is written as <out>.part, read back, compared, loaded as the predict step loads it, and only then renamed."""
 import json
@@ -40,7 +40,8 @@ def same(a, b, where):
 
 
 def main(argv):
-    source, out = argv
+    source, out, only = argv + [None] * (3 - len(argv))
+    assert only in (None, "start"), only
     src, out = os.path.join(BP.RUNS, source, "model.pt"), os.path.join(BP.RUNS, out)
     part = out + ".part"
     for p in (out, part):
@@ -51,7 +52,8 @@ def main(argv):
     old = {k: v for k, v in layers.items() if k != "open_ends"}
     assert ck["args"]["deliver_layers"] == old and all(ck["args"][k] == v for k, v in old.items()) and "open_ends" not in ck["args"], "the source does not deliver with the two layers of D222 alone"
     assert ck["b_args"]["carried"] == ck["args"]["carried"] == CR.SIGNATURE, "the source is not a network of the carried state in its plain read"
-    new = dict(ck, args=dict(ck["args"], deliver_layers=layers, open_ends=layers["open_ends"]), b_args=dict(ck["b_args"], carried=CR.DELIVERED))
+    added = {} if only else dict(deliver_layers=layers, open_ends=layers["open_ends"])
+    new = dict(ck, args=dict(ck["args"], **added), b_args=dict(ck["b_args"], carried=CR.DELIVERED))
     os.makedirs(part)
     dst = os.path.join(part, "model.pt")
     torch.save(new, dst)
@@ -59,8 +61,8 @@ def main(argv):
     same(new, back, "the file read back")
     same({k: v for k, v in ck.items() if k not in ("args", "b_args")}, {k: v for k, v in back.items() if k not in ("args", "b_args")}, "the source")
     net = LN.LaneNet.from_checkpoint(dst)[0]
-    assert (net.head.skip, net.head.gap, net.head.ends, net.b.carried) == (layers["skip_suppress"], layers["close_gaps"], layers["open_ends"], CR.DELIVERED), "the network loaded from the file does not deliver this way"
-    meta = dict(source=src, source_sha256=BP.file_sha256(src), model_sha256=BP.file_sha256(dst), added=dict(args=dict(deliver_layers=LAYERS, open_ends=layers["open_ends"]), b_args=dict(carried=CR.DELIVERED)))
+    assert (net.head.skip, net.head.gap, net.head.ends, net.b.carried) == (layers["skip_suppress"], layers["close_gaps"], None if only else layers["open_ends"], CR.DELIVERED), "the network loaded from the file does not deliver this way"
+    meta = dict(source=src, source_sha256=BP.file_sha256(src), model_sha256=BP.file_sha256(dst), added=dict(args={} if only else dict(deliver_layers=LAYERS, open_ends=layers["open_ends"]), b_args=dict(carried=CR.DELIVERED)))
     with open(os.path.join(part, "import.json"), "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=1)
     os.rename(part, out)

@@ -32,6 +32,7 @@ from lane_center.net.prep.errors import LaneError
 KEEP, W_MIN, VERSION = 0.9, 0.05, 1
 SIGNATURE = f"carried_v{VERSION}_g{round(100 * KEEP)}"                     # which state (VERSION: every other number here, W_MIN too): it names the stored folder and travels with a run (its args, `b_args['carried']`)
 DELIVERED = SIGNATURE + "_look"                                             # the same stored state read by the start rule: what a trained run delivers with (`jlive_train.export` writes it into `b_args`)
+MADE_BY = dict(version=VERSION, keep=KEEP, w_min=W_MIN)                      # what the index of the stored states says about them
 OPTION = {0: False, 1: SIGNATURE}                                            # the trainer's --carried
 C, N, HALF = 39, 100, 50.0
 PACKED = (C + 1) // 4                                                        # the channels of the packed read at 0.5 m
@@ -100,7 +101,12 @@ class Carried:
         self.path, meta = paths(part)
         if not os.path.exists(meta):
             raise LaneError(f"no carried states {meta}: python -P -m lane_center.net.prep.carried build")
-        self.at = {int(r): i for i, r in enumerate(json.load(open(meta))["rows"])}
+        with open(meta) as fh:
+            have = json.load(fh)
+        if any(have.get(k) != v for k, v in MADE_BY.items()):
+            raise LaneError(f"{meta} was made with { {k: have.get(k) for k in MADE_BY} }, this code reads {MADE_BY}: a changed number needs a new VERSION")
+        self.want = DELIVERED if self.look else SIGNATURE
+        self.at = {int(r): i for i, r in enumerate(have["rows"])}
         self.mm = None
 
     def __getitem__(self, row):
@@ -166,7 +172,7 @@ def build(split):
     mm.flush()
     del mm
     os.replace(path + ".part", path)
-    json.dump(dict(version=VERSION, keep=KEEP, w_min=W_MIN, split=split, rows=rows), open(meta, "w"))
+    json.dump(dict(MADE_BY, split=split, rows=rows), open(meta, "w"))
     print("written", path)
 
 
@@ -200,6 +206,7 @@ def _selftest():
     assert torch.allclose(out[1][0, :, :95], torch.full((N, 95), 12.0)) and torch.allclose(out[3][0, :, :90], torch.full((N, 90), (KEEP * 12.0 + 11.0) / (1 + KEEP))), "the earlier frames alone, the older one by KEEP"
     g = torch.Generator().manual_seed(0)
     X = [torch.randn(C, 2 * N, 2 * N, generator=g).half() for _ in P]                                  # the start rule: the stored reads of this drive in a folder of their own, a frame's features differ from place to place
+    P = [(drive(9.0), "b", 5), (drive(3.97), "a", 2), (drive(0.0), "a", 1), (drive(5.7), "a", 3)]     # no whole metres: the strip that came in holds cells with a part of a look
     reads = dict(recursion(P, lambda i: at_1m(X[i])))
     global paths
     real = paths
@@ -208,7 +215,7 @@ def _selftest():
         try:
             np.save(paths("val")[0], np.stack([pack(reads[i]).half().numpy() for i in range(len(P))]))
             with open(paths("val")[1], "w") as fh:
-                json.dump(dict(rows=[70 + i for i in range(len(P))]), fh)
+                json.dump(dict(MADE_BY, rows=[70 + i for i in range(len(P))]), fh)
             plain, look = Carried("val", SIGNATURE), Carried("val", DELIVERED)
             for i in range(len(P)):
                 x, own = X[i].numpy(), at_1m(X[i])
@@ -216,12 +223,20 @@ def _selftest():
                 assert a.dtype == b.dtype == np.float16 and np.array_equal(a[:C], x) and np.array_equal(b[:C], x) and np.array_equal(a[C:], plain[70 + i]), "the plain read is the stored one"
                 r, s = (unpack(torch.from_numpy(v[C:]).float()) for v in (a, b))
                 none = reads[i][C] <= W_MIN * (1 - KEEP)
-                assert int(none.sum()) == {0: N * N, 2: N * N, 1: 4 * N, 3: 2 * N}[i], "a frame's places without a past: all of a first frame, the strip that a drive forward brought in"
+                assert int(none.sum()) == {0: N * N, 2: N * N, 1: 4 * N, 3: N}[i], "a frame's places without a past: all of a first frame, the strip that a drive forward brought in, a sliver of a look too"
+                assert not reads[i][:C, none].any(), "what the read calls no past gives no features"
                 assert torch.equal(s[:, ~none], r[:, ~none]) and torch.allclose(s[:C, none], own[:, none], atol=2e-3) and torch.allclose(s[C, none], torch.tensor(1 - KEEP), atol=1e-4), "a place without a past reads the present frame"
             last = None
             for i in (2, 1, 3):                                              # the drive "a" as a live system sees it
                 last, got = advance(last, X[i].float(), np.linalg.inv(P[{1: 2, 3: 1}[i]][0]) @ P[i][0] if last else None)
                 assert torch.allclose(got, torch.from_numpy(look.behind(X[i].numpy(), 70 + i)).float(), atol=4e-3), "a live system reads what the stored states give"
+            with open(paths("train")[1], "w") as fh:
+                json.dump(dict(MADE_BY, w_min=2 * W_MIN, rows=[]), fh)
+            try:
+                Carried("train")
+                raise AssertionError("states made with another W_MIN were accepted")
+            except LaneError:
+                pass
         finally:
             paths = real
     for bad in ("carried_v0_g90", "present_v1"):

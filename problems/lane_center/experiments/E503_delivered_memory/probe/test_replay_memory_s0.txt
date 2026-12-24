@@ -1,0 +1,4 @@
+test_replay ok: e503_memory_s0, 20 VAL frames, bf16 and float32: every output of the replayed path is the eager path's bit for bit
+test_replay ok: e503_memory_s0 with the open-end layer (E490), the same frames: the replay is the eager path bit for bit, the wiring finite; 22 pairs fall by more than 0.1
+test_replay ok: e503_memory_s0, the carried state: a live system's step on 20 frames of a drive gives the stored states; the clock holds it (1.92 of 41.88 ms, not a quiet measurement)
+test_replay ok: e503_memory_s0, the tracer's graphs of 20 VAL frames, with and without the marks: the replayed network part gives the eager graphs

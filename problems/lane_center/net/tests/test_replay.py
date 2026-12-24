@@ -102,7 +102,14 @@ def timed_with_state(run, n):
         last, y = CR.advance(last, x[:CR.C], None if last is None else np.linalg.inv(before) @ P[i][0])
         assert torch.allclose(y.float(), x.float(), atol=2e-2), f"frame {i}: a live system's state is not the stored one"
         before = P[i][0]
-    ms, cost = LPR.measure_cost(net, td, drive * 3, replay=True)
+    steps, advance = [], CR.advance
+    CR.advance = lambda *a: steps.append(1) or advance(*a)
+    try:
+        ms, cost = LPR.measure_cost(net, td, drive * 3, replay=True)
+    finally:
+        CR.advance = advance
+    warm = min(LPR.WARMUP, 3 * len(drive))
+    assert len(steps) == warm + 2 * 3 * len(drive), f"{len(steps)} state steps for {warm} warm-up frames, {3 * len(drive)} timed ones and as many of the step alone: the clock does not hold the step"
     assert len(ms) == 3 * len(drive) and cost["replay_checked"] > 0 and 0.0 < cost["state_ms"] < min(ms), (cost, min(ms))
     return len(drive), cost["state_ms"], float(np.median(ms))
 

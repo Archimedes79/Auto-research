@@ -151,7 +151,7 @@ def main(argv):
         for g in groups:
             for p in g["params"]:
                 p.requires_grad_(True)
-        data = RT.RoadData("train", paths=0 if phase == "pixel" else RT.PATHS, graph=a.graph, ego=a.ego)
+        data = RT.RoadData("train", paths=0 if phase == "pixel" else RT.PATHS, graph=a.graph, ego=a.ego, carried=net.b.carried)
         loader = torch.utils.data.DataLoader(data, a.bs, shuffle=True, drop_last=True, num_workers=a.workers, pin_memory=dev == "cuda")
         TR.fit(head, phase_loss(net, phase, steps, TR.stored_step(run)), run, steps=steps, loader=loader, lr=LR_PHASE[phase], wd=WD_PHASE[phase],
                betas=(0.9, 0.999), eps=1e-8, warmup=WARMUP[phase], params=groups, clip=5.0, seed=a.seed, device=dev, args=vars(a), guard=False,
