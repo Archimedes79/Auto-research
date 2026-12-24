@@ -1,0 +1,46 @@
+{
+ "first": "/mnt/c/Linux/auto-research-data/runs/lane_center/_scratch/E502/tracer_own_s0/road_val.pkl",
+ "second": "/mnt/c/Linux/auto-research-data/runs/lane_center/_scratch/E499/tracer_s0/road_val.pkl",
+ "numbers": [
+  {
+   "topo_F1": 0.8614021427355111,
+   "topo_P": 0.8766545980939867,
+   "topo_R": 0.8466713502421553,
+   "junction_F1": 0.6861602497398543,
+   "junction_P": 0.6688983566646378,
+   "junction_R": 0.7043366801965392,
+   "F1@0.5": 0.78742709080966,
+   "F1@1.0": 0.9280954739992499,
+   "lanes_found": 0.8528779439069677,
+   "heading_err_deg": 6.0362987832537245,
+   "dup_frac": 0.009643221604670618,
+   "vert100_dp": 10.825676782580922
+  },
+  {
+   "topo_F1": 0.8589736830829748,
+   "topo_P": 0.872704046014569,
+   "topo_R": 0.8456686711177481,
+   "junction_F1": 0.6673609664653196,
+   "junction_P": 0.6510871774029668,
+   "junction_R": 0.684469130527665,
+   "F1@0.5": 0.7839023310305187,
+   "F1@1.0": 0.9275412072158162,
+   "lanes_found": 0.849115606371543,
+   "heading_err_deg": 6.077195622992729,
+   "dup_frac": 0.008893865437028237,
+   "vert100_dp": 10.814339199645353
+  }
+ ],
+ "minus": {
+  "topo_F1": {
+   "diff": 0.0024,
+   "lo": -0.0028,
+   "hi": 0.0078
+  },
+  "junction_F1": {
+   "diff": 0.0188,
+   "lo": -0.004,
+   "hi": 0.0444
+  }
+ }
+}

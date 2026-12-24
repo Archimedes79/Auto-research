@@ -15,9 +15,7 @@ busy through the night). **It starts only if** E500 reads THE MEMORY'S or BOTH; 
  "prediction": -0.002,
  "kind": "compare",
  "control": "memory",
- "seeds": [
-  0
- ],
+ "seeds": [0, 1],
  "steps": [
   "stage2",
   "predict",

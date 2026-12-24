@@ -1,0 +1,47 @@
+{
+ "E502.lines_s0": {
+  "cells": 39572,
+  "loss": 0.0369,
+  "off45": 0.0219,
+  "off90": 0.0162,
+  "off135": 0.0122,
+  "length_all": [
+   5.18,
+   8.47,
+   11.41
+  ],
+  "length_wrong": [
+   0.67,
+   3.97,
+   9.19
+  ],
+  "wrong_with_the_car": 0.0047,
+  "wrong_across": 0.0331,
+  "wrong_oncoming": 0.0119,
+  "wrong_event": 0.0234,
+  "wrong_plain": 0.015,
+  "wrong_near": 0.0025,
+  "wrong_far": 0.0292,
+  "exist_right": 0.741,
+  "exist_wrong": 0.329,
+  "by_side": {
+   "right_hand": {
+    "cells": 17440,
+    "wrong": 0.011,
+    "with_the_car": 0.0015,
+    "oncoming": 0.0103,
+    "across": 0.0269
+   },
+   "left_hand": {
+    "cells": 22132,
+    "wrong": 0.0203,
+    "with_the_car": 0.0079,
+    "oncoming": 0.0134,
+    "across": 0.0365
+   }
+  },
+  "frames": 219,
+  "frames_with_10_percent": 0.0183,
+  "worst_tenth_holds": 0.467
+ }
+}

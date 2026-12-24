@@ -110,3 +110,25 @@ The option's value 2 goes when this card closes, whatever it says, unless the la
 Seed 0 started 2026-12-23 19:57. It stopped at 21:14, step 7689: a loader worker got ENOMEM on a read over the Windows drive (`page allocation failure: order:4`, the fourth of the day; 10 GB were free, in
 small pieces), while a light job of the master chat read its frames beside it. Resumed at 21:20 from the checkpoint of step 7500 (`research resume --failed`): another batch order from there on, the
 same recipe. The card compares scores, not steps, so the reading stands.
+
+## Seed 0: THE MEMORY'S (2026-12-23, 23:32)
+VAL, 873 frames, 22 scenes, paired scene bootstrap (`research compare`, stored in `probe/`):
+
+| network (seed 0) | topology F1 | junction F1 |
+|---|---|---|
+| `base` (E489.tracer) | 0.8031 | 0.5604 |
+| `present` (this card) | 0.8053 | 0.5447 |
+| E499.carried | 0.8277 | 0.6186 |
+
+- G = `present` - `base` = +0.0022 (-0.0031 .. +0.0085): below 0.005, as the label asks.
+- D = E499.carried - `present` = +0.0224 (+0.0104 .. +0.0330) for its seed 0 and +0.0197 (+0.0097 .. +0.0281) for its seed 1: both above 0.015, both intervals above 0.
+
+Both conditions of the one-seed label hold, so by the card no seed 1 is asked for. The prediction was 0.0.
+
+## Conclusion
+The same entrance with the same 17,328 parameters brings nothing when it reads the present frame once more. E499's gain needs the past: E499's condition before a change of R2 is met, and E502 may start.
+
+What it does not say: it is one seed, and G's interval reaches to +0.0085, so a small share of the entrance is not excluded. The junction F1 of `present` is 0.016 below `base`'s; that is within the scene noise
+of this measure and no finding.
+
+**Open:** topology F1 by the state's age for `present` (beside the label, read in the next gap between two trainings); the option's value 2 goes from the code at the merge (D176).

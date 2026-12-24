@@ -1,0 +1,52 @@
+{
+ "control": "E499.carried_s0",
+ "variant": "E502.lines_s0",
+ "by": "research compare (a diagnostic, never a verdict)",
+ "pooled": {
+  "control": 0.8277389591308195,
+  "variant": 0.8246849765784778,
+  "diff": -0.003053982552341683,
+  "lo": -0.010438083132534273,
+  "hi": 0.0042548807193285975,
+  "n_scenes": 22
+ },
+ "seeds": {
+  "0": {
+   "control": 0.8277389591308195,
+   "variant": 0.8246849765784778,
+   "diff": -0.003053982552341683,
+   "lo": -0.010438083132534273,
+   "hi": 0.0042548807193285975
+  }
+ },
+ "guards": {
+  "graph.junction_F1": {
+   "control": 0.6185588604943444,
+   "variant": 0.6060542136905389,
+   "better": "high"
+  },
+  "graph.F1@1.0": {
+   "control": 0.9088288782758168,
+   "variant": 0.9081932124625154,
+   "better": "high"
+  },
+  "graph.lanes_found": {
+   "control": 0.8089514316427245,
+   "variant": 0.8072901397439656,
+   "better": "high"
+  },
+  "graph.dup_frac": {
+   "control": 0.008692309239685565,
+   "variant": 0.007515412642285617,
+   "better": "low"
+  },
+  "graph.vert100_dp": {
+   "control": 12.192682155381632,
+   "variant": 12.11201675892851,
+   "better": "low"
+  }
+ },
+ "warnings": [
+  "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+ ]
+}
