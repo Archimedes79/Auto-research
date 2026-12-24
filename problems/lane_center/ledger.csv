@@ -234,3 +234,5 @@ E493,E493.nodestep_s0,nodestep,0,ok,graph.topo_F1,0.799209,TIE,"gain -0.0023 lie
 E493,E493.nodestep_s1,nodestep,1,ok,graph.topo_F1,0.799673,TIE,"gain -0.0023 lies inside the band 0.01 (interval [-0.0143, +0.0086])",d51b9ac274cf,2026-12-21 21:45:46,2026-12-22 00:20:47,28e6878b464e / 5a92e34113f3,yes
 E493,E493.steprule_s0,steprule,0,ok,graph.topo_F1,0.809176,TIE,"gain +0.0069 lies inside the band 0.01 (interval [+0.0022, +0.0114])",d51b9ac274cf,2026-12-21 12:19:26,2026-12-21 14:45:17,28e6878b464e / 5a92e34113f3,yes
 E493,E493.steprule_s1,steprule,1,ok,graph.topo_F1,0.808068,TIE,"gain +0.0069 lies inside the band 0.01 (interval [+0.0022, +0.0114])",d51b9ac274cf,2026-12-21 21:45:46,2026-12-22 02:42:58,28e6878b464e / 5a92e34113f3,yes
+E502,E502.lines_s0,lines,0,ok,graph.topo_F1,0.824685,TIE,"gain -0.0018 lies inside the band 0.01 (interval [-0.0068, +0.0035])",fc6764160a49,2026-12-23 23:39:15,2026-12-24 02:58:08,28e6878b464e / 5a92e34113f3,yes
+E502,E502.lines_s1,lines,1,ok,graph.topo_F1,0.824592,TIE,"gain -0.0018 lies inside the band 0.01 (interval [-0.0068, +0.0035])",fc6764160a49,2026-12-24 03:22:39,2026-12-24 06:40:30,28e6878b464e / 5a92e34113f3,yes
