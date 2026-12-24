@@ -1,6 +1,6 @@
-"""the traced lines of one network against another's, system against system (E501, question 2): both stored graph files (`road_eval`) under the problem's scorer, the first minus the second, the paired
-scene bootstrap of `road_score`. A diagnostic, CPU.
-    python -P lines_pair.py <run (its GT splits)> <first road_val.pkl> <second road_val.pkl> [--out x.json]"""
+"""the traced lines of one network against another's, system against system (E501, question 2): the stored graph files (`road_eval`) under the problem's scorer, the first network minus the second, the
+paired scene bootstrap of `road_score`; several files a side are its seeds, in the same order, and `minus` is of all of them pooled. A diagnostic, CPU.
+    python -P lines_pair.py <run (its GT splits)> --first <road_val.pkl of each seed> --second <the same> [--out x.json]"""
 import argparse
 import json
 import pickle
@@ -13,14 +13,19 @@ from lane_center.training import bflc_paths as BP
 
 ap = argparse.ArgumentParser()
 ap.add_argument("run")
-ap.add_argument("graphs", nargs=2)
+ap.add_argument("--first", nargs="+", required=True)
+ap.add_argument("--second", nargs="+", required=True)
 ap.add_argument("--out")
 a = ap.parse_args()
+assert len(a.first) == len(a.second), "the same seeds on both sides"
 frames = AD.frames_of("val", AD.gt_splits(BP.resolve(a.run)))
-got = [RS.score({t: RS.chains(g) for t, g in pickle.load(open(BP.resolve(p), "rb")).items()}, frames) for p in a.graphs]
+got = [[RS.score({t: RS.chains(g) for t, g in pickle.load(open(BP.resolve(p), "rb")).items()}, frames) for p in side] for side in (a.first, a.second)]
+rec = [dict(graph=[c for _, r in side for c in r["graph"]]) for side in got]
+F = list(frames) * len(a.first)
 with QT.lattice(AD.LATTICE):
-    d = dict(QE.paired(got[0][1], got[1][1], frames), junction_F1=RS.junction_delta(got[0][1], got[1][1], frames))
-res = dict(first=a.graphs[0], second=a.graphs[1], numbers=[g[0] for g in got], minus={k: {q: round(float(d[k][q]), 4) for q in ("diff", "lo", "hi")} for k in ("topo_F1", "junction_F1")})
+    d = dict(QE.paired(*rec, F), junction_F1=RS.junction_delta(*rec, F))
+res = dict(first=a.first, second=a.second, numbers=[[n for n, _ in side] for side in got],
+           minus={k: {q: round(float(d[k][q]), 4) for q in ("diff", "lo", "hi")} for k in ("topo_F1", "junction_F1")})
 print(json.dumps(res, indent=1))
 if a.out:
     json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)

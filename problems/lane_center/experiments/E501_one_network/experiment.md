@@ -164,3 +164,5 @@ On every fourth VAL frame, the share of the cells with a GT node whose heading i
 ## Conclusion
 Stopped on one seed. The three gains do not add: the two-sided wiring brings nothing on top of the memory and the free open-end layer, and it harms the headings in every run that has it. It rests
 (E498's switch stays off). The memory and the token-reading lines go on without it: E502.
+
+**After E502 (2026-12-24):** its seed 1 turned headings too (0.029), without `mutual`. So the wiring is not the whole cause; see E502, "Both seeds".

@@ -131,4 +131,7 @@ The same entrance with the same 17,328 parameters brings nothing when it reads t
 What it does not say: it is one seed, and G's interval reaches to +0.0085, so a small share of the entrance is not excluded. The junction F1 of `present` is 0.016 below `base`'s; that is within the scene noise
 of this measure and no finding.
 
-**Open:** topology F1 by the state's age for `present` (beside the label, read in the next gap between two trainings); the option's value 2 goes from the code at the merge (D176).
+By the state's age (`probe/state_age_s0.txt`), topology F1, `present` - `base`: +0.011 (-0.008 .. +0.032) at 0-1 keyframes, +0.002 (-0.010 .. +0.014) at 2-5, +0.002 (-0.004 .. +0.007) at 6+. Flat, as it
+must be for a state without a past; E499's gain grows with the age (+0.026 at 6+).
+
+**Open:** the option's value 2 goes from the code at the merge (D176).
