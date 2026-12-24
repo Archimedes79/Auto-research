@@ -1967,6 +1967,7 @@ def e457_run(T, w, tmp, e271):
             T.train(T.parse_args(random_cli(e271, "e499_st", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--carried", "1"])), runs=tmp, ckpt_every=2)
         ms, ss = torch.load(os.path.join(tmp, "e499_st", "model.pt"), weights_only=False), torch.load(T.start_path(tmp, "e499_st"), weights_only=False)
         assert (ms["b_args"]["carried"], ms["args"]["carried"], ss["b_args"]["carried"]) == (T.CR.DELIVERED, T.CR.SIGNATURE, T.CR.SIGNATURE), (ms["b_args"], ms["args"]["carried"], ss["b_args"])
+        assert set(ss["b_state"]) == set(ms["b_state"]), "the start file holds the whole start state, the new convolution included"
         assert not ss["b_state"]["pyr.past.weight"].any() and ms["b_state"]["pyr.past.weight"].any() and LN.LaneNet.from_checkpoint(os.path.join(tmp, "e499_st", "model.pt"))[0].b.carried == T.CR.DELIVERED, "the state's convolution learns; the network says what it reads"
         # every step a LabelOverflow (the pair cap -1: every frame is over it): B' trains on its own terms (the pyramid and the node head move), the head's tensors stay as they were, nothing is skipped or killed
         pmax, LC.PMAX = LC.PMAX, -1
