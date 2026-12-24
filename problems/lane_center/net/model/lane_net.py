@@ -348,13 +348,12 @@ class LaneNet(nn.Module):
         dirv = QS.chord_blend(sd, sp, out, self.out_snap["chord"], self.out_snap["chord_mass0"])
         return dict(tk, pos=sp, dirv=dirv) if fz is None else dict(tk, pos=sp, dirv=dirv, btok=fz["b"], btok0=fz["raw"], pos_pre=fz["pos"], dirv_pre=tk["dirv"])
 
-    def labelled(self, tk, tables, token, row, gate=True, groups=False, cover="near"):
+    def labelled(self, tk, tables, token, row, gate=True, groups=False):
         """the batch of `lane_ptok_data` from the tokens of `tokens` and the GT tables: the label step, which reads the tokens back to the host (a sync) and
         runs on the CPU (`lane_live_data.label_batch`, `LabelOverflow`); gate=False skips the pair gate (its geometry, its device sync and its host copy:
-        `n_reach` of the label dicts is then 0, nothing else changes); groups=True adds ygroup, the targets per GT successor (the loss `fork='all'`); cover
-        (E493): the GT nodes the labels keep (`lane_live_data.contracted`)"""
+        `n_reach` of the label dicts is then 0, nothing else changes); groups=True adds ygroup, the targets per GT successor (the loss `fork='all'`)"""
         with torch.autocast(device_type=tk["pos"].device.type, enabled=False):
-            return LLD.live_batch(tk, tables, token, row, self.K, pair_gate(tk, self.K) if gate else None, groups, cover)
+            return LLD.live_batch(tk, tables, token, row, self.K, pair_gate(tk, self.K) if gate else None, groups)
 
     def live(self, x, tables, token, row, gate=True):
         """-> dict(no, batch): `tokens` followed by `labelled`"""

@@ -8,7 +8,7 @@ The parity (D227, E493): run it from the start commit of E479 (63ffb9efc, a deta
 `label_cover` null = near, `gt_intersections` null = map): the batches, the loss, the logged numbers and the gradients must be bit for bit the same. A new script has to
 FAIL on a known difference first: `--extra=--label-cover=own` (other labels) and `--extra=--gt-intersections=nodes` (other tables) must differ. `--bs 2` is the
 deviation for a machine that also trains (a batch of 8 on the CPU needs about 7 GB); the card's form is the default, bs 8.
-Born as E495's `cpu_step.py` (scratch, `<runs>/lane_center/_scratch/E495/`): the same measuring, the same JSON, so a result of one is comparable with the other."""
+Born as E495's `cpu_step.py` (kept as `E497_pull_after_pick/probe/e495_cpu_step.py`): the same measuring, the same JSON, so a result of one is comparable with the other."""
 import argparse
 import hashlib
 import json

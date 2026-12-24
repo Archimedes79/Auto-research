@@ -136,7 +136,7 @@ as a duplicate (Bp - Ap dup_frac +0.031, vertices +2.2). The network's predictio
 change of how sections are predicted would have to look at it again.
 
 Output: `experiments/E491_missed_junctions/probe/out/crossing_oracle_val.json` (every variant; written by the script just before commit
-5dcf21db added `--only` and the two pairs against Anh, nothing else) and `crossing_oracle_val_only.json` (the committed script: the rows A,
+0742b30b added `--only` and the two pairs against Anh, nothing else) and `crossing_oracle_val_only.json` (the committed script: the rows A,
 Anh, Anc, Bknh, Bknc bit for bit the same, with the pairs against Anh).
 
 **The cost in tokens.** Nodes a frame 180 -> 265 (largest 637); 7.4 % of the VAL frames hold more than 512 GT nodes, the token budget of R5.
@@ -200,8 +200,8 @@ new tables merges two lanes' arm heads: the counts above are for it too.
      contracted table that the live label function has made for the frame instead of making them again; outputs bit for bit the same under
      "near" (the label step of a batch of 8 with groups, CPU, one thread, every 14th stored VAL frame of B' seed 0, 63 frames, the best of 3:
      "map" 0.098 -> 0.067 s, after the close-token step 0.095 -> 0.066 s; "nodes" 0.121 -> 0.092 s, after the step 0.126 -> 0.094 s; "own"
-     the same as "near"; the before code `lane_live_data.py` of 7fc7004c in the same process, the call `label_batch`; a probe of task 1, not
-     kept, not a verdict number; commit 562203fc).
+     the same as "near"; the before code `lane_live_data.py` of 28e6c625 in the same process, the call `label_batch`; a probe of task 1, not
+     kept, not a verdict number; commit 90c09888).
    - An `ar-critic` code review of the label change before any run: the live label function makes the labels of every run.
 2. **The fork reading:** `tools/fork_places.py` is on the tag `archive/lane/e484` only (commit 9c7d2a2a0); it comes over unchanged and gives
    E484's reference values for E479.a again.
@@ -246,7 +246,7 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    time, start at 8 GB MemAvailable, stopped below 4, nice 15; logs `<runs>/lane_center/_scratch/E493/test_*.log`):** the fast `research
    tests lane_center` FAILED first (the output of that run was not kept; `test_fast.log` is the passing run): "champion recipe: the base config against E477.forkall: `stage2.label_cover`: only in the config, with
    "near"" (an explicit default in `base.json` is a change of the recipe to that test; the idiom is `null` = the trainer's own default, as
-   `gt_intersections`). `base.json` now holds `"label_cover": null` (commit d7bdcb4e; the trainer's default stays "near", `test_lane_train`
+   `gt_intersections`). `base.json` now holds `"label_cover": null` (commit 15355278; the trainer's default stays "near", `test_lane_train`
    asserts it); the fast tests then 14 of 14, `research check lane_center E493` clean. `research tests lane_center --all --only test_jtoken`
    ok (`research tests` printed only its last line; the module was run again, 2026-12-21 06:18, with its whole output kept in `_scratch/E493/jtoken_full.log`: it runs on the stored cache `e292_a` ("one step on the real cache", "40 stored VAL frames with 131 forking sources: ok", the champion's 20 smoke steps and first loss 4.647190 as recorded, 127131 head parameters), ends with `test_jtoken ok`, exit 0);
    `test_lane_net selftests` ok; `test_jlive_train selftests` ok; `research anchor lane_center E477.forkall_s0`: agree, no difference at
@@ -263,7 +263,7 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    frames (the card's own rule: own equals near when every near GT node has a token), so it is no known difference for this script; the stored-frame
    pin of `test_jtoken` is the test of `own`.
    **Task 2 (the fork reading), read 2026-12-21:** `tools/fork_places.py` could not come over unchanged: it calls `lane_tok_data.table_graph` and the form
-   `outline_mapnodes`, which went with the archived branch `lane/e484` and are not in `lane_tok_data` now. It was committed byte for byte (f7359ee0), then the
+   `outline_mapnodes`, which went with the archived branch `lane/e484` and are not in `lane_tok_data` now. It was committed byte for byte (c325e718), then the
    few lines it needs were written into the tool (`table_graph(token, form)`: "map" = the stored lane graph, "outline_mapnodes" = the outline form with the
    stored graph's pieces); nothing else changed. It gives E484's reference values of E479.a: mean of the two seeds 0.260 false forks inside the areas
    (reference 0.26), 0.038 of them near an outline-only node (0.04), 0.619 false outside (0.62), 1.159 true outside (1.16); per seed
@@ -284,7 +284,7 @@ new tables merges two lanes' arm heads: the counts above are for it too.
    in twenty holds more GT nodes than the 512 tokens, so about one batch of 8 in three (1 - 0.9506^8 = 33 %) holds a frame whose GT nodes cannot all have a token of their own: the
    smoke's `LabelOverflow` check and task 1's counts `n_nosrc` / `n_noown` must show what that does to the labels, and the owner reads them beside the verdict.
    Script, JSON and log: `probe/node_counts.py`, `<runs>/lane_center/_scratch/E493/node_counts.json`, `nc_full.log`.
-   Done since: task 6 (the GPU: D189's timing pair and the smokes, 2026-12-21, read under task 6) and the critic's code review of tasks 2 to 5 and d7bdcb4e (f0617e99).
+   Done since: task 6 (the GPU: D189's timing pair and the smokes, 2026-12-21, read under task 6) and the critic's code review of tasks 2 to 5 and 15355278 (31a1c09f).
 8. **Start:** given by the owner (D237) once tasks 1 to 7 are done (the code review, `research check`, the step check, the budget's share, the smoke
    and its `gpu_mb`, the tests and the anchor), from the branch: `research start` and `research judge --write` run from the worktree's
    `autoresearch/` (its snapshot is the branch's HEAD and the verdict commit lands on the branch; after the rebase, `research index` makes
@@ -330,24 +330,24 @@ forward (checked in the smoke); on STOP, Q2 on one seed only.
 `ar-critic` (cards), first look 2026-12-20: **REVISE** (then with an arm `sig`: the sigma chain and a wiring term): the `sig` arm could not
 start in the one-run mode; at beta 0.5 the NLL does not loosen positions; the prediction below the band against a reading that changes the
 labels; the oracle left out the close-token step and the budget's real binding; and twelve SHOULD, five trivial. Taken in; the oracle gained
-the budget and the step (commit 0c5f1687). Second look 2026-12-20: **REVISE**: the step's contraction is not what base v2 learns (it trains
+the budget and the step (commit ac43892a). Second look 2026-12-20: **REVISE**: the step's contraction is not what base v2 learns (it trains
 without the step), so the oracle's step rows are an upper bound and a lower bound must be on record; the interval of the reading named no
 tool; the early stop would leave `sig` unjudged; Q2's bar inside the seed noise; D227's script untracked; E490's cut and the lanes-found guard
 not named; the owner's first wish not put to the owner; three numbers on no record; eleven trivial. Taken in: `sig` moved to a card of its
 own (What follows), an arm with the step in the training added, no early stop, the oracle gained the dropped-links bound and the table checks
-(commit 0fc1080d), `probe/intervals.py` and `probe/step_parity.py` planned. Third look 2026-12-20: **REVISE**: the arm with the step in the
+(commit f763ca9b), `probe/intervals.py` and `probe/step_parity.py` planned. Third look 2026-12-20: **REVISE**: the arm with the step in the
 training does not teach the upper bound's wiring (today's label code counts a removed node as covered by its remover, so its links lose their
 source), and the arm without it is not taught the second arm of a new fork either (successor groups that share their targets, no label across
 a removed arm head); the step's own junction cost is E489's 0.017; readings for the mechanism, R6 in the design delta, the merge probe's
 numbers without record, and seven trivial. Taken in: the oracle reads both through the label code itself (Anh / Bknh, Anl / Bknl, the counts
-beside; commit 5dcf21db), which confirmed both; the new label rule (Anc / Bknc reach the upper bound); the arms are now `steprule` and
+beside; commit 0742b30b), which confirmed both; the new label rule (Anc / Bknc reach the upper bound); the arms are now `steprule` and
 `nodestep`, the arm with the labels alone is dropped (Why). Fourth look 2026-12-20: **REVISE (minor)**, no MUST: the rule's effect not
 visible in the logs (new counts in task 1), the token-budget readings measuring nothing (`nact_mean`, the 285-node share), which arm is put to
 the owner on which reading, task 1's path, tests and code review; nine trivial (the kill lines read their step inclusive, `gt_cov` and
 `n_valid` lines as E489, names of who removes whom, the oracle's stale names, provenance of the output). Taken in; the reviewer asked for a
-look at the diff, not a fifth full look. Diff check of commit fcd436c2, 2026-12-20: **ACCEPT**; its three optional points
+look at the diff, not a fifth full look. Diff check of commit 83a1c739, 2026-12-20: **ACCEPT**; its three optional points
 (which arm goes to the owner, the design delta's decision line, "mostly" along a lane) taken in. `research check` then stayed at its one expected
-error until task 1 put `stage2.label_cover` into `base.json` (since 562203fc it exits 0).
+error until task 1 put `stage2.label_cover` into `base.json` (since 90c09888 it exits 0).
 After D237 (the owner: code it and make its training faster) the card changed: the arms compiled, the labels' double work removed, the
 first seed first with STOP, the label rule in a live copy because `lane_tokcache.py` is a hashed evaluator file. This reverses the second
 look's "no early stop", whose reason (the `sig` arm left unjudged) is gone. Fifth look 2026-12-20 (of the D237 change): **REVISE**, one MUST:
@@ -356,20 +356,20 @@ seed 0 and grows to [0, 1] unless STOP, E489's way. And six SHOULD: E489's pace 
 E483.d_s0 was a disturbed run (11 GPU h, not 13); D189's two timings the same way; compile cited from E475 and named as a difference that
 Q1 and Q3 carry; STOP per arm with absolute lines (five SHOULD in all); the pin test decisive (sent to task 1's coding, its cases in
 task 1's spec tests); and trivial points (stale lines, the smoke's recompile check,
-no fixed run order, `gpu_mb` from the compiled peak). Taken in. Its diff check (24074158): ACCEPT, four optional points taken in, one
+no fixed run order, `gpu_mb` from the compiled peak). Taken in. Its diff check (e63bad0d): ACCEPT, four optional points taken in, one
 answered otherwise: a killed arm's seed 1 still runs (`--arms` for the other arm alone would leave the card INCOMPLETE). Sixth look
-2026-12-20 (the changes 24074158 to 6c431f06, the master chat's test ruling and the note on how many runs): **REVISE**, one MUST: the
+2026-12-20 (the changes e63bad0d to 10e520eb, the master chat's test ruling and the note on how many runs): **REVISE**, one MUST: the
 +-0.025 is a two-seed number, quoted as one seed's; four SHOULD (task 7's commands named, which mutants wait for the verdict and what a
 survivor then does, the pin's stored frames required, task 8 after tasks 1 to 7) and five trivial. Taken in; the reviewer: back to accept
 once the MUST is fixed, no further look.
-Code review of task 1 (ar-critic code, 7fc7004c..562203fc, 2026-12-20): **ACCEPT**, no MUST; two SHOULD (hand mutants on the "nodes"
+Code review of task 1 (ar-critic code, 28e6c625..90c09888, 2026-12-20): **ACCEPT**, no MUST; two SHOULD (hand mutants on the "nodes"
 side, `own` on the stored frames in the pin) and a safer matching (the cover stored in it) went back to the coder; the timing of
 `nodestep` on warm tables taken into task 6.
 
 ## Conclusion
 Read 2026-12-22, 02:55, after both seeds of both arms (`research judge lane_center E493 --write` at 02:45, 22 VAL scenes / 873 frames, paired scene
 bootstrap 2000 draws, the control `base` = E479.a's stored seeds 0 and 1; all four runs finished with evaluate ok, no kill line fired; the judge's record is
-`verdict.json`, records commit cb2339f1). The judge's line is mechanical (topo F1 only); Q1 to Q3 below are read from its numbers with the card's bars.
+`verdict.json`, records commit 7d01be27). The judge's line is mechanical (topo F1 only); Q1 to Q3 below are read from its numbers with the card's bars.
 
 **The judge's line.** `steprule` TIE: topo F1 +0.0069 [+0.0022, +0.0114] (0.8086 against 0.8017; seed 0 +0.0075, seed 1 +0.0063), no guard broken, inside the card's
 predicted range (topo F1 -0.003 to +0.008). `nodestep` TIE: topo F1 -0.0023 [-0.0143, +0.0086] (0.7994; seed 0 -0.0025, seed 1 -0.0021), **two guards broken**:
@@ -450,4 +450,8 @@ sha256 checked against the scratch by the `ar-critic` delete review, verdict GO 
 The `parity-e479` worktree (E479's start commit 63ffb9efc, an ancestor of `main`, the step parity's checkout) was clean and is removed with `git worktree remove` (no force); a later compare recreates it
 from the commit.
 
-**Open after this note.** The branch's own closing, in a master-scheduled quiet window: the 190 `test_jlive_train` mutants, `tests --all`, the rebase onto main and the merge (`lane/open-ends` first).
+**Merge (2026-12-24, D176).** E493 lost, so none of its code entered `main`: `--label-cover`, `--gt-intersections nodes`, the live copy `lane_live_data.label_frame_live` with `contracted`, the log's
+`n_nosrc` / `n_noown` and their tests were restored to `main`'s bytes before the merge. With them went the one-matching-a-frame speed-up of the label step (D237; 0.098 -> 0.067 s a batch of 8 on one CPU
+thread, mostly hidden behind the GPU). `tools/fork_places.py` stays (a reading this card uses). The code is in `main`'s history and at the tags `lane_center/E493` (the snapshot the runs used) and
+`archive/lane/open-ends-pre-rebase` (the branch before the rebase, where the commit ids cited before it still resolve). Probes here that call the removed code run from one of those tags only. This card
+now cites the commits by their ids after the rebase.

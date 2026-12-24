@@ -241,10 +241,6 @@ MUTANTS = [
     ("the gate of a random start gets no NO_REF (E467)", "if args.get(\"e271_from\") else QGt.NO_REF", "if args.get(\"e271_from\") else None"),
     ("--b-init random with an E271 file is accepted (E467)", "    assert (a.b_init == \"e271\") == (a.e271_from is not None),", "    assert True,"),
     ("--curve-ramp with --token-ramp is accepted (E457)", "    assert not (a.b_init and a.curve_ramp and a.token_ramp),", "    assert True,"),
-    ("--label-cover own is accepted without --b-init (E493)", "    assert a.label_cover == \"near\" or a.b_init,", "    assert True,"),
-    ("the label cover does not reach the label step (E493)", "groups=fork == \"all\", cover=cover)", "groups=fork == \"all\")"),
-    ("n_nosrc is counted per step, not per frame (E493)", "n_nosrc=s[7] / s[5]", "n_nosrc=s[7] / len(win)"),
-    ("n_noown logs n_nosrc (E493)", "n_noown=s[8] / s[5]", "n_noown=s[7] / s[5]"),
 ]
 
 
@@ -674,7 +670,7 @@ def runs(T, w, tmp):
     last = rows[-1]
     assert last["step"] == 2 and abs(last["clip_nodes"] - min(1.0, T.CLIP / (seen["before"][-1]["nodes"] + 1e-6))) < 1e-5 and abs(last["clip_head"] - min(1.0, T.CLIP / (seen["before"][-1]["head"] + 1e-6))) < 1e-5, last
     assert abs(last["grad_norm"] - math.hypot(seen["before"][-1]["head"], seen["before"][-1]["nodes"])) < 1e-3 * last["grad_norm"], "fit measures the joint norm (its clip off)"
-    for k in ("head", "b_loss", "b_e", "b_mean", "label_s", "overflow", "pair_cov", "n_valid", "gt_cov", "n_nosrc", "n_noown", "upd_head", "nll_s", "ce1"):
+    for k in ("head", "b_loss", "b_e", "b_mean", "label_s", "overflow", "pair_cov", "n_valid", "gt_cov", "upd_head", "nll_s", "ce1"):
         assert k in last and math.isfinite(last[k]), (k, last)
     assert "ushare" in last and "gshare" in last, "s4: the shares at the last step"
     assert 0 < last["ushare"] < 1 and 0 < last["gshare"] < 0.1 and last["upd_head"] > 0 and last["overflow"] == 0, last                    # the toy's B loss dominates the node head's gradient
@@ -795,7 +791,7 @@ def runs(T, w, tmp):
               b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
               node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
               centre_width=lambda v: 0.5,                                                                                                                                            # E478
-              gt_intersections=lambda v: "outline", label_cover=lambda v: "own",
+              gt_intersections=lambda v: "outline",
               tracer_weight=lambda v: (v or 0.0) + 1.0, tracer_start=lambda v: (v or 0) + 5, tracer_ramp=lambda v: (v or 0) + 5, tracer_ego=lambda v: (v or 0.0) + 0.1,      # the lane tracer
               tracer_signature=lambda v: "other-l9", tracer_read=lambda v: "tok1" if v == "tok2" else "tok2")                                                                       # D221; the tracer's token read
     assert set(ch) == set(T.RECIPE), f"a recipe key without a refusal test: {set(ch) ^ set(T.RECIPE)}"
@@ -1783,28 +1779,6 @@ def e457_loss(T, w, tmp, e271):
     lf(joint, cb)[0].backward()
     assert T._norm(want) > 0 and all((p.grad is None and g is None) or torch.allclose(p.grad, g, rtol=1e-4, atol=1e-7) for p, g in zip(joint.pyr_params(), want)), "under the shield the pyramid's gradient is B''s node loss's alone"
     assert any("B''s node loss gives B''s pyramid a gradient of norm" in x for x in run.lines)
-    # E493: --label-cover reaches the label step of every step (own only in this mode); the log's n_nosrc / n_noown are the label dicts' counts per frame over the
-    # window (a known answer: the counts set by hand on the two frames of a step, two steps)
-    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--label-cover", "own"])), "built for the one run (--b-init)")
-    import numpy as np
-    covers, real_lb = [], LLD.label_batch
-
-    def counted(*a, **k):
-        covers.append(a[7] if len(a) > 7 else k.get("cover", "near"))
-        lb, labs, s = real_lb(*a, **k)
-        for lab, (ns, no) in zip(labs, ((3, 5), (1, 2))):
-            lab["n_nosrc"], lab["n_noown"] = np.int32(ns), np.int32(no)
-        return lb, labs, s
-    LLD.label_batch = counted
-    try:
-        for extra, want in (([], "near"), (["--label-cover", "own"], "own")):
-            del covers[:]
-            joint, lf, *_ = direct_one(T, tmp, one("lc" + want, 50, extra))
-            infos = [lf(joint, cb)[1] for _ in range(2)]
-            assert covers == [want, want] and len(cb["token"]) == 2, (covers, want)
-            assert all(x["n_nosrc"] == 2.0 and x["n_noown"] == 3.5 for x in infos), [(x["n_nosrc"], x["n_noown"]) for x in infos]
-    finally:
-        LLD.label_batch = real_lb
     joint, lf, *_ = direct_one(T, tmp, one("sp", 50, ["--b-weight", "0", "--pixel-weight", "1.0", "--pyr-shield", str(sh)]))
     lf(joint, cb)[0].backward()
     assert joint.b.pyr.lines05.weight.grad is not None and float(joint.b.pyr.lines05.weight.grad.abs().sum()) > 0, "the pixel loss reaches lines05 (and the pyramid under the shield)"

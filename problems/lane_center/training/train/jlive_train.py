@@ -43,8 +43,7 @@ by ~0.17 in s4 only), done in `StepHook`, torch's global optimiser pre-step hook
   learning    the head's update norm (AdamW's step from its state, the decoupled weight decay left out) finite and > 0 on every logged step; the mean of the HEAD's loss over steps 1500 - 2000 at most 1.10 x its mean over steps 1 - 200 (every arm)
 A kill writes its reason into the file KILLED and status.json (`killed`); such a folder is never resumed.
 Logs (every logged step, fit's row of log.jsonl): the head's loss parts, `head` (the head's loss), `b_loss` and its parts b_*, b_start / b_mean (the start mean and the running mean of B''s loss), h_start, overflow (the count), clip_head / clip_nodes (the two clip factors), upd_head (the
-head's update norm); over the last 100 steps of the process: label_s (seconds of the label loop per step) and the moving labels pair_cov (in-gate GT pairs / GT links), n_valid (valid tokens per frame), gt_cov (GT nodes with a token / GT nodes),
-n_nosrc (contracted links without a source token per frame) and n_noown (GT nodes near a valid token without a token of their own per frame: what --label-cover own contracts over, E493); of the step: nn_min (the smallest
+head's update norm); over the last 100 steps of the process: label_s (seconds of the label loop per step) and the moving labels pair_cov (in-gate GT pairs / GT links), n_valid (valid tokens per frame), gt_cov (GT nodes with a token / GT nodes); of the step: nn_min (the smallest
 distance in m between two valid live tokens of a frame) and pos_grad_max (the largest |gradient| of the head's loss on the live token positions; s4 only, NaN in z); s4 every 200 steps and at the last step: ushare (the one-step
 preconditioned share |g_head / (sqrt(v_hat) + eps)| / (that + |g_b / (sqrt(v_hat) + eps)|) on the node head, g_b = the gradient of b_weight x B''s loss, g_head = the full gradient - g_b, v_hat = AdamW's second moment of the state) and gshare (the same with the raw gradient norms).
 Pairing: the frame tokens of the first 5 batches are logged; a resume and a roll-back of fit's guard (lr x 0.7) are logged and listed in status.json (`resumed_at`, `rollbacks_at`): the pair with the twin arm is broken from there.
@@ -130,7 +129,7 @@ from lane_center.training import trainer as T
 RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes", "live_inputs", "b_weight", "none_weight", "head_seed", "bs", "steps", "lr",
           "b_state_from", "b_state_sha256", "train_pyr", "pyr_lr_mult",
           "token_nms", "output_snap", "deliver_nms", "deliver_layers", "fork_loss", "node_pos", "assign_map", "curve_weight", "assign_level", "assign_detach",
-          "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table", "gt_intersections", "label_cover",
+          "ctx", "ctx_rounds", "road_weight", "ctx_lr_mult", "ctx_init", "ctx_init_sha256", "road_signature", "gt_splits", "gt_table", "gt_intersections",
           "tok_sigma", "fuse", "fuse_window", "fuse_thr", "fuse_rounds", "nll", "nll_beta", "anchor_weight", "tok_sigma_pix",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append", "compile",
@@ -138,7 +137,7 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
-                       assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map", label_cover="near",
+                       assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
                        tok_sigma=0, fuse=0, fuse_window=3.0, fuse_thr=0.3, fuse_rounds=1, nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
                        node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=None,
@@ -223,11 +222,8 @@ def parse_args(argv=None):
     ap.add_argument("--deliver-layers", default=None, choices=sorted(JK.DELIVER_LAYERS), dest="deliver_layers", help="D222: the model delivers WITH the named soft output layers (jtoken.DELIVER_LAYERS), written into its args at the export; the training runs without them")
     ap.add_argument("--gt-splits", default="joint", choices=("joint", "parting"), dest="gt_splits", help="D188: the GT's splits and merges at the map's joint (as stored) or where two branches are 0.5 m apart ('parting', `lane_parting.parted`): the labels and the centre lines")
     ap.add_argument("--gt-table", default=None, choices=("refined",), dest="gt_table", help="D198: the refined training table (`lane_table`) for a run on the stored lane GT (the parted GT has it always)")
-    ap.add_argument("--gt-intersections", default="map", choices=("map", "outline", "nodes"), dest="gt_intersections", help="D221: stop / exit and the intersection areas of the labels: the map's (the stored GT) or the "
-                    "guessed outlines' (D221): node tables, pixel targets and centre lines; E493 'nodes': the stored GT whose node table keeps the nodes on the connectors inside an "
-                    "intersection (the tables only: the pixel targets and centre lines do not read it); with --b-init, the stored splits and no refined table")
-    ap.add_argument("--label-cover", default="near", choices=LLD.COVERS, dest="label_cover", help="E493: the GT nodes the live labels keep (`lane_live_data.contracted`): 'near' = a node a token is near "
-                    "(as the stored caches), 'own' = a node a token is assigned to, the links contracted over a node near a token but without its own; own with --b-init only")
+    ap.add_argument("--gt-intersections", default="map", choices=("map", "outline"), dest="gt_intersections", help="D221: stop / exit and the intersection areas of the labels: the map's (the stored GT) or the "
+                    "guessed outlines' (D221): node tables, pixel targets and centre lines; with --b-init, the stored splits and no refined table")
     ap.add_argument("--tok-sigma", type=int, choices=(0, 1), default=0, dest="tok_sigma", help="the sigma chain (PLAN_sigma_chain.md): 1 = the head gives every token a scale across its lane line (`jtoken` sigma head, 0.3 m at the start); "
                     "reads the pixel scale at the token too when B''s pyramid has one (--tok-sigma-pix)")
     ap.add_argument("--tok-sigma-pix", type=int, choices=(0, 1), default=1, dest="tok_sigma_pix", help="with --tok-sigma 1: 1 = the head reads the pixel scale at the token when B''s pyramid has one (`sigma_pix`, derived from B''s args); "
@@ -276,8 +272,7 @@ def parse_args(argv=None):
     assert not (a.tracer_read and a.token_nms), ("--tracer-read with --token-nms is not built: the tracer would read the thinned tokens in the training and, as `LaneNet.roads` "
                                                  "gives them to it, the tokens before the close-token step at the delivery")
     assert a.gt_intersections == "map" or (a.b_init and a.gt_splits == "joint" and not a.gt_table), \
-        f"--gt-intersections {a.gt_intersections} is built for the one run (--b-init) on the stored splits, without --gt-table"
-    assert a.label_cover == "near" or a.b_init, f"--label-cover {a.label_cover} is built for the one run (--b-init): the labels of every other path are the stored caches' ('near')"
+        "--gt-intersections outline is built for the one run (--b-init) on the stored splits, without --gt-table"
     assert a.b_init or not (a.node_d or a.ctx_append), "--node-d and --ctx-append need --b-init (B' and its pyramid are built by the run; a stored B' has its own widths)"
     assert a.head_init == "random" or not (a.head_d or a.head_ffn), "--head-d and --head-ffn need --head-init random (a head run's weights are the default head's)"
     assert a.node_d is None or (a.node_d > 0 and a.node_d % 8 == 0), f"--node-d {a.node_d}: a positive multiple of 8 (the node head's group norm and attention heads)"
@@ -810,7 +805,7 @@ def curve_weight_at(step, weight, ramp):
 
 def make_loss(run, joint, args, hook):
     """the loss of one step (module docstring) with the kill rules and the log; the head's loss and its log lines (first loss, clock, peak memory) are `jtoken_train.make_loss`'s"""
-    fork, node_pos, amap, cover = args.get("fork_loss") or "any", args.get("node_pos"), bool(args.get("assign_map")), args.get("label_cover") or "near"
+    fork, node_pos, amap = args.get("fork_loss") or "any", args.get("node_pos"), bool(args.get("assign_map"))
     curve_w, alevel, ramp = args.get("curve_weight") or 0.0, args.get("assign_level") or "node", args.get("curve_ramp") or 0
     ctx_road, road_w, pre = args.get("ctx") == "road", args.get("road_weight") or 0.0, bool(args.get("ctx_init"))      # D200: the road tokens' loss (road_w 0: logged, no gradient)
     if ctx_road:
@@ -859,7 +854,7 @@ def make_loss(run, joint, args, hook):
         if i <= FRAMES_LOGGED:
             run.log(f"step {i} frames {list(b['token'])}")
         try:
-            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all", cover=cover)
+            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all")
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))
@@ -1001,8 +996,7 @@ def make_loss(run, joint, args, hook):
         m.rec["b"].append(float(loss_b))
         m.rec["h"].append(float(loss_h))
         lab = lb["lab"]
-        win.append((info["pos_pairs"], info["gt_links"], sum(float(x["n_gt_assigned"]) for x in lab), sum(float(x["n_gt"]) for x in lab), sum(float(x["n_valid"]) for x in lab), len(lab), lb["label_s"],
-                    sum(float(x["n_nosrc"]) for x in lab), sum(float(x["n_noown"]) for x in lab)))
+        win.append((info["pos_pairs"], info["gt_links"], sum(float(x["n_gt_assigned"]) for x in lab), sum(float(x["n_gt"]) for x in lab), sum(float(x["n_valid"]) for x in lab), len(lab), lb["label_s"]))
         m.rec["cov"].append(win[-1][2] / win[-1][3] if win[-1][3] > 0 else float("nan"))
         m.rec["nact"].append(float(n_act))
         if fz is not None:                                                                      # the sigma chain: the scale's numbers of the step, and the share at a bound for the kill
@@ -1012,7 +1006,7 @@ def make_loss(run, joint, args, hook):
         s = [sum(c) for c in zip(*win)]
         info.update(head=float(loss_h), b_loss=float(loss_b), **{"b_" + k: float(v) for k, v in info_b.items()}, b_start=_mean(m.rec["b"][:WIN]) if i >= WIN else float("nan"), b_mean=_mean(m.rec["b"][-WIN:]),
                     h_start=_mean(m.rec["h"][:WIN]) if i >= WIN else float("nan"), overflow=float(len(m.rec["overflow"])),
-                    pair_cov=s[0] / max(s[1], 1.0), gt_cov=s[2] / max(s[3], 1.0), n_valid=s[4] / s[5], label_s=s[6] / len(win), n_nosrc=s[7] / s[5], n_noown=s[8] / s[5],
+                    pair_cov=s[0] / max(s[1], 1.0), gt_cov=s[2] / max(s[3], 1.0), n_valid=s[4] / s[5], label_s=s[6] / len(win),
                     cov_start=_mean(m.rec["cov"][:WIN]) if i >= WIN else float("nan"), cov_mean=_mean(m.rec["cov"][-WIN:]), nact_start=_mean(m.rec["nact"][:WIN]) if i >= WIN else float("nan"), nact_mean=_mean(m.rec["nact"][-WIN:]))
         why = verdict(m.rec, b_rise, not one, token_ramp)
         if why:
@@ -1139,15 +1133,9 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"widths (E469): B''s node head and node token {a.node_d or 64}, the token head {joint.head.proj.out_features} with feed-forward {joint.head.layers[0].ffn[0].out_features} ({n_par(joint.head.parameters())} parameters)")
     if a.ctx_append:
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
-    if a.gt_intersections == "outline":
+    if a.gt_intersections != "map":
         import GtGenerator
         run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}); the node gate reads the stored VAL GT")
-    elif a.gt_intersections == "nodes":
-        run.log("the labels' node tables keep the nodes on the connectors inside an intersection (E493, `lane_tok_data.crossing_nodes`); the pixel targets and centre lines "
-                "are the stored GT's, the node gate reads the stored VAL GT")
-    if a.label_cover != "near":
-        run.log(f"label cover '{a.label_cover}' (E493): a GT node counts as covered only when a token is assigned to it, the links are contracted over a node near a token "
-                "but without its own (n_noown in the log; n_nosrc stays 0)")
     if a.backward:
         run.log(f"turned items (E487): a share of {a.backward:g} of the training items comes turned back to front with every lane driven the other way, features and targets")
     if a.quarter:
