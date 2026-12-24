@@ -4,18 +4,23 @@ one, moved along with the car. No parameter and no training: the features are fr
     S(t), W(t) = move(KEEP x S(t-1) + x(t-1), KEEP x W(t-1) + 1)            x = the 39 normalised features at 1 m; move = the car's motion from t-1 to t, bilinear, 0 outside the window
     read as    M = S / W where W > W_MIN, else 0, and C = W x (1 - KEEP)     C in 0 .. 1: how much past a place has; the present frame is NOT in it (it is the network's other input)
 KEEP 0.9 at 2 keyframes a second: a memory of about 5 s. The state starts empty at the first frame of a scene. One step costs one warp and one addition.
+The start rule, at the delivery only (`DELIVERED`; a run trains on the plain read, `SIGNATURE`): a place without a past (W <= W_MIN: the first frame of a drive, the strip that came into the window) reads
+the PRESENT frame's own features as its first look, M = x and C = 1 - KEEP, as a car that stood still would have them a frame later. No parameter; without it the network is asked about an empty state that
+it saw in few training frames.
 
     carry(state, x1, step)      one step of the recursion, the ONE place that holds the formula (the stored states and a live system)      state (40, 100, 100) or None = S and W before the move
     read(state)                 (39 + 1, 100, 100): M and C
+    first_look(r, x1)           the start rule: the read r with the present features x1 where it has no past
+    advance(last, x, step)      one frame of a live system: carry, read, the start rule, the packed read behind the frame's features (what the clock of `lane_predict.measure_cost` holds)
     pack / unpack               (.., 40, 100, 100) <-> (.., 10, 200, 200): the same numbers in the layout of the 0.5 m features, so an item stays ONE tensor (49 channels) on every path
-    Carried(part)[row]          the stored read of a feature row, packed, float16         python -P -m lane_center.net.prep.carried build | check
-    Present                     E500's control: the PRESENT frame's own features at 1 m with the weight 1 in the state's place (the same entrance and parameters, no past, no stored file)
-    store(part, want)           the one of the two that a run names; both put their channels behind an item's 39 features (`behind`)
+    Carried(part, want)[row]    the stored read of a feature row, packed, float16         python -P -m lane_center.net.prep.carried build | check
+                                .behind(x, row): an item's 39 features with it, by the start rule when `want` is DELIVERED
 Axes: rows = right, columns = forward (`pyramid`'s); the ego frame has x forward, y left: ego x = column, ego y = - row.
 Never TEST: the states are made for the rows of TRAIN and VAL alone; the file of the part `val` holds no other row (its index says so)."""
 import json
 import os
 import sys
+import tempfile
 
 import numpy as np
 import torch
@@ -26,8 +31,8 @@ from lane_center.net.prep.errors import LaneError
 
 KEEP, W_MIN, VERSION = 0.9, 0.05, 1
 SIGNATURE = f"carried_v{VERSION}_g{round(100 * KEEP)}"                     # which state (VERSION: every other number here, W_MIN too): it names the stored folder and travels with a run (its args, `b_args['carried']`)
-CONTROL = "present_v1"                                                       # E500's control, the other value of `b_args['carried']`
-OPTION = {0: False, 1: SIGNATURE, 2: CONTROL}                                # the trainer's --carried
+DELIVERED = SIGNATURE + "_look"                                             # the same stored state read by the start rule: what a trained run delivers with (`jlive_train.export` writes it into `b_args`)
+OPTION = {0: False, 1: SIGNATURE}                                            # the trainer's --carried
 C, N, HALF = 39, 100, 50.0
 PACKED = (C + 1) // 4                                                        # the channels of the packed read at 0.5 m
 _AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])                              # ego (x, y) = _AXES @ (row, column) in metres; a turn: its inverse is its transpose
@@ -58,6 +63,18 @@ def read(state):
     return torch.cat([state[:C] / w.clamp_min(W_MIN) * (w > W_MIN), w * (1.0 - KEEP)])
 
 
+def first_look(r, x1):
+    """the start rule on a read r (40, 100, 100): where it has no past, what `read` gives of a state that has seen the present frame (its features x1 at 1 m) once and unmoved"""
+    return torch.where(r[C:] > W_MIN * (1.0 - KEEP), r, torch.cat([x1, torch.full_like(x1[:1], 1.0 - KEEP)]))
+
+
+def advance(last, x, step):
+    """one frame of a live system: x (39, 200, 200) the present features, last None at the start of a drive, else what the frame before gave back (its state, its features at 1 m), step the car's motion
+    since then -> (the same pair for the next frame, x with the packed read behind it as `Carried(part, DELIVERED).behind` gives it)"""
+    state, own = None if last is None else carry(*last, step), at_1m(x)
+    return (state, own), torch.cat([x, pack(first_look(read(state).to(own), own)).to(x)])
+
+
 pack = lambda s: F.pixel_shuffle(s, 2)  # noqa: E731
 unpack = lambda p: F.pixel_unshuffle(p, 2)  # noqa: E731
 
@@ -73,12 +90,13 @@ def paths(part):
 
 
 class Carried:
-    """the stored reads of a part ("train" | "val"), opened at the first item (a loader's worker opens its own); want: True, or the signature of the state a run was trained with (another one
-    is refused)"""
+    """the stored reads of a part ("train" | "val"), opened at the first item (a loader's worker opens its own); want: True or SIGNATURE = the plain read, DELIVERED = by the start rule; another
+    state (a run's, trained on another code's) is refused"""
 
     def __init__(self, part, want=True):
-        if want is not True and want != SIGNATURE:
+        if want is not True and want not in (SIGNATURE, DELIVERED):
             raise LaneError(f"the run reads the carried state {want!r}, this code makes {SIGNATURE!r}")
+        self.look = want == DELIVERED
         self.path, meta = paths(part)
         if not os.path.exists(meta):
             raise LaneError(f"no carried states {meta}: python -P -m lane_center.net.prep.carried build")
@@ -92,19 +110,10 @@ class Carried:
 
     def behind(self, x, row):
         """the item's features x (39, 200, 200), float16, with the packed read of its row behind them"""
-        return np.concatenate([x, self[row]], 0)
-
-
-class Present:
-    """the control's read (module docstring): what the recursion would add to its state for this frame, unmoved"""
-
-    def behind(self, x, row):
-        at = at_1m(torch.from_numpy(x))
-        return np.concatenate([x, pack(torch.cat([at, torch.ones_like(at[:1])])).half().numpy()], 0)
-
-
-def store(part, want=True):
-    return Present() if want == CONTROL else Carried(part, want)
+        r = self[row]
+        if self.look:
+            r = pack(first_look(unpack(torch.from_numpy(np.array(r)).float()), at_1m(torch.from_numpy(x)))).half().numpy()
+        return np.concatenate([x, r], 0)
 
 
 def _poses(tokens, scenes):
@@ -163,7 +172,7 @@ def build(split):
 
 def _selftest():
     """the recursion by hand, also over a list out of order with two scenes: a car that drives 7 m forward and 3 m left and turns sees a mark of the previous frame where it now lies; two steps weigh the older frame by KEEP; the read is the
-    weighted mean and its weight; what left the window is unknown; pack / unpack give the numbers back"""
+    weighted mean and its weight; what left the window is unknown; pack / unpack give the numbers back; the start rule and the live system's step against the stored reads"""
     x = torch.zeros(C, N, N)
     step = np.eye(4)
     step[:2, 3] = (7.0, 3.0)                                                 # the present car stands at ego (7, 3) of the previous frame
@@ -189,13 +198,41 @@ def _selftest():
     out = dict(recursion(P, lambda i: torch.full((C, N, N), 10.0 + i)))
     assert [float(out[i][C].max()) for i in (0, 2)] == [0.0, 0.0], "the first frame of a scene knows nothing"
     assert torch.allclose(out[1][0, :, :95], torch.full((N, 95), 12.0)) and torch.allclose(out[3][0, :, :90], torch.full((N, 90), (KEEP * 12.0 + 11.0) / (1 + KEEP))), "the earlier frames alone, the older one by KEEP"
-    x = np.random.RandomState(0).randn(C, 2 * N, 2 * N).astype(np.float16)
-    got = store("val", CONTROL).behind(x, 7)
-    r = unpack(torch.from_numpy(got[C:]).float())
-    assert got.dtype == np.float16 and np.array_equal(got[:C], x) and bool((r[C] == 1.0).all()) and torch.allclose(r[:C], torch.from_numpy(x).float().reshape(C, N, 2, N, 2).mean((2, 4)), atol=1e-3), "the control"
+    g = torch.Generator().manual_seed(0)
+    X = [torch.randn(C, 2 * N, 2 * N, generator=g).half() for _ in P]                                  # the start rule: the stored reads of this drive in a folder of their own, a frame's features differ from place to place
+    reads = dict(recursion(P, lambda i: at_1m(X[i])))
+    global paths
+    real = paths
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = lambda part: (os.path.join(tmp, f"{part}.npy"), os.path.join(tmp, f"{part}.json"))  # noqa: E731
+        try:
+            np.save(paths("val")[0], np.stack([pack(reads[i]).half().numpy() for i in range(len(P))]))
+            with open(paths("val")[1], "w") as fh:
+                json.dump(dict(rows=[70 + i for i in range(len(P))]), fh)
+            plain, look = Carried("val", SIGNATURE), Carried("val", DELIVERED)
+            for i in range(len(P)):
+                x, own = X[i].numpy(), at_1m(X[i])
+                a, b = plain.behind(x, 70 + i), look.behind(x, 70 + i)
+                assert a.dtype == b.dtype == np.float16 and np.array_equal(a[:C], x) and np.array_equal(b[:C], x) and np.array_equal(a[C:], plain[70 + i]), "the plain read is the stored one"
+                r, s = (unpack(torch.from_numpy(v[C:]).float()) for v in (a, b))
+                none = reads[i][C] <= W_MIN * (1 - KEEP)
+                assert int(none.sum()) == {0: N * N, 2: N * N, 1: 4 * N, 3: 2 * N}[i], "a frame's places without a past: all of a first frame, the strip that a drive forward brought in"
+                assert torch.equal(s[:, ~none], r[:, ~none]) and torch.allclose(s[:C, none], own[:, none], atol=2e-3) and torch.allclose(s[C, none], torch.tensor(1 - KEEP), atol=1e-4), "a place without a past reads the present frame"
+            last = None
+            for i in (2, 1, 3):                                              # the drive "a" as a live system sees it
+                last, got = advance(last, X[i].float(), np.linalg.inv(P[{1: 2, 3: 1}[i]][0]) @ P[i][0] if last else None)
+                assert torch.allclose(got, torch.from_numpy(look.behind(X[i].numpy(), 70 + i)).float(), atol=4e-3), "a live system reads what the stored states give"
+        finally:
+            paths = real
+    for bad in ("carried_v0_g90", "present_v1"):
+        try:
+            Carried("val", bad)
+            raise SystemExit(f"the state {bad!r} of another code was accepted")
+        except LaneError:
+            pass
     y = torch.randn(3, C + 1, N, N)
     assert pack(y).shape == (3, PACKED, 2 * N, 2 * N) and torch.equal(unpack(pack(y)), y)
-    print("carried selftest ok: the motion's direction and turn, the weights of two steps, the window's edge, the packing")
+    print("carried selftest ok: the motion's direction and turn, the weights of two steps, the window's edge, the start rule, a live system's step, the packing")
 
 
 def check(step=4):

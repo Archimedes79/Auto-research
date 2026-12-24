@@ -203,8 +203,9 @@ MUTANTS = [
     ("the tracer's targets are not asked of the loader", "**({\"tracer\": a.tracer_ego} if a.tracer_weight else {}), ", ""),
     ("the tracer's loss does not reach the loss", "            loss = loss + tracer_w * loss_t\n", "            pass\n"),
     ("the tracer's head gets no optimiser group", "if a.train_pyr else []) + tracer\n", "if a.train_pyr else [])\n"),
-    ("the loader is asked for the stored state whatever the run names (E500)", "{\"carried\": CR.OPTION[a.carried]} if", "{\"carried\": True} if"),
-    ("--tracer-weight without --b-init is accepted","assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight),", "assert True,"),
+    ("the loader is asked for the delivered read (E503)", "{\"carried\": CR.OPTION[a.carried]} if", "{\"carried\": CR.DELIVERED} if"),
+    ("model.pt names the read of the training, without the start rule (E503)", "b_args = dict(b_args, carried=CR.DELIVERED) if b_args.get(\"carried\") else b_args", "pass"),
+    ("--tracer-weight without --b-init is accepted", "assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight),", "assert True,"),
     ("a run without the tracer keeps its keys in the args", "        for k in (\"tracer_weight\", \"tracer_start\", \"tracer_ramp\", \"tracer_ego\"):\n            out.pop(k)\n", "        pass\n"),
     ("the tracer's head is not in model.pt", "torch.save(dict(tracer, state=joint.head.state_dict(),", "torch.save(dict(state=joint.head.state_dict(),"),
     ("the pixel loss does not reach the loss (E457)", "            loss = loss + pixel_w * loss_px\n", "            pass\n"),
@@ -790,7 +791,7 @@ def runs(T, w, tmp):
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
               b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
-              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], mutual=lambda v: 1 - (v or 0), compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
+              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
               centre_width=lambda v: 0.5,                                                                                                                                            # E478
               gt_intersections=lambda v: "outline",
               tracer_weight=lambda v: (v or 0.0) + 1.0, tracer_start=lambda v: (v or 0) + 5, tracer_ramp=lambda v: (v or 0) + 5, tracer_ego=lambda v: (v or 0.0) + 0.1,      # the lane tracer
@@ -840,18 +841,21 @@ def runs(T, w, tmp):
     want = dict(skip_suppress=dict(sigma=0.03, hops=5, m=8, t_short=0.3, t_long=0.2, keep=0.6),
                 close_gaps=dict(sigma=0.01, sigma_lo=0.01, gamma=16.0, lo=0.03, lo_long=0.02, t_short=0.3, t_long=0.2, keep=0.6))
     assert JK.DELIVER_LAYERS["skipgap"] == want, "not the layers that E472 measured"
-    ran, real_skip, real_gap = [], JK.skip_suppress, JK.close_gaps
-    JK.skip_suppress = lambda *a, **k: ran.append("skip") or real_skip(*a, **k)
-    JK.close_gaps = lambda *a, **k: ran.append("gap") or real_gap(*a, **k)
-    try:
-        with Built(T, [w["B"]]):
-            T.train(T.parse_args(cli(w, "dl", 1, steps=len(a_["rec"]["h"]), extra=["--deliver-layers", "skipgap"])), runs=tmp, ckpt_every=500)
-    finally:
-        JK.skip_suppress, JK.close_gaps = real_skip, real_gap
-    mdl = torch.load(os.path.join(tmp, "dl", "model.pt"), weights_only=False)
-    assert not ran and all(torch.equal(a_[k][x], mdl[k][x]) for k in ("state", "b_state") for x in a_[k]), ("delivering with the layers changes the training", ran[:3])
-    net = LN.LaneNet.from_checkpoint(os.path.join(tmp, "dl", "model.pt"))[0]
-    assert {k: mdl["args"].get(k) for k in want} == want and (net.head.skip, net.head.gap) == (want["skip_suppress"], want["close_gaps"]), "the model does not deliver with the layers"
+    ends = dict(sigma=0.01, flag=0.5, t_short=0.3, t_long=0.2, keep=0.6)                          # E490's layer, as E503 delivers with it
+    for name, want in (("skipgap", want), ("skipgapends", dict(want, open_ends=ends))):
+        ran, real = [], {k: getattr(JK, k) for k in ("skip_suppress", "close_gaps", "open_ends")}
+        for k, fn in real.items():
+            setattr(JK, k, lambda *a, k=k, fn=fn, **kw: ran.append(k) or fn(*a, **kw))
+        try:
+            with Built(T, [w["B"]]):
+                T.train(T.parse_args(cli(w, f"dl_{name}", 1, steps=len(a_["rec"]["h"]), extra=["--deliver-layers", name])), runs=tmp, ckpt_every=500)
+        finally:
+            for k, fn in real.items():
+                setattr(JK, k, fn)
+        mdl = torch.load(os.path.join(tmp, f"dl_{name}", "model.pt"), weights_only=False)
+        assert not ran and all(torch.equal(a_[k][x], mdl[k][x]) for k in ("state", "b_state") for x in a_[k]), ("delivering with the layers changes the training", name, ran[:3])
+        net = LN.LaneNet.from_checkpoint(os.path.join(tmp, f"dl_{name}", "model.pt"))[0]
+        assert {k: mdl["args"].get(k) for k in want} == want and (net.head.skip, net.head.gap, net.head.ends) == (want["skip_suppress"], want["close_gaps"], want.get("open_ends")), ("the model does not deliver with the layers", name)
     assert not any(k in a_["args"] for k in want), "the model of a plain run holds layers"
     # E437: --fork-loss all: the live labels carry the successor groups, the loss reads fork='all', two finite steps, the model's args keep the option; a
     # run without it builds no groups
@@ -1662,22 +1666,21 @@ def e457_start(T, w, tmp, e271, gh):
     got = T.resolve(T.parse_args(one(["--node-d", "32", "--head-d", "32", "--head-ffn", "40", "--ctx-append", "4,8"])), tmp)
     assert [got[k] for k in e469] == [32, 32, 40, [4, 8]], [got.get(k) for k in e469]
     assert "carried" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--carried", "1"])), tmp)["carried"] == T.CR.SIGNATURE, "E499: unset, the args of before the option"
-    assert T.resolve(T.parse_args(one(["--carried", "2"])), tmp)["carried"] == T.CR.CONTROL != T.CR.SIGNATURE, "E500: the control names itself"
     real_batches, asked = T.batches, []
 
-    def ask(*x, **k):                                                                           # what `train` asks its loader for: the very state the run's args name (the stored past in the control's place would train unseen)
+    def ask(*x, **k):                                                                           # what `train` asks its loader for: the very state the run's args name, read as it is stored
         asked.append(k.get("carried"))
         raise LookupError("asked")
     T.batches = ask
     try:
-        for n in ("0", "1", "2"):
+        for n in ("0", "1"):
             try:
                 T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n])), runs=tmp)
             except LookupError:
                 pass
     finally:
         T.batches = real_batches
-    assert asked == [None, T.CR.SIGNATURE, T.CR.CONTROL], asked
+    assert asked == [None, T.CR.SIGNATURE], asked
     # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
     p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
     got = LD.collate_pixels([p1, p2])
@@ -1958,6 +1961,13 @@ def e457_run(T, w, tmp, e271):
             T.train(T.parse_args(one_cli(e271, "e457_nt", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--pyr-shield", "1"])), runs=tmp, ckpt_every=2)
         last = rd("e457_nt")[-1]
         assert last["step"] == 2 and last["head"] == 0.0 and last["n_valid"] == 0.0 and math.isfinite(last["total"]) and last["px"] > 0 and not os.path.exists(os.path.join(tmp, "e457_nt", "KILLED")) and os.path.exists(os.path.join(tmp, "e457_nt", "model.pt")), last
+        # E499 / E503: the carried state through `train`: the pyramid reads the ten channels behind the features, its new convolution learns, and model.pt names the read with the start rule while the run's args and its start file name the plain one
+        sb = dict(cb, x=torch.cat([cb["x"], torch.randn(len(cb["x"]), T.CR.PACKED, *cb["x"].shape[2:]).to(cb["x"])], 1))
+        with Built(T, [sb]):
+            T.train(T.parse_args(random_cli(e271, "e499_st", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--carried", "1"])), runs=tmp, ckpt_every=2)
+        ms, ss = torch.load(os.path.join(tmp, "e499_st", "model.pt"), weights_only=False), torch.load(T.start_path(tmp, "e499_st"), weights_only=False)
+        assert (ms["b_args"]["carried"], ms["args"]["carried"], ss["b_args"]["carried"]) == (T.CR.DELIVERED, T.CR.SIGNATURE, T.CR.SIGNATURE), (ms["b_args"], ms["args"]["carried"], ss["b_args"])
+        assert not ss["b_state"]["pyr.past.weight"].any() and ms["b_state"]["pyr.past.weight"].any() and LN.LaneNet.from_checkpoint(os.path.join(tmp, "e499_st", "model.pt"))[0].b.carried == T.CR.DELIVERED, "the state's convolution learns; the network says what it reads"
         # every step a LabelOverflow (the pair cap -1: every frame is over it): B' trains on its own terms (the pyramid and the node head move), the head's tensors stay as they were, nothing is skipped or killed
         pmax, LC.PMAX = LC.PMAX, -1
         try:

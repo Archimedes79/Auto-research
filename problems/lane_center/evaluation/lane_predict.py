@@ -33,6 +33,7 @@ import torch
 from lane_center.training import bflc_paths as BP
 from lane_center.evaluation import jtiming as JTG
 from lane_center.evaluation import lane_dump as DU
+from lane_center.net.prep import carried as CR
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.prep import map_store as MST
 from lane_center.net.model import lane_net as LN
@@ -172,10 +173,20 @@ def measure_cost(net, data, idx, store=None, replay=False):
     one frame per forward -> (ms per frame, dict(peak_MB, params_M, quiet, host)); the features (and, for a head with `amap`, the frame's map from the map
     store) are on the GPU before the clock starts (`lane_cost.py` says what the numbers mean). replay (E488, a run's config key `replay`): the same path launched
     as one CUDA graph (`lane_replay.Replay`), after the check that it gives the eager outputs bit for bit on the warm-up frames (the cost then holds `replay`
-    1 and `replay_checked`, the frames compared); the clock holds the copy of the frame into the graph's input"""
-    fast = None
+    1 and `replay_checked`, the frames compared); the clock holds the copy of the frame into the graph's input. A network with the carried state (E499) is timed
+    as a car runs it: the clock holds the state's own step too (`carried.advance`, eager: the state moved with the car, added to, read and packed behind the
+    features; the motion a constant 5 m ahead), and the network reads what that step gives; the cost then holds `state_ms`, the median of the step alone"""
+    fast, last, drive = None, None, np.eye(4)
+    drive[0, 3] = 5.0
+
+    def step(x):
+        nonlocal last
+        last, y = CR.advance(last, x[0, :CR.C], drive)
+        return y[None]
 
     def forward(x, mp):
+        if net.b.carried:
+            x = step(x)
         if fast is not None:
             return fast(x)
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
@@ -199,12 +210,13 @@ def measure_cost(net, data, idx, store=None, replay=False):
     torch.cuda.reset_peak_memory_stats()
     ms = [float(JTG.timed(lambda x=xs(i), mp=mps(i): forward(x, mp), True)[1]) for i in idx]
     peak = torch.cuda.max_memory_allocated() / 2**20
+    own = {} if not net.b.carried else dict(state_ms=float(np.median([JTG.timed(lambda x=xs(i): step(x), True)[1] for i in idx])))
     after = _quiet_sample()
     quiet, line = JTG.quiet_verdict(before[0], after[0], before[1], after[1])
     others = sorted(set(before[2]) | set(after[2]))
     params = sum(p.numel() for m in (net.b.pyr, net.b.nodes, net.head) + ((net.ctx,) if net.ctx is not None else ()) for p in m.parameters())      # D200: the context module too
     return ms, dict(peak_MB=float(peak), params_M=params / 1e6, quiet=bool(quiet and not others), host=line + (f"; other compute processes {others}" if others else ""),
-                    **({"replay": 1, "replay_checked": len(idx[:WARMUP])} if replay else {}))
+                    **({"replay": 1, "replay_checked": len(idx[:WARMUP])} if replay else {}), **own)
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ write and read

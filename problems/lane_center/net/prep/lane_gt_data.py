@@ -116,7 +116,7 @@ def build_scales(workers=6, log=print, splits="joint", refined=False):
 
 class QData(torch.utils.data.Dataset):
     def __init__(self, split="train", ks=None, map_mode="train", pixels=True, strict=False, dilate=DILATE, map_seed=None, held=True, splits="joint", table=None, carried=False):
-        """carried (E499): x has the packed carried state behind the 39 features (`carried.store`).
+        """carried (E499): x has the packed carried state behind the 39 features (`carried.Carried`).
         map_seed (map_mode train): None = the simulated map of an item from OS entropy; a number = the item is asked as (key, i) and its map is drawn from
         RandomState([map_seed, key, i]) (the stage-0 trainer: map_seed from the seed and the phase, key = the step), so a run and its resume see the same
         maps. splits ("joint" | "parting") and table (None | "refined"): the labels (module docstring)"""
@@ -137,7 +137,7 @@ class QData(torch.utils.data.Dataset):
             raise FileNotFoundError(f"{self.missing} of {len(ks_all)} frames have no stored {'parted ' if splits != 'joint' else ''}lane GT "
                                     f"(store {GtGenerator.lane_signature() if splits == 'joint' else GtGenerator.parted_lane_signature()})")
         self.mm = None
-        self.carried = CR.store(self.bd.part, carried) if carried else None
+        self.carried = CR.Carried(self.bd.part, carried) if carried else None
         self.scales = load_scales(splits, self.refined)                  # {token: lk_scale} of this label set and these codes (`scales_path`), or {} (computed per item)
 
     def __len__(self):

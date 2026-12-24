@@ -1,6 +1,7 @@
 """The lane path replayed as a CUDA graph (`lane_replay`, E488) gives the eager path's outputs bit for bit, and the close-token step's flag pick is the one of
 before its index list went (`qthin.soft_nms`). The first part runs on the CPU; the replay needs a GPU and a stored run (default: the champion's seed 0).
 A run with a road head: the tracer's graphs with the network part replayed (`lane_replay.Roads`) are the eager ones (`LaneNet.roads`), node for node.
+A run with the carried state: the state's own step on the GPU and in the clock (`timed_with_state`, E503).
 The same run with the open-end layer in its head (E490): replay = eager, and the layer moves links.
 
     python -P -m lane_center.net.tests.test_replay [run [frames]]"""
@@ -42,8 +43,8 @@ def replayed(run, n):
     from lane_center.net.model import lane_net as LN
     from lane_center.net.model import lane_replay as LRP
     from lane_center.net.prep import lane_tok_data as LT
-    td = LT.TokData("val", res=2.0, feats=True, tables=False)
     net = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, run, "model.pt"))[0].cuda()
+    td = LT.TokData("val", res=2.0, feats=True, tables=False, carried=net.b.carried)
     xs = [td[int(i)]["x"][None].cuda() for i in np.linspace(0, len(td) - 1, n).astype(int)]
     for bf16 in (True, False):
         fast = LRP.Replay(net, xs[0].shape, bf16)
@@ -63,9 +64,10 @@ def ends_replayed(run, n):
     from lane_center.net.model import lane_net as LN
     from lane_center.net.model import lane_replay as LRP
     from lane_center.net.prep import lane_tok_data as LT
-    td = LT.TokData("val", res=2.0, feats=True, tables=False)
     net = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, run, "model.pt"))[0].cuda()
+    td = LT.TokData("val", res=2.0, feats=True, tables=False, carried=net.b.carried)
     xs = [td[int(i)]["x"][None].cuda() for i in np.linspace(0, len(td) - 1, n).astype(int)]
+    net.head.ends = None                                                    # a run may deliver with the layer already
     plain = [LRP.forward(net, x, False)[0]["logp"].clone() for x in xs]
     net.head.ends = dict(sigma=0.01, flag=0.5, t_short=0.3, t_long=0.2, keep=0.6)
     for bf16 in (True, False):
@@ -79,6 +81,30 @@ def ends_replayed(run, n):
     moved = sum(int(((LRP.forward(net, x, False)[0]["logp"][..., :-1].exp() - p[..., :-1].exp()).abs() > 0.1).sum()) for x, p in zip(xs, plain))
     assert moved, "the layer moves no link of these frames: nothing was compared"
     return moved
+
+
+def timed_with_state(run, n):
+    """E499, a network with the carried state: the predict step's clock (`lane_predict.measure_cost`) holds the state's own step, on the GPU the step gives what the stored states give (a drive of `n`
+    frames of one scene from its first one, the real motion), and the replay is still the eager path"""
+    import json
+    import numpy as np
+    from lane_center.evaluation import lane_predict as LPR
+    from lane_center.net.model import lane_net as LN
+    from lane_center.net.prep import carried as CR
+    from lane_center.net.prep import lane_tok_data as LT
+    net = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, run, "model.pt"))[0].cuda()
+    td = LT.TokData("val", res=2.0, feats=True, tables=False, carried=CR.DELIVERED)
+    P = CR._poses(td.tokens, json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"]["val"])
+    drive = sorted((i for i in range(len(P)) if P[i][1] == P[0][1]), key=lambda i: P[i][2])[:n]
+    last = before = None
+    for i in drive:
+        x = td[i]["x"].cuda()
+        last, y = CR.advance(last, x[:CR.C], None if last is None else np.linalg.inv(before) @ P[i][0])
+        assert torch.allclose(y.float(), x.float(), atol=2e-2), f"frame {i}: a live system's state is not the stored one"
+        before = P[i][0]
+    ms, cost = LPR.measure_cost(net, td, drive * 3, replay=True)
+    assert len(ms) == 3 * len(drive) and cost["replay_checked"] > 0 and 0.0 < cost["state_ms"] < min(ms), (cost, min(ms))
+    return len(drive), cost["state_ms"], float(np.median(ms))
 
 
 def roads_replayed(net, xs):
@@ -110,8 +136,11 @@ def main(argv):
     from lane_center.net.model import lane_net as LN
     from lane_center.net.prep import lane_tok_data as LT
     net = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, run, "model.pt"))[0].cuda()
+    if net.b.carried:
+        k, state, ms = timed_with_state(run, n)
+        print(f"test_replay ok: {run}, the carried state: a live system's step on {k} frames of a drive gives the stored states; the clock holds it ({state:.2f} of {ms:.2f} ms, not a quiet measurement)")
     if net.road is not None:
-        td = LT.TokData("val", res=2.0, feats=True, tables=False)
+        td = LT.TokData("val", res=2.0, feats=True, tables=False, carried=net.b.carried)
         roads_replayed(net, [td[int(i)]["x"][None].cuda().float() for i in np.linspace(0, len(td) - 1, n).astype(int)])
         print(f"test_replay ok: {run}, the tracer's graphs of {n} VAL frames, with and without the marks: the replayed network part gives the eager graphs")
     return 0

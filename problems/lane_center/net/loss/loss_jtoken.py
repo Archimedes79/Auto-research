@@ -50,25 +50,6 @@ def _fork_nll(lp, G, bits, nll):
     return torch.where(n > 0, total / n.clamp_min(1), nll)
 
 
-def _direct(G):
-    """the short GT links without the skips: G (B, K, K) bool -> the same without i -> j where i -> h -> j are two GT links. A token near two nodes in a row is a
-    target of both their predecessors (`label_frame`: within 1.5 m); the nearer one along the lane is its own, the other leads to it anyway. The branches of a
-    merge stay, for none leads to the other, but for one that ends within 1.5 m of the merge's node and so is a target of the other branch itself: then the farther
-    branch is not asked for (0.2 % of the targets lose their own predecessor that way). A target that would lose every predecessor (a loop) keeps them all"""
-    P = G.float()
-    D = G & ~((P @ P) > 0)
-    return torch.where(D.any(-2, keepdim=True), D, G)
-
-
-def _target_nll(lp, G, none_weight):
-    """E498, the mirror of `_source_nll` for a head with `mutual`: per TARGET of the short class the mean over its GT predecessors i of -log p_in(i|j), a
-    predecessor whose link skips another one left out (`_direct`), so every branch of a merge is asked for and a chain has one; a target without one:
-    `none_weight` x -log p_in(none|j). lp (B, K, K + 1) the head's `logp_in` (row = the target), G (B, K, K) the short GT links (row = the source) -> (B, K)"""
-    H = _direct(G).transpose(-1, -2)
-    n = H.sum(-1)
-    return torch.where(n > 0, -(lp[..., :H.shape[-1]].masked_fill(~H, 0.0)).sum(-1) / n.clamp_min(1), -lp[..., H.shape[-1]] * none_weight)
-
-
 def assign_nll(P, tgt, dust, w):
     """D172, the assignment of the tokens to the map's pieces: P (B, K, Kmap + 1) the head's `assign` (the dustbin last), tgt (B, K, Kmap) bool the map pieces a
     token belongs to, dust (B, K) bool its label is the dustbin, w (B, K) the label weight (`map_store.assign_targets`; 0 = no label) -> (the weighted mean of
@@ -91,11 +72,9 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"
     tokens of the frame, as torch's weighted mean).
     fork 'any' (default): a source with several GT successors is satisfied by the sum of their probabilities, so by any one of them; 'all': by each of them,
     -log of every successor's probability, averaged (`_fork_nll`; needs batch ygroup (B, K, K)).
-    A head with `mutual` (E498; out holds logp_out and logp_in): the likelihood above reads logp_out, and that of the short links' targets (`_target_nll` on
-    logp_in, the valid tokens with a short candidate predecessor, the same frame means) is added at weight 1; info: in_s.
     scale_w = 0: no scale term, `yscale` is not read"""
     assert fork in FORKS, f"fork {fork!r}: one of {FORKS}"
-    dev, cand, lp, valid = out["logp"].device, out["cand"], out.get("logp_out", out["logp"]), out["valid"]
+    dev, cand, lp, valid = out["logp"].device, out["cand"], out["logp"], out["valid"]
     y, yl = batch["y"].to(dev) > 0, batch["ylong"].to(dev).bool()
     # (B, 2, K, K): the in-gate GT successors of each class (the class of a pair = its token chord)
     G = y[:, None] & cand
@@ -112,10 +91,6 @@ def jtoken_loss(out, batch, type_w=0.5, scale_w=0.5, none_weight=1.0, fork="any"
     info = dict(nll_s=float(nll_s), nll_l=float(nll_l), ce1=float(ce1), ce3=float(ce3), gt_links=float(y.sum()), pos_pairs=float(G.sum()),
                 gt_outside=float((y & ~cand.any(1)).sum()),
                 gt_class=float((y & cand.any(1) & (yl != (out["chord"] > SHORT))).sum()))
-    if "logp_in" in out:
-        in_s = _frame_mean(_target_nll(out["logp_in"], G[:, 0], none_weight), cand[:, 0].any(-2) & valid)
-        loss = loss + in_s
-        info.update(in_s=float(in_s))
     if not scale_w:
         return loss, info
     ys = batch["yscale"].to(dev).float()
