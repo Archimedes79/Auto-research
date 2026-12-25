@@ -147,7 +147,13 @@ MUTANTS = [
     ("the recipe lacks tok_sigma_pix: a resume with another value is not refused", ", \"tok_sigma_pix\",", ","),
     ("a config of before the sigma chain does not resume", "nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,", "nll=0, nll_beta=0.25, anchor_weight=0.0, tok_sigma_pix=1,"),
     ("a config of before --tok-sigma-pix does not resume", "anchor_weight=0.0, tok_sigma_pix=1,", "anchor_weight=0.0, tok_sigma_pix=0,"),
-    ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no_b, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no_b, b[\"targets\"]) if node_pos else"),
+    ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no_b, b[\"targets\"], pos=node_pos, **dir_kw) if node_pos else", "LQG.node_loss(no_b, b[\"targets\"], **dir_kw) if node_pos else"),
+    ("--dir-loss does not reach the node loss", "pos=node_pos, **dir_kw)", "pos=node_pos)"),
+    ("--dir-loss does not reach the curve loss", "sigma=sigma, **dir_kw)", "sigma=sigma)"),
+    ("an unset --dir-loss stays a key of the args", "\"quarter\", \"carried\", \"dir_loss\"):", "\"quarter\", \"carried\"):"),
+    ("the recipe lacks dir_loss", "\"tracer_read\", \"carried\", \"dir_loss\")", "\"tracer_read\", \"carried\")"),
+    ("--dir-loss with --nll is accepted", "assert not (a.dir_loss and a.nll)", "assert True or not (a.dir_loss and a.nll)"),
+    ("--dir-loss without the curve loss is accepted", "assert not a.dir_loss or (", "assert True or ("),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
@@ -791,7 +797,7 @@ def runs(T, w, tmp):
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
               b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
-              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
+              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), dir_loss=lambda v: "chord" if v is None else None, quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
               centre_width=lambda v: 0.5,                                                                                                                                            # E478
               gt_intersections=lambda v: "outline",
               tracer_weight=lambda v: (v or 0.0) + 1.0, tracer_start=lambda v: (v or 0) + 5, tracer_ramp=lambda v: (v or 0) + 5, tracer_ego=lambda v: (v or 0.0) + 0.1,      # the lane tracer
@@ -1666,6 +1672,11 @@ def e457_start(T, w, tmp, e271, gh):
     got = T.resolve(T.parse_args(one(["--node-d", "32", "--head-d", "32", "--head-ffn", "40", "--ctx-append", "4,8"])), tmp)
     assert [got[k] for k in e469] == [32, 32, 40, [4, 8]], [got.get(k) for k in e469]
     assert "carried" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--carried", "1"])), tmp)["carried"] == T.CR.SIGNATURE, "E499: unset, the args of before the option"
+    # --dir-loss: unset, no key of the run's args; set, the key; only where both of its losses are, never beside the NLL
+    curves = ["--curve-weight", "1.0"]
+    assert "dir_loss" not in T.resolve(T.parse_args(one(curves)), tmp) and T.resolve(T.parse_args(one(curves + ["--dir-loss", "chord"])), tmp)["dir_loss"] == "chord"
+    refuses(lambda: T.parse_args(one(["--dir-loss", "chord"])), "--dir-loss needs")
+    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--dir-loss", "chord", "--curve-weight", "1", "--tok-sigma", "1", "--nll", "1"])), "--dir-loss with --nll")
     real_batches, asked = T.batches, []
 
     def ask(*x, **k):                                                                           # what `train` asks its loader for: the very state the run's args name, read as it is stored
@@ -1754,6 +1765,18 @@ def e457_loss(T, w, tmp, e271):
             assert loss.requires_grad and abs(float(loss) - float(want)) <= 1e-6 * abs(float(want)), f"ramp {ramp} step {step}: the loss {float(loss)} is not {hw} x the head's loss {float(lh)} + B''s node loss {float(lb)} + 0.5 x the pixel loss {float(lpx)} + {hw} x the curve loss {float(lc)}"
             assert (info["head_w"] == hw if ramp else "head_w" not in info) and "shield" not in info and "px_centre" in info, (ramp, step, sorted(info))
             assert abs(info["px"] - float(lpx)) <= 1e-5 * float(lpx) and abs(info["head"] - float(lh)) <= 1e-5 * float(lh) and abs(info["b_loss"] - float(lb)) <= 1e-5 * float(lb), (info["px"], float(lpx), info["head"], float(lh))
+    # --dir-loss chord: both direction terms of the step change their form, each by its own function; nothing else does
+    joint, lf, hook, run, args = direct_one(T, tmp, one("d", 50, ["--pixel-weight", "0.5", "--dir-loss", "chord"]))
+    ref = copy.deepcopy(joint)
+    Pr = ref.pyramid(cb["x"])
+    no, tk = ref.tokens(cb["x"], P=Pr)
+    out = ref.head(LLD.head_inputs(tk))
+    lb = {k: float(LQG.node_loss(no, cb["targets"], pos="none", direction=k)[0]) for k in LQG.DIRECTION}
+    lc = {k: float(LCV.curve_loss(out, tk["pos"], tk["dirv"], cb["lines"], direction=k)[0]) for k in LQG.DIRECTION}
+    info = lf(joint, cb)[1]
+    for got_, parts in ((info["b_loss"], lb), (info["curve"], lc)):                              # (the toy's node loss is large beside its direction term: measured against the gap of the two forms)
+        gap = abs(parts["chord"] - parts["cos"])
+        assert gap > 5e-6 * parts["cos"] and abs(got_ - parts["chord"]) < 0.2 * gap, (got_, parts)
     # E478: --centre-width is the sigma of the centre map's soft target in the step's pixel loss; without it the loss is the one of 1 m
     joint, lf, hook, run, args = direct_one(T, tmp, one("c", 50, ["--pixel-weight", "0.5", "--centre-width", "0.5"]))
     Pr = copy.deepcopy(joint).pyramid(cb["x"])

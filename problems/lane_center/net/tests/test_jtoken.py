@@ -1847,6 +1847,35 @@ def test_curve():
     D = dirv.clone()
     D[0], D[1] = side, -side
     assert one(0, 1, pos, D) > 0.2, one(0, 1, pos, D)
+    # direction "chord": on the line still 0, against the travel direction the same 2 DIR_W, a small sway paid in proportion to its angle (1 - cos: its square), with
+    # a pull on the headings that does not fade; the default is untouched; never with a sigma
+    def swayed(deg, **k):
+        a = torch.tensor(math.radians(deg))
+        D = dirv.clone()
+        D[0], D[1] = torch.stack([a.sin(), a.cos()]), torch.stack([-a.sin(), a.cos()])
+        D.requires_grad_(True)
+        l_ = LCV.curve_loss(out_of({(0, 0): {1: 1.0}}), pos[None], D[None], lines, **k)[0]
+        l_.backward()
+        return l_.item(), float(D.grad[0, 0])
+    turned = LCV.curve_loss(out_of({(0, 1): {0: 1.0}}), pos[None], -dirv[None], lines, direction="chord")[0].item()
+    assert swayed(0, direction="chord")[0] < 1e-3 and abs(turned - 2 * LCV.DIR_W) < 0.05 * LCV.DIR_W, turned
+    c4, o4 = swayed(4, direction="chord"), swayed(4)
+    assert o4 == swayed(4, direction="cos") and c4[0] > 1.2 * o4[0] and c4[1] > 1.2 * o4[1] > 0, (c4, o4)
+    # the known answer of the term alone: a point on the line whose tangent is off by the angle a costs DIR_W (sqrt((2 sin(a / 2))^2 + eps^2) - eps)
+    def term(deg, direction):
+        a = math.radians(deg)
+        c_, d_ = LCV.lane_cost(torch.zeros(1, 2), torch.tensor([[math.sin(a), math.cos(a)]]), torch.tensor(G).float(), torch.tensor(TG).float(), direction)
+        return float(c_ - d_)
+    for deg in (4, 8, 60, 180):
+        want = LCV.DIR_W * (math.sqrt((2 * math.sin(math.radians(deg) / 2)) ** 2 + 0.05 ** 2) - 0.05)
+        assert abs(term(deg, "chord") - want) < 1e-4 and abs(term(deg, "cos") - LCV.DIR_W * (1 - math.cos(math.radians(deg)))) < 1e-4, (deg, term(deg, "chord"), want)
+    assert term(8, "cos") > 3.9 * term(4, "cos") and term(8, "chord") < 3.0 * term(4, "chord") and term(4, "chord") > 10 * term(4, "cos"), "in proportion to the angle, not to its square"
+    try:
+        LCV.curve_loss(out_of({(0, 0): {1: 1.0}}), pos[None], dirv[None], lines, sigma=dict(b=torch.ones(1, K), common=torch.tensor(0.0), beta=0.5), direction="chord")
+    except AssertionError as e:
+        assert "chord never with sigma" in str(e), e
+    else:
+        raise AssertionError("the chord direction beside the NLL is accepted")
     # a padded source is not measured; no link at all: a zero loss that still has a graph
     z, iz = LCV.curve_loss(out_of({(0, 0): {1: 1.0}}, valid=torch.tensor([[False] + [True] * (K - 1)])), pos[None], dirv[None], lines)
     assert float(z) == 0.0 and iz["curve_links"] == 0.0 and z.requires_grad

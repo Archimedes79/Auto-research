@@ -294,6 +294,19 @@ def _t_targets():
     no = dict(e=ex * 24 - 12, flags=tg["flags"] * 24 - 12, off=tg["offset"], dir_raw=tg["dirv"] + (1 - ex)[:, None] * torch.tensor([0.0, 1.0]).view(1, 2, 1, 1), s=tg["sstart"] * 24 - 12, uout=tg["uout"] * 24 - 12, uin=tg["uin"] * 24 - 12)
     good, info = LQG.node_loss(no, tg)
     assert float(good) < 0.01 and sorted(info) == ["dir", "e", "flags", "off", "s", "u"], (float(good), info)
+    # direction "chord": a right heading still costs nothing; the pull on a RAW heading is as strong at 180 deg as at 20 (1 - cos: none at 180), also for a long vector;
+    # info["dir"] stays the mean of 1 - cos
+    assert float(LQG.node_loss(no, tg, direction="chord")[0]) < 0.01
+    def pull(deg, length, **k):
+        a = np.radians(deg)
+        turn = torch.tensor([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]], dtype=torch.float32)
+        raw = (length * torch.einsum("ij,bjhw->bihw", turn, no["dir_raw"])).requires_grad_(True)
+        l_, i_ = LQG.node_loss(dict(no, dir_raw=raw), tg, **k)
+        l_.backward()
+        return float(raw.grad[0, :, 20, 27].norm()), i_["dir"]
+    (c20, d20), (c180, d180), (o180, e180) = pull(20, 1.0, direction="chord"), pull(180, 4.0, direction="chord"), pull(180, 4.0)
+    assert c180 > 0.95 * c20 > 0 and o180 < 1e-3 * c180, (c20, c180, o180)
+    assert abs(d180 - 2.0) < 1e-5 and abs(e180 - 2.0) < 1e-5 and abs(d20 - (1 - np.cos(np.radians(20)))) < 1e-5, (d20, d180, e180)
     assert float(LQG.node_loss(dict(no, e=-no["e"]), tg)[0]) > 1.0 and float(LQG.node_loss(no, {k: v.transpose(-1, -2) for k, v in tg.items()})[0]) > 0.1
 
 

@@ -197,6 +197,7 @@
   "backward": null,
   "quarter": null,
   "carried": 1,
+  "dir_loss": null,
   "assign_level": null,
   "assign_detach": null,
   "tok_sigma": null,

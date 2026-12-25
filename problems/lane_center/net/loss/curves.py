@@ -12,6 +12,10 @@ the expected cost of its links GIVEN that it links (sum p c / sum p), so the los
 `none` slot: whether a token links stays the likelihood's (`loss_jtoken`). The sources are weighted by their link mass (sum p, held fixed).
 info: curve (the loss), curve_lat (the mean distance of the samples, link-mass weighted), curve_links (the measured links per frame).
 
+`direction` "chord" (`loss_qgraph.DIRECTION`): the direction term is DIR_W x the length of the difference of the two unit directions, 2 sin(a / 2) for an angle a, in
+place of 1 - cos a: the same 2 DIR_W against the travel direction, but in proportion to the angle where it is small, so a curve that sways about the lane pays for its
+sway (the lines get smooth by the loss, no step behind the network). Not joined with `sigma`.
+
 With `sigma` (the sigma chain, PLAN_sigma_chain.md 6.1 - 6.3) the distance of a sample becomes a Laplace negative log-likelihood across the GT lane: the cost of a
 sample is laplace_nll(r, b(s), beta) + alo + DIR_W (1 - cos), r = |lat| the distance across the line ONLY (R14: no pull along it), alo the plain distance beyond a
 line's end (not a lateral miss), and b(s) = sqrt((1 - s) b_i^2 + s b_j^2 + b_common^2) the scale interpolated between the fused scales of the link's two tokens plus
@@ -24,6 +28,7 @@ import torch
 import torch.nn.functional as F
 
 from lane_center.net.loss.laplace import laplace_fit, laplace_nll, laplace_norm
+from lane_center.net.loss.loss_qgraph import DIRECTION, chord
 
 S, TOP, P_MIN = 8, 3, 1e-3                           # the samples of a curve, the successors measured per source and class (class 0 short, 1 long), their floor
 CAP, DIR_W, SLACK = 2.0, 0.5, 0.25
@@ -67,12 +72,12 @@ def lane_terms(pts, tan, G, TG):
     return lat, alo, cos
 
 
-def lane_cost(pts, tan, G, TG):
+def lane_cost(pts, tan, G, TG, direction="cos"):
     """`lane_terms` -> (cost (M,), distance (M,)): the distance across the line (along it only beyond SLACK), capped at CAP, plus DIR_W (1 - cos) of the travel
-    directions"""
+    directions (`direction` chord: DIR_W 2 sin(a / 2))"""
     lat, alo, cos = lane_terms(pts, tan, G, TG)
     d = torch.sqrt(lat * lat + alo * alo + 1e-8).clamp(max=CAP)
-    return d + DIR_W * (1 - cos), d
+    return d + DIR_W * (chord((2 * (1 - cos)).clamp_min(0.0)) if direction == "chord" else 1 - cos), d
 
 
 def nll_cost(pts, tan, G, TG, bs, beta):
@@ -94,9 +99,10 @@ def wmean(w, x):
     return float((w.detach() * x.detach()).sum() / w.detach().sum().clamp_min(1e-12))
 
 
-def curve_loss(out, pos, dirv, lines, s=S, top=TOP, sigma=None):
+def curve_loss(out, pos, dirv, lines, s=S, top=TOP, sigma=None, direction="cos"):
     """the module docstring -> (loss, info); out: logp (B, 2, K, K + 1), cand (B, 2, K, K), scale (B, K, K, 2), valid (B, K); lines: per frame (g05 (P, 2),
     t05 (P, 2)) arrays or tensors; sigma: None (the distance of D182) or dict(b (B, K) the scale of every token, common () tensor, beta float) (the NLL)"""
+    assert direction in DIRECTION and (sigma is None or direction == "cos"), f"direction {direction!r}: one of {DIRECTION}, chord never with sigma"
     logp, cand, scale, valid = out["logp"], out["cand"], out["scale"], out["valid"]
     B, C, K, _ = logp.shape
     dev = logp.device
@@ -120,7 +126,7 @@ def curve_loss(out, pos, dirv, lines, s=S, top=TOP, sigma=None):
         pts, tan = pts.reshape(-1, 2), tan.reshape(-1, 2)
         stats, norm = {}, None
         if sigma is None:
-            cost, d = lane_cost(pts, tan, G, TG)
+            cost, d = lane_cost(pts, tan, G, TG, direction)
             cost, d = cost.view(-1, s).mean(1), d.view(-1, s).mean(1)
         else:
             bi, bj = sigma["b"][f][i_].float(), sigma["b"][f][j_].float()               # the fused scales of the link's two ends
