@@ -1,0 +1,11 @@
+E504, one training step on the CPU (2026-12-25, `E499 probe/cpu_step.py`, control E499.carried_s0, bs 8, 2 steps, no optimiser step; lane/smooth-loss at 597cdb2d against main at e245ee4e)
+
+form          against       differences                                      loss (step 1 / 2)      curve loss        length of the raw heading (5 % / median)
+main                                                                         11.5983 / 11.6868      0.1321 / 0.1231
+off           main          0 of 610 gradients, batch and loss the same      11.5983 / 11.6868      0.1321 / 0.1231
+curve         off           179 of 305 gradients a step                      11.6147 / 11.7075      0.1485 / 0.1438
+both          curve         95 of 305 gradients a step                       15.5313 / 15.7970      0.1485 / 0.1438   5.6 / 8.7, 6.0 / 9.0
+
+The batches and the weights are the same in all four. `curve` changes the curve loss alone: its distance part is the same (0.1294 / 0.1115), its direction part 0.0027 / 0.0116 -> 0.0191 / 0.0323.
+`both` reads high here only because the stored network was trained with 1 - cos, which leaves the length of the raw heading free (about 9 in place of 1); a training from the start has no such jump.
+Tests: test_lane_train ok, test_jlive_train mutants 199 of 199 killed (2026-12-25, 17:14).

@@ -126,6 +126,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 
 **Start authority:** D243 (the owner, 2026-12-25: the unstable training, the clean-up and the smooth lines should "make it somehow into the network, maybe with a loss"); D241 (order and choice of trainings are the agents').
 **Before the start:** `lane/memory-merge` is on main, E503 has read its times, the code review is accepted, the control's sway on all 873 frames is in `probe/`.
+**Checked (2026-12-25):** the mutant suites (199 of 199), the CPU step off (0 differences from main) and on (`probe/cpu_step.txt`). Open: E503's times, the 200 steps on the GPU (it has to be free: a run needs 8 GB).
 
 ## The change
 `--dir-loss curve | both` (default off: the old losses, bit for bit). One function, `loss_qgraph.chord`: the length of a difference of two directions, sqrt(d^2 + 0.05^2) - 0.05 (the rounding keeps the tip, below about 3 deg, from jittering).
