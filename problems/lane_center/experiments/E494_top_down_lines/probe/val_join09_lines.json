@@ -1,0 +1,94 @@
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.9500394918812157,
+  "points_covered": 0.9534517459997988,
+  "f1": 0.9517425604871931,
+  "wrong_way": 0.016205499615190598,
+  "lateral_median_m": 0.21199134453799645,
+  "path_right": 0.9194103415323122,
+  "path_found": 0.9201392289759807,
+  "path_f": 0.9197746408500721,
+  "turns_found": 0.81,
+  "turns": 7200,
+  "kinks_above_8deg": 0.02293104257616298
+ },
+ "car": {
+  "points_covered": 0.9576635240130662,
+  "path_found": 0.8895089435277114,
+  "turns_found": 0.6485355648535565,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": {
+  "seed": 0.2,
+  "on": 0.5,
+  "branch": 0.25,
+  "cool": 1,
+  "radius": 0.9,
+  "cover": true,
+  "steps": 45,
+  "seeds": 40,
+  "traces": 64,
+  "covered": 1.5,
+  "loop": true,
+  "car": true,
+  "part": 0.1,
+  "bridge": 0.0,
+  "stub": 12.0,
+  "marks": null
+ },
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "lines": {
+  "settings": {
+   "base": "marks",
+   "seeds": "tokens",
+   "radius": 20.0,
+   "seed_thr": 0.3,
+   "rounds": 3,
+   "along": 6.0,
+   "across": 1.5,
+   "covered": 1.5,
+   "back": true,
+   "second": true,
+   "near_marks": 6.0,
+   "rewalk": true,
+   "second_from": "forward"
+  },
+  "mean_seeds": 15.129438717067583,
+  "mean_rounds": 1.5154639175257731,
+  "mean_candidates": 47.07101947308133,
+  "mean_second": 7.373424971363115
+ },
+ "time": {
+  "lanes_ms_median": 25.271373997384217,
+  "both_ms_median": 84.69195849465905,
+  "roads_ms_median": 62.65061450540088,
+  "lines_ms_median": 127.34063449897803,
+  "roads_replay_ms_median": 60.79369899816811
+ },
+ "replay": false,
+ "bs": 8,
+ "model": {
+  "path": "runs/E492.tok2_s0/model.pt",
+  "sha256": "4d826215c1f4ed3ff0878f12c3b78364f26fe8391b9a893f7fc4fb29eb584eab"
+ }
+}

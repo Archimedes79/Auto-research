@@ -1,0 +1,30 @@
+﻿step 200, 160 frames, loss 0.1663 (last 200), lr 7.7e-04, 68 s, GPU peak 1.23 GB
+step 400, 320 frames, loss 0.1602 (last 200), lr 6.7e-04, 127 s, GPU peak 1.23 GB
+step 600, 480 frames, loss 0.1576 (last 200), lr 5.3e-04, 188 s, GPU peak 1.23 GB
+step 800, 640 frames, loss 0.1445 (last 200), lr 3.7e-04, 251 s, GPU peak 1.23 GB
+step 1000, 800 frames, loss 0.1479 (last 200), lr 2.0e-04, 314 s, GPU peak 1.23 GB
+step 1200, 960 frames, loss 0.1574 (last 200), lr 7.6e-05, 381 s, GPU peak 1.23 GB
+step 1400, 1120 frames, loss 0.1419 (last 200), lr 1.8e-05, 439 s, GPU peak 1.23 GB
+trained: 1505 steps, 1204 TRAIN frames, 469 s
+  walked points seen: 1570592, share 0.50 of the examples; of the points asked 0.600 are on a line before, 0.026 are told "go on" after a change of lanes; 0.005 are not asked (1.5 - 3 m from every lane)
+  held-out fork      right 0.9569 of 3596 points
+  held-out merge     right 0.9553 of 3001 points
+  held-out parallel  right 0.9969 of 1932 points
+  held-out crossing  right 0.9310 of 58 points
+  held-out own       right 0.9824 of 24719 points
+  held-out joined    right 0.9911 of 33681 points
+walked held-out frames 128
+  the rules (LANE_OWN)                   junction F1 0.8117 (P 0.799 R 0.825), length F1 0.9884
+  pointer tau 0.50 run 2                 junction F1 0.4897 (P 0.455 R 0.530), length F1 0.9869
+  pointer tau 0.50 run 3                 junction F1 0.4881 (P 0.464 R 0.515), length F1 0.9869
+  pointer tau 0.70 run 2                 junction F1 0.5037 (P 0.439 R 0.591), length F1 0.9874
+  pointer tau 0.70 run 3                 junction F1 0.5174 (P 0.469 R 0.577), length F1 0.9880
+  pointer tau 0.85 run 2                 junction F1 0.5579 (P 0.425 R 0.813), length F1 0.9881
+  pointer tau 0.85 run 3                 junction F1 0.5800 (P 0.469 R 0.760), length F1 0.9887
+  pointer tau 0.50 run 3 + stub cut 12 m junction F1 0.4667 (P 0.461 R 0.472), length F1 0.9857
+  pointer tau 0.70 run 3 + stub cut 12 m junction F1 0.4973 (P 0.467 R 0.531), length F1 0.9872
+  sampled lines only, tau 0.70 run 3     junction F1 0.8582 (P 0.824 R 0.896), length F1 0.9901
+chosen on held-out TRAIN: tau 0.85, run 3
+seed order shuffled, the rules  : 0.941 of the junctions agree (403 against 392); junction F1 0.8140 -> 0.8228, length F1 0.9911 -> 0.9902
+seed order shuffled, the pointer: 0.891 of the junctions agree (633 against 647); junction F1 0.5723 -> 0.5665, length F1 0.9912 -> 0.9902
+done in 752 s, GPU peak 1.23 GB

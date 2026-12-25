@@ -1,0 +1,47 @@
+{
+ "run": "E494.lines_s1",
+ "problem": "lane_center",
+ "experiment": "E494",
+ "arm": "lines",
+ "seed": 1,
+ "commit": "f39dd1ea413b20cacabb20085bf3359eb29fac64",
+ "tag": "lane_center/E494",
+ "steps": {
+  "stage2": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 7458.9,
+   "log": "stage2.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 9000,
+   "gpu_free_mb": 10832
+  },
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 93.2,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 2000,
+   "gpu_free_mb": 10919
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 97.2,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-22 20:01:35",
+ "host": "MM-I511600",
+ "started": "2026-12-22 20:01:35",
+ "resumed": "2026-12-23 00:32:02",
+ "ended": "2026-12-23 02:39:32"
+}

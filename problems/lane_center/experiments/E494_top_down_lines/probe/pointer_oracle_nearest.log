@@ -1,0 +1,11 @@
+﻿rules            junction F1 0.8140 (P 0.809 R 0.819), length F1 0.9911
+sampled          junction F1 0.8685 (P 0.835 R 0.905), length F1 0.9922
+walk05           junction F1 0.5723 (P 0.466 R 0.741), length F1 0.9912
+oracle run3      junction F1 0.5144 (P 0.491 R 0.540), length F1 0.9767
+oracle run2      junction F1 0.5119 (P 0.486 R 0.540), length F1 0.9765
+oracle carried   junction F1 0.5174 (P 0.497 R 0.540), length F1 0.9773
+oracle plain     junction F1 0.5053 (P 0.473 R 0.543), length F1 0.9768
+sampled  on walked labels: truth on said on 0.9092 (35106), truth off said off 0.9235 (30314); lines wholly on: points said on 0.9281
+walk05   on walked labels: truth on said on 0.9860 (35106), truth off said off 0.9158 (30314); lines wholly on: points said on 0.9910
+walked points 72553: on a lane 0.9960, between 0.0035, off 0.0006, jumps 0.0094
+GPU peak 0.91 GB

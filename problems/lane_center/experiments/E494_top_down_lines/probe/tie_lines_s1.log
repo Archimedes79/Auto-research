@@ -1,0 +1,15 @@
+TRAIN: 1629 frames, 13142 ties (0.86 true), held out 323 frames, 2481 ties | VAL: 873 frames, 5410 ties (0.62 true)
+held-out TRAIN, surrogate junction F1: every tie kept 0.8254, the flag rule 0.8575
+VAL, surrogate junction F1: every tie kept 0.6326, the flag rule 0.6928 (AUC of the flag 0.882)
+  G    linear held 0.8607 (epoch 28, threshold 0.50) | VAL surrogate 0.7036, AUC 0.879 (diagnostic, not the choice)
+  G    mlp    held 0.8679 (epoch 36, threshold 0.65) | VAL surrogate 0.7029, AUC 0.869 (diagnostic, not the choice)
+  GM   linear held 0.8634 (epoch 40, threshold 0.50) | VAL surrogate 0.7078, AUC 0.892 (diagnostic, not the choice)
+  GM   mlp    held 0.8689 (epoch 40, threshold 0.60) | VAL surrogate 0.7097, AUC 0.880 (diagnostic, not the choice)
+  GMP  linear held 0.8704 (epoch 40, threshold 0.45) | VAL surrogate 0.7112, AUC 0.907 (diagnostic, not the choice)
+  GMP  mlp    held 0.8732 (epoch 36, threshold 0.75) | VAL surrogate 0.7100, AUC 0.915 (diagnostic, not the choice)
+chosen on held-out TRAIN: GMP mlp, threshold 0.75
+as stored        topo F1 0.8403  junction F1 0.6330 (P 0.600 R 0.670)  F1@1.0 0.9087  lanes 0.8229  dup 0.0116
+the flag rule    topo F1 0.8381  junction F1 0.6926 (P 0.800 R 0.611)  F1@1.0 0.9085  lanes 0.8208  dup 0.0109
+the learned tie  topo F1 0.8395  junction F1 0.7096 (P 0.806 R 0.634)  F1@1.0 0.9086  lanes 0.8210  dup 0.0106
+the learned tie minus as stored: junction +0.0766 (+0.0557 .. +0.0951), topo -0.0008 (-0.0028 .. +0.0012)
+the learned tie minus the flag rule: junction +0.0171 (+0.0094 .. +0.0249), topo +0.0013 (+0.0003 .. +0.0024)

@@ -1,0 +1,5 @@
+﻿VAL: 873 frames, 218 s, GPU peak 0.94 GB | tau 0.70 run 3 | frames whose live rules graph differs from the stored one by over 2 % of its nodes: 0
+the rules          topo F1 0.8421  junction F1 0.6765 (P 0.657 R 0.698)  F1@1.0 0.9082  lanes 0.8231  dup 0.0139
+the pointer        topo F1 0.8426  junction F1 0.6806 (P 0.646 R 0.719)  F1@1.0 0.9078  lanes 0.8264  dup 0.0138
+the rules, stored  topo F1 0.8421  junction F1 0.6765 (P 0.657 R 0.698)  F1@1.0 0.9082  lanes 0.8231  dup 0.0139
+the pointer minus the rules on the same walks: junction +0.0040 (-0.0142 .. +0.0230), topo +0.0004 (-0.0012 .. +0.0020)

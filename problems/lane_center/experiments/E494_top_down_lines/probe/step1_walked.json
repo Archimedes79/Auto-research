@@ -1,0 +1,52 @@
+{
+ "model": "runs/E492.tok2_s0/model.pt",
+ "every": 1,
+ "turns": {
+  "far": 5067,
+  "near": 2133
+ },
+ "tally": {
+  "tracer": {
+   "near": {
+    "found": 1664,
+    "never": 358,
+    "in_pieces": 49,
+    "one_walk": 62
+   },
+   "far": {
+    "found": 4071,
+    "never": 775,
+    "in_pieces": 178,
+    "one_walk": 43
+   }
+  },
+  "lines": {
+   "near": {
+    "found": 1662,
+    "never": 363,
+    "one_walk": 36,
+    "in_pieces": 72
+   },
+   "far": {
+    "found": 3274,
+    "never": 1322,
+    "in_pieces": 347,
+    "one_walk": 124
+   }
+  },
+  "fwd": {
+   "near": {
+    "found": 1616,
+    "one_walk": 134,
+    "never": 326,
+    "in_pieces": 57
+   },
+   "far": {
+    "found": 3522,
+    "never": 964,
+    "one_walk": 437,
+    "in_pieces": 144
+   }
+  }
+ }
+}

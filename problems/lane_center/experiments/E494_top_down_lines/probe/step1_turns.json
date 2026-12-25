@@ -1,0 +1,92 @@
+{
+ "turns": {
+  "far": 5067,
+  "near": 2133
+ },
+ "sets": {
+  "tracer": {
+   "near": {
+    "found": 1664,
+    "no_start": 55,
+    "no_end": 134,
+    "no_path": 277,
+    "too_long": 3
+   },
+   "far": {
+    "found": 4071,
+    "no_start": 234,
+    "no_end": 153,
+    "no_path": 604,
+    "too_long": 5
+   }
+  },
+  "lines": {
+   "near": {
+    "found": 1662,
+    "no_start": 46,
+    "no_end": 125,
+    "no_path": 296,
+    "too_long": 4
+   },
+   "far": {
+    "found": 3274,
+    "no_start": 268,
+    "no_end": 185,
+    "no_path": 1331,
+    "too_long": 9
+   }
+  },
+  "fwd": {
+   "near": {
+    "found": 1616,
+    "no_start": 59,
+    "no_end": 129,
+    "no_path": 326,
+    "too_long": 3
+   },
+   "far": {
+    "found": 3522,
+    "no_start": 455,
+    "no_end": 159,
+    "no_path": 927,
+    "too_long": 4
+   }
+  },
+  "only": {
+   "near": {
+    "found": 1651,
+    "no_start": 75,
+    "no_end": 171,
+    "no_path": 232,
+    "too_long": 4
+   },
+   "far": {
+    "found": 2434,
+    "no_start": 1186,
+    "no_end": 261,
+    "no_path": 1177,
+    "too_long": 9
+   }
+  }
+ },
+ "lost_against": {
+  "first": "tracer",
+  "lines": {
+   "no_path": 1009,
+   "no_end": 33,
+   "no_start": 52,
+   "too_long": 3
+  },
+  "fwd": {
+   "no_start": 205,
+   "no_path": 508,
+   "no_end": 10
+  },
+  "only": {
+   "no_start": 843,
+   "no_path": 978,
+   "no_end": 116,
+   "too_long": 3
+  }
+ }
+}

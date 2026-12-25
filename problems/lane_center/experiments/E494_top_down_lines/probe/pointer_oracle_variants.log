@@ -1,0 +1,6 @@
+﻿rules                junction F1 0.8140 (P 0.809 R 0.819), length F1 0.9911
+walk labels          junction F1 0.5399 (P 0.494 R 0.595), length F1 0.9890 | segments a frame 11.8, points added 1097
+sampled-line oracle  junction F1 0.5345 (P 0.468 R 0.623), length F1 0.9918 | segments a frame 11.7, points added 1030
+near0.9              junction F1 0.1105 (P 0.104 R 0.118), length F1 0.9908 | segments a frame 11.0, points added 986
+near1.5              junction F1 0.0170 (P 0.016 R 0.018), length F1 0.9855 | segments a frame 10.4, points added 956
+near2.0              junction F1 0.0074 (P 0.007 R 0.008), length F1 0.9785 | segments a frame 10.1, points added 939

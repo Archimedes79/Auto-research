@@ -1,0 +1,46 @@
+=== 20:02:07 road_score
+topo_F1            0.8072   0.8439   0.8439   0.8349   0.8281   0.8442
+topo_P             0.8463   0.8524   0.8540   0.8536   0.8575   0.8615
+topo_R             0.7716   0.8357   0.8340   0.8169   0.8006   0.8276
+junction_F1        0.5760   0.6607   0.6663   0.5922   0.4734   0.6597
+junction_P         0.5528   0.6288   0.6459   0.6249   0.3810   0.6439
+junction_R         0.6012   0.6960   0.6879   0.5627   0.6249   0.6764
+F1@0.5             0.7197   0.7523   0.7512   0.7473   0.7478   0.7506
+F1@1.0             0.8907   0.9103   0.9100   0.9076   0.9018   0.9086
+lanes_found        0.7761   0.8268   0.8239   0.8148   0.7891   0.8176
+heading_err_deg    7.6342   6.8665   6.7000   6.9599   6.3895   6.6510
+dup_frac           0.0088   0.0089   0.0076   0.0092   0.0193   0.0087
+vert100_dp        12.8205  10.9929  10.8387  10.5290  12.8004  10.7697
+runs/E494.lines_s0/lines_tokens/road_val_lines.pkl  topo_F1 minus the run's: +0.0367  95 % +0.0294 .. +0.0446
+runs/E494.lines_s0/lines_tokens/road_val_lines.pkl  junction_F1 minus the run's: +0.0847  95 % +0.0610 .. +0.1105
+runs/E494.lines_s0/lines_head/road_val_lines.pkl  topo_F1 minus the run's: +0.0367  95 % +0.0290 .. +0.0442
+runs/E494.lines_s0/lines_head/road_val_lines.pkl  junction_F1 minus the run's: +0.0903  95 % +0.0658 .. +0.1154
+runs/E494.lines_s0/lines_asbuilt/road_val_lines.pkl  topo_F1 minus the run's: +0.0277  95 % +0.0202 .. +0.0351
+runs/E494.lines_s0/lines_asbuilt/road_val_lines.pkl  junction_F1 minus the run's: +0.0162  95 % -0.0173 .. +0.0501
+runs/E494.lines_s0/lines_backfalse/road_val_lines.pkl  topo_F1 minus the run's: +0.0209  95 % +0.0118 .. +0.0293
+runs/E494.lines_s0/lines_backfalse/road_val_lines.pkl  junction_F1 minus the run's: -0.1026  95 % -0.1492 .. -0.0574
+runs/E494.lines_s0/tracer_marks/road_val.pkl  topo_F1 minus the run's: +0.0370  95 % +0.0264 .. +0.0458
+runs/E494.lines_s0/tracer_marks/road_val.pkl  junction_F1 minus the run's: +0.0837  95 % +0.0587 .. +0.1097
+exit 0 20:08:05
+=== 20:08:05 seed_eval (cpu)
+/home/ml/miniconda3/envs/gcar/bin/python: can't open file '/mnt/c/Linux/auto-research/.claude/worktrees/top-down/autoresearch/problems/lane_center/experiments/E494_top_down_lines/probe/seed_eval.py': [Errno 2] No such file or directory
+research py: exit 2. fenced (D233): this process and all it starts write only below /mnt/c/Linux/auto-research-data/runs/lane_center, /mnt/c/Linux/auto-research-data/data, /tmp/research-1000/37128-py-s8xhss7e; an experiment's scratch is /mnt/c/Linux/auto-research-data/runs/lane_center/_scratch/E<n>/ (--write <folder> before python's arguments adds one)
+exit 2 20:08:05
+=== 20:08:05 CPU PART DONE
+=== 20:10:36 seed_eval (cpu), absolute path
+873 VAL frames (every 1), tolerance 1.5 m, same heading (cos > 0.7)
+seeds from  seeds/frame  lanes/frame  lane recall  precision  seeds/lane
+thr0.1             8.68         6.92        0.870      0.986        1.42
+thr0.2             8.54         6.92        0.866      0.987        1.41
+thr0.3             8.33         6.92        0.861      0.987        1.38
+thr0.5             7.91         6.92        0.852      0.987        1.32
+tokens            46.93         6.92        0.917      0.991        7.33
+Traceback (most recent call last):
+  File "/mnt/c/Linux/auto-research/.claude/worktrees/top-down/problems/lane_center/experiments/E494_top_down_lines/probe/seed_eval.py", line 85, in <module>
+    main()
+  File "/mnt/c/Linux/auto-research/.claude/worktrees/top-down/problems/lane_center/experiments/E494_top_down_lines/probe/seed_eval.py", line 81, in main
+    json.dump(dict(model=a.model, frames=frames, tol=a.tol, by=out), open(a.out, "w"), indent=1)
+                                                                     ^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'runs/E494.lines_s0/seed_eval.json'
+research py: exit 1. fenced (D233): this process and all it starts write only below /mnt/c/Linux/auto-research-data/runs/lane_center, /mnt/c/Linux/auto-research-data/data, /tmp/research-1000/37176-py-1dfibapg; an experiment's scratch is /mnt/c/Linux/auto-research-data/runs/lane_center/_scratch/E<n>/ (--write <folder> before python's arguments adds one)
+exit 1 20:15:04

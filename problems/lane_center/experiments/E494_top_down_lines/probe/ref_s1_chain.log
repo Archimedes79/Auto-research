@@ -1,0 +1,266 @@
+=== chain start 10:53:36
+=== 10:53:36 road_eval --lines {"rewalk": true, "second_from": "forward", "join_radius": 1.5} (tokens)
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.9574727906355207,
+  "points_covered": 0.9528368722954614,
+  "f1": 0.9551492062678405,
+  "wrong_way": 0.01210044352783708,
+  "lateral_median_m": 0.20619620385393475,
+  "path_right": 0.9236021809712044,
+  "path_found": 0.9216096012011373,
+  "path_f": 0.9226048152275138,
+  "turns_found": 0.8206944444444444,
+  "turns": 7200,
+  "kinks_above_8deg": 0.020819521029737553
+ },
+ "car": {
+  "points_covered": 0.958092392586292,
+  "path_found": 0.8947957993382417,
+  "turns_found": 0.6861924686192469,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": null,
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "lines": {
+  "settings": {
+   "base": "marks",
+   "seeds": "tokens",
+   "radius": 20.0,
+   "seed_thr": 0.3,
+   "rounds": 3,
+   "along": 6.0,
+   "across": 1.5,
+   "covered": 1.5,
+   "back": true,
+   "second": true,
+   "near_marks": 6.0,
+   "rewalk": true,
+   "second_from": "forward",
+   "rewalk_gap": 0.0,
+   "rewalk_keep": "all",
+   "join_radius": 1.5
+  },
+  "mean_seeds": 15.290950744558993,
+  "mean_rounds": 1.4742268041237114,
+  "mean_candidates": 46.51088201603665,
+  "mean_second": 4.95418098510882
+ },
+ "time": {
+  "lanes_ms_median": 25.35517950002486,
+  "both_ms_median": 89.98624850005399,
+  "roads_ms_median": 63.73642350013142,
+  "lines_ms_median": 132.55699199999071,
+  "roads_replay_ms_median": 60.353114000008645
+ },
+ "replay": false,
+ "bs": 8,
+ "model": {
+  "path": "runs/E492.tok2_s1/model.pt",
+  "sha256": "b975eebd515cf25c8286cf46453e37ac335e236d56462fe52fa25c21f68e5bcd"
+ }
+}
+=== 10:57:36 road_eval --lines {} (asbuilt)
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.9579884046419792,
+  "points_covered": 0.9471480326054141,
+  "f1": 0.952537377350706,
+  "wrong_way": 0.01180483746100451,
+  "lateral_median_m": 0.2077823339652487,
+  "path_right": 0.9271375003496805,
+  "path_found": 0.891303201058859,
+  "path_f": 0.9088672743007692,
+  "turns_found": 0.7113888888888888,
+  "turns": 7200,
+  "kinks_above_8deg": 0.028623725818158866
+ },
+ "car": {
+  "points_covered": 0.9571846207729642,
+  "path_found": 0.8918961417874285,
+  "turns_found": 0.6778242677824268,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": null,
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "lines": {
+  "settings": {
+   "base": "marks",
+   "seeds": "tokens",
+   "radius": 20.0,
+   "seed_thr": 0.3,
+   "rounds": 3,
+   "along": 6.0,
+   "across": 1.5,
+   "covered": 1.5,
+   "back": true,
+   "second": true,
+   "near_marks": 6.0,
+   "rewalk": false,
+   "second_from": "all",
+   "rewalk_gap": 0.0,
+   "rewalk_keep": "all",
+   "join_radius": null
+  },
+  "mean_seeds": 15.564719358533791,
+  "mean_rounds": 1.5670103092783505,
+  "mean_candidates": 46.51088201603665,
+  "mean_second": 3.7537227949599083
+ },
+ "time": {
+  "lanes_ms_median": 25.54559650002375,
+  "both_ms_median": 88.84463850006341,
+  "roads_ms_median": 63.75222499991651,
+  "lines_ms_median": 91.38986549999117,
+  "roads_replay_ms_median": 60.27560400002585
+ },
+ "replay": false,
+ "bs": 8,
+ "model": {
+  "path": "runs/E492.tok2_s1/model.pt",
+  "sha256": "b975eebd515cf25c8286cf46453e37ac335e236d56462fe52fa25c21f68e5bcd"
+ }
+}
+=== 11:00:51 road_eval --lines {"back": false} (backfalse)
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.9617247760475663,
+  "points_covered": 0.9338009459595451,
+  "f1": 0.9475571818408486,
+  "wrong_way": 0.010937710396656343,
+  "lateral_median_m": 0.19768376519674205,
+  "path_right": 0.9266341694859013,
+  "path_found": 0.864317138451448,
+  "path_f": 0.8943914781064561,
+  "turns_found": 0.7231944444444445,
+  "turns": 7200,
+  "kinks_above_8deg": 0.019192006037505135
+ },
+ "car": {
+  "points_covered": 0.9568129346761685,
+  "path_found": 0.8837793855713337,
+  "turns_found": 0.6764295676429568,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": null,
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "lines": {
+  "settings": {
+   "base": "marks",
+   "seeds": "tokens",
+   "radius": 20.0,
+   "seed_thr": 0.3,
+   "rounds": 3,
+   "along": 6.0,
+   "across": 1.5,
+   "covered": 1.5,
+   "back": false,
+   "second": true,
+   "near_marks": 6.0,
+   "rewalk": false,
+   "second_from": "all",
+   "rewalk_gap": 0.0,
+   "rewalk_keep": "all",
+   "join_radius": null
+  },
+  "mean_seeds": 21.93356242840779,
+  "mean_rounds": 2.9369988545246275,
+  "mean_candidates": 46.51088201603665,
+  "mean_second": 11.579610538373425
+ },
+ "time": {
+  "lanes_ms_median": 25.813791500240768,
+  "both_ms_median": 86.62709949999226,
+  "roads_ms_median": 65.47591699995792,
+  "lines_ms_median": 139.94849250002517,
+  "roads_replay_ms_median": 60.15408000007483
+ },
+ "replay": false,
+ "bs": 8,
+ "model": {
+  "path": "runs/E492.tok2_s1/model.pt",
+  "sha256": "b975eebd515cf25c8286cf46453e37ac335e236d56462fe52fa25c21f68e5bcd"
+ }
+}
+=== 11:04:21 road_score (CPU) graphs: runs/_scratch/E494/ref_s1/tokens/road_val_lines.pkl runs/_scratch/E494/ref_s1/asbuilt/road_val_lines.pkl runs/_scratch/E494/ref_s1/backfalse/road_val_lines.pkl
+topo_F1            0.8004   0.8365   0.8278   0.8258   0.8414
+topo_P             0.8418   0.8452   0.8474   0.8546   0.8592
+topo_R             0.7629   0.8279   0.8091   0.7990   0.8243
+junction_F1        0.5469   0.6382   0.5883   0.4707   0.6561
+junction_P         0.5033   0.6030   0.6190   0.3756   0.6387
+junction_R         0.5988   0.6778   0.5606   0.6304   0.6744
+F1@0.5             0.7138   0.7459   0.7401   0.7475   0.7501
+F1@1.0             0.8884   0.9062   0.9024   0.9020   0.9081
+lanes_found        0.7783   0.8227   0.8117   0.7940   0.8228
+heading_err_deg    7.9000   7.5966   7.6268   6.9157   7.2300
+dup_frac           0.0100   0.0125   0.0115   0.0234   0.0125
+vert100_dp        13.3096  11.0711  10.4897  12.9809  10.8510
+runs/_scratch/E494/ref_s1/tokens/road_val_lines.pkl  topo_F1 minus the run's: +0.0361  95 % +0.0247 .. +0.0458
+runs/_scratch/E494/ref_s1/tokens/road_val_lines.pkl  junction_F1 minus the run's: +0.0913  95 % +0.0595 .. +0.1188
+runs/_scratch/E494/ref_s1/asbuilt/road_val_lines.pkl  topo_F1 minus the run's: +0.0274  95 % +0.0158 .. +0.0376
+runs/_scratch/E494/ref_s1/asbuilt/road_val_lines.pkl  junction_F1 minus the run's: +0.0414  95 % +0.0010 .. +0.0822
+runs/_scratch/E494/ref_s1/backfalse/road_val_lines.pkl  topo_F1 minus the run's: +0.0255  95 % +0.0145 .. +0.0349
+runs/_scratch/E494/ref_s1/backfalse/road_val_lines.pkl  junction_F1 minus the run's: -0.0762  95 % -0.1266 .. -0.0311
+runs/E492.tok2_s1/tracer_marks/road_val.pkl  topo_F1 minus the run's: +0.0410  95 % +0.0271 .. +0.0518
+runs/E492.tok2_s1/tracer_marks/road_val.pkl  junction_F1 minus the run's: +0.1091  95 % +0.0784 .. +0.1373
+=== chain done 11:09:07

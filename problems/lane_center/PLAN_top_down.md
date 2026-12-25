@@ -152,6 +152,14 @@ late, merges 3.8 m early in the median, before the rules `part` and `marked` mov
   loss trains the seed head and, through the content, what lies under it. The logit goes through the node stage's soft Matrix-NMS
   (`qmnms`), so neighbouring cells of one lane do not fill the slots; what still doubles is left to the cover of T3. The S strongest
   become seed slots (a named budget like the 512); a seed's existence is its probability.
+- **D236 (2026-12-20): no seed point.** The owner's answer to the question put in this chat (events keep a point along their line; no other
+  place along a line is a target): the nearest point of a lane to the car is no target. The seed head of E494 is taught by lane: the tokens
+  that lie on a lane within 20 m (within 1.5 m across it, heading the same way) are its bag, at least one of them is a seed (the noisy-or of
+  the bag, focal), which one is the head's own choice; a token on no lane is no seed. The read-out is unchanged: candidates above the
+  threshold, thinned by the peak rule within 3 m, then cover and clash. What the head can learn is thinner than the old target (it need no
+  longer pick the token under the nearest point): "this token is on a lane the car sees", which the node head's existence and the lane's
+  heading give for the most part; the diagnostic `probe/seed_eval.py` says whether it adds anything over every token as a seed. Code:
+  `road_targets.seed_targets` (the lines as points every metre with the lane's number), `loss_road.seed_loss`.
 - The four points: 4.5 and 1.5 m behind and ahead of the token along its heading. Catmull-Rom draws the middle segment, so the seed's
   place lies on the line from the first moment, and both ends have the three points a step needs.
 - R is a knob between the two paths: at 20 m the lines can reach 94 % and far lanes come through forks; without a limit every line has
@@ -351,8 +359,9 @@ threshold on TRAIN and VAL read once per chosen setting; the time on a quiet GPU
 - R4 (one token set): attacked, the lines are a second set. R4's record stands against it: iterative reads gained +0.007 and missed
   their cost bar (E392).
 - R5 holds: the pointer and the reads are softmaxes with a none slot. R8 holds: no matching.
-- R14: lines get no target points; the control point of a fork, merge or end does. That is Q-2026-11-29a, open; the owner's sentence
-  of 2026-12-19 ("splits and merges should be close to splits and merges") answers it for splits and merges once recorded.
+- R14: lines get no target points; the control point of a fork, merge or end does. Answered by D236 (2026-12-20, the owner in this chat,
+  Q-2026-11-29a): events (stop, exit, split, merge, start, end, window in / out) keep a target point along their line, nodes and line control
+  points alike; no other place along a line is a target, so the seed too is the lane's, not a point's (T1, "D236").
 - R16: its named rule steps (seeds, second pass, join) are what this plan replaces, on the lane level.
 
 ## Open, the owner's decisions
@@ -363,7 +372,7 @@ threshold on TRAIN and VAL read once per chosen setting; the time on a quiet GPU
 3. **The first experiment:** step 1 as written (the trained one-point step in slots: slow, the least new), or chunks at once.
 4. **Matching:** this plan uses none. A Hungarian matching on the seeds is the fallback and R8 allows it.
 5. **The time bar** for a graph from both paths: it cannot be "no slower than the lane graph".
-6. **Q-2026-11-29a** for ends, as under R14 above (forks and merges are settled by the owner's sentence of 2026-12-19). Put to the
+6. **Q-2026-11-29a** (answered 2026-12-20, D236: events keep a target point, a seed does not; see R14 above). It was: for ends, as under R14 above (forks and merges are settled by the owner's sentence of 2026-12-19). Put to the
    owner once, for the nodes and the lines' control points together, by the chat "Bottom up lane center graph generation" on
    2026-12-20: "Stops, exits, starts and ends (of nodes and of line control points): are they target points along the line too, like
    splits and merges, or only pulled onto the line?" Window borders go with the same answer.
@@ -382,3 +391,194 @@ threshold on TRAIN and VAL read once per chosen setting; the time on a quiet GPU
   lane length of the frames; "frames that miss more than 10 %" counts frames.
 - The longest way: the shortest way of line from a seed point to the NEARER end of every reached piece, its largest value a frame
   (R 15 m: 51 / 112 / 205 m in the median / at 95 % / at most; R 20 m: 50 / 98 / 158 m).
+
+## Step 0 (a), measured on VAL (2026-12-20, the ground truth as lines under the problem's scorer, no network)
+`experiments/E494_top_down_lines/probe/step0_ceiling.py` (the VAL lane GT, 873 frames, chained into lines as above, drawn exactly or as
+Catmull-Rom through control points every 3 or 6 m, a node every 0.5 m, a pointer edge where a line runs onto another), scored by
+`road_score` against E489.tracer_s0's lane graph (topo F1 0.8031, junction F1 0.5604). A diagnostic, read once.
+
+| VAL, the GT as lines | lane length kept | topo F1 | junction F1 | F1@1.0 | lanes found | dup_frac | vert / 100 m |
+|---|---|---|---|---|---|---|---|
+| every lane, exact | 1.000 | 0.9754 | 0.9977 | 1.0000 | 1.0000 | 0.0063 | 10.34 |
+| every lane, control points every 3 m | 1.000 | 0.9754 | 0.9979 | 1.0000 | 1.0000 | 0.0062 | 10.32 |
+| every lane, every 6 m | 1.000 | 0.9728 | 0.9974 | 0.9998 | 0.9987 | 0.0062 | 10.17 |
+| 3 m, seeds within 20 m, branches both ways | 0.933 | 0.9504 | 0.9767 | 0.9713 | 0.9209 | 0.0051 | 10.15 |
+| 3 m, seeds within 20 m, forward and backward | 0.843 | 0.9003 | 0.7962 | 0.9415 | 0.8412 | 0.0030 | 9.16 |
+| 3 m, seeds within 20 m, forward only | 0.438 | 0.5634 | 0.4737 | 0.6524 | 0.3840 | 0.0198 | 10.57 |
+
+- The form costs nothing: lines with pointers through Catmull-Rom at 3 m score what the exact lines score; at 6 m topo F1 -0.003.
+- Walking only forward from seeds near the car keeps 44 % of the lane length: the tail (T3) is not optional. Walking both ways keeps
+  84 %; a child at every fork and merge met either way (an end that walks backward and passes a fork starts a forward child there, one
+  that walks forward and passes a merge a backward child) keeps 93 % and brings junction F1 from 0.80 to 0.98.
+- What lies beyond (7 % of the length) is not connected to a lane within 20 m in the window: a second pass or more seeds.
+
+## Step 1 and the lost turns (2026-12-20, E492.tok2_s0's network, whose step walked forward only; diagnostics, no run of E494)
+The line read-out (`net/model/line_readout.py`: seeds from the tokens within 20 m, each grown forward and backward, children at forks, joined in seed
+order, then the tracer's second pass) on the stored network of E492.tok2_s0, VAL, all 873 frames, scored by `road_score` against that run's lane graph.
+Its backward walk is untrained: the step has never been told to walk against the travel. Control: the same network's tracer graph with marks.
+
+| VAL | topo F1 | junction F1 | junction P / R | lanes found | dup_frac |
+|---|---|---|---|---|---|
+| lane graph (the run's own) | 0.7986 | 0.5698 | 0.530 / 0.616 | 0.776 | 0.0090 |
+| tracer graph, marks (control) | 0.8418 | 0.6523 | 0.630 / 0.677 | 0.822 | 0.0123 |
+| lines, as built | 0.8252 | 0.5611 | 0.596 / 0.530 | 0.805 | 0.0142 |
+| lines, without the second pass | 0.7885 | 0.4624 | 0.618 / 0.370 | 0.716 | 0.0097 |
+| lines, without junction seeding from marks | 0.8269 | 0.5803 | 0.620 / 0.546 | 0.801 | 0.0125 |
+| lines, forward walks only | 0.8256 | 0.4652 | 0.364 / 0.643 | 0.791 | 0.0239 |
+
+The lines beat the run's lane graph on topo F1 by +0.027 (95 % +0.016 .. +0.037) and trail the tracer graph by -0.017; junction F1 against the lane
+graph -0.009 (-0.049 .. +0.030). The backward walk is worth +0.10 junction F1, mostly its precision (0.36 -> 0.60). The junction seeding from the
+marks gains nothing here (0.561 against 0.580 without it; the two were not tested against each other).
+
+**Where the turns are lost** (`probe/turns.py`, `probe/walked.py`; the turns of `road_eval.turn_pairs`, 2133 starting within 20 m of the car, 5067 beyond):
+
+| far turns (> 20 m) | found | one walk holds it, the join lost it | walked in pieces, not joined | never walked |
+|---|---|---|---|---|
+| tracer graph | 0.803 | 0.008 | 0.035 | 0.153 |
+| lines, as built | 0.646 | 0.024 | 0.068 | 0.261 |
+
+Near the car the two are equal (0.779 / 0.780). Of the 0.157 the lines lose beyond 20 m, about two thirds are walks that never happened, one fifth
+walks in pieces, one tenth the join. In 1009 of the 1097 turns the tracer finds and the lines miss, the graph has lane points at both ends and no
+directed way between them. The reading (from the code, not measured): a stretch walked against the travel opens no fork there (a fork is a merge to that
+walk) and counts as covered, so neither the forward children nor the second pass enter it.
+
+**Two fixes** (default off, `line_readout.LINES`): `rewalk` walks forward again from the far end of every backward walk (the trained direction, which
+branches), joined just before the seed's own line; `second_from: "forward"` lets the second pass count only what a walk with the travel passed. On 211
+TRAIN frames (every 40th; the network has trained on them, so the numbers are high, the order is what counts; `probe/choose.py`):
+
+| TRAIN, 211 frames | turns found near | far | points right | covered | path F1 |
+|---|---|---|---|---|---|
+| tracer graph | 0.933 | 0.917 | 0.9962 | 0.9849 | 0.9666 |
+| lines, as built | 0.934 | 0.731 | 0.9928 | 0.9726 | 0.9444 |
+| rewalk | 0.968 | 0.816 | 0.9926 | 0.9762 | 0.9566 |
+| second pass from forward walks | 0.960 | 0.914 | 0.9929 | 0.9811 | 0.9691 |
+| both | 0.980 | 0.928 | 0.9927 | 0.9823 | 0.9727 |
+
+**The chosen setting (both fixes), read once on VAL** (873 frames, `road_eval --lines`, then `road_score`, 2026-12-20; the network and the control as above):
+
+| VAL | topo F1 | junction F1 | junction P / R | lanes found | F1@1.0 | heading err | dup_frac | vert / 100 m |
+|---|---|---|---|---|---|---|---|---|
+| lane graph (the run's own) | 0.7986 | 0.5698 | 0.530 / 0.616 | 0.776 | 0.8881 | 7.94 | 0.0090 | 13.1 |
+| lines, both fixes | 0.8366 | 0.6085 | 0.543 / 0.692 | 0.823 | 0.9051 | 8.60 | 0.0228 | 11.4 |
+| tracer graph, marks (control) | 0.8418 | 0.6523 | 0.630 / 0.677 | 0.822 | 0.9088 | 7.08 | 0.0123 | 10.8 |
+
+Against the run's lane graph: topo F1 +0.038 (95 % +0.028 .. +0.049), junction F1 +0.039 (+0.010 .. +0.068). Against the tracer graph: topo -0.005,
+junction -0.044. The fixes took the lines from -0.017 / -0.091 to -0.005 / -0.044 of the tracer's topo / junction F1, with the step still walking forward only.
+What stays: junction precision (0.543 against 0.630) and duplicates (dup_frac 0.0228, twice the tracer's, as with forward walks only), the heading 1.5 deg
+worse. A reading, not measured: the walk forward again runs over the ground the seed's own line walks next, so the two lines lie beside each other.
+The time of the read-out, on a busy machine and no clean protocol: 127 ms a frame against 63 ms for the tracer graph.
+
+**The duplicates** (`probe/dups.py`, `dups_pic.py`, `dups_kind.py`, `choose.py`; 2026-12-20). `dup_frac` (`topo_metrics.dup_counts`) counts the dense points that
+lie within 0.75 m of a parallel point of a piece that is neither neighbour nor sibling, not within 4 m of a piece end; replayed on the stored VAL graphs it
+gives the scorer's four numbers exactly. In the lines with both fixes 93 - 95 % of the pairs lie 0.4 - 0.75 m apart, and the worst frames are all a T
+junction ahead with several lines side by side on the cross street. Re-run on the 24 worst frames (6630 duplicate points) with every trace tagged: a rewalk is
+one of the two in 61 % (beside the seed's own line 27 %, beside another rewalk 22 %, beside the second pass 7 %, beside a child 5 %). On 211 TRAIN frames
+(every 40th; the order counts, the network trained on them):
+
+| TRAIN, 211 frames | dup_frac | turns near | far | path F1 |
+|---|---|---|---|---|
+| tracer graph | 0.0140 | 0.933 | 0.917 | 0.967 |
+| lines, as built | 0.0132 | 0.934 | 0.731 | 0.944 |
+| rewalk alone | 0.0192 | 0.968 | 0.816 | 0.957 |
+| second pass from forward walks alone | 0.0196 | 0.960 | 0.914 | 0.969 |
+| both | 0.0215 | 0.980 | 0.928 | 0.973 |
+| both, `rewalk_gap` 2 m | 0.0203 | 0.978 | 0.927 | 0.972 |
+| both, rewalk children only | 0.0194 | 0.972 | 0.916 | 0.971 |
+| both, both switches | 0.0191 | 0.967 | 0.915 | 0.971 |
+| both, `join_radius` 1.2 m | 0.0155 | 0.966 | 0.919 | 0.970 |
+| both, `join_radius` 1.5 m | 0.0119 | 0.971 | 0.920 | 0.971 |
+| both, `join_radius` 1.8 m | 0.0112 | 0.970 | 0.913 | 0.970 |
+| both, `join_radius` 2.1 m | 0.0100 | 0.966 | 0.908 | 0.969 |
+
+Each fix alone raises the duplicates (0.0132 to 0.019): the join calls two traces one lane within 0.9 m, the scorer calls pieces up to 0.75 m apart
+duplicates, and a trace that is only partly covered keeps its piece beside the old one. Taking away the rewalk's own way (a switch) cuts only 11 %;
+a wider join radius cuts it to the tracer's level and below. Rule written before the VAL read: the smallest tested radius whose dup_frac is not above the
+tracer graph's (0.0140) on TRAIN: 1.5 m (1.2 m gives 0.0155); beyond it dup_frac falls slowly while far turns and path F1 fall faster.
+
+**VAL, read once with that setting** (`road_eval --lines '{"rewalk": true, "second_from": "forward", "join_radius": 1.5}'`, then `road_score --against
+runs/E492.tok2_s0`; `tok2_s0`'s network, 873 frames; the first column is the run's lane graph, the second this setting, the third the setting with the join radius at
+0.9 m, the fourth `tok2`'s tracer graph with the node head's marks):
+
+| VAL | lane graph | lines, join 1.5 m | lines, join 0.9 m | tracer graph (marks) |
+|---|---|---|---|---|
+| topo F1 | 0.7986 | **0.8364** | 0.8366 | 0.8418 |
+| junction F1 | 0.5698 | **0.6205** | 0.6085 | 0.6523 |
+| junction P / R | 0.530 / 0.616 | 0.581 / 0.666 | 0.543 / 0.692 | 0.630 / 0.677 |
+| lanes found | 0.776 | 0.818 | 0.823 | 0.822 |
+| F1@1.0 | 0.8881 | 0.9055 | 0.9051 | 0.9088 |
+| heading error, deg | 7.94 | 8.04 | 8.60 | 7.08 |
+| dup_frac | 0.0090 | 0.0142 | 0.0228 | 0.0123 |
+| vert100_dp | 13.11 | 11.11 | 11.44 | 10.85 |
+
+Against the run's lane graph (paired, scenes bootstrapped): topo F1 +0.0378 (+0.0282 .. +0.0476), junction F1 +0.0507 (+0.0251 .. +0.0786). The duplicates
+came down from twice the tracer graph's to 1.15 times, the heading error by 0.56 deg, the junction precision by +0.038 while the recall fell 0.026, and the
+topo F1 stayed. Left against the tracer graph with marks: topo F1 -0.005, junction F1 -0.032 (junction precision 0.581 against 0.630). The comparison of
+join radii is a diagnostic on a network that trained on the TRAIN frames and on VAL frames read before (the setting follows from VAL measures of the
+duplicates, `probe/dups.py`, `dups_kind.py`, `dups_pic.py`); it is the setting the card of E494 names (reading (a)). Time of the read-out, same call, busy
+machine: 243 ms a frame for the lines against 113 ms for the tracer graph (2.2 times; the 127 / 63 ms of before were another hour).
+
+## The tie decision inside the run (on paper, 2026-12-23; nothing built, no card)
+What E494's diagnostics leave: the largest junction loss is which two ways are tied, and the join takes that by hand-set rules (cover radius, part, stub, the node head's marks).
+- **First, no build:** the step's own forks and merges (`LANE_OWN`) in the place of the node head's marks. E492's `tok2` reads junction F1 0.6785 / 0.6765 with them against
+  0.6523 / 0.6561 with the marks: one hand-set source goes and the score rises. It is the baseline for anything below.
+- **What the step says, new:** one pointer beside "goes on" and the fork and merge offsets: a softmax over {go on, join point j of a line accepted before (within 6 m, heading
+  alike)}; the query is the step's state, the keys the line points in the step's frame with their line's memory, read as the tokens are (`attend`).
+- **Label, exact, no threshold:** from the ground truth's adjacency: the lane the walk is on goes on; it merges into lane j at point p (point j nearest p); a child of a fork
+  points at its parent at the fork. No matching.
+- **Rules it replaces:** the join radius and `part` (who is one lane, where two part or meet) and the stub / bridge cuts; with `LANE_OWN` also the marks.
+- **The 86 % against 62 - 64 %:** a teacher-forced walk on the ground truth meets hardly a false tie, so the accepted lines of training are SAMPLED, not walked: the frame's
+  other ground truth lanes, jittered about 0.3 m, the parallel neighbour 3 m away being a negative by construction (it is the false tie of the diagnostics). The balance of the
+  classes is set by the sampling, not by how cleanly the network walks the frames it trained on.
+- **Cost:** one attention over at most about 64 line points a step (the token read spans 512 tokens: small); about a day of code (targets, head, loss, a read-out without the
+  join) and one training. The lines must be taken in an order (a sequential read-out, or the splat cover of T3 step 5).
+- **What it is worth, honestly:** as a decision it gained little over the flags rule on stored features (+0.014 / +0.017); the reason to build it is the rules it removes.
+
+### Pre-test on frozen features (2026-12-23; diagnostics, no record)
+`experiments/E494_top_down_lines/probe/pointer.py` (logs `pointer_{train,read}_s{0,1}.log` beside it). Built differently from the sketch above in one point: the query is
+not the step's state but what the maps and feat2 say at the line's points, plus the geometry of each pair (the two lines compared 2, 4 and 8 points back and on) and a
+1D convolution along the new line; a softmax over {go on, 24 accepted points within 6 m}. Trained on `tok2`'s frozen networks (about 2700 TRAIN frames in 9 min, about
+0.25 M parameters), threshold 0.7 and run length 3 chosen on held-out TRAIN scenes, VAL read once per seed.
+
+| VAL, 873 frames | the rules (`LANE_OWN`), same walks | the pointer |
+|---|---|---|
+| seed 0 topo F1 / junction F1 | 0.8426 / 0.6781 | 0.8435 / 0.6821 |
+| seed 1 topo F1 / junction F1 | 0.8421 / 0.6765 | 0.8426 / 0.6806 |
+
+Pointer minus rules, junction F1 +0.0040 on both (-0.012 .. +0.021 and -0.014 .. +0.023). **It passes the bar set beforehand** (junction F1 not below the rules by more
+than 0.010, topo F1 not more than 0.010 lower, both seeds) with the join radius, `part`, the stub cut and the marks gone: level, not a gain.
+- Cases on held-out TRAIN: fork 0.97, merge 0.95, a parallel lane 3 m away 0.997 "go on", crossing 1.00 (58 points only). Seed order shuffled: 94 % of the junctions agree,
+  as with the rules (94 - 95 %). The stub cut put back lowers it.
+- Still set by hand: the second pass's seeds, the loop closing (`own_return`, which uses the 0.9 m radius), loose pieces under 5 m, the 6 m candidate window, threshold
+  and run length. Time per frame not measured (the read-out is Python, one GPU call a trace).
+- **With the node tokens as well** (a switch of `pointer.py`: 12 nearest tokens within 6 m per point, their content, existence and flags; logs `pointer_tokens_s{0,1}.log`;
+  held-out TRAIN only, 128 walked frames, no VAL read): junction F1 0.846 / 0.825 against 0.858 / 0.836 without them (threshold 0.7, run 3; the rules 0.812 / 0.816).
+  No sign that the tokens hold what the pointer misses. Not equal budgets: 2100 steps against 2700 in the same time.
+- **What that leaves as the gap:** on held-out TRAIN above the rules, on VAL level. The sampled lines carry no walk errors (a trace that drifts onto a neighbour, a child
+  that runs off); the tie head, taught on real walked ties, gained on VAL. Not tested: the pointer taught on the network's own walks.
+
+### The pointer taught on the network's own walks (said before the run, 2026-12-23; diagnostics)
+
+- **What runs:** `pointer.py walks`: the sampled-line pointer is taught on, with a share of its examples from the walks of the frozen network on TRAIN frames (first
+  and second pass, as the rules walk them). Share 0.5 and 0.75 on seed 0; the one with the higher junction F1 on the walked held-out TRAIN frames is taken, and seed 1
+  runs with it. Threshold and run length are chosen on the same held-out frames. VAL is read once a seed.
+- **Labels of a walked point**, from the ground truth's lane graph: on a line before where its atom (within 1.5 m, heading alike) is covered by one, else "go on". A
+  walk that **changes lanes** onto a covered lane (no junction there) is "go on" for as long as it stays there; a point 1.5 - 3 m from every lane is **not asked**; a
+  point off every lane is "go on".
+- **Bar** (master chat): junction F1 above LANE_OWN with the scene-bootstrap interval above 0 on both seeds, topology F1 not more than 0.010 lower, the same four
+  rules gone. Passed: a card with the walks taken inside the run. Level: the pointer stays a diagnostic that removes four rules, and the work on it stops.
+- **Known limit:** the network walks its TRAIN frames cleaner than VAL frames (86 % true ties against 63 % on the tie head's walks), so the mix keeps sampled lines.
+- **First run, 2026-12-23: the labels were wrong** (logs `pointer_walks_s0_share{05,075}.log`): junction F1 0.58 / 0.56 on walked held-out frames against 0.86 of
+  the sampled-line pointer. The graph built from the labels themselves scored 0.51: each walked point took its atom for itself (the nearest that follows the one
+  before), and the two branches of a fork lie within 1.5 m of each other for metres, so the fork landed anywhere. Now the **walked line is matched as a whole** to
+  one way through the lane graph (dynamic programming; 4 m for a change to a lane that does not follow). The graph from the new labels on 64 held-out TRAIN
+  frames: junction F1 0.870, the sampled-line pointer 0.869, the rules 0.814. So on TRAIN that pointer already takes all these walks give.
+- **Ceiling on VAL before any further training** (said before the run): the graph from the labels on VAL's own walks, both seeds. Less than 0.02 junction F1 above
+  the rules on both seeds: no pointer can pass the bar, and the work on it stops. More: the walked training runs as said above.
+- **Result: below the rules, the work on the pointer stops** (logs `pointer_ceiling_s{0,1}.log`, seeds 0 / 1, same walks): junction F1 rules 0.678 / 0.677,
+  sampled-line pointer 0.682 / 0.681, the graph from the labels **0.634 / 0.638** (minus the rules -0.044 / -0.038, both intervals below 0); topology F1 0.833 / 0.832
+  against 0.843 / 0.842; duplicate share 0.066 / 0.069 against 0.013 / 0.014. The walked training is not run.
+  - The sentence "no pointer can pass" was **wrong**: the graph from the labels is no upper bound (the learned pointer is above it). Literal truth keeps a walk
+    that strays from its lane as a line of its own; the rules drop such walks by their radius and their cuts.
+  - What it does say: taught these labels, the pointer would move towards a graph that is worse than the rules on VAL's walks. A head that does better would have to
+    say whether a walked stretch is a lane at all, which is another question than where it ties.
+  - **The pointer stays a diagnostic:** level with the rules on VAL (both seeds), and it replaces the join radius, `part`, the stub and bridge cuts and the marks.

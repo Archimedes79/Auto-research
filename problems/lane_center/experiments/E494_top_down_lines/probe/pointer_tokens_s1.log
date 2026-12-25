@@ -1,0 +1,25 @@
+﻿step 200, 200 frames, loss 0.2456 (last 200), lr 1.5e-03, 53 s, GPU peak 0.71 GB
+step 400, 400 frames, loss 0.0834 (last 200), lr 1.4e-03, 101 s, GPU peak 0.71 GB
+step 600, 600 frames, loss 0.0667 (last 200), lr 1.2e-03, 148 s, GPU peak 0.71 GB
+step 800, 800 frames, loss 0.0579 (last 200), lr 1.0e-03, 195 s, GPU peak 0.71 GB
+step 1000, 1000 frames, loss 0.0565 (last 200), lr 8.1e-04, 243 s, GPU peak 0.71 GB
+step 1200, 1200 frames, loss 0.0493 (last 200), lr 5.9e-04, 290 s, GPU peak 0.71 GB
+step 1400, 1400 frames, loss 0.0484 (last 200), lr 3.8e-04, 338 s, GPU peak 0.71 GB
+step 1600, 1600 frames, loss 0.0474 (last 200), lr 2.1e-04, 386 s, GPU peak 0.71 GB
+step 1800, 1800 frames, loss 0.0439 (last 200), lr 8.7e-05, 433 s, GPU peak 0.71 GB
+step 2000, 2000 frames, loss 0.0502 (last 200), lr 2.0e-05, 481 s, GPU peak 0.71 GB
+trained: 2108 steps, 2108 TRAIN frames, 507 s
+  held-out fork      right 0.9647 of 3596 points
+  held-out merge     right 0.9490 of 3001 points
+  held-out parallel  right 0.9979 of 1932 points
+  held-out crossing  right 1.0000 of 58 points
+  held-out own       right 0.9872 of 24719 points
+  held-out joined    right 0.9925 of 33681 points
+walked held-out frames 128
+  the rules (LANE_OWN)                   junction F1 0.8159 (P 0.809 R 0.823), length F1 0.9889
+  without tokens, tau 0.70 run 3         junction F1 0.8355 (P 0.798 R 0.877), length F1 0.9899
+  with tokens, tau 0.50 run 3            junction F1 0.8173 (P 0.786 R 0.851), length F1 0.9900
+  with tokens, tau 0.70 run 2            junction F1 0.8116 (P 0.752 R 0.881), length F1 0.9900
+  with tokens, tau 0.70 run 3            junction F1 0.8247 (P 0.779 R 0.877), length F1 0.9900
+  with tokens, tau 0.85 run 3            junction F1 0.7889 (P 0.707 R 0.893), length F1 0.9900
+done in 718 s, GPU peak 0.96 GB

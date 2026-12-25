@@ -1,0 +1,12 @@
+{
+ "R": 20.0,
+ "frames": 873,
+ "lane_length_kept": {
+  "all_exact": 1.0,
+  "all_cr3": 1.0,
+  "all_cr6": 1.0,
+  "both_branches_cr3": 0.9327662501559969,
+  "fwd_bwd_cr3": 0.8426420967767401,
+  "fwd_cr3": 0.43760710962861404
+ }
+}

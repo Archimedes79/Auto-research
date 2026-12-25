@@ -1,0 +1,97 @@
+{
+ "split": "val",
+ "graph": "lane",
+ "frames": 873,
+ "measures": {
+  "points_right": 0.953218238678432,
+  "points_covered": 0.9524957230552481,
+  "f1": 0.9528568439027321,
+  "wrong_way": 0.014821834641722298,
+  "lateral_median_m": 0.20820635435874424,
+  "path_right": 0.9175000124437155,
+  "path_found": 0.9219095770790533,
+  "path_f": 0.9196995092990318,
+  "turns_found": 0.8141666666666667,
+  "turns": 7200,
+  "kinks_above_8deg": 0.021586244969476826
+ },
+ "car": {
+  "points_covered": 0.9571917685825179,
+  "path_found": 0.8899470921575999,
+  "turns_found": 0.6429567642956764,
+  "turns": 717
+ },
+ "road_signature": "9ad1d4ce30",
+ "decode": {
+  "seed": 0.2,
+  "on": 0.5,
+  "branch": 0.25,
+  "cool": 1,
+  "radius": 0.9,
+  "cover": true,
+  "steps": 45,
+  "seeds": 40,
+  "traces": 64,
+  "covered": 1.5,
+  "loop": true,
+  "car": true,
+  "part": 0.1,
+  "bridge": 0.0,
+  "stub": 12.0,
+  "marks": null
+ },
+ "road": {
+  "levels": [
+   1.0,
+   2.0
+  ],
+  "width": 96,
+  "nf": 16,
+  "hidden": 192,
+  "pyramid_width": 48,
+  "read": {
+   "tok_d": 128,
+   "reads": 2,
+   "maps": true,
+   "land": false
+  }
+ },
+ "params_road_M": 1.254692,
+ "lines": {
+  "settings": {
+   "base": "marks",
+   "seeds": "tokens",
+   "radius": 20.0,
+   "seed_thr": 0.3,
+   "rounds": 3,
+   "along": 6.0,
+   "across": 1.5,
+   "covered": 1.5,
+   "back": true,
+   "second": true,
+   "near_marks": 6.0,
+   "rewalk": true,
+   "second_from": "forward",
+   "rewalk_gap": 0.0,
+   "rewalk_keep": "all",
+   "join_radius": 1.5
+  },
+  "mean_seeds": 15.146620847651775,
+  "mean_rounds": 1.5040091638029782,
+  "mean_candidates": 47.07101947308133,
+  "mean_second": 7.371134020618556
+ },
+ "time": {
+  "lanes_ms_median": 51.37489850312704,
+  "both_ms_median": 161.6076529971906,
+  "roads_ms_median": 112.6674830011325,
+  "lines_ms_median": 243.37543800356798,
+  "roads_replay_ms_median": 110.42438699951163
+ },
+ "replay": false,
+ "bs": 8,
+ "model": {
+  "path": "runs/E492.tok2_s0/model.pt",
+  "sha256": "4d826215c1f4ed3ff0878f12c3b78364f26fe8391b9a893f7fc4fb29eb584eab"
+ }
+}

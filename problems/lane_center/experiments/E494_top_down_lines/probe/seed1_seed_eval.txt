@@ -1,0 +1,7 @@
+873 VAL frames (every 1), tolerance 1.5 m, same heading (cos > 0.7)
+seeds from  seeds/frame  lanes/frame  lane recall  precision  seeds/lane
+thr0.1             8.31         6.92        0.832      0.985        1.42
+thr0.2             8.16         6.92        0.829      0.987        1.40
+thr0.3             8.03         6.92        0.826      0.989        1.39
+thr0.5             7.74         6.92        0.816      0.990        1.36
+tokens            46.88         6.92        0.920      0.991        7.30

@@ -1,0 +1,105 @@
+{
+ "run": "E494.lines_s1",
+ "split": "val",
+ "frames": 873,
+ "scenes": 22,
+ "score": {
+  "metric": "graph.topo_F1",
+  "value": 0.8011639614248882,
+  "better": "higher"
+ },
+ "numbers": {
+  "graph.P@0.5": 0.7324837172582964,
+  "graph.R@0.5": 0.7001680142701107,
+  "graph.F1@0.5": 0.7159614001244955,
+  "graph.P@1.0": 0.9027095610003666,
+  "graph.R@1.0": 0.8698761727427774,
+  "graph.F1@1.0": 0.8859887824586288,
+  "graph.lanes_found": 0.7682986416495652,
+  "graph.false_len_frac": 0.04220599430456481,
+  "graph.topo_P": 0.8463162075102593,
+  "graph.topo_R": 0.7605855739395181,
+  "graph.topo_F1": 0.8011639614248882,
+  "graph.dup_frac": 0.006691290495390081,
+  "graph.R@1_far": 0.7803112142873561,
+  "graph.junction_P": 0.5216886134779241,
+  "graph.junction_R": 0.575518051698355,
+  "graph.junction_F1": 0.5472828847130523,
+  "graph.vert100_dp": 12.917868642623134,
+  "graph.heading_err_deg": 7.589897987860634,
+  "cost.ms_median": 22.664159774780273,
+  "cost.ms_p90": 41.607821655273455,
+  "cost.peak_MB": 145.9443359375,
+  "cost.params_M": 2.950439,
+  "cost.quiet": 1.0
+ },
+ "better": {
+  "graph.topo_F1": "high",
+  "graph.junction_F1": "high",
+  "graph.F1@0.5": "high",
+  "graph.F1@1.0": "high",
+  "graph.lanes_found": "high",
+  "graph.heading_err_deg": "low",
+  "graph.dup_frac": "low",
+  "graph.vert100_dp": "low",
+  "cost.ms_median": "low",
+  "cost.peak_MB": "low",
+  "cost.params_M": "low"
+ },
+ "per_scene": {
+  "1": 0.6941550197404017,
+  "11": 0.6092471740065771,
+  "13": 0.7572862436990282,
+  "15": 0.777378782684014,
+  "17": 0.8473091019317148,
+  "19": 0.8323199744299401,
+  "21": 0.9009662243056843,
+  "23": 0.8733289452779227,
+  "25": 0.9023673530738014,
+  "27": 0.8196829736105293,
+  "29": 0.9033412439888056,
+  "3": 0.8561893968014103,
+  "31": 0.6084211446173564,
+  "33": 0.896323679231553,
+  "35": 0.9136767218441028,
+  "37": 0.7724700170296025,
+  "39": 0.7727432410944417,
+  "41": 0.8574030005173305,
+  "42": 0.7249762893011207,
+  "5": 0.8917003385388228,
+  "7": 0.808247313203376,
+  "9": 0.7953383232028935
+ },
+ "evaluation": {
+  "id": "E494.lines_s1@ee26369296398",
+  "results": "E494.lines_s1@r0e5bcd5c46a7",
+  "frames": "val",
+  "metrics": [
+   "graph",
+   "cost"
+  ],
+  "gt": "graph_gt_val.pkl",
+  "gt_signature": "5a92e34113f3",
+  "evaluator": "28e6878b464e",
+  "engine": "56f4fe59f85ced30",
+  "runtime": {
+   "torch": "2.8.0+cu129",
+   "cuda": "12.9"
+  },
+  "warnings": []
+ },
+ "identity": {
+  "commit": "f39dd1ea413b20cacabb20085bf3359eb29fac64",
+  "config": "6b7bd8ba36c2dd4b",
+  "checkpoint": "model.pt",
+  "checkpoint_hash": "f563ee11edb84ec4",
+  "code": "6e4b70ba8fc197f4",
+  "engine": "763b1fbcfd6dc615"
+ },
+ "cost": {
+  "median_ms": 0.006697000571875833,
+  "n": 873
+ },
+ "seconds": 95.1,
+ "date": "2026-12-23 02:39:31"
+}
