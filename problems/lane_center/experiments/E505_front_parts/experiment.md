@@ -69,6 +69,17 @@ directions and stored as one byte a number. Every form goes through the frozen l
 **Bar:** the smallest form that, in the mean of the two runs and against `again`, loses at most 0.005 topology F1, 0.005 F1@0.5 and 0.015 junction F1 and puts the nodes at most 0.005 m farther off. No form passes: the
 maps are stored whole for a part of the frames, or the question goes back to where the training begins.
 
+### Read (2026-12-25, `probe/kept_maps.txt`, 110 VAL frames): yes, in 1.9 MB a frame
+Against `again` (topology F1 0.8330, junction F1 0.6080, F1@0.5 0.7625, miss 0.1637 m; mean of both runs):
+| form (pictures + radar) | MB a frame | topology F1 | junction F1 | F1@0.5 | miss (m) |
+|---|---|---|---|---|---|
+| 64+32 | 3.84 | -0.0007 | -0.0066 | -0.0007 | -0.0001 |
+| 48+16 | 2.56 | -0.0022 | -0.0042 | -0.0011 | +0.0003 |
+| 32+16 | 1.92 | -0.0007 | -0.0133 | -0.0020 | -0.0012 |
+
+All three pass; the smallest, **32+16**, is the form by the bar: 18 GB for the present TRAIN and VAL, 35 GB with the 216 scenes. Its junction F1 lies close to the bar (0.013 of 0.015), and on 110 frames the number is
+noisy (`64+32`, the finer form, reads 0.007 lower as well). So the training's control reads the same stored maps with `fuser` and `decoder` frozen: what the cut costs is then in both arms.
+
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,
 against E499.carried. Read: topology F1 at most 0.010 lower and junction F1 at most 0.010 lower = the shorter chain does it, with the front network's time measured beside. Later steps, each on a yes of the one

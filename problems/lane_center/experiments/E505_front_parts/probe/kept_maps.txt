@@ -1,0 +1,13 @@
+GPU before the start: 99 %, 2985 MiB
+GaussianCaR loaded: 1654 tensors, 0 not used by the model
+20/110 frames, 100 s, peak 1307 MB
+40/110 frames, 158 s, peak 1307 MB
+60/110 frames, 217 s, peak 1308 MB
+80/110 frames, 276 s, peak 1308 MB
+100/110 frames, 335 s, peak 1308 MB
+110/110 frames, 364 s, peak 1308 MB
+stored  topo_F1 0.8348 / 0.8296  junction_F1 0.6115 / 0.5956  F1@0.5 0.7609 / 0.7615  miss_m 0.1644 / 0.1626  miss_p80_m 0.4520 / 0.4590  heading_err_deg 6.4082 / 6.3787 | features off by 0.000
+again   topo_F1 0.8347 / 0.8312  junction_F1 0.6158 / 0.6002  F1@0.5 0.7627 / 0.7623  miss_m 0.1648 / 0.1626  miss_p80_m 0.4510 / 0.4590  heading_err_deg 6.4539 / 6.3088 | features off by 0.058
+64+32   topo_F1 0.8354 / 0.8291  junction_F1 0.6156 / 0.5871  F1@0.5 0.7617 / 0.7618  miss_m 0.1644 / 0.1629  miss_p80_m 0.4510 / 0.4600  heading_err_deg 6.4194 / 6.4188 | features off by 0.074 | 3.84 MB a frame, holds [0.9914, 0.9969]
+48+16   topo_F1 0.8322 / 0.8293  junction_F1 0.6121 / 0.5954  F1@0.5 0.7602 / 0.7625  miss_m 0.1647 / 0.1633  miss_p80_m 0.4520 / 0.4590  heading_err_deg 6.5377 / 6.4123 | features off by 0.103 | 2.56 MB a frame, holds [0.9814, 0.9846]
+32+16   topo_F1 0.8329 / 0.8317  junction_F1 0.6048 / 0.5845  F1@0.5 0.7595 / 0.7614  miss_m 0.1638 / 0.1612  miss_p80_m 0.4540 / 0.4600  heading_err_deg 6.5676 / 6.3253 | features off by 0.158 | 1.92 MB a frame, holds [0.9535, 0.9846]
