@@ -18,7 +18,7 @@ def tab(n):
 def main():
     with open(os.path.join(BP.ROOT, "data", "splits.json")) as fh:
         ours = json.load(fh)["scenes"]
-    want = dict(train=set(ours["train"]), more=set(MF.scenes("off216")[0]), val=set(ours["val"]))
+    want = dict(train=set(ours["train"]), more=set(MF.scenes("train183")[2]), val=set(ours["val"]))
     log = {x["token"]: x["location"] for x in tab("log")}
     sc = {s["token"]: (next(k for k, v in want.items() if s["name"] in v), log[s["log_token"]], s["name"]) for s in tab("scene") if any(s["name"] in v for v in want.values())}
     of = {x["token"]: sc[x["scene_token"]] for x in tab("sample") if x["scene_token"] in sc}

@@ -2,7 +2,7 @@
 
     python -P roads.py score <run> <out.pkl>                 GPU, about 0.15 s a frame: the delivered graph of the run on
         val     all 873 VAL frames
-        holland every 2nd frame of a quarter that no training of ours has seen (19 scenes); the front network knows it
+        holland all 770 frames of a quarter that no training of ours has seen (19 scenes); the front network knows it
         rain    every 2nd frame of one recording in rain (14 scenes); held out as well
         train   every 40th TRAIN frame, `more` every 40th frame of the additional training set: how far each is learned
     python -P roads.py read <control.pkl> <arm.pkl> [<control.pkl> <arm.pkl>] [--out f.json]        CPU: the arm minus the control per group (two pairs: the mean over the seeds), with [95 %]; VAL also in two
@@ -41,7 +41,7 @@ def score(a):
     net, ck = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, a.run, "model.pt"), a.dev, 512)
     data = {s: LPR.live_data(s, 0, ck["args"]["ident"], carried=net.b.carried) for s in ("val", "train")}
     more = lambda k: lambda: MF.MoreData(k, data["train"].td)  # noqa: E731
-    groups = dict(val=(lambda: data["val"], 1), holland=(more("holland"), 2), rain=(more("rain"), 2), train=(lambda: data["train"], 40), more=(more("train183"), 40))
+    groups = dict(val=(lambda: data["val"], 1), holland=(more("holland"), 1), rain=(more("rain"), 2), train=(lambda: data["train"], 40), more=(more("train183"), 40))
     of = {x["token"]: x["scene_token"] for x in json.load(open(os.path.join(BP.NUSC, "v1.0-trainval", "sample.json")))}
     keep, t0 = {}, time.time()
     for name, (d, step) in groups.items():

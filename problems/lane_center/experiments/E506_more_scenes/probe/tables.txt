@@ -1,0 +1,13 @@
+TRAIN 2000 21 s
+more 2000 180 s
+more 4000 270 s
+more 6000 465 s
+more 8000 668 s
+216 scenes; per frame: nodes, links, forks (the median and the share of frames without a node)
+TRAIN boston-seaport              1143 frames  nodes   176  links   175  forks  3.73  empty 0.0000  finite True
+TRAIN singapore-onenorth           814 frames  nodes   201  links   198  forks  2.97  empty 0.0000  finite True
+TRAIN singapore-queenstown         147 frames  nodes   136  links   136  forks  4.44  empty 0.0000  finite True
+more  boston-seaport              5550 frames  nodes   140  links   140  forks  3.88  empty 0.0085  finite True
+more  singapore-hollandvillage     770 frames  nodes   105  links   104  forks  2.11  empty 0.0000  finite True
+more  singapore-onenorth          1597 frames  nodes   199  links   195  forks  2.45  empty 0.0000  finite True
+more  singapore-queenstown         814 frames  nodes   118  links   115  forks  2.98  empty 0.0000  finite True
