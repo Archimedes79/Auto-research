@@ -1,0 +1,9 @@
+E499.carried_s1: 291 frames, networks done 196 s
+all            {'topo_F1': 0.828, 'junction_F1': 0.654, 'junction_P': 0.7096, 'junction_R': 0.6065, 'F1@0.5': 0.756, 'dup_frac': 0.0072, 'vert100_dp': 11.4963, 'heading_err_deg': 6.8394, 'sway_deg': 3.092} 297 s
+without close  {'topo_F1': 0.8133, 'junction_F1': 0.5909, 'junction_P': 0.5587, 'junction_R': 0.627, 'F1@0.5': 0.755, 'dup_frac': 0.0135, 'vert100_dp': 12.8845, 'heading_err_deg': 7.2487, 'sway_deg': 3.387} 393 s
+without snap   {'topo_F1': 0.8311, 'junction_F1': 0.6561, 'junction_P': 0.7144, 'junction_R': 0.6065, 'F1@0.5': 0.7616, 'dup_frac': 0.0067, 'vert100_dp': 11.7401, 'heading_err_deg': 6.8326, 'sway_deg': 3.315} 478 s
+without skip   {'topo_F1': 0.8216, 'junction_F1': 0.5543, 'junction_P': 0.4803, 'junction_R': 0.6552, 'F1@0.5': 0.7576, 'dup_frac': 0.0133, 'vert100_dp': 12.731, 'heading_err_deg': 6.8954, 'sway_deg': 3.08} 571 s
+without gap    {'topo_F1': 0.8194, 'junction_F1': 0.6544, 'junction_P': 0.7132, 'junction_R': 0.6046, 'F1@0.5': 0.7549, 'dup_frac': 0.0077, 'vert100_dp': 11.6806, 'heading_err_deg': 6.7461, 'sway_deg': 3.059} 660 s
+without ends   {'topo_F1': 0.8278, 'junction_F1': 0.5983, 'junction_P': 0.5837, 'junction_R': 0.6136, 'F1@0.5': 0.7557, 'dup_frac': 0.0073, 'vert100_dp': 12.1944, 'heading_err_deg': 6.8722, 'sway_deg': 3.124} 751 s
+none           {'topo_F1': 0.7941, 'junction_F1': 0.3442, 'junction_P': 0.2276, 'junction_R': 0.7051, 'F1@0.5': 0.7634, 'dup_frac': 0.0211, 'vert100_dp': 19.381, 'heading_err_deg': 7.4095, 'sway_deg': 3.802} 858 s
+2507860 KB, 870.52 s
