@@ -1,0 +1,264 @@
+{
+ "experiment": "E503",
+ "problem": "lane_center",
+ "tag": "lane_center/E503",
+ "snapshot": "f59e44f33d04957cded2567fec516c7e1c445577",
+ "control": "champ",
+ "score": "graph.topo_F1",
+ "better": "higher",
+ "min_effect": 0.01,
+ "rule": {
+  "max_seed_spread": 0.01
+ },
+ "boot": 2000,
+ "seeds": [
+  0,
+  1
+ ],
+ "arms": {
+  "memory": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0444 >= 0.01 and its interval [+0.0326, +0.0535] lies above 0",
+   "gain": 0.04435490455955826,
+   "interval": [
+    0.0326408205596681,
+    0.053534129215599684
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7823976348357574,
+     "variant": 0.8267525393953157,
+     "diff": 0.04435490455955826,
+     "lo": 0.0326408205596681,
+     "hi": 0.053534129215599684,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7840886057979126,
+      "variant": 0.8281429087415201,
+      "diff": 0.04405430294360746,
+      "lo": 0.03140674695458563,
+      "hi": 0.05478221615175959
+     },
+     "1": {
+      "control": 0.7807101589914301,
+      "variant": 0.8253540176150799,
+      "diff": 0.044643858623649724,
+      "lo": 0.03231545318559192,
+      "hi": 0.054017238084872056
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.5194208003130808,
+      "variant": 0.6541778513907134,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8786652341842681,
+      "variant": 0.9103336024968406,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7567184598846868,
+      "variant": 0.8071924166910974,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.01164517186247459,
+      "variant": 0.00764662250126878,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 13.499047475173658,
+      "variant": 11.518089171794648,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.043,
+   "prediction_hit": true,
+   "guards_broken": []
+  },
+  "plain": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0440 >= 0.01 and its interval [+0.0326, +0.0535] lies above 0",
+   "gain": 0.04401898976853136,
+   "interval": [
+    0.03256818399321004,
+    0.053538767720713
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7823976348357574,
+     "variant": 0.8264166246042888,
+     "diff": 0.04401898976853136,
+     "lo": 0.03256818399321004,
+     "hi": 0.053538767720713,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7840886057979126,
+      "variant": 0.8277389591308195,
+      "diff": 0.0436503533329069,
+      "lo": 0.030889811966713653,
+      "hi": 0.05440465451494674
+     },
+     "1": {
+      "control": 0.7807101589914301,
+      "variant": 0.8250863935140782,
+      "diff": 0.04437623452264805,
+      "lo": 0.03158133292448266,
+      "hi": 0.05411934514951613
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.5194208003130808,
+      "variant": 0.6068474505287405,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8786652341842681,
+      "variant": 0.9097596055955894,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7567184598846868,
+      "variant": 0.808047493403694,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.01164517186247459,
+      "variant": 0.008011767529465195,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 13.499047475173658,
+      "variant": 12.18125121620614,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.043,
+   "prediction_hit": true,
+   "guards_broken": []
+  },
+  "start": {
+   "verdict": "KEEP",
+   "reason": "gain +0.0442 >= 0.01 and its interval [+0.0324, +0.0534] lies above 0",
+   "gain": 0.04415392252680517,
+   "interval": [
+    0.03240625863077217,
+    0.05338552987327911
+   ],
+   "seeds": [
+    "0",
+    "1"
+   ],
+   "numbers": {
+    "pooled": {
+     "control": 0.7823976348357574,
+     "variant": 0.8265515573625626,
+     "diff": 0.04415392252680517,
+     "lo": 0.03240625863077217,
+     "hi": 0.05338552987327911,
+     "n_scenes": 22
+    },
+    "seeds": {
+     "0": {
+      "control": 0.7840886057979126,
+      "variant": 0.8280278949082124,
+      "diff": 0.04393928911029976,
+      "lo": 0.031249006235123687,
+      "hi": 0.05466639720572652
+     },
+     "1": {
+      "control": 0.7807101589914301,
+      "variant": 0.8250666217276676,
+      "diff": 0.0443564627362375,
+      "lo": 0.03198735737582693,
+      "hi": 0.053728490139741535
+     }
+    },
+    "guards": {
+     "graph.junction_F1": {
+      "control": 0.5194208003130808,
+      "variant": 0.6077679087612341,
+      "better": "high"
+     },
+     "graph.F1@1.0": {
+      "control": 0.8786652341842681,
+      "variant": 0.9102320556455749,
+      "better": "high"
+     },
+     "graph.lanes_found": {
+      "control": 0.7567184598846868,
+      "variant": 0.8076810319554383,
+      "better": "high"
+     },
+     "graph.dup_frac": {
+      "control": 0.01164517186247459,
+      "variant": 0.007865920907515362,
+      "better": "low"
+     },
+     "graph.vert100_dp": {
+      "control": 13.499047475173658,
+      "variant": 12.106563574848971,
+      "better": "low"
+     }
+    },
+    "warnings": [
+     "only 22 scenes: a scene bootstrap is too narrow below about 30 scenes"
+    ]
+   },
+   "prediction": 0.043,
+   "prediction_hit": true,
+   "guards_broken": []
+  }
+ },
+ "by": "research judge",
+ "judge_code": {
+  "hash": "316e14c1cd21",
+  "rule": "51342bcc0fb2",
+  "files": [
+   "autoresearch/research/judge.py",
+   "autoresearch/research/spec.py",
+   "autoresearch/research/launch.py",
+   "autoresearch/research/paths.py",
+   "autoresearch/research/gitio.py",
+   "autoresearch/research/worker.py"
+  ],
+  "from_snapshot": [
+   "autoresearch/research/compute.py",
+   "autoresearch/Evaluation/stats.py"
+  ]
+ },
+ "date": "2026-12-25 18:21",
+ "control_check": {
+  "scores": {
+   "0": 0.7840886057979126,
+   "1": 0.7807101589914301
+  },
+  "floor": 0.5,
+  "max_seed_spread": 0.01,
+  "problems": []
+ },
+ "verdict": "DONE"
+}

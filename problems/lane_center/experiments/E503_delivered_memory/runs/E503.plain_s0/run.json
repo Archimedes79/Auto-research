@@ -1,0 +1,34 @@
+{
+ "run": "E503.plain_s0",
+ "problem": "lane_center",
+ "experiment": "E503",
+ "arm": "plain",
+ "seed": 0,
+ "commit": "f59e44f33d04957cded2567fec516c7e1c445577",
+ "tag": "lane_center/E503",
+ "steps": {
+  "predict": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 92.1,
+   "log": "predict.log",
+   "gpu_slots": [
+    0
+   ],
+   "gpu": "NVIDIA GeForce RTX 3060",
+   "gpu_need_mb": 2000,
+   "gpu_free_mb": 10975
+  },
+  "evaluate": {
+   "status": "ok",
+   "exit": 0,
+   "seconds": 93.1,
+   "log": "evaluate.log"
+  }
+ },
+ "status": "ok",
+ "created": "2026-12-25 17:51:00",
+ "host": "MM-I511600",
+ "started": "2026-12-25 17:51:01",
+ "ended": "2026-12-25 17:54:06"
+}
