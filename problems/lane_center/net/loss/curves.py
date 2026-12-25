@@ -13,8 +13,9 @@ the expected cost of its links GIVEN that it links (sum p c / sum p), so the los
 info: curve (the loss), curve_lat (the mean distance of the samples, link-mass weighted), curve_links (the measured links per frame).
 
 `direction` "chord" (`loss_qgraph.DIRECTION`): the direction term is DIR_W x the length of the difference of the two unit directions, 2 sin(a / 2) for an angle a, in
-place of 1 - cos a: the same 2 DIR_W against the travel direction, but in proportion to the angle where it is small, so a curve that sways about the lane pays for its
-sway (the lines get smooth by the loss, no step behind the network). Not joined with `sigma`.
+place of 1 - cos a: the same 2 DIR_W against the travel direction, but in proportion to the angle where it is small (at 3 deg fourteen times the pull), so a curve that sways about
+the lane pays for its sway: two linked nodes that miss the lane by different amounts turn the curve between them, and this pull brings them to one side. Above 60 deg it pulls less than
+1 - cos: it is a loss for small angles. Not joined with `sigma`.
 
 With `sigma` (the sigma chain, PLAN_sigma_chain.md 6.1 - 6.3) the distance of a sample becomes a Laplace negative log-likelihood across the GT lane: the cost of a
 sample is laplace_nll(r, b(s), beta) + alo + DIR_W (1 - cos), r = |lat| the distance across the line ONLY (R14: no pull along it), alo the plain distance beyond a

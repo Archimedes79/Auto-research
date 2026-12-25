@@ -263,8 +263,8 @@ def parse_args(argv=None):
     ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
     ap.add_argument("--carried", type=int, choices=tuple(CR.OPTION), default=0, help="E499, with --b-init: 1 = the pyramid also reads the carried state (`net/prep/carried.py`: what the features of the earlier frames of the scene said about every place, moved with the car), "
                     "one convolution that starts at zero; the model delivers with the start rule (`carried.DELIVERED`), written into its b_args at the export")
-    ap.add_argument("--dir-loss", default=None, choices=LQG.DIRECTION[1:], dest="dir_loss", help="how B''s node loss and the curve loss pay a wrong direction: 'chord' = in proportion to the angle, "
-                    "a turned heading pulled back at full strength (`loss_qgraph.DIRECTION`); default: 1 - cos")
+    ap.add_argument("--dir-loss", default=None, choices=("curve", "both"), dest="dir_loss", help="a wrong direction is paid in proportion to its angle (`loss_qgraph.DIRECTION` chord) in place of 1 - cos: "
+                    "'curve' = in the curve loss (lines that sway), 'both' = in B''s node loss as well (headings that turned round)")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
                     "the first step compiles for 1 - 2 minutes")
     a = ap.parse_args(argv)
@@ -317,7 +317,7 @@ def parse_args(argv=None):
     assert a.pixel_weight >= 0 and 0 <= a.token_ramp <= a.steps and 0 <= a.pyr_shield <= a.steps, f"--pixel-weight {a.pixel_weight} --token-ramp {a.token_ramp} --pyr-shield {a.pyr_shield}: not negative, the steps not above --steps {a.steps}"
     assert not (a.b_init and a.tok_sigma), "--tok-sigma 1 with --b-init e271 was never built together (that B' has no pixel scale, the ramps and the token anchor were never joined)"
     assert not (a.dir_loss and a.nll), "--dir-loss with --nll was never built together (the NLL curve loss has its own direction term)"
-    assert not a.dir_loss or (a.train_nodes and a.curve_weight > 0), "--dir-loss needs --train-nodes 1 and --curve-weight > 0 (the two losses it is a form of)"
+    assert not a.dir_loss or (a.train_nodes and a.curve_weight > 0), "--dir-loss needs --train-nodes 1 and --curve-weight > 0 (the losses it is a form of)"
     assert a.centre_width is None or (a.centre_width > 0 and a.pixel_weight > 0), f"--centre-width {a.centre_width}: above 0, and only with --pixel-weight (it is the pixel loss's target)"
     return a
 
@@ -829,14 +829,14 @@ def make_loss(run, joint, args, hook):
     nodes, pyrs = joint.node_params(), joint.pyr_params()
     one, pixel_w, token_ramp, shield_n = bool(args.get("b_init")), args.get("pixel_weight") or 0.0, args.get("token_ramp") or 0, args.get("pyr_shield") or 0       # E457 (module docstring): all off = the stage-2 step as before
     centre_w = args.get("centre_width")                                                          # E478: None = the pixel loss of before
-    dir_kw = {"direction": args["dir_loss"]} if args.get("dir_loss") else {}                      # the form of both direction terms
+    curve_dir, node_dir = ({"direction": "chord"} if args.get("dir_loss") in on else {} for on in (("curve", "both"), ("both",)))      # the form of the direction terms
     tracer_w = args.get("tracer_weight") or 0.0                                                  # the lane tracer in the one run (`jlive_tracer`)
     win, st = collections.deque(maxlen=LOG_EVERY), dict(last=None, checked=False, tokens=not one)    # win: the label numbers of the last 100 steps of the process; tokens: the head's loss has had a valid token (E457: not before)
 
     def b_terms(no_b, Pyr, b):
         """B''s own terms of the step, none of them reads the labels: the node loss (float32 outside the autocast, a graph only where B' trains) and, E457, stage 0's pixel loss on the pyramid output -> (loss_b, info_b, (loss_px, info_px) or None)"""
         with torch.autocast(device_type=no_b["e"].device.type, enabled=False), torch.set_grad_enabled(tn):
-            loss_b, info_b = LQG.node_loss(no_b, b["targets"], pos=node_pos, **dir_kw) if node_pos else LQG.node_loss(no_b, b["targets"], **dir_kw)
+            loss_b, info_b = LQG.node_loss(no_b, b["targets"], pos=node_pos, **node_dir) if node_pos else LQG.node_loss(no_b, b["targets"], **node_dir)
         assert loss_b.dtype == torch.float32, f"B''s node loss in {loss_b.dtype}, not float32"
         if pixel_w > 0:
             with torch.autocast(device_type=Pyr["centre1"].device.type, enabled=False):
@@ -903,7 +903,7 @@ def make_loss(run, joint, args, hook):
         if curve_w > 0:                                                                         # D177: the links' curves on the GT lane centre, in float32; the sigma chain: on the fused positions, with the NLL
             sigma = dict(b=fz["b"], common=out["bcommon"], beta=nll_beta) if nll else None
             with torch.autocast(device_type=out["logp"].device.type, enabled=False):
-                loss_c, info_c = LCV.curve_loss(out, tk["pos"] if fz is None else fz["pos"], tk["dirv"], b["lines"], sigma=sigma, **dir_kw)
+                loss_c, info_c = LCV.curve_loss(out, tk["pos"] if fz is None else fz["pos"], tk["dirv"], b["lines"], sigma=sigma, **curve_dir)
             if not math.isfinite(float(loss_c)):
                 raise Kill(f"step {i}: the curve loss is not finite ({float(loss_c)})")
             cw = curve_weight_at(i, curve_w, ramp)
@@ -1127,7 +1127,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.centre_width is not None:
         run.log(f"the pixel loss's centre-line target at sigma {a.centre_width} m (E478; without --centre-width: 1 m)")
     if a.dir_loss:
-        run.log(f"the direction terms of the node loss and the curve loss: {a.dir_loss} (without --dir-loss: 1 - cos); b_dir stays the mean of 1 - cos")
+        run.log(f"a wrong direction is paid in proportion to its angle in {'the curve loss' if a.dir_loss == 'curve' else 'the curve loss and the node loss'} (without --dir-loss: 1 - cos); b_dir stays the mean of 1 - cos")
     if a.token_nms or a.deliver_nms or a.output_snap:
         run.log(f"steps on top: token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}")
     if a.deliver_layers:

@@ -306,6 +306,12 @@ def _t_targets():
         return float(raw.grad[0, :, 20, 27].norm()), i_["dir"]
     (c20, d20), (c180, d180), (o180, e180) = pull(20, 1.0, direction="chord"), pull(180, 4.0, direction="chord"), pull(180, 4.0)
     assert c180 > 0.95 * c20 > 0 and o180 < 1e-3 * c180, (c20, c180, o180)
+    # the known answer: at 60 deg and length 1 the two forms differ by 0.5 (sqrt(1 + eps^2) - eps - 0.5) (every GT node turned alike); the logged lengths are the raw vectors'
+    turned = lambda deg, length: dict(no, dir_raw=length * torch.einsum("ij,bjhw->bihw", torch.tensor([[np.cos(np.radians(deg)), -np.sin(np.radians(deg))], [np.sin(np.radians(deg)), np.cos(np.radians(deg))]], dtype=torch.float32), LQG.QN.unit(no["dir_raw"])))  # noqa: E731
+    gap = float(LQG.node_loss(turned(60, 1.0), tg, direction="chord")[0] - LQG.node_loss(turned(60, 1.0), tg)[0])
+    assert abs(gap - 0.5 * ((1 + 0.05 ** 2) ** 0.5 - 0.05 - 0.5)) < 1e-4, gap
+    lens = LQG.node_loss(turned(60, 3.0), tg, direction="chord")[1]
+    assert abs(lens["len5"] - 3.0) < 1e-4 and abs(lens["len50"] - 3.0) < 1e-4 and "len5" not in info, lens
     assert abs(d180 - 2.0) < 1e-5 and abs(e180 - 2.0) < 1e-5 and abs(d20 - (1 - np.cos(np.radians(20)))) < 1e-5, (d20, d180, e180)
     assert float(LQG.node_loss(dict(no, e=-no["e"]), tg)[0]) > 1.0 and float(LQG.node_loss(no, {k: v.transpose(-1, -2) for k, v in tg.items()})[0]) > 0.1
 

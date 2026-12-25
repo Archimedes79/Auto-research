@@ -66,9 +66,11 @@ def pixel_loss(P, batch, pos="l1", pix_nll=0.0, beta=0.5, centre_width=None):
 # positions move only through the losses that read them (the curve loss of the token head's links, `curves`)
 NODE_POS = ("l1", "lateral", "none")
 # how a direction that is off by the angle a is paid (`node_loss` direction=, `curves.curve_loss` direction=): "cos" 1 - cos a, whose pull sin a fades for a small a and is
-# gone at 180 deg; "chord" the length of the difference of the two directions: it grows with the angle itself (2 sin a/2 for unit vectors), so a small zig-zag is paid;
-# the node head pays it on its RAW vector, |raw - t|, whose pull is as strong at 180 deg as at 5 (its length is then the certainty: 1 at a sure place, short where the
-# direction is open); CHORD_EPS rounds the tip (no jitter within about 3 deg)
+# gone at 180 deg; "chord" the length of the difference of the two directions: it grows with the angle itself, so a small zig-zag is paid. On a curve (unit vectors) it is
+# 2 sin(a / 2), its pull cos(a / 2): stronger than sin a below 60 deg, weaker above, none at 180 deg either. The node head pays it on its RAW vector, |raw - t|: the gradient
+# has the same size at every angle, so a turned vector shrinks through 0 and comes back; its length goes to about 1 (the trained length under "cos": about 9), also where two
+# directions compete (the majority wins, as with a median); `node_loss` logs the length, because `unit` hands what later losses pull at the heading on times 1 / length.
+# CHORD_EPS rounds the tip (no jitter within about 3 deg)
 DIRECTION = ("cos", "chord")
 CHORD_EPS = 0.05
 
@@ -79,7 +81,8 @@ def chord(sq):
 
 
 def node_loss(no, batch, pos="l1", direction="cos"):
-    """B''s node loss -> (loss, info); info["dir"] is the mean of 1 - cos in both forms of `direction`, so that the logs of two runs compare"""
+    """B''s node loss -> (loss, info); info["dir"] is the mean of 1 - cos in both forms of `direction`, so that the logs of two runs compare;
+    with "chord" also len5 / len50, the 5 % and the 50 % length of the raw direction vectors at the GT nodes"""
     assert pos in NODE_POS, f"pos {pos!r}: one of {NODE_POS}"
     assert direction in DIRECTION, f"direction {direction!r}: one of {DIRECTION}"
     dev = no["e"].device
@@ -102,6 +105,8 @@ def node_loss(no, batch, pos="l1", direction="cos"):
     dr = QN.unit(no["dir_raw"].float())
     l_d = l_cos = ((1 - (dr * batch["dirv"].to(dev).float()).sum(1)) * m).sum() / npos
     if direction == "chord":
+        ln = no["dir_raw"].detach().float().square().sum(1).sqrt()[m]
+        info.update({k: float(ln.quantile(q)) if ln.numel() else 0.0 for k, q in (("len5", 0.05), ("len50", 0.5))})
         l_d = (chord((no["dir_raw"].float() - batch["dirv"].to(dev).float()).square().sum(1)) * m).sum() / npos
     l_s = (F.binary_cross_entropy_with_logits(no["s"].float(), batch["sstart"].to(dev).float(), reduction="none",
                                               pos_weight=torch.tensor(3.0, device=dev)) * m).sum() / npos
