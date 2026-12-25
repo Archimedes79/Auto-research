@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-25, 13:30: nothing trains (the owner's video program has the GPU); the merge test of `lane/memory-merge` runs.** Champion
+**State 2026-12-25, 16:00: nothing trains (the owner's video program has the GPU). `lane/memory-merge` is on main (efc246f9), anchors exact.** Champion
 `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1 0.515 / 0.524, 11.5 ms replayed. **To follow it (D242): the memory
 network with the end-piece cut (E499 + E490), 0.828 / 0.825, 0.660 / 0.650.**
 
@@ -8,22 +8,21 @@ network with the end-piece cut (E499 + E490), 0.828 / 0.825, 0.660 / 0.650.**
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | rests; is in `memory-merge`: tell it |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE; records wait |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | rests; is on main |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE; b80b9c74 goes in with the next merge |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496: gate not met; rests |
-| one network | the master chat | `lane/memory-merge`, `lane/smooth-loss`, `lane/front-open` | below |
+| one network | the master chat | `lane/smooth-loss`, `lane/front-open` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for quiet 2 h |
 
 **Next (D242, D243; the agents choose the order, D241).**
-1. `memory-merge`: `--all` passes, rebase, merge, anchor. E503 on a quiet machine: its time against the champion's goes to the owner BEFORE
-   any switch; then the critic, `research adopt`.
-2. E504 (`smooth-loss`): smooth, stable, clean lanes by the loss (`--dir-loss chord`); card in review.
-3. E505 (`front-open`): the front network taken apart; its gate (`probe/parts.py`, `levels.py`) needs the GPU, then its card.
+1. E503 on a quiet machine: the time difference goes to the owner BEFORE any switch; then the critic, `research adopt`.
+2. E504 (`smooth-loss`): smooth lanes by the loss (`--dir-loss`); card accepted, its mutants run; starts after E503.
+3. E505 (`front-open`): fuser and decoder are needed; most of the TRAIN / VAL gap is the lane network's. Asked of the owner: 216 unused scenes into TRAIN. Then the lane loss into both.
 
-**Found.** E500: the gain is the past's. E502 (E499 + E492's lines): TIE; headings turned late on seed 1: cause open.
+**Found.** E500: the gain is the past's. E502: TIE; headings turned late on seed 1: cause open.
 
 **Open with the owner.**
-- E493's next step? (No map work now, D243.)
+- The 216 scenes (E505)? E493's next step? (No map work now, D243.)
 - The tracer's graph as a run's prediction (protected `evaluation/adapter.py`).
 - `problem.json` (protected): 13 test modules in no test list.
 - Three TEST-touch records; six old questions; `.private_patterns`; `temp/from_old_checkout/`.
