@@ -1,0 +1,5 @@
+E503, `memory` minus `champ` by the state's age in keyframes: topology F1 and junction F1, both seeds pooled; [95 % of 500 scene bootstraps]
+age all   873 frames | topo_F1 0.7824 -> 0.8267 (+0.0443) | junction_F1 0.5195 -> 0.6541 (+0.1347)
+age 0-1    44 frames | topo_F1 0.7801 -> 0.7999 (+0.0198; +0.005 .. +0.036) | junction_F1 0.4949 -> 0.5767 (+0.0818; +0.003 .. +0.157)
+age 2-5    88 frames | topo_F1 0.7952 -> 0.8304 (+0.0352; +0.021 .. +0.049) | junction_F1 0.5377 -> 0.6352 (+0.0975; +0.047 .. +0.148)
+age 6+    741 frames | topo_F1 0.7809 -> 0.8280 (+0.0471; +0.036 .. +0.060) | junction_F1 0.5190 -> 0.6611 (+0.1421; +0.119 .. +0.162)

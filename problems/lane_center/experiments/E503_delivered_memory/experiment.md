@@ -116,3 +116,29 @@ E499.carried's settings with the new delivery; `replay` is set back, because the
 The run also needs the stored states (`python -P -m lane_center.net.prep.carried build`), which no step of `problem.json` makes. They hold no TEST row, so a TEST check of this champion first needs them built.
 
 ## Conclusion
+**2026-12-25: `memory` KEEP, no surprise in the time.** The judge (22 VAL scenes, both seeds): topology F1 +0.0444 (+0.033 .. +0.054) over the champion, no guard broken.
+
+| run (seed 0 / 1) | topo F1 | junction F1 | F1@0.5 | F1@1.0 | lanes found | ms a frame, median | p90 | `state_ms` | quiet |
+|---|---|---|---|---|---|---|---|---|---|
+| `champ` | 0.7841 / 0.7807 | 0.5149 / 0.5240 | 0.704 / 0.705 | 0.879 (mean) | 0.757 (mean) | 11.52 / 11.52 | 11.60 / 11.61 | - | yes / yes |
+| **`memory`** | **0.8281 / 0.8254** | **0.6569 / 0.6514** | 0.754 / 0.755 | 0.910 / 0.911 | 0.809 / 0.805 | **14.94 / 14.95** | 15.22 / 15.20 | 5.90 / 5.91 | yes / yes |
+| `plain` | 0.8277 / 0.8251 | 0.6186 / 0.5951 | 0.752 / 0.754 | | | 14.51 / 14.49 | 15.70 / 15.66 | 2.82 / 2.30 | yes / no |
+| `start` | 0.8280 / 0.8251 | 0.6185 / 0.5970 | 0.753 / 0.754 | | | 14.28 / 18.94 | 14.63 / 27.45 | 5.91 / 6.59 | yes / no |
+
+- **Validity.** `champ` gives E477.forkall's and `plain` E499.carried's graph numbers to the last digit (18 of 18, both seeds); `memory` lies within 0.0004 topo F1 and 0.0032 junction F1 of the
+  diagnostic; the dumps name the read they came with; `replay_checked` 20 in all eight. The four runs of `champ` and `memory` were quiet and `champ` reads 11.52 ms: the session counts, the first one.
+- **Time.** `memory` minus `champ`: **+3.4 ms** a frame, both replayed in this session; 14.9 is below this card's line of 16.2 (and inside the 14 to 15.5 expected). It misses the budget of a composed base (at
+  most 2.0 ms above the champion), as said before the run. `start` on seed 1 was disturbed (p90 27 ms) and is not used.
+- **`state_ms` is not a cost to add.** It times the state's step alone and reads 5.9 ms with the start rule, 2.3 to 2.8 without, though the whole frame differs by less than 0.5 ms. The likely reason (not measured) is a
+  GPU that idles longer before the step is called alone; the ms of the whole frame hold the step and are what counts.
+- **Reading (2), the delivery's own price:** `memory` against `plain` topo F1 +0.0004 / +0.0003, junction F1 +0.038 / +0.056 (bar: not below -0.003, at least +0.025 on each seed): met. The whole junction gain of the
+  delivery is the open-end layer's; `start` adds nothing on average, it is there for the first frames.
+- **Reading (3), by the state's age** (`probe/by_age.txt`): topo F1 +0.020 (+0.005 .. +0.036) at 0-1 keyframes (44 frames), +0.035 at 2-5 (88), +0.047 at 6 and more (741); junction F1 +0.08 (at the edge
+  of the noise), +0.10, +0.14. It is better than the champion from the first frame of a drive on, and the gain grows with the past.
+- **Review** (`review_memory.md`, `ar-critic`): accept. Topo F1 rises on both seeds in 19 of 22 scenes and falls on both in none. Weak spots: scene 15 (a narrow road behind a bus: fewer lanes found, the memory itself
+  costs there), lanes found also in scenes 3 and 42, single frames where the own lane does not carry on at a merge (k184, k764). They are worth a card of their own.
+- **Told to the owner before the adoption** (the master chat, 2026-12-25): about 18:45 the ms (11.5 and 14.9, 3.4 more, below the line of 16.2 set before the run); about 19:40 the start rule (at the start of a drive the
+  network reads the present frame as its own first look; a fixed rule at the delivery, not trained). D242 decided the switch for the case that merge, tests and time come out clean.
+- **What follows:** `research adopt lane_center E503 memory` with the recipe above. Beside the old champion's record (26.6 / 22.1 ms, timed eager) the new one's 14.9 (replayed) reads as faster; like for like it is 3.4 ms
+  slower. Open with it: `test_e2e_reach` loads an older network and has to be moved to `LN.head_batch`; a run of the new base config needs the stored states, which no step of `problem.json` makes; `PROBLEM.md`
+  (protected) still names one frame as the input, the exact edit goes to the owner.
