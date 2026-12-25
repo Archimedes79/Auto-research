@@ -1,6 +1,6 @@
 {
  "title": "lane_center: the token champion, camera + radar BEV features -> lane-centre graph",
- "subtitle": "Token champion trained in one run from random weights (E467.rand, D219; the two steps of D167), delivered with the soft output layers (E472.skipgap, D222), VAL 873 frames: topo F1 0.7774 / 0.7762 (seeds 0 / 1), 2.323 M parameters, no TEST check. Orange / red = the named hard steps; everything else is soft. Road output (D199, off in the base config, not part of the champion): a second head on the pyramid's 2 m and 4 m levels.",
+ "subtitle": "The memory network (E503, D242), one run from random weights. VAL, 873 frames: topo F1 0.828 / 0.825, junction F1 0.657 / 0.651 (seeds 0 / 1), 14.9 ms a frame replayed (the champion before it: 11.5), 2.968 M parameters, no TEST check. Orange / red = the named hard steps.",
  "root": "..",
  "kinds": {
   "input": {
@@ -99,7 +99,7 @@
    "col": 0,
    "row": 0,
    "code": [],
-   "note": "255 scenes, scene-disjoint TRAIN 8,414 / VAL 873 / TEST 833 frames (data/splits.json); one frame and one radar scan per step (D91)"
+   "note": "255 scenes, scene-disjoint TRAIN 8,414 / VAL 873 / TEST 833 frames (data/splits.json); one frame and one radar scan per step (D91); the past only as the carried state"
   },
   {
    "id": "gcar",
@@ -115,6 +115,23 @@
    "why": "extracted once with frozen weights (about 0.4 s per frame on the RTX 3060): the 16.2 ms of the chain start from the cached features, so the delivered system from raw sensors is not that fast",
    "replace_with": "an image-radar BEV encoder trained inside the chain, or a small student distilled from GaussianCaR (the direction of the bev_fusion student encoder)",
    "catch": "any replacement has to fit the speed budget (R3); the cache is what keeps the loop cheap; R1 names it as frozen today"
+  },
+  {
+   "id": "state",
+   "label": "Carried state\nwhat earlier frames\nsaw, moved along",
+   "kind": "fixed",
+   "col": 1,
+   "row": 1,
+   "code": [
+    "net/prep/carried.py::carry",
+    "net/prep/carried.py::read",
+    "net/prep/carried.py::first_look"
+   ],
+   "note": "in the champion since D242 (E499, E503): per 1 m place the running mean of what the earlier frames' 39 features said there (0.9 a keyframe, about 5 s) and how much of it there is; moved with the car's motion, one warp and one addition a frame, no parameter. A place without a past reads the present frame as its first look (the delivery only). The pyramid reads it through one convolution at its 1 m stem",
+   "why": "E499: topo F1 +0.024 over the same network without it, on both seeds; E500: the same entrance fed with the present frame brings nothing, so the gain is the past's",
+   "replace_with": "a learned update (a gate per place) in the place of the fixed mean, once a training over whole drives is affordable",
+   "catch": "it needs the car's motion between two frames (the pose); other cars leave a trail in the mean; a restart begins empty and reads like a network without a memory for some frames",
+   "sub": "carried.py"
   },
   {
    "id": "pyr",
@@ -201,7 +218,7 @@
   },
   {
    "id": "embed",
-   "label": "Token embedding\n64-d node token +\nFourier pos., heading",
+   "label": "Token embedding\n128-d node token +\nFourier pos., heading",
    "kind": "learned",
    "col": 6,
    "row": 2,
@@ -209,7 +226,7 @@
     "net/model/jtoken.py::JTokenHead",
     "net/model/jtoken.py::fourier"
    ],
-   "note": "x0 = LayerNorm(Linear(tok) + MLP(Fourier(pos), dirv, e, e_raw, flags, s, uout, uin)); 0.127 M parameters in the whole head",
+   "note": "x0 = LayerNorm(Linear(tok) + MLP(Fourier(pos), dirv, e, e_raw, flags, s, uout, uin)); the pyramid's 4 m and 8 m maps at the token's place are added through a zero-initialised projection (E479); 0.508 M parameters in the whole head",
    "sub": "jtoken.py::JTokenHead"
   },
   {
@@ -222,7 +239,7 @@
     "net/model/jtoken.py::SelfLayer",
     "net/model/jtoken.py::pair_mlp"
    ],
-   "note": "d 64, 4 heads, FFN 128; logit = q.k / 4 + bias(13 pair features) + log(key weight); the key weight is sigmoid(e) of B' for the first 1000 steps, then 1 - p_none of the head itself: no token is dropped inside"
+   "note": "d 128, 4 heads, FFN 256; logit = q.k / 4 + bias(13 pair features) + log(key weight); the key weight is sigmoid(e) of B' for the first 1000 steps, then 1 - p_none of the head itself: no token is dropped inside"
   },
   {
    "id": "wiring",
@@ -239,15 +256,16 @@
   },
   {
    "id": "outlayers",
-   "label": "Soft output layers\nskip links damped,\ngaps closed",
+   "label": "Soft output layers:\nskips damped, gaps\nclosed, open ends cut",
    "kind": "select",
    "col": 4,
    "row": 3,
    "code": [
     "net/model/jtoken.py::skip_suppress",
-    "net/model/jtoken.py::close_gaps"
+    "net/model/jtoken.py::close_gaps",
+    "net/model/jtoken.py::open_ends"
    ],
-   "note": "in the champion since D222 (the model's args skip_suppress and close_gaps; the training runs without them): after the wiring, a link that a path of other links already covers loses probability to the none slot, and a weak link that is the only way on from an open end is lifted towards its threshold; no parameter. The skip layer follows each node's 8 strongest links only, a named hard step (R1)",
+   "note": "in the champion since D222 (the model's args skip_suppress and close_gaps; the training runs without them): after the wiring, a link that a path of other links already covers loses probability to the none slot, and a weak link that is the only way on from an open end is lifted towards its threshold; and (E490) a short open end beside a chain loses its link, at nodes that are no merge or split; no parameter. The skip layer follows each node's 8 strongest links only, a named hard step (R1)",
    "why": "the owner's decision D222: E472 on VAL, topo F1 0.756 -> 0.777, junction F1 +0.065, duplicates halved, for fewer branch nodes (junction recall 0.555 -> 0.480) and 1.4 to 1.7 ms per frame",
    "replace_with": "a loss that reads the delivered graph, so that the network itself drops the covered links (E425: trained behind the layers the wiring loses)",
    "catch": "no loss reads behind the layers; their thresholds are the read-out's (a changed threshold means changed layers); the settings were chosen on TRAIN for an earlier head",
@@ -455,7 +473,7 @@
     "net/loss/loss_qgraph.py::node_loss",
     "net/loss/loss_qgraph.py::pixel_loss"
    ],
-   "note": "the champion's whole training (stage2.b_init random, D219): B' (pyramid + node head) and the token head start from their seeded inits and train together, batch 8, lr 1e-3 (5 % warm-up, cosine); the token loss, the link curve loss on the GT lane centre (no node position target, D182), B''s node loss without its position term and stage 0's pixel loss; B''s link, section, map-encoder and assignment heads are not trained; no stored network enters the weights"
+   "note": "the champion's whole training (stage2.b_init random, D219): B' (pyramid + node head) and the token head start from their seeded inits and train together, batch 8, lr 1e-3 (5 % warm-up, cosine); the token loss, the link curve loss on the GT lane centre (no node position target, D182), B''s node loss without its position term and stage 0's pixel loss, and the lane tracer's loss on the same pyramid (E489); B''s link, section, map-encoder and assignment heads are not trained; no stored network enters the weights"
   },
   {
    "id": "trainer",
@@ -530,7 +548,7 @@
    "code": [
     "net/model/road.py::RoadHead"
    ],
-   "note": "D199: the road-level graph per direction of travel from the 2 m and 4 m decoder levels of the same pyramid; frozen for the lanes, trained on its own on a lane network that stays as it is",
+   "note": "D199: the road-level graph per direction of travel from the 2 m and 4 m decoder levels of the same pyramid; frozen for the lanes, trained on its own on a lane network that stays as it is; in the champion's one run the same head is trained along on the lane pieces (the lane tracer, E489): its loss helps the pyramid, its lines are not delivered",
    "sub": "road.py"
   },
   {
@@ -538,7 +556,7 @@
    "label": "Road read-out (named):\nseeds, second pass,\njoin of traces",
    "kind": "rule",
    "col": 1,
-   "row": 1,
+   "row": 2,
    "code": [
     "net/model/road_readout.py::decode"
    ],
@@ -550,7 +568,7 @@
    "label": "Road-level graph\nlines per direction\nof travel",
    "kind": "output",
    "col": 0,
-   "row": 1,
+   "row": 2,
    "code": [
     "net/model/lane_net.py::LaneNet"
    ],
@@ -581,7 +599,7 @@
     "training/train/jlive_tracer.py",
     "net/loss/loss_road.py::tracker_loss"
    ],
-   "note": "block road of the config; in the one run stage2.tracer_weight (jlive_tracer, pyramid not frozen); both off in the base config",
+   "note": "block road of the config; in the one run stage2.tracer_weight (jlive_tracer, pyramid not frozen); the block is off in the base config, the weight is on (D242)",
    "sub": "road_train.py"
   },
   {
@@ -677,6 +695,16 @@
    "from": "gcar",
    "to": "pyr",
    "label": "39 ch"
+  },
+  {
+   "from": "gcar",
+   "to": "state",
+   "label": "last frame"
+  },
+  {
+   "from": "state",
+   "to": "pyr",
+   "label": "40 ch at 1 m"
   },
   {
    "from": "pyr",
@@ -873,6 +901,25 @@
    "to": "ctx_mod",
    "label": "trains",
    "dashed": true
+  },
+  {
+   "from": "pyr",
+   "to": "embed",
+   "label": "4 + 8 m maps",
+   "via": [
+    [
+     3.0,
+     -0.08
+    ],
+    [
+     7.0,
+     -0.08
+    ],
+    [
+     7.0,
+     2.5
+    ]
+   ]
   }
  ],
  "groups": [
@@ -885,7 +932,7 @@
    ]
   },
   {
-   "label": "token head JTokenHead, 0.127 M parameters (trained in the same run)",
+   "label": "token head JTokenHead, 0.508 M parameters (trained in the same run)",
    "nodes": [
     "gate",
     "embed",
@@ -932,9 +979,8 @@
    ]
   },
   {
-   "label": "road output (D199): off in the base config",
+   "label": "the second output (D199): the head trains along, its graph is not delivered",
    "nodes": [
-    "road",
     "road_ro",
     "road_graph"
    ]
@@ -979,7 +1025,6 @@
   "net/tests/mutant.py": "helper of the textual mutants: a mutated copy stands in for its module (in a child process or in the test's own)",
   "evaluation/gpu_gate.py": "helper: wait until the GPU has room before a GPU evaluation step (D100)",
   "evaluation/pmap.py": "helper: order-keeping parallel map over a fork pool for CPU scoring",
-  "net/prep/carried.py": "an option, off in the champion (E499): the recursive mean of the earlier frames' features, moved with the car, behind the 39 features of x; the pyramid reads it at its 1 m stem",
   "net/prep/errors.py": "helper: LaneError, the refusal of an argument, a config, a stored file or a path",
   "evaluation/tests/": "tests of the evaluation modules (problem.json tests)",
   "tools/": "pictures of graphs over BEV and camera (tools/viz); no part of the delivered path",
@@ -988,7 +1033,7 @@
   "net/tests/test_jtoken.py": "test of the token head (jtoken.py)",
   "net/tests/test_lane_net.py": "test of the lane network as one module (lane_net.py) and of the data of its live token path (lane_live_data.py)",
   "net/tests/test_lane_parting.py": "test of the moved splits and merges of the GT (lane_parting.py), run by test_sections.py",
-    "net/tests/test_lane_table.py": "test of the refined training table (lane_table.py), run by test_sections.py",
+  "net/tests/test_lane_table.py": "test of the refined training table (lane_table.py), run by test_sections.py",
   "net/tests/test_qgraph.py": "test of the lane head B' with its loss, phase by phase (qgraph.py, loss_qgraph.py)",
   "net/tests/test_qmnms.py": "test of the Matrix-NMS layer against its hard numpy reference (qmnms.py)",
   "net/tests/test_sections.py": "test of the section stage of B' with its loss (sections.py, loss_sections.py)",
