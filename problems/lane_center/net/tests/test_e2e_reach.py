@@ -3,11 +3,11 @@ frozen by design.
 
     python -P -m lane_center.net.tests.test_e2e_reach          # registered; CPU, 2 threads, about 15 seconds
 
-The network is the champion's stage-2 file (`runs/e372_s4_s0/model.pt` through `LaneNet.from_checkpoint`), the batch two real TRAIN frames
-of B' seed 0 (`lane_live_data.LiveData`), the loss the stage-2 trainer's output loss alone (`b_weight` 0): live tokens -> the head ->
+The network is the champion's trained run (E499.carried, seed 0, through `LaneNet.from_checkpoint`; the champion E503.memory holds the same tensors), the batch two real TRAIN frames
+with their carried state (`lane_live_data.LiveData`; the first one of a drive, without a past, and the one after it), the loss the stage-2 trainer's output loss alone (`b_weight` 0): live tokens -> the head ->
 the label step -> `loss_jtoken.jtoken_loss` at the champion's none weight. Asserted per parameter tensor, named by its module group:
 - `train_nodes 1, train_pyr 1`: every tensor of the token head, the node head and the pyramid gets a finite non-zero gradient, except
-  BY_DESIGN (the pyramid's `lines05`: an auxiliary map of stage 0, not on the delivered path); every other tensor of B' (links, map
+  BY_DESIGN (the pyramid's `lines05`: an auxiliary map of stage 0, not on the delivered path), the entrance of the carried state included; every other tensor of B' (links, map
   encoder, assigner) is frozen and gets none;
 - `train_pyr 0`: the same without the pyramid, which gets none;
 - the inputs and the hard steps carry no gradient: the GaussianCaR features are a constant input (no parameter of the network outside the
@@ -27,7 +27,7 @@ from lane_center.net.loss import loss_qgraph as LQG
 from lane_center.net.model import lane_net as LN
 from lane_center.net.prep import lane_live_data as LLD
 
-CHAMPION = "runs/e372_s4_s0"                                       # the champion's stage-2 network of seed 0 (champions/lane_center)
+CHAMPION = "runs/E499.carried_s0"                                  # the run that trained the champion's weights, seed 0 (champions/lane_center, D242)
 FRAMES = (0, 1)                                                    # TRAIN frames in the order of the token cache of B' seed 0
 BY_DESIGN = {"b.pyr.lines05.weight", "b.pyr.lines05.bias"}         # trainable with train_pyr, not on the delivered path
 TRAINED = {0: ("head.", "b.nodes."), 1: ("head.", "b.nodes.", "b.pyr.")}
@@ -48,7 +48,7 @@ def network(train_pyr):
 def output_loss(net, args, b):
     """the stage-2 step's loss without B''s own node loss (`jlive_train.make_loss` with b_weight 0) -> (loss, tokens, head output)"""
     no, tk = net.tokens(b["x"])
-    out = net.head(LLD.head_inputs(tk))
+    out = net.head(LN.head_batch(tk))
     lb = net.labelled(tk, b["table"], b["token"], b["row"], gate=False)
     assert int(lb["y"].sum()) > 0, "the frames give the head positive pairs"
     loss, _ = LJK.jtoken_loss(out, lb, none_weight=args["none_weight"])
@@ -138,12 +138,17 @@ def fails(fn, text):
 
 def main():
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "2")))
-    ds = LLD.LiveData("train", 0, "e292_a")
+    carried = network(0)[0].b.carried
+    assert carried, "the champion reads a carried state (D242)"
+    ds = LLD.LiveData("train", 0, "e292_a", carried=carried)
     b = LLD.collate([ds[i] for i in FRAMES])
     for train_pyr in (1, 0):
         net, args = network(train_pyr)
         state, tk, out = gradients(net, args, b)
         check_reach(net, state, train_pyr)
+        if train_pyr:
+            entrance = [n for n in state if n.startswith("b.pyr.past.")]
+            assert entrance and all(state[n] == "reached" for n in entrance), f"the loss does not reach the entrance of the carried state: {entrance}"
         reached = sorted({group(n) for n, s in state.items() if s == "reached"})
         frozen = sorted({group(n) for n, s in state.items() if s is None})
         print(f"train_pyr {train_pyr}: reached {reached}; no gradient: {frozen}")
@@ -154,7 +159,7 @@ def main():
             fails(lambda: check_reach(net, gradients(net, args, b)[0], 1), text)
         print(f"planted {fault}: refused ({text} not reached)")
     check_reach(net, gradients(net, args, b)[0], 1)                                    # the faults are gone again
-    bp = LLD.collate([LLD.LiveData("train", 0, "e292_a", pixels=True)[i] for i in FRAMES])
+    bp = LLD.collate([LLD.LiveData("train", 0, "e292_a", pixels=True, carried=carried)[i] for i in FRAMES])
     check_pixel_reach(net, bp)
     with planted("pyr_no_grad", net):
         fails(lambda: check_pixel_reach(net, bp), "b.pyr")
