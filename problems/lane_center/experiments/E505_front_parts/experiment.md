@@ -63,6 +63,12 @@ network knows its 212 scenes by heart, and there the front network cannot help. 
 twice as large, VAL and TEST untouched, the 39 complete official validation scenes left out (the nuScenes comparison needs them). `PROBLEM.md` and `data/splits.json` fix the TRAIN frames, so this is the owner's word.
 The training of `fuser` and `decoder` (KEEP ALL) comes after it, with the larger TRAIN.
 
+## Can the training run from the disk? (`probe/kept_maps.py`; bar written before the numbers)
+KEEP ALL lets the lane loss train `fuser` and `decoder` live from the two stored ground maps. As they are, the maps take 20 MB a frame, 170 GB for our TRAIN; this disk has 160 GB free. So they are cut to their strongest
+directions and stored as one byte a number. Every form goes through the frozen last parts and E499.carried (seeds 0 / 1) on every 8th VAL frame, beside the features made anew without a cut (`again`).
+**Bar:** the smallest form that, in the mean of the two runs and against `again`, loses at most 0.005 topology F1, 0.005 F1@0.5 and 0.015 junction F1 and puts the nodes at most 0.005 m farther off. No form passes: the
+maps are stored whole for a part of the frames, or the question goes back to where the training begins.
+
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,
 against E499.carried. Read: topology F1 at most 0.010 lower and junction F1 at most 0.010 lower = the shorter chain does it, with the front network's time measured beside. Later steps, each on a yes of the one
