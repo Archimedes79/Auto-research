@@ -7,10 +7,12 @@ Nothing is trained, no verdict, never a TEST scene (asserted). The lane GT of ev
 
     python -P whose_gap.py feats <folder> [--scenes 12 12]        GPU, about 0.4 s a frame alone; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
     python -P whose_gap.py score <folder> <run> [--step 2]        the delivered graph of the run on the three groups: the problem's scorer and the misses of the nodes
+    python -P whose_gap.py read <folder> <run> <run> ...          q of the card = the share of the way from `both` to `none` that `front` has gone, per run, city and with a scene bootstrap
 """
 import argparse
 import json
 import os
+import pickle
 import sys
 import time
 import warnings
@@ -76,6 +78,7 @@ def feats(a):
 
 def new_items(folder):
     """yields (token, the lane network's input (49, 200, 200)) of the group `front`: the stored form of the features, the carried state by the recursion of the stored states, the start rule of the delivery"""
+    assert os.path.exists(os.path.join(folder, "front_tokens.json")) and not os.path.exists(os.path.join(folder, "front.extracting")), "the features of the group `front` are not complete: `feats` again, it goes on from its mark"
     d = json.load(open(os.path.join(folder, "front.json")))
     maps = [np.load(os.path.join(folder, f"front_{g}.npy"), mmap_mode="r") for g in ("dec32", "logit7")]
     mean, std = (v[:CR.C, None, None] for v in FR.norm_stats())
@@ -113,8 +116,10 @@ def score(a):
 
     of = lambda split, c: [n for n, k in ours.items() if k == split and sc[n][1] == c]  # noqa: E731
     k = [sum(sc[n][1] == c for n in json.load(open(os.path.join(a.folder, "front.json")))["scenes"]) for c in CITIES]
+    next(new_items(a.folder))                                                # complete, or refused before the long part
     groups = dict(both=lambda: stored("train", sum((spread(of("train", c), m) for c, m in zip(CITIES, k)), [])), front=front, none=lambda: stored("val", sum((of("val", c) for c in CITIES), [])))
-    res, t0 = {}, time.time()
+    res, keep, t0 = {}, {}, time.time()
+    of_token = {t: n for n in sc for t in sc[n][2]}
     for name, items in groups.items():
         P, T = [], []
         for j, (t, x) in enumerate(items()):
@@ -126,31 +131,64 @@ def score(a):
                 n = LLD.tokens_np(LLD.host_tokens(net.delivered(tk, out)), 0)
             P.append(RO.graph(n, RO.batch_dump(out, dict(token=[None], row=[-1], tokens_np=[n]))[0], n["valid"], RO.D115))
             T.append(t)
-        gt = GtGenerator.score_graphs(BP.NUSC, T)
-        gt = [gt[t] for t in T] if isinstance(gt, dict) else list(gt)
-        F = [QE.Frame(q, q, t, 0, g) for q, (t, g) in enumerate(zip(T, gt))]
+        F = [QE.Frame(q, q, t, 0, g) for q, (t, g) in enumerate(zip(T, GtGenerator.score_graphs(BP.NUSC, T)))]
         with QT.lattice(AD.LATTICE):
-            miss = [put_right(p, f.gt, 0, 0)[1] for p, f in zip(P, F)]
-            g = QE.score_frames(P, F, lean=True)["graph"]
-        across = np.concatenate([m[:, 0] for m in miss])
-        res[name] = dict(frames=len(F), **{q: round(float(g[q]), 4) for q in SHOWN if q in g}, nodes_across_m=[round(float(v), 3) for v in np.percentile(across, (50, 80, 95))],
-                         per_frame={t: (round(float(np.median(m[:, 0])), 4) if len(m) else None) for t, m in zip(T, miss)})
-        print(f"{name:6s}", {q: v for q, v in res[name].items() if q != "per_frame"}, f"{time.time() - t0:.0f} s", flush=True)
-    json.dump(res, open(os.path.join(a.folder, f"score_{a.run}.json"), "w"), indent=1)
+            miss = [put_right(p, f.gt, 0, 0)[1][:, 0] for p, f in zip(P, F)]
+            rec = QE.score_frames(P, F, records=True, lean=True)[1]["graph"]
+        keep[name] = dict(token=T, scene=[of_token[t] for t in T], city=[sc[of_token[t]][1] for t in T], miss=miss, rec=rec)
+        res[name] = numbers(keep[name], range(len(T)))
+        print(f"{name:6s}", res[name], f"{time.time() - t0:.0f} s", flush=True)
+    with open(os.path.join(a.folder, f"score_{a.run}.pkl"), "wb") as fh:
+        pickle.dump(keep, fh)
+
+
+def numbers(k, idx):
+    from lane_center.evaluation import qgraph_eval as QE
+    g, across = QE.graph_numbers([k["rec"][i] for i in idx]), np.concatenate([k["miss"][i] for i in idx])
+    return dict(frames=len(idx), **{q: round(float(g[q]), 4) for q in SHOWN if q in g}, miss_m=round(float(np.median(across)), 4), miss_p80_m=round(float(np.percentile(across, 80)), 3))
+
+
+def read(a):
+    rng = np.random.default_rng(0)
+    way = lambda v, n: (v["front"][n] - v["both"][n]) / ((v["none"][n] - v["both"][n]) or float("nan"))  # noqa: E731
+    names = ("miss_m", "F1@0.5", "F1@1.0", "topo_F1", "junction_F1")
+    out = {}
+    for run in a.run:
+        with open(os.path.join(a.folder, f"score_{run}.pkl"), "rb") as fh:
+            K = pickle.load(fh)
+        for city in ("all",) + CITIES:
+            at = {g: [i for i, c in enumerate(k["city"]) if city in ("all", c)] for g, k in K.items()}
+            v = {g: numbers(K[g], at[g]) for g in K}
+            by = {g: {} for g in K}
+            for g in K:
+                for i in at[g]:
+                    by[g].setdefault(K[g]["scene"][i], []).append(i)
+            draws = {n: [] for n in names}
+            for _ in range(a.draws):
+                w = {g: numbers(K[g], sum((by[g][s] for s in rng.choice(sorted(by[g]), len(by[g]))), [])) for g in K}
+                for n in names:
+                    draws[n].append(way(w, n))
+            q = {n: [round(way(v, n), 2)] + [round(float(x), 2) for x in np.nanpercentile(draws[n], (10, 90))] for n in names}
+            out[f"{run} {city}"] = dict(groups=v, q=q)
+            print(run, city, *(f"\n   {g:6s} {len(by[g])} scenes {v[g]}" for g in v), "\n   q (80 % of the scene bootstrap):", q, flush=True)
+    json.dump(out, open(os.path.join(a.folder, "whose_gap.json"), "w"), indent=1)
 
 
 def main():
     warnings.filterwarnings("ignore")
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("feats", "score"))
+    ap.add_argument("what", choices=("feats", "score", "read"))
     ap.add_argument("folder")
-    ap.add_argument("run", nargs="?")
+    ap.add_argument("run", nargs="*")
+    ap.add_argument("--draws", type=int, default=300)
     ap.add_argument("--scenes", type=int, nargs=2, default=(12, 12))
     ap.add_argument("--step", type=int, default=2)
     ap.add_argument("--dev", default="cuda")
     a = ap.parse_args()
     torch.set_num_threads(2)
-    feats(a) if a.what == "feats" else score(a)
+    if a.what == "score":
+        a.run, = a.run
+    dict(feats=feats, score=score, read=read)[a.what](a)
 
 
 if __name__ == "__main__":

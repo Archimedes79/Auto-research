@@ -1,7 +1,7 @@
 # E505 The front network taken apart: which of its parts do the lanes need?
 
 **Start authority:** D243 (the owner, 2026-12-25: "work on 1 and 2"; 2 = open the front network: time it, let the lane training reach into it, make it smaller and faster); D241.
-**State: the first gate is read (KEEP ALL), the second one runs, no training yet.** The card for the training is written after both.
+**State: both gates are read (KEEP ALL; the lane network's gap first), no training yet.** Next: more TRAIN scenes, asked of the owner on 2026-12-25; then the card for the training of the front network's last parts.
 
 ## The question
 The lane network (2.9 M parameters) reads 39 channels that a frozen network of 95 M, GaussianCaR, makes from six pictures and the radar. That network was trained for another task (a map of drivable
@@ -44,6 +44,24 @@ With q = the share of the way from `both` to `none` that `front` has gone, on th
 - **q <= 0.4 on both: the front network's gap.** The lane loss on fuser and decoder with the frames we have; what helps there is what makes them general (fewer channels, dropout, frozen norms), not more lane scenes.
 - between, or the two numbers apart: both have a share, both steps are worth a training, the scenes first (they cost less).
 The groups are other roads, so a difference of difficulty is in q: read with the scene bootstrap, and per city.
+
+### Read (2026-12-25, `probe/whose_gap.txt`, `.json`): the lane network's gap by the bars, with a share of the front network's
+| E499.carried, seeds 0 / 1 | `both` (24 scenes, 477 frames) | `front` (24, 484) | `none` (22, 437) | q (80 % of the scene bootstrap) |
+|---|---|---|---|---|
+| median miss of the nodes (m) | 0.066 / 0.067 | 0.135 / 0.134 | 0.165 / 0.164 | 0.69 (0.46 .. 1.02) / 0.69 (0.47 .. 1.03) |
+| F1@0.5 | 0.929 / 0.930 | 0.804 / 0.811 | 0.751 / 0.754 | 0.70 (0.47 .. 0.98) / 0.67 (0.48 .. 0.96) |
+| topology F1 | 0.912 / 0.912 | 0.809 / 0.809 | 0.826 / 0.826 | 1.20 / 1.20 |
+| junction F1 (without the open-end layer) | 0.802 / 0.755 | 0.564 / 0.555 | 0.616 / 0.598 | 1.28 / 1.28 |
+
+q is 0.69 and 0.68, both at least 0.6: **the lane network's gap, more scenes for the lane training come before any training of the front network.**
+How sure: the interval reaches below the bar, and the cities differ: q on the miss 0.42 / 0.41 in onenorth, 1.19 / 1.23 in seaport, where the drives of `front` are harder than those of VAL (heading error 11 against 6 deg). So
+the size of the share is open. What holds in both cities and on both seeds: on roads that the front network has learned and the lane network has not, the nodes miss the lane about twice as far as on `both`. The lane
+network knows its 212 scenes by heart, and there the front network cannot help. A share of the front network's own remains in onenorth.
+(A first run of `feats` had died of memory at row 300; its scores are discarded, `score` now refuses incomplete features.)
+
+**What follows:** the 216 official training scenes that lie complete on this disk (about 8,700 frames, lane GT stored, only the features to be made: about 1 h on a quiet GPU, 35 GB) as additional TRAIN scenes: TRAIN about
+twice as large, VAL and TEST untouched, the 39 complete official validation scenes left out (the nuScenes comparison needs them). `PROBLEM.md` and `data/splits.json` fix the TRAIN frames, so this is the owner's word.
+The training of `fuser` and `decoder` (KEEP ALL) comes after it, with the larger TRAIN.
 
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,
