@@ -220,9 +220,15 @@ def collate(b):
 
 
 def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
-           intersections="map", tracer=None, back=0.0, quarter=0.0, carried=False):
+           intersections="map", tracer=None, back=0.0, quarter=0.0, carried=False, more=None):
+    """more (D244): a set of `more_frames` whose frames are shuffled in with TRAIN's"""
     shuffle = split == "train" if shuffle is None else shuffle
-    ds = LiveData(split, seed, ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer, back=back, quarter=quarter, carried=carried)
+    kw = dict(maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer, back=back, quarter=quarter, carried=carried)
+    ds = LiveData(split, seed, ident, **kw)
+    if more:
+        from lane_center.net.prep import more_frames as MF
+        assert split == "train", f"more frames ({more}) with {split}: they are for the training alone"
+        ds = torch.utils.data.ConcatDataset([ds, LiveData(split, seed, ident, td=MF.MoreData(more, ds.td), **kw)])
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 
 

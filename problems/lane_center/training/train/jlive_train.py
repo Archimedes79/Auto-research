@@ -110,6 +110,7 @@ from lane_center.training import bflc_paths as BP  # where code, data and runs a
 from lane_center.training.train import jlive_tracer as JTR
 from lane_center.training.train import jtoken_train as JKT
 from lane_center.net.prep import carried as CR
+from lane_center.net.prep import more_frames as MF
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.model import context as CX
 from lane_center.net.model import jtoken as JK
@@ -135,7 +136,7 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append", "compile",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width",
-          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read", "carried", "dir_loss")
+          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read", "carried", "dir_loss", "more")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
@@ -143,7 +144,7 @@ RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
                        node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=None,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None,
-                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None, carried=None, dir_loss=None)
+                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None, carried=None, dir_loss=None, more=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
 K = 512                     # tokens per frame, as the cache
@@ -263,6 +264,7 @@ def parse_args(argv=None):
     ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
     ap.add_argument("--carried", type=int, choices=tuple(CR.OPTION), default=0, help="E499, with --b-init: 1 = the pyramid also reads the carried state (`net/prep/carried.py`: what the features of the earlier frames of the scene said about every place, moved with the car), "
                     "one convolution that starts at zero; the model delivers with the start rule (`carried.DELIVERED`), written into its b_args at the export")
+    ap.add_argument("--more", default=None, choices=MF.SETS, help="D244: a set of TRAIN frames beside the split (`net/prep/more_frames.py`), shuffled in with it: more drives, the same number of steps")
     ap.add_argument("--dir-loss", default=None, choices=("curve", "both"), dest="dir_loss", help="a wrong direction is paid in proportion to its angle (`loss_qgraph.DIRECTION` chord) in place of 1 - cos: "
                     "'curve' = in the curve loss (lines that sway), 'both' = in B''s node loss as well (headings that turned round)")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
@@ -383,7 +385,8 @@ def resolve(a, runs):
         if out[k] is None:
             out.pop(k)
     out["carried"] = CR.OPTION[a.carried] or None                                                      # E499: which state the run reads: a resume under another one is refused
-    for k in ("compile", "backward", "quarter", "carried", "dir_loss"):                                                           # E487: and a run without the compiled step and the turned items
+    out["more"] = MF.signature(a.more) if a.more else None                                          # D244: the list of scenes is part of the recipe
+    for k in ("compile", "backward", "quarter", "carried", "dir_loss", "more"):                                                           # E487: and a run without the compiled step and the turned items
         if not out[k]:
             out.pop(k)
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
@@ -545,14 +548,14 @@ def param_groups(joint, a):
     return groups + ([dict(params=joint.pyr_params(), lr_mult=a.pyr_lr_mult)] if a.train_pyr else []) + tracer
 
 
-def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, intersections="map", tracer=None, back=0.0, quarter=0.0, carried=False):
+def batches(seed, bs, workers, b_run, ident, maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False, intersections="map", tracer=None, back=0.0, quarter=0.0, carried=False, more=None):
     """the TRAIN batches of the live path (`lane_live_data.loader`: the frames of the E365 cache of B' seed `seed`, in its order) after the check that `b_run`/model.pt is the checkpoint that cache was made from (the head learned on its tokens; b_run None, E457: B' is
     not that one, the loader's check of the cache's frames.json stays); maps 'train' (D172): each item with a random map of its lane GT; lines (D177): each item with its GT centre lines (the curve loss); rcells (D200): each item with
     the cell graph of its road-level GT (the road-token loss); splits (D188): where the GT's splits and merges lie (tables, lines and pixel targets); pixels (E457): each item with its pixel-stage targets;
-    back, quarter (E487): the shares of the items that come turned back to front and by quarter turns; carried (E499): x with the carried state"""
+    back, quarter (E487): the shares of the items that come turned back to front and by quarter turns; carried (E499): x with the carried state; more (D244): with the frames of this set"""
     if b_run:
         LLD.check_run_sha(LP.cache_dir("train", seed, ident, K), b_run)
-    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer, back=back, quarter=quarter, carried=carried)[1]
+    return LLD.loader("train", seed, bs, workers, ident=ident, maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer, back=back, quarter=quarter, carried=carried, **({"more": more} if more else {}))[1]
 
 
 def link_assign(P, out, pos, items):
@@ -1099,7 +1102,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         compile_step(joint)
     loader = batches(a.seed, a.bs, a.workers, args["b_run"], args["ident"], **({"maps": "train"} if a.assign_map else {}), **({"lines": True} if a.curve_weight or a.anchor_weight else {}),
                      **({"rcells": True} if a.ctx == "road" else {}), **({"splits": a.gt_splits} if a.gt_splits != "joint" else {}), **({"table": a.gt_table} if a.gt_table else {}), **({"intersections": a.gt_intersections} if a.gt_intersections != "map" else {}),
-                     **({"pixels": True} if a.pixel_weight else {}), **({"tracer": a.tracer_ego} if a.tracer_weight else {}), **({"back": a.backward} if a.backward else {}), **({"quarter": a.quarter} if a.quarter else {}), **({"carried": CR.OPTION[a.carried]} if a.carried else {}))
+                     **({"pixels": True} if a.pixel_weight else {}), **({"tracer": a.tracer_ego} if a.tracer_weight else {}), **({"back": a.backward} if a.backward else {}), **({"quarter": a.quarter} if a.quarter else {}), **({"carried": CR.OPTION[a.carried]} if a.carried else {}), **({"more": a.more} if a.more else {}))
     run = T.Run(a.name, root=runs)
     params = param_groups(joint, a)                                                             # E393 / E456: the pyramid and B''s node head at their multiples of the schedule's lr, each its own AdamW group (trainer.fit's lr_mult)
     tn = bool(a.train_nodes)
@@ -1126,6 +1129,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
                 + (f"; its step reads the node tokens (--tracer-read {a.tracer_read}: {JTR.READS[a.tracer_read]}), and its loss trains the node head through them" if a.tracer_read else ""))
     if a.centre_width is not None:
         run.log(f"the pixel loss's centre-line target at sigma {a.centre_width} m (E478; without --centre-width: 1 m)")
+    if a.more:
+        run.log(f"D244: TRAIN and the set {args['more']} beside it, {len(loader.dataset)} frames in all")
     if a.dir_loss:
         run.log(f"a wrong direction is paid in proportion to its angle in {'the curve loss' if a.dir_loss == 'curve' else 'the curve loss and the node loss'} (without --dir-loss: 1 - cos); b_dir stays the mean of 1 - cos")
     if a.token_nms or a.deliver_nms or a.output_snap:

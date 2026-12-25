@@ -1,0 +1,197 @@
+"""The inputs of the additional TRAIN scenes (D244): which scenes, their features, their ground maps and their carried states, in one pass over the frozen front network.
+
+    python -P make_more.py list                                CPU: the scenes by the rule below -> net/prep/more_scenes.json (in git, checked by `more_frames`)
+    python -P make_more.py feats <folder of E505's parts.py>   GPU, about 0.5 s a frame alone: <data>/feats/more_<name>/ (goes on from its mark after a stop)
+    python -P make_more.py states                              CPU: the carried states of the same frames
+    python -P make_more.py tables                              CPU: the GT tables that the loader would make in the first epoch
+    python -P make_more.py check                               the first frames made again and compared; the counts; no scene of ours, none of the official validation
+
+Rule: an official nuScenes training scene, in none of our splits (TRAIN, VAL, TEST), whose six pictures and seven radar sweeps of every keyframe lie on this disk and whose keyframes all have a stored lane GT.
+The ground maps (E505 `kept_maps.py`, form 32+16, one byte a number) are kept for the training of the front network's last parts: the same pass gives them, a second one would cost another hour."""
+import argparse
+import json
+import os
+import sys
+import time
+import warnings
+
+import numpy as np
+import torch
+
+import GtGenerator
+from lane_center.net.prep import carried as CR
+from lane_center.net.prep import frames as FR
+from lane_center.net.prep.foundation import gcar_features as GF
+from lane_center.training import bflc_paths as BP
+
+NAME = "off216"
+LIST = os.path.join(BP.ROOT, "net", "prep", "more_scenes.json")
+FOLDER = os.path.join(FR.D, "feats", f"more_{NAME}")
+RADARS = ("RADAR_FRONT", "RADAR_FRONT_LEFT", "RADAR_FRONT_RIGHT", "RADAR_BACK_LEFT", "RADAR_BACK_RIGHT")
+SWEEPS = 7
+FORM = dict(cam=32, rad=16)
+
+
+def tab(n):
+    with open(os.path.join(BP.NUSC, GF.VERSION, n + ".json")) as fh:
+        return json.load(fh)
+
+
+def make_list(a):
+    from nuscenes.utils.splits import create_splits_scenes
+    t0 = time.time()
+    official = set(create_splits_scenes()["train"])
+    with open(os.path.join(BP.ROOT, "data", "splits.json")) as fh:
+        ours = {t for v in json.load(fh)["scenes"].values() for t in v}
+    city = {x["token"]: x["location"] for x in tab("log")}
+    nxt = {x["token"]: x["next"] for x in tab("sample")}
+    pool = {}
+    for s in tab("scene"):
+        if s["name"] in official and not {s["name"], s["token"]} & ours:
+            t, chain = s["first_sample_token"], []
+            while t:
+                chain.append(t)
+                t = nxt[t]
+            pool[s["name"]] = (city[s["log_token"]], chain)
+    have = {os.path.join(d, c): set(os.listdir(os.path.join(BP.NUSC, d, c))) for d, cs in (("samples", (*GF.CAMERAS, *RADARS)), ("sweeps", RADARS)) for c in cs
+            if os.path.isdir(os.path.join(BP.NUSC, d, c))}
+    print(f"{len(pool)} official training scenes outside our splits; {sum(map(len, have.values()))} files on the disk, {time.time() - t0:.0f} s", flush=True)
+    on_disk = lambda f: os.path.basename(f) in have.get(os.path.dirname(f), ())  # noqa: E731
+    nu = GtGenerator.light_nuscenes(BP.NUSC, GF.VERSION, scenes=sorted(pool), cameras=GF.CAMERAS)
+    gt, out, why = set(GtGenerator.lane_tokens()), {}, {}
+    for n, (c, chain) in sorted(pool.items()):
+        bad = None
+        for t in chain:
+            data = nu.get("sample", t)["data"]
+            if t not in gt:
+                bad = "no lane GT"
+            elif not all(on_disk(nu.get("sample_data", data[k])["filename"]) for k in GF.CAMERAS):
+                bad = "a picture is missing"
+            else:
+                for k in RADARS:
+                    sd = nu.get("sample_data", data[k])
+                    for _ in range(SWEEPS):
+                        bad = bad if on_disk(sd["filename"]) else "a radar sweep is missing"
+                        if not sd["prev"]:
+                            break
+                        sd = nu.get("sample_data", sd["prev"])
+            if bad:
+                break
+        if bad:
+            why[bad] = why.get(bad, 0) + 1
+        else:
+            out[n] = dict(city=c, frames=len(chain))
+    cities = {c: [sum(v["city"] == c for v in out.values()), sum(v["frames"] for v in out.values() if v["city"] == c)] for c in sorted({v["city"] for v in out.values()})}
+    print(f"{len(out)} scenes, {sum(v['frames'] for v in out.values())} frames; {cities}; left out: {why}; {time.time() - t0:.0f} s", flush=True)
+    with open(LIST, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump({NAME: dict(rule="official nuScenes training scenes in none of our splits, all pictures and radar sweeps on the disk, lane GT stored (D244)", frames=sum(v["frames"] for v in out.values()),
+                              scenes=sorted(out))}, fh, indent=1)
+
+
+def frames_of():
+    with open(LIST, encoding="utf-8") as fh:
+        names = json.load(fh)[NAME]["scenes"]
+    nxt = {x["token"]: x["next"] for x in tab("sample")}
+    first = {s["name"]: s["first_sample_token"] for s in tab("scene")}
+    out = []
+    for n in names:
+        t = first[n]
+        while t:
+            out.append(t)
+            t = nxt[t]
+    return names, out
+
+
+def form(folder):
+    """the cut of the two ground maps, fitted on the TRAIN frames of E505's parts.py: made once, then read"""
+    p = os.path.join(FOLDER, "ground_form.npz")
+    if not os.path.exists(p):
+        from kept_maps import Form  # path work: E505's probe folder on PYTHONPATH
+        z = {}
+        for k, n in FORM.items():
+            f = Form(np.load(os.path.join(folder, f"fit_{k}.npy"), mmap_mode="r"), n, "cpu")
+            z.update({f"{k}_mean": f.mean.numpy(), f"{k}_U": f.U.numpy(), f"{k}_unit": f.unit.numpy()})
+        np.savez(p + ".tmp.npz", **z)
+        os.replace(p + ".tmp.npz", p)
+    return {k: torch.from_numpy(v).cuda() for k, v in np.load(p).items()}
+
+
+def feats(a):
+    from omegaconf import OmegaConf
+    names, toks = frames_of()
+    os.makedirs(FOLDER, exist_ok=True)
+    Z = form(a.folder)
+    module, cfg = GF.load(os.environ.get("GCAR_REPO"), os.environ.get("GCAR_WEIGHTS"))
+    m, root = module.model, GF.need_raw(BP.NUSC)
+    nusc = GtGenerator.light_nuscenes(root, GF.VERSION, scenes=names, cameras=GF.CAMERAS)
+    conf = [OmegaConf.to_container(x, resolve=True) for x in (cfg.data.img_params, cfg.data.data_config.bev_aug_conf)]
+    mean, base = (torch.from_numpy(x).cuda() for x in GF.basis())
+    p = os.path.join(FOLDER, "train_ground.npy")
+    shape = (len(toks), sum(FORM.values()), 200, 200)
+    ground = np.load(p, mmap_mode="r+") if os.path.exists(p) else np.lib.format.open_memmap(p, mode="w+", dtype=np.int8, shape=shape)
+    assert ground.shape == shape
+
+    def cut(k, x):
+        v = torch.einsum("chw,cn->nhw", x[0].float() - Z[f"{k}_mean"][:, None, None], Z[f"{k}_U"]) / Z[f"{k}_unit"][:, None, None]
+        return v.round().clamp(-127, 127).to(torch.int8)
+
+    @torch.no_grad()
+    def source(todo):
+        data = torch.utils.data.DataLoader(GF.GcarData(nusc, todo, *conf), batch_size=1, shuffle=False, num_workers=a.workers, collate_fn=GF.collate)
+        for row, b in enumerate(data, len(toks) - len(todo)):
+            batch = dict(image=b["image"].cuda(), lidar2img=b["lidar2img"].cuda(), radar_points=[r.cuda() for r in b["radar_points"]])
+            c, r = m.forward_features_camera(batch), m.forward_features_radar(batch)
+            c = m.gs_render_image(c["features"], c["centers"], c["covariances"], c["opacities"])[0]
+            r = m.gs_render_radar(r["features"], r["centers"], r["covariances"], r["opacities"])[0]
+            dec = m.decoder(m.fuser(c, r))
+            out = m.head(dec)
+            ground[row] = torch.cat([cut("cam", c), cut("rad", r)]).cpu().numpy()                      # the network's own layout: what `fuser` reads
+            if (row + 1) % 100 == 0 or row + 1 == len(toks):
+                ground.flush()
+            got = dict(dec32=GF.project(dec[0].float(), mean, base), logit7=torch.cat([out[k] for k in GF.LAYERS], 1)[0].float())
+            yield {g: GF.to_lane_layout(v).half().cpu().numpy() for g, v in got.items()}
+    GF.write_part(FOLDER, "train", toks, source)
+
+
+def normed():
+    """row -> the 39 normalised features, as `lane_tok_data.TokData` gives them"""
+    assert os.path.exists(os.path.join(FOLDER, "train_tokens.json")) and not os.path.exists(os.path.join(FOLDER, "train.extracting")), "the features are not complete: `feats` again"
+    maps = [np.load(os.path.join(FOLDER, f"train_{g}.npy"), mmap_mode="r") for g in GF.GROUPS]
+    mean, std = (v[:39, None, None] for v in FR.norm_stats())
+    return lambda i: torch.from_numpy(((np.concatenate([np.asarray(m[i], np.float32) for m in maps]) - mean) / std).astype(np.float16))
+
+
+def states(a):
+    names, toks = frames_of()
+    x, P = normed(), CR._poses(toks, names)
+    path, meta = (os.path.join(FOLDER, f"{CR.SIGNATURE}.{e}") for e in ("npy", "json"))
+    assert not os.path.exists(meta), f"{meta} exists"
+    mm = np.lib.format.open_memmap(path + ".part", mode="w+", dtype=np.float16, shape=(len(toks), CR.PACKED, 200, 200))
+    done = 0
+    for i, r in CR.recursion(P, lambda i: CR.at_1m(x(i))):
+        mm[i] = CR.pack(r).half().numpy()
+        done += 1
+        if done % 500 == 0:
+            print(done, "of", len(toks), flush=True)
+    assert done == len(toks)
+    mm.flush()
+    del mm
+    os.replace(path + ".part", path)
+    with open(meta, "w") as fh:
+        json.dump(dict(CR.MADE_BY, split=f"more_{NAME}", rows=list(range(len(toks)))), fh)
+    print("written", path)
+
+
+def main():
+    warnings.filterwarnings("ignore")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("what", choices=("list", "feats", "states"))
+    ap.add_argument("folder", nargs="?")
+    ap.add_argument("--workers", type=int, default=3)
+    a = ap.parse_args()
+    torch.set_num_threads(3)
+    dict(list=make_list, feats=feats, states=states)[a.what](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

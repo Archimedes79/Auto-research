@@ -151,8 +151,12 @@ MUTANTS = [
     ("--dir-loss does not reach the node loss", "pos=node_pos, **node_dir)", "pos=node_pos)"),
     ("--dir-loss curve reaches the node loss", "((\"curve\", \"both\"), (\"both\",))", "((\"curve\", \"both\"), (\"curve\", \"both\"))"),
     ("--dir-loss does not reach the curve loss", "sigma=sigma, **curve_dir)", "sigma=sigma)"),
-    ("an unset --dir-loss stays a key of the args", "\"quarter\", \"carried\", \"dir_loss\"):", "\"quarter\", \"carried\"):"),
-    ("the recipe lacks dir_loss", "\"tracer_read\", \"carried\", \"dir_loss\")", "\"tracer_read\", \"carried\")"),
+    ("an unset --dir-loss stays a key of the args", "\"quarter\", \"carried\", \"dir_loss\", \"more\"):", "\"quarter\", \"carried\", \"more\"):"),
+    ("the recipe lacks dir_loss", "\"tracer_read\", \"carried\", \"dir_loss\", \"more\")", "\"tracer_read\", \"carried\", \"more\")"),
+    ("an unset --more stays a key of the args", "\"carried\", \"dir_loss\", \"more\"):", "\"carried\", \"dir_loss\"):"),
+    ("the recipe lacks more", "\"carried\", \"dir_loss\", \"more\")\n", "\"carried\", \"dir_loss\")\n"),
+    ("--more does not reach the loader", "**({\"more\": a.more} if a.more else {}))", ")"),
+    ("the args name the set without its scenes", "MF.signature(a.more) if a.more", "a.more if a.more"),
     ("--dir-loss with --nll is accepted", "assert not (a.dir_loss and a.nll)", "assert True or not (a.dir_loss and a.nll)"),
     ("--dir-loss without the curve loss is accepted", "assert not a.dir_loss or (", "assert True or ("),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
@@ -798,7 +802,7 @@ def runs(T, w, tmp):
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
               b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
-              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), dir_loss=lambda v: "both" if v is None else None, quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
+              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), dir_loss=lambda v: "both" if v is None else None, more=lambda v: "other", quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
               centre_width=lambda v: 0.5,                                                                                                                                            # E478
               gt_intersections=lambda v: "outline",
               tracer_weight=lambda v: (v or 0.0) + 1.0, tracer_start=lambda v: (v or 0) + 5, tracer_ramp=lambda v: (v or 0) + 5, tracer_ego=lambda v: (v or 0.0) + 0.1,      # the lane tracer
@@ -1681,18 +1685,19 @@ def e457_start(T, w, tmp, e271, gh):
     real_batches, asked = T.batches, []
 
     def ask(*x, **k):                                                                           # what `train` asks its loader for: the very state the run's args name, read as it is stored
-        asked.append(k.get("carried"))
+        asked.append((k.get("carried"), k.get("more")))
         raise LookupError("asked")
     T.batches = ask
     try:
         for n in ("0", "1"):
             try:
-                T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n])), runs=tmp)
+                T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n] + ["--more", "off216"] * int(n))), runs=tmp)
             except LookupError:
                 pass
     finally:
         T.batches = real_batches
-    assert asked == [None, T.CR.SIGNATURE], asked
+    assert asked == [(None, None), (T.CR.SIGNATURE, "off216")], asked
+    assert "more" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--more", "off216"])), tmp)["more"] == T.MF.signature("off216") != "off216", "D244: unset, no key of the args; set, the set with its scenes"
     # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
     p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
     got = LD.collate_pixels([p1, p2])

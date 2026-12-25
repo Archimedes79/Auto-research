@@ -14,6 +14,7 @@ import numpy as np
 import torch
 
 from lane_center.net.prep import carried as CR
+from lane_center.net.prep import more_frames as MF
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import map_sim as MS
 from lane_center.net.prep import qtargets as QT
@@ -274,6 +275,7 @@ def killed(name, check, mod, *args):
 def carried_state():
     """E499: the recursion of the carried state and the pyramid's entrance by hand (the two modules' self-tests), `from_args`, and textual mutants of the recursion that its self-test must fail"""
     CR._selftest()
+    MF._selftest()
     PY._selftest()
     on, off = from_args(dict(width=16, carried=CR.SIGNATURE)), from_args(dict(width=16))
     assert on.pyr.past is not None and off.pyr.past is None and set(on.state_dict()) - set(off.state_dict()) == {"pyr.past.weight", "pyr.past.bias"}

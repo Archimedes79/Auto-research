@@ -94,11 +94,12 @@ class Carried:
     """the stored reads of a part ("train" | "val"), opened at the first item (a loader's worker opens its own); want: True or SIGNATURE = the plain read, DELIVERED = by the start rule; another
     state (a run's, trained on another code's) is refused"""
 
-    def __init__(self, part, want=True):
+    def __init__(self, part, want=True, at=None):
+        """at: the two files of a set beside the splits (`more_frames`), else those of the part"""
         if want is not True and want not in (SIGNATURE, DELIVERED):
             raise LaneError(f"the run reads the carried state {want!r}, this code makes {SIGNATURE!r}")
         self.look = want == DELIVERED
-        self.path, meta = paths(part)
+        self.path, meta = at or paths(part)
         if not os.path.exists(meta):
             raise LaneError(f"no carried states {meta}: python -P -m lane_center.net.prep.carried build")
         with open(meta) as fh:
