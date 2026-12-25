@@ -7,8 +7,8 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 {
  "id": "E504",
  "title": "Smooth, stable and clean lanes by the loss",
- "question": "on VAL: does the memory network (E499) give lanes that sway less and point the right way when a wrong direction is paid in proportion to its angle (`dir`), and does it need the close-token step less as an afterthought when it is trained with that step inside its forward (`clean`), without losing the lane graph?",
- "hypothesis": "`dir`: today both direction terms (the node head's, and the one along the links' curves) are 1 - cos a. Its pull is sin a: at 4 deg it is 7 % of its largest, so a lane that sways about the true line pays next to nothing, and at 180 deg it is zero, so a heading that has turned round is hardly called back; on the raw vector of the node head it is divided by the vector's length as well (median 9 in the trained networks). The new form is the length of the difference of the two directions: its pull is the same at 5 and at 180 deg, and on the raw vector the length becomes the certainty. Expected: a lower heading error (E499.carried 6.74 / 6.84 deg, as `read_net.py` reads it), a smaller share of headings more than 90 deg off (0.0168 / 0.0170), the lane graph the same or slightly better (F1@0.5 first, because it asks for the exact place). NOT KNOWN: how much of the 6.8 deg is sway and how much is the place of the nodes; whether a mean-seeking loss was useful where the direction is open (E501's short trial on a broken network: the vector form left 0.0148 wrong against 0.0158 of 1 - cos after 300 steps, and a slightly larger median angle, 2.2 against 2.0 deg: no clear winner there, so this is one arm and not the known fix). `clean`: the close-token step is a hand-set rule put on the output; the network never sees what it does. With the step in the forward the head learns on the thinned tokens. Read three times without the memory, each time a little more topology F1 and a little less junction F1: E481 +0.014 and -0.010, E489 `step` +0.004 and -0.011, E493 `steprule` (with another label rule) +0.007 and -0.008. So `clean` is expected near `dir`, a little up on the first and down on the second; it is trained because the owner asks for the clean-up inside the network, and equal is enough for that. The open-end layer, which now cuts what costs junctions, did not exist in two of the three",
+ "question": "on VAL: do the memory network's (E499) lanes sway less when the loss along their curves pays a wrong direction in proportion to its angle (`curve`), can the step that moves the nodes onto the pixel map then go, and does the same form on the node head's own heading (`both`) add anything?",
+ "hypothesis": "`curve`. What sways (`probe/sway.py`, every 6th VAL frame, seeds 0 / 1): the delivered lanes run 3.12 / 3.10 deg off the true lane beside them. With the nodes put on the lane it is 2.21 / 2.19, with their headings put right 2.75 / 2.76, with both 1.32 / 1.30: the sway is made mostly by linked nodes that miss the lane by different amounts (0.16 m in the median, 0.46 m at 80 %), less by their headings. The curve loss sees exactly that, but its direction term is 1 - cos a, whose pull at 3 deg is a twentieth of its largest; as the length of the difference of the two directions it is fourteen times as strong there (`loss_qgraph.chord`), about a quarter of the pull of the distance term on the same nodes. Expected: neighbours agree on the side on which they miss, sway 2.6 to 2.9, topology F1 the same or a little higher. THE SNAP (`probe/without.py`, every 3rd VAL frame): today the output moves the nodes onto the network's own pixel map and turns them along their links. Left out, topology F1 is 0.0055 / 0.0031 HIGHER, junction F1 0.002 / 0.002 higher, F1@0.5 0.003 / 0.006 higher, and only the sway rises, 3.13 to 3.33 / 3.09 to 3.32: a step that is there for smoothness alone, which is what the loss should give. The other steps are needed (left out, topology or junction F1 falls by 0.008 to 0.12). `both`: the node head's heading, on its raw vector: |raw - t|, whose gradient has the same size at every angle, so that a heading that has turned round is called back. E499.carried has few of them (0.017 of the cells, most far away and at a low score) and its two trainings were calm, so little is expected on this recipe; NOT KNOWN: what it does where the raw vector is short (length about 1 in place of 9: the later losses pull at the heading about nine times harder; the length is logged). It is a different form from E501's `vector` (the squared difference, which was level with 1 - cos there); E501 also showed that 1 - cos can turn a heading back when the optimiser starts afresh",
  "prediction": 0.003,
  "kind": "compare",
  "control": "memory",
@@ -23,9 +23,9 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "arms": {
   "memory": {
    "from": "E499.carried",
-   "note": "the control: the memory network as stored; topo F1 0.8277 / 0.8251, junction F1 0.6186 / 0.5951, heading error 6.74 / 6.84 deg, share of headings more than 90 deg off 0.0168 / 0.0170"
+   "note": "the control: the memory network as stored; topo F1 0.8277 / 0.8251, junction F1 0.6186 / 0.5951 (0.6601 / 0.6501 with the open-end layer)"
   },
-  "dir": {
+  "curve": {
    "set": {
     "stage1": {
      "fork_loss": "all"
@@ -43,16 +43,16 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
      "tracer_ego": 0.15,
      "compile": 1,
      "carried": 1,
-     "dir_loss": "chord"
+     "dir_loss": "curve"
     },
     "gpu_mb": {
      "stage2": 8000,
      "predict": 2000
     }
    },
-   "note": "E499.carried's settings plus one switch, `dir_loss` chord (both direction terms)"
+   "note": "E499.carried's settings plus one switch, `dir_loss` curve: the direction term of the curve loss"
   },
-  "clean": {
+  "both": {
    "set": {
     "stage1": {
      "fork_loss": "all"
@@ -70,16 +70,14 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
      "tracer_ego": 0.15,
      "compile": 1,
      "carried": 1,
-     "dir_loss": "chord",
-     "token_nms": "dir14",
-     "deliver_nms": null
+     "dir_loss": "both"
     },
     "gpu_mb": {
      "stage2": 8000,
      "predict": 2000
     }
    },
-   "note": "`dir` with the close-token step in the training's forward instead of only at the delivery"
+   "note": "`curve` plus the same form in the node head's direction loss (`dir_loss` both)"
   }
  },
  "rule": {
@@ -115,30 +113,40 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
    "metric": "tr_t_curve",
    "after_step": 14000,
    "above": 2.0
+  },
+  {
+   "metric": "b_dir",
+   "after_step": 8000,
+   "above": 0.3
   }
  ],
- "note": "READING, written before the numbers. The judge's verdict on topology F1 stands beside it (a TIE is expected and is no refutation). Against `memory`, seed against seed, paired scene bootstrap over the 22 VAL scenes. NOT LOST = topology F1 at most 0.005 lower and junction F1, with E490's open-end layer on both (`E501 probe/read_net.py`), at most 0.010 lower. SMOOTHER = heading error (the scorer, `read_net.py`, as delivered) at least 0.4 deg lower (the two seeds of a network lie 0.1 to 0.2 apart: 6.74 / 6.84, 7.77 / 7.92, 7.78 / 7.98). STABLE = the share of headings more than 90 deg off (`E501 probe/directions.py --step 4`) at most 0.013 (today 0.0168 / 0.0170), and in the training's log `b_dir` (the mean of 1 - cos in both forms) after step 14000 never above 0.05 for 500 steps on end. CLEAN, read on `clean` against `dir` = NOT LOST, and dup_frac not more than 0.002 higher. SEEDS: seed 0 of `dir`, then of `clean`; an arm whose seed 0 is NOT LOST gets seed 1 (`seeds` becomes [0, 1], nothing else changes), when neither is, the card ends at one seed. WHAT FOLLOWS, on both seeds: `dir` NOT LOST and (SMOOTHER or STABLE): `dir_loss` chord goes into the recipe of the next trainings and is proposed to the owner with the next champion. `clean` CLEAN: the step moves from the delivery into the network, the same way. Neither SMOOTHER nor STABLE: the loss form is not the cause; the next place to look is where the nodes stand (they get no position loss of their own). TIME: neither arm adds a layer or a step at run time (`clean` moves one), so no timing here."
+ "note": "READING, written before the numbers. The judge's verdict on topology F1 stands beside it (a TIE is expected and refutes nothing). All against `memory`, 873 VAL frames. NOT LOST = topology F1 pooled at most 0.005 lower and junction F1 pooled, with E490's open-end layer on both (`E501 probe/read_net.py`), at most 0.010 lower. SMOOTHER = the sway (`probe/sway.py --step 1`, as delivered) at least 0.25 deg lower on each seed; plain difference, no interval: the two seeds of the control lie 0.02 to 0.04 apart; `vert100_dp` is read beside it (control 12.19 / 12.17). The scorer's own heading error is not the measure: 56 to 58 % of it comes from the 3 % of the length that lie nearer to a crossing or oncoming lane, two thirds of them right beside their own. THE SNAP GOES (`probe/without.py --step 1 --forms all \"without snap\"`) = an arm without the snap has a sway at most that of `memory` with it, and topology and junction F1 at most 0.002 below its own with it. THE NODE HALF STAYS = `both` NOT LOST against `curve` as well, and the share of headings more than 90 deg off (`E501 probe/directions.py --step 4`; control 0.0168 / 0.0170, the best of any form so far 0.0148) at least 0.002 below that of `curve` on each seed; else the simpler `curve` is the form that goes on. CALM = no logged row of `b_dir` above 0.03 after step 15000 (both control seeds are); two calm seeds on a recipe that was always calm show no gain in stability, and none is claimed. SEEDS: `curve` seed 0, `both` seed 0; an arm whose seed 0 is NOT LOST and (for `curve`) at least 0.15 deg smoother gets seed 1. WHAT FOLLOWS on both seeds: `curve` NOT LOST and SMOOTHER: it goes into the recipe of the next trainings and is proposed to the owner with the next champion; with THE SNAP GOES the output loses that step in the same proposal. Not SMOOTHER: the training's own sway is the next thing to read (is the sway new places' alone?), because then it is the front network's features and not the loss. TIME: no layer is added; without the snap one goes."
 }
 ```
 
 **Start authority:** D243 (the owner, 2026-12-25: the unstable training, the clean-up and the smooth lines should "make it somehow into the network, maybe with a loss"); D241 (order and choice of trainings are the agents').
-**Before the start:** `lane/memory-merge` is on main, E503 has read its times, the code review of the loss is accepted.
+**Before the start:** `lane/memory-merge` is on main, E503 has read its times, the code review is accepted, the control's sway on all 873 frames is in `probe/`.
 
 ## The change
-`--dir-loss chord` (default off: the old losses, bit for bit). One function, `loss_qgraph.chord`: the length of a difference of two directions, sqrt(d^2 + 0.05^2) - 0.05 (the rounding keeps the tip, below about 3 deg, from jittering).
-- `loss_qgraph.node_loss`: 0.5 |raw - t| on the node head's raw direction vector, in place of 0.5 (1 - cos). At a sure place the vector becomes the unit direction, where two directions are open it becomes short.
-- `curves.lane_cost`: DIR_W 2 sin(a / 2) at every sample of a link's curve, in place of DIR_W (1 - cos a): both reach 2 DIR_W at 180 deg; at 4 deg the old one costs 0.0012, the new one 0.018 (about 15 times).
-- No layer, no parameter, no time per frame. The gradient reaches the same places as before.
+`--dir-loss curve | both` (default off: the old losses, bit for bit). One function, `loss_qgraph.chord`: the length of a difference of two directions, sqrt(d^2 + 0.05^2) - 0.05 (the rounding keeps the tip, below about 3 deg, from jittering).
+- `curve`: `curves.lane_cost`, DIR_W 2 sin(a / 2) at every sample of a link's curve in place of DIR_W (1 - cos a). Cost at 2 / 4 / 8 / 60 / 180 deg: 0.0055 / 0.018 / 0.049 / 0.48 / 0.98 in place of 0.0003 / 0.0012 / 0.0049 / 0.25 / 1.0.
+  Its pull is larger than the old one below 60 deg and smaller above: a loss for small angles.
+- `both`: also `loss_qgraph.node_loss`, 0.5 |raw - t| on the node head's raw vector in place of 0.5 (1 - cos). `b_len5`, `b_len50` log the length of the raw vectors.
+- No layer, no parameter, no time per frame.
 
-What it costs at a small angle a (DIR_W = 0.5): 2 deg 0.0003 -> 0.0055; 4 deg 0.0012 -> 0.018; 8 deg 0.0049 -> 0.049; 60 deg 0.25 -> 0.48; 180 deg 1.0 -> 0.98.
+## What was tried first and what is left out
+- The review of the first card (2026-12-25) asked where the error comes from before a loss is trained: `probe/sway.py`, `probe/without.py`. They changed the measure (the sway, not the scorer's heading error), split the
+  switch in two, and put the snap into the question.
+- The close-token step inside the training (`token_nms`; the first card's arm `clean`) is left out: in all six seed pairs on record (E481, E489, E493) the lines got more restless with it (heading error +0.10 to
+  +0.45 deg, `vert100_dp` +0.39 to +0.76), and junction F1 fell. The step itself is needed: without it topology F1 falls by 0.018 / 0.015. How the network can learn not to make close tokens stays open.
+- The skip-link, gap and open-end layers act on the wiring; a loss for them is not in this card.
 
 ## Design delta
-- The node head's and the curves' direction terms: "the length of the difference of the two directions" in place of "1 - cos" (on WHAT FOLLOWS, with an adoption by the owner only).
-- `clean`: step 3b (close tokens) "acts in the training as well".
+- The curves' direction term (and with `both` the node head's): "the length of the difference of the two directions" in place of "1 - cos"; with THE SNAP GOES step 2 of the delivery (`output_snap`) leaves. Only with an adoption by the owner.
 
 ## Plan
-Code: done on `lane/smooth-loss` (losses, option, 6 mutants, the known values of the term). Before the start: the mutant suites of the changed files, a CPU step with the option off (E499.carried's step, bit for bit) and one with it on, 200 steps on the GPU.
-Budget: about 3.3 h a run, two runs, four if both go on. The readers after each seed: `read_net.py`, `directions.py`, about 10 minutes.
+Code: `lane/smooth-loss` (losses, option, 7 mutants, the known values of both terms). Before the start: the mutant suites of the changed files, a CPU step with the option off (E499.carried's step, bit for bit) and one with it on,
+200 steps on the GPU. Budget: about 3.3 h a run, two runs, four if both go on; the readers after each run about 15 minutes.
 
 ## Conclusion
 Open.
