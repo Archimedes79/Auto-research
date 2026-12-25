@@ -1,32 +1,32 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-24, 08:00: nothing trains, the PC goes off.** Champion `champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1
-0.515 / 0.524, 21.2 ms. Base v2 (D228, `E479.a`): 0.802 / 0.802, 0.549 / 0.554, 13.3 ms (E488). The tracer's graph
-(diagnostic, own forks: `LANE_OWN`): 0.842 / 0.678 (E492), with the state 0.863 / 0.679 (E502). **New: the carried state (E499, HELPS)
-0.828 / 0.825, with E490's layer 0.660 / 0.650.** The two-sided wiring (E498) rests.
+**State 2026-12-25, 13:30: nothing trains (the owner's video program has the GPU); the merge test of `lane/memory-merge` runs.** Champion
+`champions/lane_center/E477.forkall/` (D231): VAL topo F1 0.784 / 0.781, junction F1 0.515 / 0.524, 11.5 ms replayed. **To follow it (D242): the memory
+network with the end-piece cut (E499 + E490), 0.828 / 0.825, 0.660 / 0.650.**
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | E490: open-end cut, waits for merge |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/open-ends` | rests; is in `memory-merge`: tell it |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE; records wait |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496: gate not met; rests |
-| one network | the master chat | `lane/one-network` (holds E498, E499) | E502 read; waits for merge |
+| one network | the master chat | `lane/memory-merge`, `lane/smooth-loss`, `lane/front-open` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for quiet 2 h |
 
-**Next (D241: the agents choose).** Quiet first: `lane/open-ends`, records of `lane/top-down`, nuScenes tests, `lane/one-network` (start rule in
-`carried.read`; `--carried 2` goes). Then the GPU: the late heading bursts (E502 "Open").
+**Next (D242, D243; the agents choose the order, D241).**
+1. `memory-merge`: `--all` passes, rebase, merge, anchor. E503 on a quiet machine: its time against the champion's goes to the owner BEFORE
+   any switch; then the critic, `research adopt`.
+2. E504 (`smooth-loss`): smooth, stable, clean lanes by the loss (`--dir-loss chord`); card in review.
+3. E505 (`front-open`): the front network taken apart; its gate (`probe/parts.py`, `levels.py`) needs the GPU, then its card.
 
-**Found.** E500: the gain is the past's. E502 (E499 + E492's lines), two seeds: TIE; lines +0.017 junction F1, interval holds 0;
-headings turned on seed 1 without `mutual`: cause open. Not proposed.
+**Found.** E500: the gain is the past's. E502 (E499 + E492's lines): TIE; headings turned late on seed 1: cause open.
 
 **Open with the owner.**
-- The road path: close it, or OSM? E493's next step?
-- Champion: E499 with E490's cut (advised)?
+- E493's next step? (No map work now, D243.)
 - The tracer's graph as a run's prediction (protected `evaluation/adapter.py`).
 - `problem.json` (protected): 13 test modules in no test list.
-- Three TEST-touch records; six overtaken questions; `.private_patterns`; `temp/from_old_checkout/`.
+- Three TEST-touch records; six old questions; `.private_patterns`; `temp/from_old_checkout/`.
 
 **Know.**
 - VAL: 22 scenes; 669 of 873 frames within 10 m of a TRAIN frame. A junction F1 difference below 0.03 is scene noise.
