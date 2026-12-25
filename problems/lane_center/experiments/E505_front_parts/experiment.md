@@ -12,6 +12,10 @@ those through one learned projection, and `fuser`, `decoder`, `head` and the fix
 
 By count (one frame, six pictures of 448 x 800; `torch` flop counter): picture backbone 588 GFLOP, `fuser` 83, `decoder` 380. Parameters: picture encoder 58 M, radar encoder 10, `fuser` 12, `decoder` 12, `head` 4.
 
+**Why it matters for the lanes** (E504 `probe/sway.py`, `headroom_s0.txt`; E499.carried): its nodes miss the true lane by 0.07 m in the median on TRAIN frames and by 0.16 m on VAL (80 %: 0.15 and 0.46 m).
+With the nodes put on the lane, F1@0.5 on VAL would be 0.90 in place of 0.76 and topology F1 0.03 higher: more than any loss or layer of the last weeks brought. The place is lost on NEW roads, so it is a matter of
+what the features say there, and those are the front network's, which never saw a lane loss.
+
 ## The gate (diagnostics, VAL and TRAIN rows only, no verdict)
 `probe/parts.py`: 420 + 150 TRAIN and 220 VAL frames through the frozen network; what each part costs, and the maps between the parts. `probe/levels.py`: the small probe of E499 (four layers: which 2 m
 cells hold a lane) fitted on each level. AP on VAL, and the gap between unseen TRAIN scenes and VAL (E499: 0.05 on the full TRAIN set, 0.027 on this subset): the front network knows the TRAIN scenes, the probe knows
