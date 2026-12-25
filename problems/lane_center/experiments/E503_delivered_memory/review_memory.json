@@ -1,0 +1,24 @@
+{
+ "experiment": "E503",
+ "arm": "memory",
+ "verdict": "accept",
+ "by": "ar-critic",
+ "date": "2026-12-25 19:33",
+ "judged": {
+  "verdict": "KEEP",
+  "gain": 0.04435490455955826,
+  "seeds": [
+   "0",
+   "1"
+  ]
+ },
+ "champion": "E477.forkall",
+ "champion_facts": "42991fd181202d73",
+ "runs": {
+  "E503.memory_s0": "bccb5d053d3b9889",
+  "E503.memory_s1": "641b75f4a614d873",
+  "E503.champ_s0": "cd7453e86474b3ff",
+  "E503.champ_s1": "93efbe1f35ee68ee"
+ },
+ "report": "review_memory.md"
+}
