@@ -59,6 +59,9 @@ the size of the share is open. What holds in both cities and on both seeds: on r
 network knows its 212 scenes by heart, and there the front network cannot help. A share of the front network's own remains in onenorth.
 (A first run of `feats` had died of memory at row 300; its scores are discarded, `score` now refuses incomplete features.)
 
+**Read again (2026-12-25, found by the `ar-critic` of E506's card):** 6 of the 12 Boston scenes of `front` are in rain, which neither TRAIN nor VAL has. Without them (18 scenes) q is 0.63 / 0.63 on the miss (80 %: 0.44 .. 0.94) and
+0.51 / 0.47 on F1@0.5. By the bars above that is "both have a share", not "the lane network's"; the order is the same (the scenes first, they cost less), the size is "half to two thirds", not "two thirds".
+
 **What follows:** the 216 official training scenes that lie complete on this disk (about 8,700 frames, lane GT stored, only the features to be made: about 1 h on a quiet GPU, 35 GB) as additional TRAIN scenes: TRAIN about
 twice as large, VAL and TEST untouched, the 39 complete official validation scenes left out (the nuScenes comparison needs them). `PROBLEM.md` and `data/splits.json` fix the TRAIN frames, so this is the owner's word.
 The training of `fuser` and `decoder` (KEEP ALL) comes after it, with the larger TRAIN.

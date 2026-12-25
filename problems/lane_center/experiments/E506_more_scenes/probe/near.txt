@@ -1,0 +1,6 @@
+873 VAL frames; cities {'singapore-onenorth': 477, 'boston-seaport': 396}
+within  5 m of TRAIN  582, of the additional drives  475, of these alone  202, of TRAIN alone  309, of neither   89
+within 10 m of TRAIN  669, of the additional drives  508, of these alone  147, of TRAIN alone  308, of neither   57
+within 20 m of TRAIN  707, of the additional drives  556, of these alone  128, of TRAIN alone  279, of neither   38
+within 50 m of TRAIN  770, of the additional drives  673, of these alone   90, of TRAIN alone  187, of neither   13
+VAL scenes with less than a fifth of their frames within 10 m of an additional drive: 7 of 22 ['scene-0003', 'scene-0013', 'scene-0015', 'scene-0038', 'scene-0092', 'scene-0100', 'scene-0269']

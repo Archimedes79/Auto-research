@@ -3,8 +3,7 @@
     python -P make_more.py list                                CPU: the scenes by the rule below -> net/prep/more_scenes.json (in git, checked by `more_frames`)
     python -P make_more.py feats <folder of E505's parts.py>   GPU, about 0.5 s a frame alone: <data>/feats/more_<name>/ (goes on from its mark after a stop)
     python -P make_more.py states                              CPU: the carried states of the same frames
-    python -P make_more.py tables                              CPU: the GT tables that the loader would make in the first epoch
-    python -P make_more.py check                               the first frames made again and compared; the counts; no scene of ours, none of the official validation
+    python -P make_more.py tables                              CPU: the GT tables that the loader would make in the first epoch, and what they hold per city beside TRAIN
 
 Rule: an official nuScenes training scene, in none of our splits (TRAIN, VAL, TEST), whose six pictures and seven radar sweeps of every keyframe lie on this disk and whose keyframes all have a stored lane GT.
 The ground maps (E505 `kept_maps.py`, form 32+16, one byte a number) are kept for the training of the front network's last parts: the same pass gives them, a second one would cost another hour."""
@@ -182,15 +181,53 @@ def states(a):
     print("written", path)
 
 
+def tables(a):
+    from multiprocessing import get_context
+
+    from lane_center.net.prep import lane_tok_data as TD
+    from lane_center.net.prep import more_frames as MF
+    like = TD.TokData("train", res=2.0, feats=False)
+    m = MF.MoreData.__new__(MF.MoreData)                                     # the set without its features: only the tables are asked for
+    m.tokens = frames_of()[1]
+    for k in ("res", "splits", "refined", "intersections", "dir"):
+        setattr(m, k, getattr(like, k))
+    with open(LIST, encoding="utf-8") as fh:
+        scenes = set(json.load(fh)[NAME]["scenes"])
+    city = {x["token"]: x["location"] for x in tab("log")}
+    of = {s["token"]: city[s["log_token"]] for s in tab("scene")}
+    of = {x["token"]: of[x["scene_token"]] for x in tab("sample")}
+    t0, rows = time.time(), {}
+    for name, d in (("TRAIN", like), ("more", m)):
+        global _one
+        _one = lambda i, d=d: (lambda t: (len(t["pos"]), len(t["src"]), int((np.bincount(t["src"], minlength=1) > 1).sum()), bool(np.isfinite(t["pos"]).all())))(d.table(i))  # noqa: E731
+        ii = range(0, len(d.tokens), 1 if name == "more" else 4)
+        with get_context("fork").Pool(a.workers) as pool:
+            got = []
+            for j, v in enumerate(pool.imap(_call, ii, chunksize=16)):
+                got.append(v)
+                if (j + 1) % 2000 == 0:
+                    print(name, j + 1, f"{time.time() - t0:.0f} s", flush=True)
+        for i, v in zip(ii, got):
+            rows.setdefault((name, of[d.tokens[i]]), []).append(v)
+    print(len(scenes), "scenes; per frame: nodes, links, forks (the median and the share of frames without a node)")
+    for k, v in sorted(rows.items()):
+        v = np.array(v, float)
+        print(f"{k[0]:6s}{k[1]:26s}{len(v):6d} frames  nodes {np.median(v[:, 0]):5.0f}  links {np.median(v[:, 1]):5.0f}  forks {v[:, 2].mean():5.2f}  empty {np.mean(v[:, 0] == 0):.4f}  finite {v[:, 3].all()}", flush=True)
+
+
+def _call(i):
+    return _one(i)
+
+
 def main():
     warnings.filterwarnings("ignore")
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("list", "feats", "states"))
+    ap.add_argument("what", choices=("list", "feats", "states", "tables"))
     ap.add_argument("folder", nargs="?")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     torch.set_num_threads(3)
-    dict(list=make_list, feats=feats, states=states)[a.what](a)
+    dict(list=make_list, feats=feats, states=states, tables=tables)[a.what](a)
 
 
 if __name__ == "__main__":
