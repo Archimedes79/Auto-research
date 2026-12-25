@@ -2,7 +2,8 @@
 across onto the true lane (`pos`), their directions set to the true lane's (`dir`), both (`pos+dir`). Then the same error by the size of the angle: small angles are sway, large ones are lanes that cross,
 turn round or link to the wrong place. A node is put right when a true lane point of its own direction (within 60 deg) lies within 1.5 m; the others stay as they are.
 An upper bound of what a loss on places or directions can bring, no verdict. CPU, no network.
-    python -P sway.py E499.carried_s0 E499.carried_s1 [--step 3] [--out x.json]"""
+    python -P sway.py E499.carried_s0 E499.carried_s1 [--step 3] [--forms "as delivered" pos dir pos+dir] [--out x.json]
+With --control <run> ..., one a run and in the same order: the sway of each run against its control on the same frames, paired scene bootstrap, and all pairs pooled."""
 import argparse
 import json
 import os
@@ -46,60 +47,94 @@ def put_right(pred, gt, pos, turn):
     return dict(pred, nodes=new), np.stack([np.abs(across), ang], 1)[has]
 
 
+OWN = (3, 12)                                                                # deg: the share of the length within the first, the mean angle below the second
+
+
 def by_angle(pred, gt):
-    """heading_counts by the size of the angle: (degree metres, metres) per bin"""
+    """heading_counts of one frame, additive: (degree metres, metres), columns: the bins of the angle against the nearest true lane of all (the scorer's); then, for the length that has a true lane of its OWN
+    direction (within 60 deg and 1.5 m; the nearest such one counts): all of it (the sway), the part below OWN[0], below OWN[1] deg; last: the metres more than 60 deg off the nearest lane, of them those that
+    have their own lane beside them (row 0) and all (row 1).
+    It cannot see a line that runs parallel beside its lane, length farther away or more than 60 deg off, a wrong branch at a fork: topology F1 and junction F1 have to"""
     raw = QE.to_raw(QE.readout(pred)[0])
     m, t, ln = QE._segments(raw["pts"], QE.STEP)
     gm, gt_, _ = QE._segments(gt["pts"], QE.STEP / 2)
-    out = np.zeros((2, len(BINS) + 1))
+    n = len(BINS) - 1
+    out = np.zeros((2, n + 4))
     if len(m) and len(gm):
-        # the last two columns: (sway) against the nearest true lane of its OWN direction (within 60 deg, 1.5 m) in place of the nearest of all; (other) the metres more than 60 deg off the nearest lane
-        # though a lane of their own direction lies there as well: a crossing or oncoming lane is nearer, the lane itself is right
         dk, jk = cKDTree(gm).query(m, k=min(24, len(gm)), distance_upper_bound=QE.HEAD_NEAR)
+        dk, jk = dk.reshape(len(m), -1), jk.reshape(len(m), -1)
         near = np.isfinite(dk)
         cs = np.where(near, (gt_[np.where(near, jk, 0)] * t[:, None]).sum(-1), -2.0)
+        ok = near[:, 0]
+        a = np.degrees(np.arccos(np.clip(cs[:, 0], -1, 1)))
+        for r, w in ((0, a * ln), (1, ln)):
+            np.add.at(out[r, :n], np.digitize(a[ok], BINS) - 1, w[ok])
         own = near & (cs > 0.5)
         has = own.any(1)
-        c1 = cs[np.arange(len(m)), np.where(own, dk, np.inf).argmin(1)]
-        out[0, -2], out[1, -2] = (np.degrees(np.arccos(np.clip(c1, -1, 1))) * ln)[has].sum(), ln[has].sum()
-        far = near[:, 0] & (cs[:, 0] <= 0.5)
-        out[0, -1], out[1, -1] = ln[far & has].sum(), ln[far].sum()
-        d, j = cKDTree(gm).query(m)
-        ok = d <= QE.HEAD_NEAR
-        a = np.degrees(np.arccos(np.clip((t[ok] * gt_[j[ok]]).sum(1), -1, 1)))
-        b = np.digitize(a, BINS) - 1
-        np.add.at(out[0], b, a * ln[ok])
-        np.add.at(out[1], b, ln[ok])
+        a = np.degrees(np.arccos(np.clip(cs[np.arange(len(m)), np.where(own, dk, np.inf).argmin(1)], -1, 1)))
+        for c, q in ((n, has), (n + 1, has & (a < OWN[0])), (n + 2, has & (a < OWN[1]))):
+            out[:, c] = (a * ln)[q].sum(), ln[q].sum()
+        far = ok & (cs[:, 0] <= 0.5)
+        out[:, n + 3] = ln[far & has].sum(), ln[far].sum()
     return out
+
+
+def sway(c, frames):
+    """the pooled counts of `by_angle` -> the numbers"""
+    n = len(BINS) - 1
+    r = lambda x, k=3: round(float(x), k)  # noqa: E731
+    return dict(sway_deg=r(c[0, n] / c[1, n]), matched_m_a_frame=r(c[1, n] / frames, 1), within_3_deg=r(c[1, n + 1] / c[1, n]), mean_below_12_deg=r(c[0, n + 2] / c[1, n + 2]),
+                over60_beside_its_own_lane=r(c[0, n + 3] / c[1, n + 3]))
+
+
+def paired(A, B, scene, draws=2000):
+    """the per-frame counts of the runs A - B on the same frames: the difference of the sway, 95 % of a paired scene bootstrap"""
+    n, S = len(BINS) - 1, np.unique(scene)
+    per = [np.stack([sum(c[k][:, n] for k in np.flatnonzero(scene == s)) for s in S]) for c in (A, B)]
+    d = lambda i: float(np.subtract(*[(p[i, 0].sum() / p[i, 1].sum()) for p in per]))  # noqa: E731
+    g = np.random.default_rng(0)
+    b = [d(g.integers(0, len(S), len(S))) for _ in range(draws)]
+    return dict(diff=round(d(np.arange(len(S))), 3), lo=round(float(np.percentile(b, 2.5)), 3), hi=round(float(np.percentile(b, 97.5)), 3))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--step", type=int, default=3)
+    ap.add_argument("--forms", nargs="+", default=["as delivered", "pos", "dir", "pos+dir"])
+    ap.add_argument("--control", nargs="+", default=[])
     ap.add_argument("--out")
     a = ap.parse_args()
-    t0, res = time.time(), {}
-    for run in a.runs:
+    assert len(a.control) in (0, len(a.runs)), "one control a run"
+    t0, res, per, scene = time.time(), {}, {}, None
+    for run in dict.fromkeys(a.runs + a.control):
         net = os.path.join(BP.RUNS, run)
         F = AD.frames_of("val", AD.gt_splits(net))[::a.step]
         S = AD.LaneSubject(net, "val")
-        P = [S.preds[f.token] for f in F]
+        P, scene = [S.preds[f.token] for f in F], np.array([f.scene for f in F])
         del S
         res[run] = {}
         with QT.lattice(AD.LATTICE):
             for name, pos, turn in (("as delivered", 0, 0), ("pos", 1, 0), ("dir", 0, 1), ("pos+dir", 1, 1)):
+                if name not in a.forms:
+                    continue
                 Q, off = zip(*(put_right(p, f.gt, pos, turn) for p, f in zip(P, F)))
                 g = QE.score_frames(list(Q), F, lean=True)["graph"]
-                c = sum(by_angle(q, f.gt) for q, f in zip(Q, F))
-                (sway, other), c = (c[0, -2:] / c[1, -2:]), c[:, :-2]
-                r = dict({k: round(float(g[k]), 4) for k in SHOWN}, sway_deg=round(float(sway), 3), over60_beside_its_own_lane=round(float(other), 3), share_of_error=[round(float(v), 3) for v in c[0] / c[0].sum()], share_of_length=[round(float(v), 3) for v in c[1] / c[1].sum()])
+                one = [by_angle(q, f.gt) for q, f in zip(Q, F)]
+                c = sum(one)
+                s, c = sway(c, len(F)), c[:, :len(BINS) - 1]
+                r = dict({k: round(float(g[k]), 4) for k in SHOWN}, **s, share_of_error=[round(float(v), 3) for v in c[0] / c[0].sum()], share_of_length=[round(float(v), 3) for v in c[1] / c[1].sum()])
                 if name == "as delivered":
+                    per[run] = one
                     off = np.concatenate(off)
                     r["nodes_across_m"], r["nodes_angle_deg"] = ([round(float(v), 3) for v in np.percentile(off[:, i], (50, 80, 95))] for i in (0, 1))
                 res[run][name] = r
                 print(f"{run} {name:<13}", len(F), r, f"{time.time() - t0:.0f} s", flush=True)
-    print("angle bins (deg)", BINS)
+    for r, k in zip(a.runs, a.control):
+        res[f"{r} - {k}"] = paired(per[r], per[k], scene)
+    if len(a.control) > 1:                                                   # a scene's frames of every pair are drawn together
+        res["pooled"] = paired(sum((per[r] for r in a.runs), []), sum((per[k] for k in a.control), []), np.tile(scene, len(a.runs)))
+    print({k: v for k, v in res.items() if "diff" in v}, "angle bins (deg)", BINS)
     if a.out:
         json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)
 

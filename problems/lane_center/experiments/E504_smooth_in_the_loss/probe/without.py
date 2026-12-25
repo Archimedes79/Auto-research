@@ -4,18 +4,21 @@
   skip    the skip-link layer, gap the gap-closing layer (`skipgap`)         ends    the open-end cut
 Numbers of the problem's scorer, and the sway of `sway.py`. CPU; a diagnostic, no verdict (the network was trained with or without a step as its recipe says; one that is left out here was never missed in
 the training, so a loss says that the step works, and no loss that it can go).
-    python without.py E499.carried_s0 [--step 6] [--out x.json]"""
+    python without.py E499.carried_s0 [--step 6] [--out x.json]
+--split train (the frames the network was trained on, unturned; only the sway and the misses of the nodes): is the sway there as well, that is, can a loss reach it?"""
 import argparse
 import json
 import os
 import time
 import warnings
 
+import numpy as np
 import torch
 
-from sway import SHOWN, by_angle
+from sway import SHOWN, by_angle, put_right, sway
 
 from lane_center.evaluation import adapter as AD
+from lane_center.evaluation import jtoken_eval as JE
 from lane_center.evaluation import lane_predict as LPR
 from lane_center.evaluation import qgraph_eval as QE
 from lane_center.net.model import jtoken as JK
@@ -35,6 +38,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run")
     ap.add_argument("--step", type=int, default=6)
+    ap.add_argument("--split", choices=("val", "train"), default="val")
     ap.add_argument("--dev", default="cpu")
     ap.add_argument("--threads", type=int, default=2)
     ap.add_argument("--forms", nargs="+", default=list(FORMS))
@@ -47,8 +51,8 @@ def main():
     ends = JK.DELIVER_LAYERS["skipgapends"]["open_ends"]
     skip, gap, snap = net.head.skip, net.head.gap, net.out_snap
     assert skip and gap and snap, "the network delivers with the steps that are left out here"
-    V = LPR.live_data("val", 0, ck["args"]["ident"], carried=net.b.carried)
-    fr = {f.token: f for f in AD.frames_of("val", AD.gt_splits(path))}
+    V = LPR.live_data(a.split, 0, ck["args"]["ident"], carried=net.b.carried)
+    fr = {f.token: f for f in (AD.frames_of("val", AD.gt_splits(path)) if a.split == "val" else JE.frames_of("train", V))}
     P, F = {k: [] for k in a.forms}, []
     with torch.no_grad():
         for i in range(0, len(V), a.step):
@@ -69,10 +73,16 @@ def main():
     res = {}
     with QT.lattice(AD.LATTICE):
         for k, p in P.items():
-            g = QE.score_frames(p, F, lean=True)["graph"]
             c = sum(by_angle(q, f.gt) for q, f in zip(p, F))
-            res[k] = dict({q: round(float(g[q]), 4) for q in SHOWN + ("topo_P", "topo_R", "junction_P", "junction_R")}, sway_deg=round(float(c[0, -2] / c[1, -2]), 3))
-            print(f"{k:<14}", {q: res[k][q] for q in ("topo_F1", "junction_F1", "junction_P", "junction_R", "F1@0.5", "dup_frac", "vert100_dp", "heading_err_deg", "sway_deg")}, f"{time.time() - t0:.0f} s", flush=True)
+            off = np.concatenate([put_right(q, f.gt, 1, 0)[1] for q, f in zip(p, F)])
+            misses = {w: [round(float(v), 3) for v in np.percentile(off[:, n], (50, 80, 95))] for n, w in enumerate(("nodes_across_m", "nodes_angle_deg"))}
+            if a.split == "train":
+                res[k] = dict(sway(c, len(F)), **misses)
+                print(f"{k:<14}", res[k], f"{time.time() - t0:.0f} s", flush=True)
+                continue
+            g = QE.score_frames(p, F, lean=True)["graph"]
+            res[k] = dict({q: round(float(g[q]), 4) for q in SHOWN + ("topo_P", "topo_R", "junction_P", "junction_R")}, **sway(c, len(F)))
+            print(f"{k:<14}", {q: res[k][q] for q in ("topo_F1", "junction_F1", "junction_P", "junction_R", "F1@0.5", "dup_frac", "vert100_dp", "heading_err_deg", "sway_deg", "matched_m_a_frame")}, f"{time.time() - t0:.0f} s", flush=True)
     if a.out:
         json.dump(res, open(a.out, "w", encoding="utf-8"), indent=1)
 
