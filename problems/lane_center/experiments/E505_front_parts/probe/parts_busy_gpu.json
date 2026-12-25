@@ -1,0 +1,44 @@
+{
+ "ms": {
+  "camera_encoder": {
+   "median": 572.57,
+   "p90": 578.69
+  },
+  "radar_encoder": {
+   "median": 128.22,
+   "p90": 147.44
+  },
+  "render_camera": {
+   "median": 10.87,
+   "p90": 11.9
+  },
+  "render_radar": {
+   "median": 7.22,
+   "p90": 7.91
+  },
+  "fuser": {
+   "median": 122.18,
+   "p90": 124.79
+  },
+  "decoder": {
+   "median": 136.78,
+   "p90": 138.09
+  },
+  "map_head": {
+   "median": 91.18,
+   "p90": 91.9
+  },
+  "all": {
+   "median": 1069.86,
+   "p90": 1091.55
+  }
+ },
+ "params_M": {
+  "image_encoder": 58.25,
+  "radar_encoder": 10.12,
+  "fuser": 9.67,
+  "decoder": 11.62,
+  "head": 4.13
+ },
+ "peak_mb": 1313
+}

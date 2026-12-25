@@ -1,0 +1,10 @@
+{'fit': 420, 'other': 150, 'val': 220} frames, 48 s
+the decoder's output kept here against the stored features: correlation, median 0.9986, lowest 0.9755
+stored                     channels   39 | fit 0.892 | other TRAIN 0.883 | VAL 0.830 | gap +0.053   s0 0.885/0.832 s1 0.881/0.829 | 61 s
+dec                        channels  256 | fit 0.898 | other TRAIN 0.887 | VAL 0.834 | gap +0.054   s0 0.891/0.836 s1 0.884/0.831 | 116 s
+fused                      channels  128 | fit 0.798 | other TRAIN 0.748 | VAL 0.717 | gap +0.031   s0 0.747/0.719 s1 0.749/0.716 | 146 s
+cam+rad                    channels  256 | fit 0.707 | other TRAIN 0.655 | VAL 0.644 | gap +0.011   s0 0.664/0.639 s1 0.645/0.649 | 198 s
+cam                        channels  128 | fit 0.709 | other TRAIN 0.658 | VAL 0.643 | gap +0.015   s0 0.643/0.627 s1 0.673/0.659 | 226 s
+rad                        channels  128 | fit 0.300 | other TRAIN 0.272 | VAL 0.296 | gap -0.024   s0 0.272/0.302 s1 0.271/0.289 | 253 s
+cam pca 32+rad pca 16      channels   48 | fit 0.738 | other TRAIN 0.665 | VAL 0.663 | gap +0.002   s0 0.667/0.665 s1 0.662/0.660 | held {'cam': 0.9532961466548476, 'rad': 0.9845796989631621} | 282 s
+cam pca 48+rad pca 16      channels   64 | fit 0.749 | other TRAIN 0.666 | VAL 0.659 | gap +0.006   s0 0.671/0.661 s1 0.661/0.658 | held {'cam': 0.9812917079248514, 'rad': 0.9845796989631621} | 316 s
