@@ -247,3 +247,5 @@ E503,E503.plain_s0,plain,0,ok,graph.topo_F1,0.827739,KEEP,"gain +0.0440 >= 0.01 
 E503,E503.plain_s1,plain,1,ok,graph.topo_F1,0.825086,KEEP,"gain +0.0440 >= 0.01 and its interval [+0.0326, +0.0535] lies above 0",f59e44f33d04,2026-12-25 18:05:26,2026-12-25 18:09:21,28e6878b464e / 5a92e34113f3,yes
 E503,E503.start_s0,start,0,ok,graph.topo_F1,0.828028,KEEP,"gain +0.0442 >= 0.01 and its interval [+0.0324, +0.0534] lies above 0",f59e44f33d04,2026-12-25 17:54:30,2026-12-25 17:57:43,28e6878b464e / 5a92e34113f3,yes
 E503,E503.start_s1,start,1,ok,graph.topo_F1,0.825067,KEEP,"gain +0.0442 >= 0.01 and its interval [+0.0324, +0.0534] lies above 0",f59e44f33d04,2026-12-25 18:10:08,2026-12-25 18:18:18,28e6878b464e / 5a92e34113f3,yes
+E506,E506.more_s0,more,0,ok,graph.topo_F1,0.836077,TIE,"gain +0.0054 lies inside the band 0.01 (interval [-0.0019, +0.0124])",c266e9443b75,2026-12-26 12:52:27,2026-12-26 16:09:27,28e6878b464e / 5a92e34113f3,yes
+E506,E506.more_s1,more,1,ok,graph.topo_F1,0.827844,TIE,"gain +0.0054 lies inside the band 0.01 (interval [-0.0019, +0.0124])",c266e9443b75,2026-12-26 19:50:58,2026-12-26 23:25:55,28e6878b464e / 5a92e34113f3,yes
