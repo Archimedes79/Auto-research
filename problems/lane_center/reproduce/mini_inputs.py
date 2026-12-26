@@ -4,13 +4,14 @@
 
 The repository's code expects the rows of data/splits.json: the VAL part has 1706 rows, of which the split names 873. So the train part is every
 keyframe of mini_train and the val part is the keyframes of mini_val repeated until it has 1706 rows. The score of such a run means nothing
-(2 sequences, each frame about twenty times): it shows that every step runs.
+(2 sequences, each frame about twenty times, and so in the carried state too): it shows that every step runs.
 """
 import json
 import os
 
 import numpy as np
 
+from lane_center.net.prep import carried as CR
 from lane_center.net.prep.foundation import gcar_features as GF
 from lane_center.reproduce import make_inputs as MI
 from lane_center.training import bflc_paths as BP
@@ -66,6 +67,8 @@ def main():
     with open(os.path.join(BP.ROOT, "data", "splits.json"), encoding="utf-8") as fh:
         val_rows = json.load(fh)["val"]
     MI.make(tokens, val_rows, version=VERSION)
+    for split, names in (("train", splits.mini_train), ("val", splits.mini_val)):          # the champion's memory
+        CR.build(split, names, VERSION)
 
 
 if __name__ == "__main__":

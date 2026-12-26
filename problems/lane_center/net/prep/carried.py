@@ -123,11 +123,11 @@ class Carried:
         return np.concatenate([x, r], 0)
 
 
-def _poses(tokens, scenes):
+def _poses(tokens, scenes, tables="v1.0-trainval"):
     """per sample token the pose of the ego frame at its front camera's time (the frame of the features and of the lane GT) and its scene"""
     import GtGenerator
     from lane_center.training import bflc_paths as BP
-    nu = GtGenerator.light_nuscenes(BP.NUSC, "v1.0-trainval", scenes, radars=False)
+    nu = GtGenerator.light_nuscenes(BP.NUSC, tables, scenes, radars=False)
     out = []
     for t in tokens:
         s = nu.get("sample", t)
@@ -146,24 +146,24 @@ def recursion(P, x1):
         last = (T, scene, x1(i))
 
 
-def _states(split):
-    """yields (the frame's place in the split, its feature row, the split's length, the packed read) of every frame of the split ("train" | "val")"""
+def _states(split, scenes=None, tables="v1.0-trainval"):
+    """yields (the frame's place in the split, its feature row, the split's length, the packed read) of every frame of the split ("train" | "val"); scenes: other names than the split file's (nuScenes mini)"""
     from lane_center.net.prep import lane_tok_data as TD
     from lane_center.training import bflc_paths as BP
     ds = TD.TokData(split, res=2.0, feats=True, tables=False)
-    P = _poses(ds.tokens, json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"][split])
+    P = _poses(ds.tokens, scenes or json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"][split], tables)
     for i, r in recursion(P, lambda i: at_1m(ds[i]["x"])):
         yield i, ds.rows[i], len(ds), pack(r).half().numpy()
 
 
-def build(split):
+def build(split, scenes=None, tables="v1.0-trainval"):
     path, meta = paths("train" if split == "train" else "val")
     if os.path.exists(meta):
         print(meta, "exists: nothing to do")
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     mm = rows = None
-    for n, (i, row, total, p) in enumerate(_states(split)):
+    for n, (i, row, total, p) in enumerate(_states(split, scenes, tables)):
         if mm is None:
             mm, rows = np.lib.format.open_memmap(path + ".part", mode="w+", dtype=np.float16, shape=(total, *p.shape)), [None] * total
         mm[i], rows[i] = p, int(row)

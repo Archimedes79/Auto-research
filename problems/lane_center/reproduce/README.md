@@ -1,7 +1,8 @@
 # reproduce - the lane champion from nuScenes and this repository
 
 Git holds no data and no weights. This page rebuilds both, from nuScenes (your own download), the public GaussianCaR foundation and the
-code here, and trains the champion's recipe again (`champions/lane_center/E477.forkall`, VAL topo F1 0.784 / 0.781 for seeds 0 / 1).
+code here, and trains the champion's recipe again (`champions/lane_center/E503.memory`, VAL topo F1 0.828 / 0.825 for seeds 0 / 1;
+its weights were trained by E499.carried).
 
 **Expect numbers close to these, not equal.** The features are extracted again and the rasteriser is not deterministic
 (`../net/prep/foundation/README.md`). The download steps and the full training from scratch have not been run; see "What was checked".
@@ -63,7 +64,12 @@ for s in 0 1; do for split in train val; do
 done; done
 ```
 
-The experiment. The recorded runs of E477 are already in git, so make a new one:
+The carried state of every frame (the champion's memory; about 7.4 GB, on the CPU):
+```
+python3 -m research py lane_center -m lane_center.net.prep.carried build
+```
+
+The experiment. The recorded runs are already in git, so make a new one:
 ```
 python3 -m research new lane_center repro "the champion's recipe, trained again"
 ```
@@ -73,7 +79,7 @@ Put this card into the new folder's `experiment.md` (keep the id the command gav
  "id": "E<n>",
  "title": "the champion's recipe, trained again",
  "question": "does the champion's recipe give the champion's scores on this machine?",
- "hypothesis": "topo F1 within 0.01 of 0.784 / 0.781",
+ "hypothesis": "topo F1 within 0.01 of 0.828 / 0.825",
  "kind": "measure",
  "seeds": [0, 1],
  "steps": ["stage2", "predict", "evaluate"],
@@ -86,8 +92,8 @@ python3 -m research start lane_center E<n>
 python3 -m research status lane_center E<n>
 ```
 `research start` commits and tags the run's code. Each run writes its `result.json`; compare its numbers with
-`champions/lane_center/E477.forkall/network.json`. `base.json` holds the champion's recipe on the day this page was written; after a later
-adoption check out the tag `lane_center/E477`.
+`champions/lane_center/E503.memory/network.json`. `base.json` holds the champion's recipe on the day this page was written; after a later
+adoption check out the commit that adopted E503.memory (`git log --grep "adopt E503.memory"`).
 
 ## The stub lane head
 The champion trains its lane head inside the run. The token cache and the prediction step still open a lane head B' under
@@ -100,4 +106,4 @@ replaces with the run's own. `make_inputs.py` writes an untrained one where none
 - `mini.sh` on the same PC: every step ran (features, ground truth, token cache, 300 training steps, prediction, score); topo F1 0.27 on
   the repeated mini_val frames, a number without meaning.
 - Not run: the downloads, the environment on a second machine, the full training from scratch. Section 3 is put together from the code and
-  its parts: `make_inputs.py` was only compared, not used for a full training.
+  its parts: `make_inputs.py` was only compared, not used for a full training. The page was moved to E503.memory on 2026-12-26 by reading alone.

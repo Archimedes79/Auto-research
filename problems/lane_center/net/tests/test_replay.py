@@ -133,7 +133,7 @@ def main(argv):
     if not torch.cuda.is_available():
         print("test_replay ok (the flag pick; no GPU: the replay itself is not tested)")
         return 0
-    run = argv[0] if argv else "E477.forkall_s0"
+    run = argv[0] if argv else "E503.memory_s0"
     n = replayed(run, int(argv[1]) if len(argv) > 1 else 12)
     print(f"test_replay ok: {run}, {n} VAL frames, bf16 and float32: every output of the replayed path is the eager path's bit for bit")
     moved = ends_replayed(run, n)
