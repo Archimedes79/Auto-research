@@ -154,6 +154,9 @@ states 7). The readers after each run: about 10 minutes.
 - SEED 1 is added by the card's rule (`holland` at least 0.005 higher).
 - RAIN, no bar: the largest change this chain has shown on any group. Neither our TRAIN nor VAL has rain, so VAL cannot show it; the owner is told.
 
+**With the champion's open-end layer on both** (E503.memory_s0 against `e506_more_ends_s0`, `probe/with_ends.py`, at the end of `probe/read_s0.txt`): junction F1 on VAL 0.657 -> 0.664 (+0.007, -0.024 .. +0.046), the
+guard holds; `holland` +0.013 (-0.032 .. +0.061), `rain` 0.412 -> 0.689 (+0.277, +0.214 .. +0.345); topology F1, F1@0.5 and the misses as in the table to 0.001.
+
 **After the reading, no bar (`probe/parts.py`):** whose roads are the frames on (a training drive within 10 m)?
 | VAL frames | topology F1 | F1@0.5 | junction F1 |
 |---|---|---|---|
