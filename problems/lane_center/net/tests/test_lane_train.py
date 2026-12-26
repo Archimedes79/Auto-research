@@ -33,8 +33,9 @@ from lane_center.training.train import qgraph_train as QGT
 BASE = json.load(open(os.path.join(BP.ROOT, "training", "configs", "base.json"), encoding="utf-8"))
 PARSE = {"stage1": JKT.parse_args, "stage2": JLT.parse_args}
 REF = {"stage1": "E398.retrain_s0",                                         # the champion (D219) trains no stage 1: the last champion that did
-       "stage2": "E477.forkall_s0"}                                         # the champion's trained run (D231): one run from random weights, fork_loss all, delivered with the layers of D222
-# the argv of the run E1.a_s1 (seed 1): stage 1 as lane_train built it before it passed the whole blocks; stage 2 the champion's, as the run E477.forkall_s1 recorded it
+       "stage2": "E499.carried_s0"}                                         # the run that trained the champion's weights (D242): one run from random weights; E503 delivers it with one layer more
+# the argv of the run E1.a_s1 (seed 1): stage 1 as lane_train built it before it passed the whole blocks; stage 2 the champion's, as the run E499.carried_s1 recorded it, with
+# the delivery of E503
 OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3", "--ident", "e292_a", "--none-weight", "0.25", "--steps", "12000",
                   "--bs", "8", "--lr", "0.001", "--workers", "4", "--fork-loss", "all"],                   # D231 (D223: the standard)
        "stage2": ["--name", "E1.a_s1/stage2", "--seed", "1", "--head-init", "random", "--ident", "e292_a", "--none-weight", "0.25", "--train-nodes", "1",
@@ -42,12 +43,16 @@ OLD = {"stage1": ["--name", "E1.a_s1/stage1", "--seed", "1", "--head-seed", "3",
                   "--output-snap", "map", "--deliver-nms", "dir14",                                       # D167: delivered with the two steps
                   "--node-pos", "none", "--curve-weight", "1.0",                                          # D182: no node position loss, the link curve loss
                   "--guard-ratio", "1.5", "--b-init", "random", "--pixel-weight", "1.0", "--token-ramp", "0", "--pyr-shield", "0",     # D219: B' from random weights
-                  "--deliver-layers", "skipgap",                                                          # D222: delivered with the two soft output layers
+                  "--deliver-layers", "skipgapends",                                                      # D222, D242: delivered with the three soft output layers
+                  "--node-d", "128", "--head-d", "128", "--head-ffn", "256", "--ctx-append", "4,8",       # D242: base v2 (E479)
+                  "--tracer-weight", "1.0", "--tracer-start", "6000", "--tracer-ramp", "2000", "--tracer-ego", "0.15", "--compile", "1",     # D242: the lane tracer's loss (E489)
+                  "--carried", "1",                                                                       # D242: the carried state (E499)
                   "--fork-loss", "all",                                                                   # D231: every GT successor of a fork source counts
                   "--steps", "20000", "--bs", "8", "--lr", "0.001", "--workers", "4"]}
 # the stage-2 block of the champion before D219 (E441.curves: a head from stage 1, the pyramid frozen): the keys that adoption changed, at their values of then
 CHAIN = dict(head_init=None, none_weight=None, node_lr_mult=None, train_pyr=0, guard_ratio=None, b_init=None, pixel_weight=None, token_ramp=None, pyr_shield=None,
-             deliver_layers=None, fork_loss=None, steps=3000, lr=0.0001)  # (deliver_layers: D222, no run before it delivers with layers; fork_loss: D231)
+             deliver_layers=None, fork_loss=None, steps=3000, lr=0.0001,  # (deliver_layers: D222, no run before it delivers with layers; fork_loss: D231)
+             node_d=None, head_d=None, head_ffn=None, ctx_append=None, tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, compile=None, carried=None)      # D242
 # another value for every key of a block (stage 2 in two sets: the pyramid needs train_nodes and live_inputs at 1); a new key gets a value here
 SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, steps=7, bs=3, lr=0.5, workers=1, fork_loss=None)],
        "stage2": [dict(head_run="h_s{seed}", b_run="runs/b_s{seed}", b_state_from="c_s{seed}", head_seed=9, b_weight=0.5, train_pyr=1, pyr_lr_mult=0.1, steps=7, bs=3,
@@ -74,6 +79,11 @@ def cfg_of(name="E1.a_s1", seed=1, **top):
 
 def with_block(cfg, stage, **settings):
     return dict(cfg, **{stage: dict(cfg[stage], **settings)})
+
+
+def plain_of():
+    """the one run without what D242 brought (base v2, the tracer's loss, the carried state): its keys unset"""
+    return with_block(cfg_of(), "stage2", **{k: None for k in ("node_d", "head_d", "head_ffn", "ctx_append", "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "compile", "carried")})
 
 
 def chain_of(name="E1.a_s1", seed=1, **top):
@@ -206,11 +216,11 @@ def test_width_context():
     """E469's widths and appended context on the champion's block: off by default, a base config without the keys reads as off, on they parse (ctx_append as the
     list of levels), and the refusals: without --b-init / a random head, a width that does not fit, unknown or doubled levels"""
     new = ("node_d", "head_d", "head_ffn", "ctx_append")
-    off = parsed(cfg_of(), "stage2")
+    off = parsed(plain_of(), "stage2")
     assert [off[k] for k in new] == [None] * 4 and [JLT.RECIPE_DEFAULTS[k] for k in new] == [None] * 4 and set(new) <= set(JLT.RECIPE), [off[k] for k in new]
-    older = {k: v for k, v in cfg_of()["stage2"].items() if k not in new}
-    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(cfg_of(), "stage2"), "a base config of before E469 (without its keys) reads as off"
-    on = with_block(cfg_of(), "stage2", node_d=128, head_d=128, head_ffn=256, ctx_append="4,8")
+    older = {k: v for k, v in plain_of()["stage2"].items() if k not in new}
+    assert LT.stage_args(dict(cfg_of(), stage2=older), "stage2") == LT.stage_args(plain_of(), "stage2"), "a base config of before E469 (without its keys) reads as off"
+    on = with_block(plain_of(), "stage2", node_d=128, head_d=128, head_ffn=256, ctx_append="4,8")
     got = parsed(on, "stage2")
     assert [got[k] for k in new] == [128, 128, 256, [4, 8]], [got[k] for k in new]
     for k, v in (("node_d", 128), ("ctx_append", "4,8")):
@@ -232,7 +242,7 @@ def test_gt_intersections():
     """D221: stage 2 takes gt_intersections "outline" for the one run only, on the stored splits and without the refined table; off in the base config, and a
     config without the key reads as "map". The labels are then the GT tool's outline graph: the choice goes from the trainer down to the token data, whose tables
     lie in a cache folder of their own, and the tables, the centre lines and the pixel targets are made from that graph (the GT tool and the data stubbed)"""
-    on, off = cfg_of(gt_intersections="outline"), cfg_of()
+    on, off = dict(plain_of(), gt_intersections="outline"), plain_of()                          # (the tracer of the base config, D242, reads the stored lane GT only)
     assert parsed(on, "stage2")["gt_intersections"] == "outline" and parsed(off, "stage2")["gt_intersections"] == "map" and BASE["gt_intersections"] is None
     assert LT.stage_args({k: v for k, v in off.items() if k != "gt_intersections"}, "stage2") == LT.stage_args(off, "stage2"), "a config without the key reads as map"
     assert JLT.RECIPE_DEFAULTS["gt_intersections"] == "map" and "gt_intersections" in JLT.RECIPE
@@ -437,6 +447,8 @@ def test_recipe():
         cfg, run = cfg_of(REF[stage], 0), os.path.join(BP.RUNS, REF[stage], stage)
         if stage == "stage1":          # D231: the base config takes fork_loss all (D223) for stage 1 too; no stage 1 of a champion has trained with it yet
             cfg = with_block(cfg, stage, fork_loss=None)
+        else:                          # D242: E503 trained nothing; it delivers the weights of REF with one layer more (the open ends, E490)
+            cfg = with_block(cfg, stage, deliver_layers="skipgap")
         check[stage](recipe[stage](cfg), run)
         refused(lambda: check[stage](recipe[stage](with_block(cfg, stage, **change)), run), "of another run")
     return True
