@@ -122,6 +122,10 @@ No download, no new part in the network, and the lane network stays the one we h
 - Both: a card of its own follows (the features of all frames from the student, the lane network trained on them, both seeds). SAME LANES missed by less than as much again (-0.020, -0.020, -0.040): the same card
   is worth one seed, because the lane network then learns the student's maps. Further off: half pictures are closed for this encoder, and three quarters is the next size.
 **Trial before the run:** 200 steps for the time, the memory and a falling loss; the number of steps is then set so that the run takes at most about 4 hours, and written here before it starts.
+**The trial (2026-12-26, 100 steps).** The first one took 5 s a step: the allocator had kept 11.8 GB and Windows moved the rest to the RAM. Held to 9 GB (`--gb`; the peak in use is 7.6) a step takes 0.80 to 0.90 s
+beside two other jobs. The loader's processes would each come to hold their own copy of nuScenes' tables in a run of hours, so the inputs are packed once before it (`--pack`: matrices and radar points, the numbers
+of the front network's own loader, compared bit for bit). Distance to the stored maps on 78 VAL frames, in units of a channel's spread: small pictures as they are 0.992, statistics taken anew 0.965, after 100
+steps 0.741; the loss 0.372 over the first 50 steps, 0.302 over the next. **Steps: 17,000** (3.8 h at 0.80 s), bs 2, lr 1e-4, seed 0, everything else as in the file; not changed after the start.
 
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,
