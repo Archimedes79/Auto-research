@@ -13,7 +13,8 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "kind": "compare",
  "control": "memory",
  "seeds": [
-  0
+  0,
+  1
  ],
  "steps": [
   "stage2",
@@ -164,6 +165,21 @@ Code: `lane/smooth-loss` (losses, option, 7 mutants, the known values of both te
   below), junction F1 +0.0015. For `memory` the snap bought 0.2 deg of smoothness; for `curve` it costs 0.065. The loss did what the step was there for; as delivered the step hides it.
 - The reading asks for "each seed", and the seed rule gives none: the two were written without seeing that they can part. Seed 1 of the form that goes on (`curve`, or `both` by its own reading) is therefore started for THE
   SNAP GOES alone, its bars unchanged; SMOOTHER stays refuted for `curve` whatever seed 1 says. This is decided after seed 0 was seen and is said wherever the result is used.
+
+## Read so far: `both`, seed 0 (2026-12-26, `probe/sway_both_s0.txt`, `sway_both_curve_s0.txt`, `without_both_s0.txt`, `directions_s0.txt`; one seed, no verdict)
+| 873 VAL frames, seed 0 | topology F1 | junction F1, open-end layer on | F1@0.5 | sway (deg) | `vert100_dp` |
+|---|---|---|---|---|---|
+| `both` as delivered | 0.8339 | 0.6502 | 0.756 | 2.976 | 11.85 (11.40 with the layer) |
+| **`both` without the snap, with the layer** | **0.8409** | 0.6508 | **0.767** | **2.827** | **11.21** |
+
+(`memory` and `curve`: the table above.)
+- **NOT LOST: yes** against `memory` (topology F1 +0.0062, junction F1 with the layer -0.0067) and against `curve` (+0.0079, -0.0008). **CALM: yes** (`b_dir` at most 0.009 after step 15000, no rollback).
+- **SMOOTHER: on this seed yes, pooled open.** -0.165 deg (-0.242 .. -0.093) as delivered: over the bar of a seed (0.15). The pooled bar (0.25) then needs -0.335 on seed 1, which nothing here makes likely.
+- **THE NODE HALF STAYS: yes on this seed, by the sway:** 0.125 deg lower than `curve` (-0.214 .. -0.041). Not by the turned headings (0.0163 against 0.0167; the bar was 0.002).
+- **THE SNAP GOES: yes on this seed,** clearer than for `curve`: without the snap 2.827 deg against `memory`'s 3.140 with it, `vert100_dp` 11.21, its own topology F1 +0.0069 and junction F1 +0.0006 against the form with the snap.
+- **PAID BY LONGER LINKS: no.** `dup_frac` 0.0062 (`memory` 0.0087), junction precision without the skip layer 0.469 (`memory` 0.440); the skip layer itself is still needed (junction F1 0.548 without it).
+- What it leaves: with the nodes put on the true lane it would sway 2.12 deg (`memory` 2.23), with places and headings right 1.24 (1.31). The nodes' miss (0.163 m in the median) has not moved: that is the front network's part.
+- By the card's seed rule (`both` NOT LOST and at least 0.05 deg below `curve`'s sway) `both` gets seed 1, started 2026-12-26 06:04 from the same snapshot. `curve` gets none; the documented exception above is not used.
 
 ## Conclusion
 Open.

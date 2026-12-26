@@ -38,6 +38,8 @@ def tab(n):
 
 
 def make_list(a):
+    if os.path.exists(LIST):
+        raise SystemExit(f"{LIST} exists and names more than this command writes (the three sets of the pool, the frames without a lane): move it away to make the list anew, then compare")
     from nuscenes.utils.splits import create_splits_scenes
     t0 = time.time()
     official = set(create_splits_scenes()["train"])

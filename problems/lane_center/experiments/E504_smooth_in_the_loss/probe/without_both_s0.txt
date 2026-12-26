@@ -1,0 +1,4 @@
+E504.both_s0: 873 frames, networks done 1074 s
+all            {'topo_F1': 0.834, 'junction_F1': 0.6502, 'junction_P': 0.7009, 'junction_R': 0.6063, 'F1@0.5': 0.7556, 'dup_frac': 0.0062, 'vert100_dp': 11.3955, 'heading_err_deg': 6.5163, 'sway_deg': 2.959, 'matched_m_a_frame': 490.0} 1178 s
+without snap   {'topo_F1': 0.8409, 'junction_F1': 0.6508, 'junction_P': 0.7044, 'junction_R': 0.6048, 'F1@0.5': 0.767, 'dup_frac': 0.0055, 'vert100_dp': 11.2094, 'heading_err_deg': 6.2076, 'sway_deg': 2.827, 'matched_m_a_frame': 500.5} 1293 s
+without skip   {'topo_F1': 0.8265, 'junction_F1': 0.5483, 'junction_P': 0.4687, 'junction_R': 0.6605, 'F1@0.5': 0.7565, 'dup_frac': 0.0114, 'vert100_dp': 12.7262, 'heading_err_deg': 6.589, 'sway_deg': 2.957, 'matched_m_a_frame': 514.5} 1383 s
