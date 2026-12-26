@@ -1,0 +1,14 @@
+GPU before the start: 1 %, 927 MiB | load (0.32080078125, 1.2958984375, 2.17236328125)
+GaussianCaR loaded: 1654 tensors, 0 not used by the model
+20/110 frames, 86 s, peak 1962 MB
+40/110 frames, 117 s, peak 1962 MB
+60/110 frames, 148 s, peak 1962 MB
+80/110 frames, 179 s, peak 1962 MB
+100/110 frames, 210 s, peak 1962 MB
+110/110 frames, 225 s, peak 1962 MB
+stored        topo_F1 0.8348 / 0.8296  junction_F1 0.6115 / 0.5956  F1@0.5 0.7609 / 0.7615  miss_m 0.1644 / 0.1626  heading_err_deg 6.4082 / 6.3787 | features off by 0.000
+as is         topo_F1 0.8363 / 0.8305  junction_F1 0.6210 / 0.5943  F1@0.5 0.7627 / 0.7637  miss_m 0.1646 / 0.1624  heading_err_deg 6.4274 / 6.3444 | features off by 0.059 | ms camera_encoder 204.2 radar_encoder 43.1 render 4.4 fuser 43.1 decoder 48.5 map_head 31.9 all 375.4
+half          topo_F1 0.8363 / 0.8283  junction_F1 0.6216 / 0.5998  F1@0.5 0.7626 / 0.7615  miss_m 0.1645 / 0.1621  heading_err_deg 6.4390 / 6.4479 | features off by 0.038 | ms camera_encoder 111.6 radar_encoder 40.2 render 4.2 fuser 23.0 decoder 28.1 map_head 17.2 all 224.9
+half+compile  topo_F1 0.8361 / 0.8306  junction_F1 0.6185 / 0.5981  F1@0.5 0.7626 / 0.7620  miss_m 0.1640 / 0.1624  heading_err_deg 6.4304 / 6.2917 | features off by 0.038 | ms camera_encoder 95.7 radar_encoder 38.7 render 4.1 fuser 11.3 decoder 23.0 map_head 16.1 all 189.1
+half 0.75     topo_F1 0.8019 / 0.8022  junction_F1 0.5816 / 0.5852  F1@0.5 0.7087 / 0.7163  miss_m 0.2017 / 0.1945  heading_err_deg 7.3649 / 7.2271 | features off by 0.659 | ms camera_encoder 62.2 radar_encoder 38.8 render 3.4 fuser 23.0 decoder 28.1 map_head 17.2 all 173.0
+half 0.5      topo_F1 0.7899 / 0.7906  junction_F1 0.5399 / 0.5442  F1@0.5 0.6963 / 0.6928  miss_m 0.2144 / 0.2126  heading_err_deg 7.6212 / 7.9627 | features off by 0.995 | ms camera_encoder 29.0 radar_encoder 37.7 render 2.9 fuser 23.0 decoder 28.1 map_head 17.1 all 138.2

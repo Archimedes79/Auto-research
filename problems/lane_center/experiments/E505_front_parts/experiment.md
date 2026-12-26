@@ -95,6 +95,23 @@ The fastest free form becomes the front network's delivered form in the time we 
 The radar's encoder (its attention does not run in half precision here) and the rasteriser stay in fp32, 52 ms that this probe cannot touch. `half` is fp16, the fuser bf16: on one VAL frame, before
 any lane was scored, the fuser alone ran over in fp16 (largest input 9; an attention inside), every other part held with an error of 0.001 to 0.005 of its spread (bf16: 0.004 to 0.04).
 
+**Read** (2026-12-26, 05:35, the GPU free, load 0.3; `probe/front_speed.txt`, `.json`; mean of the two seeds, 110 VAL frames):
+| form | whole front network, ms (p90) | camera encoder | topology F1 | F1@0.5 | junction F1 |
+|---|---|---|---|---|---|
+| `as is` | 375 (389) | 204 | 0.8334 | 0.7632 | 0.6077 |
+| `half` | 225 (256) | 112 | 0.8323 | 0.7620 | 0.6107 |
+| **`half+compile`** | **189 (237)** | 96 | 0.8334 | 0.7623 | 0.6083 |
+| `half 0.75` (no bar) | 173 (217) | 62 | 0.8020 | 0.7125 | 0.5834 |
+| `half 0.5` (no bar) | 138 (189) | 29 | 0.7903 | 0.6946 | 0.5421 |
+
+- **`half+compile` is FREE and WORTH IT: half the time (-50 %), nothing lost** (topology F1 0.0000, F1@0.5 -0.0009, junction F1 +0.0006). Its features lie nearer to the stored ones (0.038) than fp32 made anew does (0.059: the
+  rasteriser's noise). `half` alone: -40 %, FREE as well.
+- A frame would then take about 189 + 15 = 204 ms in place of 390. Said with it: the parts are timed one by one and added, no run of the whole chain has been timed; the memory channels are the stored ones in every
+  row, so a state built from half-precision features is not read; a frame every 0.5 s is all the data asks for.
+- What is left in it: the camera encoder 96, the radar's encoder 39 (p90 78, it grows with the number of radar points and still runs in fp32), decoder 23, map head 16, fuser 11.
+- **Smaller pictures:** the untrained cut costs 0.03 (three quarters) and 0.04 (half) in topology F1 and makes the nodes miss by 0.03 and 0.05 m more. The network never saw such pictures; what training wins back is open. It names the
+  next step that needs no download: the same encoder, trained on half pictures to give the ground map that it gives on full ones (the stored maps of TRAIN are the target), before any smaller backbone is looked at.
+
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,
 against E499.carried. Read: topology F1 at most 0.010 lower and junction F1 at most 0.010 lower = the shorter chain does it, with the front network's time measured beside. Later steps, each on a yes of the one
