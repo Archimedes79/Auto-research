@@ -168,5 +168,23 @@ guard holds; `holland` +0.013 (-0.032 .. +0.061), `rain` 0.412 -> 0.689 (+0.277,
 VAL's near-zero is a gain on the new drives' roads against a loss on TRAIN's, which `more` saw half as often: too few steps would look like this, and so would roads learned by heart that fade. Of the `rain` frames 77 (8 scenes) are on roads that neither set has: topology F1 +0.044
 (+0.027 .. +0.077), F1@0.5 +0.054 (+0.037 .. +0.081). So rain itself is learned, not only the roads of the drives; the larger gain (+0.13 / +0.14) is where an additional drive passed.
 
+## Read, both seeds pooled (2026-12-26, `probe/read_pooled.txt`)
+| frames | topology F1 | junction F1 | F1@0.5 | miss, m |
+|---|---|---|---|---|
+| VAL, 873 | +0.005 (-0.002 .. +0.012) | -0.001 (-0.027 .. +0.029) | +0.006 (-0.001 .. +0.014) | 0.164 -> 0.162 |
+| `holland`, 770 | +0.028 (-0.014 .. +0.066) | +0.011 (-0.027 .. +0.048) | +0.006 (-0.007 .. +0.017) | 0.163 -> 0.162 |
+| `rain`, 284 | +0.104 (+0.077 .. +0.135) | +0.287 (+0.211 .. +0.364) | +0.113 (+0.087 .. +0.141) | 0.199 -> 0.148 |
+| TRAIN, 211 | -0.015 | -0.035 | -0.022 | 0.069 -> 0.086 |
+
+- The judge: **TIE** (topology F1 +0.0054, -0.0019 .. +0.0124; seeds +0.0080 / +0.0028), no guard broken; F1@1.0 +0.003, lanes found +0.013. With the open-end layer on both junction F1 on VAL 0.654 -> 0.661 (+0.007, -0.025 .. +0.040).
+- HELPS: no (F1@0.5 +0.006 of 0.015). GENERAL: no (`holland` +0.006 of 0.010; seed 1 alone -0.0004), and seed 0's +0.054 of topology F1 there was the seed (+0.001 on seed 1). PLACES: no by its letter (near frames +0.013 of 0.015).
+  So NOT SHOWN: the word general is not used.
+- UNDERTRAINED: yes (0.0862 m on TRAIN; the miss 0.0008 m lower on `holland`, 0.0019 m on VAL) -> one training at 40,000 steps, E508.
+- RAIN holds on the second seed to the hundredth (F1@0.5 +0.111 / +0.116), also on the 77 frames on roads neither set has (+0.051, +0.035 .. +0.075).
+- Whose roads (after the reading, no bar): only an additional drive +0.040 F1@0.5 and +0.122 junction F1 (147 frames); both +0.005; only a TRAIN drive -0.008 (-0.019 .. +0.003) and junction F1 -0.057 (-0.105 .. -0.010) (308 frames); neither
+  +0.003. The price on the known roads is in the junctions, less in the placement than seed 0 alone had said.
+
 ## Conclusion
-Open: seed 1, then by the pooled reading the pair at 40,000 steps.
+**2026-12-26: a TIE on VAL, on both seeds.** With 183 more drives and the same number of steps the lane network is no better where VAL looks, it is not shown to be better on a quarter it has never seen, and it is far better in rain, which neither our TRAIN nor
+VAL has. It learns the roads of the drives it gets and pays with junctions on the roads it now sees half as often. The drives do not go into the recipe by this card. Next: E508 (twice the steps, by this card's rule) says whether the price goes away; then
+the owner decides on the drives for the sake of rain (D245 does not decide it: more data ties here, it is not simpler).

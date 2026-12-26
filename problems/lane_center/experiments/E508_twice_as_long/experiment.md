@@ -107,6 +107,12 @@ in the gate, the prediction from the parts, the tracer's clock, the choice on VA
 - `more` at 20,000 steps against the control: a tie on VAL (topology F1 +0.008, F1@0.5 +0.004), +0.11 F1@0.5 on `rain`, +0.012 on `holland`, the miss on TRAIN 0.069 -> 0.086 m.
 - Passes over the frames: control 19, `more` 10, `more40` 20.
 
+**The start condition holds** (2026-12-26, 23:45, both seeds of E506 pooled, `../E506_more_scenes/probe/read_pooled.txt`): the miss on TRAIN 0.0862 m (0.0861 / 0.0864; the bar 0.084), on `holland` 0.0008 m lower and on VAL 0.0019 m lower (both
+below 0.005). So this card starts, after the second teaching of E505 has left the GPU.
+**What seed 1 changes in the expectation, said before the run:** the loss where only a TRAIN drive passes is smaller on both seeds together (F1@0.5 -0.008, -0.019 .. +0.003, in place of -0.020 on seed 0), so there is less to win back: with it gone and
+the other three groups as they are, the whole of VAL reads +0.009 F1@0.5, further below the gate of 0.015 than the +0.011 written above. The gate, the rule and the prediction stay as they are. What the run still decides: whether the price on
+the known roads (junction F1 -0.057 there, -0.105 .. -0.010) goes away with the passes. The owner needs that for the question whether the drives join TRAIN for the sake of rain.
+
 ## Design delta
 - None in the network. If this card and the one after it say so, the recipe of later trainings: the larger set and 40,000 steps, about 6.5 h a run on this PC.
 
