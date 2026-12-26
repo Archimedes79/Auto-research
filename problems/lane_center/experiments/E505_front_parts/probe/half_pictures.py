@@ -232,7 +232,8 @@ def main():
             e = torch.stack([(front(b) - front.target(b)).pow(2).mean((0, 2, 3)) for b in load(val, range(len(val)), batch_size=1, num_workers=2)]).mean(0)
         return f"VAL off by {float(e.mean().sqrt()):.3f} (dec32 {float(e[:32].mean().sqrt()):.3f}, logit7 {float(e[32:].mean().sqrt()):.3f})"
     last = os.path.join(a.out, "last.pt")
-    ck = torch.load(last, map_location="cpu", weights_only=True) if os.path.exists(last) else None
+    with torch.serialization.safe_globals([np.core.multiarray.scalar, np.dtype, type(np.dtype(np.float64))]):    # files of before 2026-12-27 hold the lr as a numpy number
+        ck = torch.load(last, map_location="cpu", weights_only=True) if os.path.exists(last) else None
     if ck:
         assert ck["args"] == args, f"{last} is of another training: {ck['args']}"
         enc.load_state_dict(ck["encoder"])
@@ -253,7 +254,7 @@ def main():
     decay = [p for p in enc.parameters() if p.ndim > 1]
     opt = torch.optim.AdamW([dict(params=decay, weight_decay=0.01), dict(params=[p for p in enc.parameters() if p.ndim <= 1], weight_decay=0.0)], lr=a.lr)
     warm = 500
-    plan = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min((s + 1) / warm, 0.5 * (1 + np.cos(np.pi * min(s / a.steps, 1.0)))))
+    plan = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min((s + 1) / warm, 0.5 * (1 + float(np.cos(np.pi * min(s / a.steps, 1.0))))))
     step = 0
     if ck:
         opt.load_state_dict(ck["opt"]), plan.load_state_dict(ck["plan"])

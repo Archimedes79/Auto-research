@@ -164,6 +164,11 @@ what holds the encoder back, and half pictures are closed for this encoder; the 
 What it needs, by a rough law of the numbers so far (the loss in F1@0.5 grows with the square of the distance: 0.068 at 0.99, 0.015 at 0.45 with the full memory): 0.055 -> 0.020 asks for a distance of about 0.27. A second teaching that
 ends at 0.40 will not pass, and that is said here before it.
 
+**The rule at step 3,000 (2026-12-27, 00:19): GO ON.** The mean loss over the steps 2,001 to 3,000 is 0.1493 against 0.1844 in the second run (-19 %; the bar was 0.166), and it was lower from the start: -14 % over the first
+thousand steps, -15 % over the second. On the 40 VAL frames it looks at the maps are 0.554 off against 0.625 at the same step. So the number of Gaussians did hold the encoder back; whether 0.27 is in reach only the end says.
+The run stood still from 00:19 to 00:27: the resume could not read its own file (`torch.load` with `weights_only` refuses the lr, a numpy number; never tried before, the second run had no stop). Fixed in the script, the file is
+the one of step 3,000, the order of the frames is the planned one, the loss goes on where it was (0.141 at 3,050).
+
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,
 against E499.carried. Read: topology F1 at most 0.010 lower and junction F1 at most 0.010 lower = the shorter chain does it, with the front network's time measured beside. Later steps, each on a yes of the one
