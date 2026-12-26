@@ -67,7 +67,7 @@ class MoreData(torch.utils.data.Dataset):
     def __init__(self, name, like, folder=None):
         of, pool, _, empty = scenes(name)
         n = sum(pool.values())
-        self.folder = folder or os.path.join(FR.D, "feats", f"more_{of}")
+        self.folder = folder or os.path.join(like.carried.folder if like.carried else CR.folder(), f"more_{of}")      # of the front network that TRAIN's come from
         at, mark = os.path.join(self.folder, "train_tokens.json"), os.path.join(self.folder, "train.extracting")
         if not os.path.exists(at) or os.path.exists(mark):
             raise LaneError(f"the features of {of!r} are not complete in {self.folder}")

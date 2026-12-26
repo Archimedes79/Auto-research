@@ -215,7 +215,7 @@ MUTANTS = [
     ("the tracer's loss does not reach the loss", "            loss = loss + tracer_w * loss_t\n", "            pass\n"),
     ("the tracer's head gets no optimiser group", "if a.train_pyr else []) + tracer\n", "if a.train_pyr else [])\n"),
     ("the loader is asked for the delivered read (E503)", "{\"carried\": CR.OPTION[a.carried]} if", "{\"carried\": CR.DELIVERED} if"),
-    ("model.pt names the read of the training, without the start rule (E503)", "b_args = dict(b_args, carried=CR.DELIVERED) if b_args.get(\"carried\") else b_args", "pass"),
+    ("model.pt names the read of the training, without the start rule (E503)", "b_args = dict(b_args, carried=CR.delivered(b_args[\"carried\"])) if b_args.get(\"carried\") else b_args", "pass"),
     ("--tracer-weight without --b-init is accepted", "assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight),", "assert True,"),
     ("a run without the tracer keeps its keys in the args", "        for k in (\"tracer_weight\", \"tracer_start\", \"tracer_ramp\", \"tracer_ego\"):\n            out.pop(k)\n", "        pass\n"),
     ("the tracer's head is not in model.pt", "torch.save(dict(tracer, state=joint.head.state_dict(),", "torch.save(dict(state=joint.head.state_dict(),"),
@@ -1677,6 +1677,7 @@ def e457_start(T, w, tmp, e271, gh):
     got = T.resolve(T.parse_args(one(["--node-d", "32", "--head-d", "32", "--head-ffn", "40", "--ctx-append", "4,8"])), tmp)
     assert [got[k] for k in e469] == [32, 32, 40, [4, 8]], [got.get(k) for k in e469]
     assert "carried" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--carried", "1"])), tmp)["carried"] == T.CR.SIGNATURE, "E499: unset, the args of before the option"
+    assert T.resolve(T.parse_args(one(["--carried", "2"])), tmp)["carried"] == "half1+" + T.CR.SIGNATURE, "E509: the front network on half pictures, by name"
     # --dir-loss: unset, no key of the run's args; set, the key; only where both of its losses are, never beside the NLL
     curves = ["--curve-weight", "1.0"]
     assert "dir_loss" not in T.resolve(T.parse_args(one(curves)), tmp) and T.resolve(T.parse_args(one(curves + ["--dir-loss", "both"])), tmp)["dir_loss"] == "both"
@@ -1689,14 +1690,14 @@ def e457_start(T, w, tmp, e271, gh):
         raise LookupError("asked")
     T.batches = ask
     try:
-        for n in ("0", "1"):
+        for n in ("0", "1", "2"):
             try:
-                T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n] + ["--more", "train183"] * int(n))), runs=tmp)
+                T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n] + ["--more", "train183"] * (n == "1"))), runs=tmp)
             except LookupError:
                 pass
     finally:
         T.batches = real_batches
-    assert asked == [(None, None), (T.CR.SIGNATURE, "train183")], asked
+    assert asked == [(None, None), (T.CR.SIGNATURE, "train183"), ("half1+" + T.CR.SIGNATURE, None)], asked
     assert "more" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--more", "train183"])), tmp)["more"] == T.MF.signature("train183") != "train183", "D244: unset, no key of the args; set, the set with its scenes"
     # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
     p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
@@ -1996,6 +1997,9 @@ def e457_run(T, w, tmp, e271):
         sb = dict(cb, x=torch.cat([cb["x"], torch.randn(len(cb["x"]), T.CR.PACKED, *cb["x"].shape[2:]).to(cb["x"])], 1))
         with Built(T, [sb]):
             T.train(T.parse_args(random_cli(e271, "e499_st", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--carried", "1"])), runs=tmp, ckpt_every=2)
+        with Built(T, [sb]):
+            T.train(T.parse_args(random_cli(e271, "e509_st", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--carried", "2"])), runs=tmp, ckpt_every=2)
+        assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "e509_st", "model.pt"))[0].b.carried == "half1+" + T.CR.DELIVERED, "E509: delivered on the front network it was trained on"
         ms, ss = torch.load(os.path.join(tmp, "e499_st", "model.pt"), weights_only=False), torch.load(T.start_path(tmp, "e499_st"), weights_only=False)
         assert (ms["b_args"]["carried"], ms["args"]["carried"], ss["b_args"]["carried"]) == (T.CR.DELIVERED, T.CR.SIGNATURE, T.CR.SIGNATURE), (ms["b_args"], ms["args"]["carried"], ss["b_args"])
         assert set(ss["b_state"]) == set(ms["b_state"]), "the start file holds the whole start state, the new convolution included"

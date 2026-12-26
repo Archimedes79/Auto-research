@@ -1,13 +1,13 @@
 """Can the camera encoder read pictures of half the size and still give the ground map that it gives on full ones? The same encoder, trained on; everything behind it stays as it is.
 
     python -P half_pictures.py --pack <inputs.pkl> [--procs 4]                                                     once before it, CPU: what the frames need beside their pictures
-    python -P half_pictures.py <out folder> --inputs <inputs.pkl> [--steps 20000] [--bs 2] [--share 0.5] [--lr 2e-5] [--stop 200]        GPU, about 6 GB; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
+    python -P half_pictures.py <out folder> --inputs <inputs.pkl> [--steps 20000] [--bs 2] [--share 0.5] [--lr 2e-5] [--splats 1] [--stop 200]        GPU, about 6 GB; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
     python -P front_speed.py x.json <run ...> --student <out folder>/encoder.pt                                    what the lanes and the clock say to it
 
 Teacher: the stored ground maps (the 39 channels that the lane network reads, made by the network on full pictures); no lane GT is read. Loss: smooth L1 between the maps of the student and the stored ones,
 in units of a channel's spread. Frames: TRAIN and the 183 additional training scenes (`more_scenes.json`); the scenes held out there and VAL are not trained on; every 1,000 steps the distance on 40 VAL frames.
 Steps: the encoder's batch-norm statistics are taken anew on half pictures (200 batches, nothing trained; its own line in the log), then fixed; AdamW on the encoder alone, the gradient comes through the rasteriser,
-the fuser, the decoder and the map head, which are frozen. Goes on from <out folder>/last.pt after a stop; ends itself (exit 3) when the loss runs away.
+the fuser, the decoder and the map head, which are frozen. --splats 1: as many Gaussians on the ground as full pictures give (`enlarged`; without it a quarter of them at half the side). Goes on from <out folder>/last.pt after a stop; ends itself (exit 3) when the loss runs away.
 The pack: the matrices and the radar points of every frame, as the front network's own loader makes them (compared with it, bit for bit, on one frame of every part). Without it every loader's worker would come
 to hold its own copy of nuScenes' tables (7 GB), too much for the RAM in a run of hours, and read 35 radar files a frame."""
 import argparse
@@ -79,7 +79,9 @@ def frames():
     with open(os.path.join(pool, "train_tokens.json")) as fh:
         extra = json.load(fh)
     rows = [(t, FEATS, "train", i) for i, t in enumerate(toks["train"])] + [(extra[i], pool, "train", i) for i in MF.places("train183")[0]]
-    return rows, [(t, FEATS, "val", i) for i, t in enumerate(toks["val"])][::22], f"{len(toks['train'])} of TRAIN, the rest of {of}"
+    with open(os.path.join(BP.ROOT, "data", "splits.json")) as fh:
+        val = set(map(int, json.load(fh)["val"]))                                           # the stored part `val` holds the TEST rows too
+    return rows, [(toks["val"][i], FEATS, "val", i) for i in range(0, len(toks["val"]), 22) if i in val], f"{len(toks['train'])} of TRAIN, the rest of {of}"
 
 
 DATA = None                                                                                 # the pack's processes inherit it
@@ -138,17 +140,23 @@ def small(x, share):
     return F.interpolate(x, size=[int(round(s * share / 32)) * 32 for s in x.shape[-2:]], mode="bilinear", antialias=True)
 
 
+def enlarged(y, size):
+    """the encoder's maps (features, depth, opacity, offsets: one Gaussian a cell) on the grid that full pictures give: a Gaussian's size comes from its depth alone, so a quarter of them leaves the ground thin"""
+    return {k: F.interpolate(v, size=size, mode="bilinear", align_corners=False) for k, v in y.items()}
+
+
 class Shrunk(torch.nn.Module):
     """the encoder behind the shrinking, in bf16, floats out; the geometry comes from the size of the full picture, which the model reads from its batch"""
 
-    def __init__(self, part, share):
+    def __init__(self, part, share, splats=0):
         super().__init__()
-        self.part, self.share = part, share
+        self.part, self.share, self.splats = part, share, splats
 
     def forward(self, x):
         with torch.autocast("cuda", torch.bfloat16):
             y = self.part(small(x, self.share).contiguous(memory_format=torch.channels_last))
-        return {k: v.float() for k, v in y.items()}
+        y = {k: v.float() for k, v in y.items()}
+        return enlarged(y, [s // 8 for s in x.shape[-2:]]) if self.splats else y       # the neck's stride is 8
 
 
 class Front:
@@ -188,6 +196,7 @@ def main():
     ap.add_argument("--bs", type=int, default=2)
     ap.add_argument("--share", type=float, default=0.5)
     ap.add_argument("--lr", type=float, default=2e-5)
+    ap.add_argument("--splats", type=int, choices=(0, 1), default=0)
     ap.add_argument("--gb", type=float, default=9.0, help="GPU memory the process may keep: over the card's 12 GB Windows moves it to the RAM and a step takes 5 s")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
@@ -209,12 +218,12 @@ def main():
         print(s, flush=True), log.write(time.strftime("%H:%M:%S ") + s + "\n"), log.flush()
     module, cfg = GF.load(os.environ.get("GCAR_REPO"), os.environ.get("GCAR_WEIGHTS"))
     m, enc = module.model, module.model.image_encoder
-    m.image_encoder = Shrunk(enc.to(memory_format=torch.channels_last), a.share)
+    m.image_encoder = Shrunk(enc.to(memory_format=torch.channels_last), a.share, a.splats)
     front, (rows, held, what) = Front(m), frames()
     with open(a.inputs, "rb") as fh:
         inputs = pickle.load(fh)
     data, val = Taught(inputs, rows, cfg, root), Taught(inputs, held, cfg, root)
-    args = {k: v for k, v in vars(a).items() if k in ("steps", "bs", "share", "lr", "seed")}
+    args = {k: v for k, v in vars(a).items() if k in ("steps", "bs", "share", "lr", "seed")} | ({"splats": 1} if a.splats else {})
     say(f"{len(rows)} frames ({what}), {len(held)} of VAL to look at; {args}; {sum(p.numel() for p in enc.parameters()) / 1e6:.1f} M numbers trained")
     load = lambda d, idx, **k: torch.utils.data.DataLoader(torch.utils.data.Subset(d, idx), collate_fn=collate, pin_memory=True, **k)  # noqa: E731
 
@@ -284,7 +293,7 @@ def main():
             break
         t1 = time.time()
     if step == a.steps:
-        torch.save(dict(encoder=enc.state_dict(), share=a.share, args=args), os.path.join(a.out, "encoder.pt"))
+        torch.save(dict(encoder=enc.state_dict(), share=a.share, splats=a.splats, args=args), os.path.join(a.out, "encoder.pt"))
         say("done", os.path.join(a.out, "encoder.pt"))
 
 

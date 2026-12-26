@@ -1,7 +1,7 @@
 # E505 The front network taken apart: which of its parts do the lanes need?
 
 **Start authority:** D243 (the owner, 2026-12-25: "work on 1 and 2"; 2 = open the front network: time it, let the lane training reach into it, make it smaller and faster); D241.
-**State: both gates are read (KEEP ALL; the lane network's gap first), no training yet.** Next: more TRAIN scenes, asked of the owner on 2026-12-25; then the card for the training of the front network's last parts.
+**State: both gates are read (KEEP ALL; the lane network's gap first); half pictures: a third of the time, 0.015 F1@0.5 lower with the untouched lane network, and 0.055 lower once its memory comes from them too (E509, not started); second teaching with full splats next.** Next: more TRAIN scenes, asked of the owner on 2026-12-25; then the card for the training of the front network's last parts.
 
 ## The question
 The lane network (2.9 M parameters) reads 39 channels that a frozen network of 95 M, GaussianCaR, makes from six pictures and the radar. That network was trained for another task (a map of drivable
@@ -130,6 +130,39 @@ steps 0.741; the loss 0.372 over the first 50 steps, 0.302 over the next. **Step
 600 on, where the frozen parts behind the encoder pass nothing back any more. Stopped at step 800; it says nothing about half pictures. **Second run, the one change: lr 2e-5**, below where the first turned; same seed, steps,
 frames and bar. The script now ends itself when the loss over 50 steps is 1.4 times its lowest or the gradient is 0. The trial of 100 steps could not see it: it ended inside the warm-up. If this one runs away too, the
 next look is at the batch (2 frames), not at a third step size.
+
+**Read** (2026-12-26, 19:51, the GPU free at the start (4 %), load 0.6; `probe/student.txt`, `.json`; 110 VAL frames, against `as is` of the same session, mean of E499.carried's two seeds). The second run went through (17,000
+steps, 3.2 h, the loss 0.39 over the first 50 steps -> 0.094, no turn; the distance to the stored maps fell to the end, more slowly as the lr ran out).
+| form | whole front network, ms (p90 in the json) | camera encoder | topology F1 | F1@0.5 | junction F1 | miss (m) |
+|---|---|---|---|---|---|---|
+| `as is` | 387 | 210 | 0.8326 | 0.7623 | 0.6121 | 0.163 |
+| `half+compile` | 201 | 102 | 0.8328 | 0.7622 | 0.6080 | 0.163 |
+| `half 0.5`, not taught | 146 | 30 | 0.7901 | 0.6943 | 0.5438 | 0.214 |
+| **`student+compile`** | **124** | 27 | 0.8251 (-0.0075) | 0.7474 (**-0.0149**) | 0.5995 (-0.0126) | 0.168 |
+
+- **WORTH IT: yes** (124.5 ms; the bar 132, and 30 % less than `half+compile` of this session = 141). A third of the published network's time.
+- **SAME LANES: missed by F1@0.5 alone** (0.0149 lower, the bar 0.010; topology F1 and junction F1 inside theirs), and by less than as much again (0.020): by the rule above the card of its own is worth ONE seed, because the lane
+  network then learns the student's maps. That card is E509.
+- **What these numbers leave out** (found by E509's review): every row reads the STORED memory of the full pictures behind its own features, so the loss of a chain that runs on half pictures alone is not in them and may be larger; E509 reads
+  it before its training. Two of the problem's guards beside the bar: lanes_found -0.012 (the guard allows 0.010), F1@1.0 -0.007.
+- What the teaching brought: 78 % of the untrained loss in F1@0.5 and 82 % in topology F1. What is left in the 124 ms: the radar's encoder 42, decoder 24, camera encoder 27, map head 17, fuser 12, rasteriser 3: the pictures are no longer
+  the largest part.
+- **A mistake in the run's own monitor:** the line "VAL off by" was read on 78 frames of the stored part `val`, every 22nd row, and that part holds the TEST rows too: 40 frames were of VAL, 38 of TEST. No lane GT was read, only how far the
+  student's maps lie from the stored ones; nothing was chosen by it (the step size came from the TRAIN loss, the number of steps from the clock, the weights are those of the last step). The numbers of this log (0.992, 0.965, 0.741 in the
+  trial; 0.457 at the end) are therefore no VAL numbers. The table above is on VAL frames alone. The script now takes the rows from `data/splits.json`; told to the owner on 2026-12-26.
+
+## Half pictures, second teaching: full splats (written 2026-12-26, 20:40, before any step of it ran)
+**Why.** E509's read before its training: on a chain that runs on half pictures alone (features and memory) the untouched lane network loses 0.042 topology F1 and 0.055 F1@0.5, too much to start its training. The taught encoder's maps are as
+far off on TRAIN as on VAL (0.47 / 0.45), and 0.37 within 20 m of the car. One reason lies in the network's own rule: it lays ONE Gaussian on the ground per cell of its picture features (stride 8), and the size of a Gaussian comes from its depth
+distribution alone. Half pictures give a quarter as many Gaussians of the same size: the ground is thin everywhere, near the car too.
+**The change:** `--splats 1`: the encoder's four outputs (features, depth, opacity, offsets) are enlarged to the grid that full pictures give (56 x 100, bilinear) before they become Gaussians. No new weight; the backbone and the neck still run
+on half pictures. Untaught it does little (off by 0.946 in place of 0.993, 20 VAL frames; on the encoder that was taught with the thin ground 0.68 in place of 0.47): only a teaching can say what it is worth.
+**The run:** the second run's settings to the letter (17,000 steps, bs 2, lr 2e-5, seed 0, the published weights as the start, the same frames in the same order), the one switch beside it. So the losses of the two runs are paired step by step.
+**Go on or stop, at step 3,000** (35 min): the mean loss over the steps 2,001 to 3,000 was 0.1844 in the second run. At most 0.166 (10 % less) -> the run goes on to its end (3.2 h in all). More -> it ends there, the number of Gaussians is not
+what holds the encoder back, and half pictures are closed for this encoder; the next size is three quarters.
+**At the end:** E509's start condition on the new maps (features and memory; topology F1 and F1@0.5 at most 0.020 lower, junction F1 at most 0.040), and the time on a quiet GPU (the bar stays 141 ms, 30 % under `half+compile`).
+What it needs, by a rough law of the numbers so far (the loss in F1@0.5 grows with the square of the distance: 0.068 at 0.99, 0.015 at 0.45 with the full memory): 0.055 -> 0.020 asks for a distance of about 0.27. A second teaching that
+ends at 0.40 will not pass, and that is said here before it.
 
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,

@@ -7,13 +7,15 @@ KEEP 0.9 at 2 keyframes a second: a memory of about 5 s. The state starts empty 
 The start rule, at the delivery only (`DELIVERED`; a run trains on the plain read, `SIGNATURE`): a place without a past (W <= W_MIN: the first frame of a drive, the strip that came into the window) reads
 the PRESENT frame's own features as its first look, M = x and C = 1 - KEEP, as a car that stood still would have them a frame later. No parameter; without it the network is asked about an empty state that
 it saw in few training frames.
+Another front network (`FRONTS`: E505's, taught to read pictures of half the size) has features and states of its own, below `feats/<its name>/`; the name of the input says so in front of the read
+(`half1+carried_v1_g90`), and every data set takes both from there (`folder`): a network never reads one front network's features with the other's past, or a front network it was not trained on.
 
     carry(state, x1, step)      one step of the recursion, the ONE place that holds the formula (the stored states and a live system)      state (40, 100, 100) or None = S and W before the move
     read(state)                 (39 + 1, 100, 100): M and C
     first_look(r, x1)           the start rule: the read r with the present features x1 where it has no past
     advance(last, x, step)      one frame of a live system: carry, read, the start rule, the packed read behind the frame's features (what the clock of `lane_predict.measure_cost` holds)
     pack / unpack               (.., 40, 100, 100) <-> (.., 10, 200, 200): the same numbers in the layout of the 0.5 m features, so an item stays ONE tensor (49 channels) on every path
-    Carried(part, want)[row]    the stored read of a feature row, packed, float16         python -P -m lane_center.net.prep.carried build | check
+    Carried(part, want)[row]    the stored read of a feature row, packed, float16         python -P -m lane_center.net.prep.carried build [<front>] | check
                                 .behind(x, row): an item's 39 features with it, by the start rule when `want` is DELIVERED
 Axes: rows = right, columns = forward (`pyramid`'s); the ego frame has x forward, y left: ego x = column, ego y = - row.
 Never TEST: the states are made for the rows of TRAIN and VAL alone; the file of the part `val` holds no other row (its index says so)."""
@@ -31,9 +33,11 @@ from lane_center.net.prep.errors import LaneError
 
 KEEP, W_MIN, VERSION = 0.9, 0.05, 1
 SIGNATURE = f"carried_v{VERSION}_g{round(100 * KEEP)}"                     # which state (VERSION: every other number here, W_MIN too): it names the stored folder and travels with a run (its args, `b_args['carried']`)
-DELIVERED = SIGNATURE + "_look"                                             # the same stored state read by the start rule: what a trained run delivers with (`jlive_train.export` writes it into `b_args`)
+LOOK = "_look"
+DELIVERED = SIGNATURE + LOOK                                                # the same stored state read by the start rule: what a trained run delivers with (`jlive_train.export` writes it into `b_args`)
 MADE_BY = dict(version=VERSION, keep=KEEP, w_min=W_MIN)                      # what the index of the stored states says about them
-OPTION = {0: False, 1: SIGNATURE}                                            # the trainer's --carried
+FRONTS = {"half1": "979ad63303dc3b89"}                                       # a front network beside the published one -> the first 16 digits of the sha256 of its camera encoder (E505 `probe/half_pictures.py`)
+OPTION = {0: False, 1: SIGNATURE, 2: f"half1+{SIGNATURE}"}                   # the trainer's --carried
 C, N, HALF = 39, 100, 50.0
 PACKED = (C + 1) // 4                                                        # the channels of the packed read at 0.5 m
 _AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])                              # ego (x, y) = _AXES @ (row, column) in metres; a turn: its inverse is its transpose
@@ -85,28 +89,41 @@ def at_1m(x):
     return F.avg_pool2d(x[None].float(), 2)[0]
 
 
-def paths(part):
-    d = os.path.join(FR.D, "feats", SIGNATURE)
+def folder(front=None):
+    """where the features of a front network lie (None: the published one)"""
+    return os.path.join(FR.D, "feats", front or "")
+
+
+def delivered(want):
+    """the name of the input that a run trained on `want` delivers with: the same front network, the state by the start rule"""
+    return want + LOOK
+
+
+def paths(part, front=None):
+    d = os.path.join(folder(front), SIGNATURE)
     return os.path.join(d, f"{part}.npy"), os.path.join(d, f"{part}.json")
 
 
 class Carried:
-    """the stored reads of a part ("train" | "val"), opened at the first item (a loader's worker opens its own); want: True or SIGNATURE = the plain read, DELIVERED = by the start rule; another
-    state (a run's, trained on another code's) is refused"""
+    """the stored reads of a part ("train" | "val"), opened at the first item (a loader's worker opens its own); want: True or SIGNATURE = the plain read, DELIVERED = by the start rule, either
+    with the name of a front network before it; another state (a run's, trained on another code's) is refused. `.folder`: where the features of the same front network lie"""
 
     def __init__(self, part, want=True, at=None):
         """at: the two files of a set beside the splits (`more_frames`), else those of the part"""
-        if want is not True and want not in (SIGNATURE, DELIVERED):
-            raise LaneError(f"the run reads the carried state {want!r}, this code makes {SIGNATURE!r}")
-        self.look = want == DELIVERED
-        self.path, meta = at or paths(part)
+        self.want = SIGNATURE if want is True else want
+        front, _, read = self.want.rpartition("+")
+        if read not in (SIGNATURE, DELIVERED) or front and front not in FRONTS:
+            raise LaneError(f"the run reads the carried state {want!r}, this code makes {SIGNATURE!r}, also behind {sorted(FRONTS)}")
+        self.look, self.folder = read == DELIVERED, folder(front)
+        self.path, meta = at or paths(part, front)
         if not os.path.exists(meta):
             raise LaneError(f"no carried states {meta}: python -P -m lane_center.net.prep.carried build")
         with open(meta) as fh:
             have = json.load(fh)
         if any(have.get(k) != v for k, v in MADE_BY.items()):
             raise LaneError(f"{meta} was made with { {k: have.get(k) for k in MADE_BY} }, this code reads {MADE_BY}: a changed number needs a new VERSION")
-        self.want = DELIVERED if self.look else SIGNATURE
+        if have.get("front") != FRONTS.get(front):
+            raise LaneError(f"{meta} was made from the features of the front network {have.get('front')}, the run reads {self.want!r} ({FRONTS.get(front)})")
         self.at = {int(r): i for i, r in enumerate(have["rows"])}
         self.mm = None
 
@@ -146,24 +163,25 @@ def recursion(P, x1):
         last = (T, scene, x1(i))
 
 
-def _states(split, scenes=None, tables="v1.0-trainval"):
+def _states(split, scenes=None, tables="v1.0-trainval", front=None):
     """yields (the frame's place in the split, its feature row, the split's length, the packed read) of every frame of the split ("train" | "val"); scenes: other names than the split file's (nuScenes mini)"""
     from lane_center.net.prep import lane_tok_data as TD
     from lane_center.training import bflc_paths as BP
     ds = TD.TokData(split, res=2.0, feats=True, tables=False)
+    ds.qd.folder = folder(front)
     P = _poses(ds.tokens, scenes or json.load(open(os.path.join(BP.ROOT, "data", "splits.json")))["scenes"][split], tables)
     for i, r in recursion(P, lambda i: at_1m(ds[i]["x"])):
         yield i, ds.rows[i], len(ds), pack(r).half().numpy()
 
 
-def build(split, scenes=None, tables="v1.0-trainval"):
-    path, meta = paths("train" if split == "train" else "val")
+def build(split, scenes=None, tables="v1.0-trainval", front=None):
+    path, meta = paths("train" if split == "train" else "val", front)
     if os.path.exists(meta):
         print(meta, "exists: nothing to do")
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     mm = rows = None
-    for n, (i, row, total, p) in enumerate(_states(split, scenes, tables)):
+    for n, (i, row, total, p) in enumerate(_states(split, scenes, tables, front)):
         if mm is None:
             mm, rows = np.lib.format.open_memmap(path + ".part", mode="w+", dtype=np.float16, shape=(total, *p.shape)), [None] * total
         mm[i], rows[i] = p, int(row)
@@ -173,7 +191,7 @@ def build(split, scenes=None, tables="v1.0-trainval"):
     mm.flush()
     del mm
     os.replace(path + ".part", path)
-    json.dump(dict(MADE_BY, split=split, rows=rows), open(meta, "w"))
+    json.dump(dict(MADE_BY, split=split, rows=rows, **({"front": FRONTS[front]} if front else {})), open(meta, "w"))
     print("written", path)
 
 
@@ -212,7 +230,7 @@ def _selftest():
     global paths
     real = paths
     with tempfile.TemporaryDirectory() as tmp:
-        paths = lambda part: (os.path.join(tmp, f"{part}.npy"), os.path.join(tmp, f"{part}.json"))  # noqa: E731
+        paths = lambda part, front=None: (os.path.join(tmp, f"{front or ''}{part}.npy"), os.path.join(tmp, f"{front or ''}{part}.json"))  # noqa: E731
         try:
             np.save(paths("val")[0], np.stack([pack(reads[i]).half().numpy() for i in range(len(P))]))
             with open(paths("val")[1], "w") as fh:
@@ -231,16 +249,26 @@ def _selftest():
             for i in (2, 1, 3):                                              # the drive "a" as a live system sees it
                 last, got = advance(last, X[i].float(), np.linalg.inv(P[{1: 2, 3: 1}[i]][0]) @ P[i][0] if last else None)
                 assert torch.allclose(got, torch.from_numpy(look.behind(X[i].numpy(), 70 + i)).float(), atol=4e-3), "a live system reads what the stored states give"
-            with open(paths("train")[1], "w") as fh:
-                json.dump(dict(MADE_BY, w_min=2 * W_MIN, rows=[]), fh)
-            try:
-                Carried("train")
-                raise AssertionError("states made with another W_MIN were accepted")
-            except LaneError:
-                pass
+            half = OPTION[2]                                                 # the other front network's: its own folder, its own states, the same two reads
+            for name, index, want, what in (("", dict(w_min=2 * W_MIN), SIGNATURE, "states made with another W_MIN"), ("half1", {}, half, "states that do not say which front network's they are"),
+                                            ("half1", dict(front="0" * 16), half, "another encoder's states"), ("", dict(front=FRONTS["half1"]), SIGNATURE, "the half pictures' states for the published network's"),
+                                            ("half0", {}, f"half0+{SIGNATURE}", "the states of a front network that nobody knows")):
+                with open(paths("train", name)[1], "w") as fh:
+                    json.dump({**MADE_BY, **index, "rows": []}, fh)
+                try:
+                    Carried("train", want)
+                except LaneError:
+                    continue
+                raise AssertionError(f"{what} were accepted")
+            np.save(paths("val", "half1")[0], np.stack([pack(reads[i]).half().numpy() + 1 for i in range(len(P))]))
+            with open(paths("val", "half1")[1], "w") as fh:
+                json.dump(dict(MADE_BY, front=FRONTS["half1"], rows=[70 + i for i in range(len(P))]), fh)
+            a, b = Carried("val", half), Carried("val", delivered(half))
+            assert np.array_equal(a[71], plain[71] + 1) and (a.look, b.look, a.want, b.want) == (False, True, half, half + "_look"), "the other front network's states, by either read"
+            assert a.folder == b.folder == os.path.join(FR.D, "feats", "half1") and plain.folder == look.folder == os.path.join(FR.D, "feats", "") and delivered(SIGNATURE) == DELIVERED, "its features lie beside its states"
         finally:
             paths = real
-    for bad in ("carried_v0_g90", "present_v1"):
+    for bad in ("carried_v0_g90", "present_v1", f"half0+{SIGNATURE}", "half1+carried_v0_g90", "half1"):
         try:
             Carried("val", bad)
             raise SystemExit(f"the state {bad!r} of another code was accepted")
@@ -286,8 +314,9 @@ def check(step=4):
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "test"
     if what == "build":
-        for s_ in (sys.argv[2:] or ("val", "train")):
-            build(s_)
+        front, = [v for v in sys.argv[2:] if v in FRONTS] or [None]
+        for s_ in ([v for v in sys.argv[2:] if v != front] or ("val", "train")):
+            build(s_, front=front)
     elif what == "check":
         check()
     else:

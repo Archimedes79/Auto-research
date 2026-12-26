@@ -138,6 +138,7 @@ class QData(torch.utils.data.Dataset):
                                     f"(store {GtGenerator.lane_signature() if splits == 'joint' else GtGenerator.parted_lane_signature()})")
         self.mm = None
         self.carried = CR.Carried(self.bd.part, carried) if carried else None
+        self.folder = self.carried.folder if carried else CR.folder()  # the features come from the front network that the state is made of
         self.scales = load_scales(splits, self.refined)                  # {token: lk_scale} of this label set and these codes (`scales_path`), or {} (computed per item)
 
     def __len__(self):
@@ -145,7 +146,7 @@ class QData(torch.utils.data.Dataset):
 
     def _open(self):
         if self.mm is None:
-            self.mm = [np.load(f"{FR.D}/feats/{self.bd.part}_{g}.npy", mmap_mode="r") for g in ("dec32", "logit7")]
+            self.mm = [np.load(os.path.join(self.folder, f"{self.bd.part}_{g}.npy"), mmap_mode="r") for g in ("dec32", "logit7")]
 
     def __getitem__(self, i):
         self._open()

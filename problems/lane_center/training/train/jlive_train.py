@@ -263,7 +263,7 @@ def parse_args(argv=None):
     ap.add_argument("--backward", type=float, default=0.0, help="E487: the share of the training items that come turned back to front with every lane driven the other way (`lane_live_data.backward`; 0 = off)")
     ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
     ap.add_argument("--carried", type=int, choices=tuple(CR.OPTION), default=0, help="E499, with --b-init: 1 = the pyramid also reads the carried state (`net/prep/carried.py`: what the features of the earlier frames of the scene said about every place, moved with the car), "
-                    "one convolution that starts at zero; the model delivers with the start rule (`carried.DELIVERED`), written into its b_args at the export")
+                    "one convolution that starts at zero; the model delivers with the start rule (`carried.DELIVERED`), written into its b_args at the export; 2 = the same on the features and states of the front network that reads half pictures (E509, `carried.FRONTS`)")
     ap.add_argument("--more", default=None, choices=MF.SETS, help="D244: a set of TRAIN frames beside the split (`net/prep/more_frames.py`), shuffled in with it: more drives, the same number of steps")
     ap.add_argument("--dir-loss", default=None, choices=("curve", "both"), dest="dir_loss", help="a wrong direction is paid in proportion to its angle (`loss_qgraph.DIRECTION` chord) in place of 1 - cos: "
                     "'curve' = in the curve loss (lines that sway), 'both' = in B''s node loss as well (headings that turned round)")
@@ -1042,7 +1042,7 @@ def export(run, joint, args, b_args, start):
         kept = dict(args, token_nms=args["deliver_nms"]) if args.get("deliver_nms") else args          # delivered with the step, trained without it
         layers = args.get("deliver_layers") or {}
         kept = dict(kept, **layers)                                                                     # D222: delivered with the layers, trained without them
-        b_args = dict(b_args, carried=CR.DELIVERED) if b_args.get("carried") else b_args                # E503: delivered by the start rule, trained on the plain read
+        b_args = dict(b_args, carried=CR.delivered(b_args["carried"])) if b_args.get("carried") else b_args      # E503: delivered by the start rule, trained on the plain read
         tracer = {} if joint.road is None else dict(road_state={k: v.cpu() for k, v in joint.road.state_dict().items()}, road_args=joint.road.args,
                                                     road_train=dict(graph="lane", road_signature=args["tracer_signature"], joint=True, ego=args["tracer_ego"]))
         torch.save(dict(tracer, state=joint.head.state_dict(), args=kept, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state(),
@@ -1153,7 +1153,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.ctx_append:
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
     if a.carried:
-        run.log(f"carried state (E499), {CR.OPTION[a.carried]}: the pyramid adds a zero-initialised convolution of the earlier frames' features ({joint.b.pyr.past.in_channels} channels at 1 m) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters; the export names the read with the start rule, {CR.DELIVERED}")
+        run.log(f"carried state (E499), {CR.OPTION[a.carried]}: the pyramid adds a zero-initialised convolution of the earlier frames' features ({joint.b.pyr.past.in_channels} channels at 1 m) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters; the export names the read with the start rule, {CR.delivered(CR.OPTION[a.carried])}")
     if a.gt_intersections != "map":
         import GtGenerator
         run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}); the node gate reads the stored VAL GT")

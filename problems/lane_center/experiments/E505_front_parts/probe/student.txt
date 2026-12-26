@@ -1,0 +1,16 @@
+GPU before the start: 4 %, 1232 MiB | load (0.57958984375, 1.7353515625, 2.10888671875)
+GaussianCaR loaded: 1654 tensors, 0 not used by the model
+20/110 frames, 161 s, peak 2513 MB
+40/110 frames, 201 s, peak 2514 MB
+60/110 frames, 240 s, peak 2514 MB
+80/110 frames, 280 s, peak 2514 MB
+100/110 frames, 319 s, peak 2514 MB
+110/110 frames, 339 s, peak 2514 MB
+stored        topo_F1 0.8348 / 0.8296  junction_F1 0.6115 / 0.5956  F1@0.5 0.7609 / 0.7615  miss_m 0.1644 / 0.1626  heading_err_deg 6.4082 / 6.3787 | features off by 0.000
+as is         topo_F1 0.8359 / 0.8292  junction_F1 0.6237 / 0.6005  F1@0.5 0.7621 / 0.7624  miss_m 0.1642 / 0.1625  heading_err_deg 6.4444 / 6.4135 | features off by 0.059 | ms camera_encoder 210.1 radar_encoder 45.2 render 4.6 fuser 44.5 decoder 49.9 map_head 32.9 all 387.2
+half          topo_F1 0.8360 / 0.8286  junction_F1 0.6230 / 0.6003  F1@0.5 0.7626 / 0.7626  miss_m 0.1642 / 0.1623  heading_err_deg 6.4098 / 6.3326 | features off by 0.039 | ms camera_encoder 114.8 radar_encoder 42.2 render 4.3 fuser 23.8 decoder 28.9 map_head 17.7 all 232.4
+half+compile  topo_F1 0.8358 / 0.8297  junction_F1 0.6233 / 0.5927  F1@0.5 0.7628 / 0.7615  miss_m 0.1643 / 0.1623  heading_err_deg 6.4347 / 6.3297 | features off by 0.040 | ms camera_encoder 101.7 radar_encoder 42.5 render 4.5 fuser 11.9 decoder 23.8 map_head 16.7 all 201.4
+half 0.75     topo_F1 0.8026 / 0.8031  junction_F1 0.5788 / 0.5807  F1@0.5 0.7086 / 0.7164  miss_m 0.2019 / 0.1944  heading_err_deg 7.2970 / 7.2064 | features off by 0.660 | ms camera_encoder 64.1 radar_encoder 42.1 render 3.6 fuser 23.8 decoder 29.0 map_head 17.7 all 180.9
+half 0.5      topo_F1 0.7889 / 0.7913  junction_F1 0.5450 / 0.5425  F1@0.5 0.6958 / 0.6927  miss_m 0.2151 / 0.2131  heading_err_deg 7.7439 / 8.0043 | features off by 0.996 | ms camera_encoder 30.1 radar_encoder 41.4 render 3.1 fuser 23.7 decoder 29.0 map_head 17.6 all 145.7
+student       topo_F1 0.8240 / 0.8245  junction_F1 0.5930 / 0.5934  F1@0.5 0.7433 / 0.7503  miss_m 0.1699 / 0.1666  heading_err_deg 6.6765 / 6.6799 | features off by 0.453 | ms camera_encoder 30.0 radar_encoder 41.3 render 3.1 fuser 23.7 decoder 29.0 map_head 17.6 all 145.3
+student+compile topo_F1 0.8257 / 0.8244  junction_F1 0.6110 / 0.5880  F1@0.5 0.7444 / 0.7503  miss_m 0.1696 / 0.1658  heading_err_deg 6.6101 / 6.6661 | features off by 0.452 | ms camera_encoder 26.6 radar_encoder 41.6 render 3.1 fuser 12.0 decoder 23.8 map_head 16.6 all 124.5

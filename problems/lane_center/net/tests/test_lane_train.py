@@ -256,7 +256,7 @@ def test_gt_intersections():
     def stop(*args, **kw):
         raise Reached(kw["intersections"])
 
-    toy = SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"])
+    toy = SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"], carried=None)
     keep = GtGenerator.load_lane, GtGenerator.load_outline_lane, LD.QData, LD.pixel_item, QR.centre_points, TD.frame_table, TD.TokData
     keep_trainer = JLT.resolve, JLT.check_start, JLT.build, JLT.start_file
     with tempfile.TemporaryDirectory() as tmp:

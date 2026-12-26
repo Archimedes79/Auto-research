@@ -18,6 +18,7 @@ import warnings
 import numpy as np
 import torch
 import torch.nn.functional as F
+from half_pictures import enlarged  # path work: the neighbour probe
 from omegaconf import OmegaConf
 from parts import Clock  # path work: the neighbour probe
 from torch.utils._pytree import tree_map
@@ -44,16 +45,19 @@ WARM = 10                                                                       
 class Half(torch.nn.Module):
     """a part in half precision and channels last, floats in and out; `share` < 1: the pictures are shrunk first (the geometry comes from the size of the full picture, which the model reads from its batch)"""
 
-    def __init__(self, part, dtype, share, compiled):
+    def __init__(self, part, dtype, share, compiled, splats=0):
         super().__init__()
         self.part, self.dtype, self.share = copy.deepcopy(part).to(dtype).to(memory_format=torch.channels_last), dtype, share
+        self.splats = splats                                                                # as many Gaussians as the full pictures give (`half_pictures.enlarged`)
         self.run = torch.compile(self.part) if compiled else self.part
 
     def forward(self, *xs):
+        grid = [s // 8 for s in xs[0].shape[-2:]]
         if self.share < 1:                                                                  # the encoder's stride is 32
             xs = [F.interpolate(x, size=[int(round(s * self.share / 32)) * 32 for s in x.shape[-2:]], mode="bilinear", antialias=True) for x in xs]
         down = lambda t: t.to(self.dtype).contiguous(memory_format=torch.channels_last)  # noqa: E731
-        return tree_map(lambda t: t.float().contiguous(), self.run(*tree_map(down, list(xs))))
+        y = tree_map(lambda t: t.float().contiguous(), self.run(*tree_map(down, list(xs))))
+        return enlarged(y, grid) if self.splats else y
 
 
 def one(m, p, batch, clock):
@@ -108,7 +112,7 @@ def main():
         enc = copy.deepcopy(own["image_encoder"])
         enc.load_state_dict(ck["encoder"])
         for n, compiled in (("student", False), ("student+compile", True)):
-            parts[n] = {k: Half(enc if k == "image_encoder" else own[k], t, ck["share"] if k == "image_encoder" else 1.0, compiled) for k, t in PARTS.items()}
+            parts[n] = {k: Half(enc if k == "image_encoder" else own[k], t, ck["share"] if k == "image_encoder" else 1.0, compiled, ck.get("splats", 0) if k == "image_encoder" else 0) for k, t in PARTS.items()}
     names = ["stored"] + list(parts)
     P, clocks, off = {(r, n): [] for r in nets for n in names}, {n: Clock() for n in parts}, {n: [] for n in parts}
     with torch.no_grad():
