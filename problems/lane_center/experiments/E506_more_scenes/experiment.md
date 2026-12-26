@@ -13,7 +13,8 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
  "kind": "compare",
  "control": "memory",
  "seeds": [
-  0
+  0,
+  1
  ],
  "steps": [
   "stage2",
@@ -122,7 +123,7 @@ channels, one byte) for the training of the front network's last parts.
 - The readers exist and are tried on a known pair (`probe/roads.py`; E502.lines against E499.carried).
 - The control read on `holland`, `rain`, TRAIN and the new scenes (`probe/control.txt`), and the neutral pair on `holland` (the bar of GENERAL), before the training starts.
 - One training step on the CPU with the option off gives main's gradients bit for bit, and 200 steps with it on run on the GPU.
-  Done 2026-12-26 for the first half (main dca502ef against the branch on it, `E499 probe/cpu_step.py --extra=--compile=0 --bs 2`, 2 steps): 610 gradients, 0 differences.
+  Done 2026-12-26 for the first half (main dca502ef against the branch on it, `E499 probe/cpu_step.py --extra=--compile=0 --bs 2`, 2 steps): 610 gradients, 0 differences (`probe/cpu_step.txt`).
 
 **Read before the start** (2026-12-26, `probe/control.txt`): the inputs passed (24 middle frames: dec32 mean difference 0.018, worst channel 0.9923; logit7 0.053, 0.9995; no row empty; 216 empty states, the first frame of
 every scene). The control, seed 0, as its run delivers: F1@0.5 0.752 on VAL, 0.790 on `holland`, 0.925 on
@@ -136,5 +137,33 @@ the seed; topology F1 there is read with that in mind. (`control.txt` also holds
 Code: `lane/more-scenes` (on `lane/smooth-loss`): `--more train183`, off by default; 4 mutants. Budget: about 3.3 h a run, two runs at most; the inputs 1.6 h of the GPU, 51 GB of disk (features 27, ground maps 17,
 states 7). The readers after each run: about 10 minutes.
 
+## Read, seed 0 (2026-12-26, `probe/roads.py read`, `probe/read_s0.txt`; one switch against the control: the args of the two files differ in `more` alone)
+`more` minus the control, [95 %] over scenes:
+| frames | topology F1 | junction F1 | F1@0.5 | miss, m |
+|---|---|---|---|---|
+| VAL, 873 | +0.008 (-0.001 .. +0.016) | -0.001 (-0.029 .. +0.030) | +0.004 (-0.008 .. +0.015) | 0.164 -> 0.163 |
+| `holland`, 770 | +0.054 (+0.000 .. +0.101) | +0.017 (-0.024 .. +0.062) | +0.012 (-0.002 .. +0.021) | 0.167 -> 0.169 |
+| `rain`, 284 | +0.102 (+0.075 .. +0.134) | +0.265 (+0.198 .. +0.335) | +0.111 (+0.083 .. +0.141) | 0.197 -> 0.150 |
+| TRAIN, 211 | -0.016 | -0.049 | -0.022 | 0.069 -> 0.086 |
+
+- The judge: TIE (topology F1 +0.0080, -0.0004 .. +0.0170, band 0.010), no guard broken; F1@1.0 +0.004, lanes found +0.013.
+- HELPS: no on this seed (F1@0.5 +0.004 of the 0.015 asked for; topology F1 +0.008, its bar is 0.010).
+- GENERAL: open (+0.012 on `holland`, between 0.010 and 0.020). The +0.054 of topology F1 there is within what two seeds of one recipe differ by (0.04 to 0.05: whole lanes the wrong way round), so it is no evidence yet.
+- PLACES: no by its letter (`holland` is not below 0.005, near frames +0.013 of the 0.015 asked for).
+- UNDERTRAINED: yes on this seed (0.086 m on TRAIN, above 0.084; the miss 0.003 m higher on `holland`, 0.001 m lower on VAL).
+- SEED 1 is added by the card's rule (`holland` at least 0.005 higher).
+- RAIN, no bar: the largest change this chain has shown on any group. Neither our TRAIN nor VAL has rain, so VAL cannot show it; the owner is told.
+
+**After the reading, no bar (`probe/parts.py`):** whose roads are the frames on (a training drive within 10 m)?
+| VAL frames | topology F1 | F1@0.5 | junction F1 |
+|---|---|---|---|
+| only an additional drive passed, 147 | +0.043 | +0.046 | +0.138 |
+| both sets passed, 361 | +0.001 | +0.003 | -0.003 |
+| only a TRAIN drive passed, 308 | +0.001 | -0.020 (-0.041 .. -0.001) | -0.044 (-0.077 .. -0.007) |
+| neither, 57 (6 scenes) | +0.013 | +0.016 | -0.023 |
+
+VAL's near-zero is a gain on the new drives' roads against a loss on TRAIN's, which `more` saw half as often: too few steps would look like this, and so would roads learned by heart that fade. Of the `rain` frames 77 (8 scenes) are on roads that neither set has: topology F1 +0.044
+(+0.027 .. +0.077), F1@0.5 +0.054 (+0.037 .. +0.081). So rain itself is learned, not only the roads of the drives; the larger gain (+0.13 / +0.14) is where an additional drive passed.
+
 ## Conclusion
-Open.
+Open: seed 1, then by the pooled reading the pair at 40,000 steps.

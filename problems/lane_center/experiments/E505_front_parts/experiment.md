@@ -126,6 +126,10 @@ No download, no new part in the network, and the lane network stays the one we h
 beside two other jobs. The loader's processes would each come to hold their own copy of nuScenes' tables in a run of hours, so the inputs are packed once before it (`--pack`: matrices and radar points, the numbers
 of the front network's own loader, compared bit for bit). Distance to the stored maps on 78 VAL frames, in units of a channel's spread: small pictures as they are 0.992, statistics taken anew 0.965, after 100
 steps 0.741; the loss 0.372 over the first 50 steps, 0.302 over the next. **Steps: 17,000** (3.8 h at 0.80 s), bs 2, lr 1e-4, seed 0, everything else as in the file; not changed after the start.
+**The first run ran away (2026-12-26, 16:16 to 16:27).** The loss fell to 0.274 at step 150 (lr 3e-5), then rose with the warm-up: 0.36 at step 250, 0.46 at 500 (lr 1e-4), the gradient 4e5 at 550 and exactly 0 from
+600 on, where the frozen parts behind the encoder pass nothing back any more. Stopped at step 800; it says nothing about half pictures. **Second run, the one change: lr 2e-5**, below where the first turned; same seed, steps,
+frames and bar. The script now ends itself when the loss over 50 steps is 1.4 times its lowest or the gradient is 0. The trial of 100 steps could not see it: it ended inside the warm-up. If this one runs away too, the
+next look is at the batch (2 frames), not at a third step size.
 
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,

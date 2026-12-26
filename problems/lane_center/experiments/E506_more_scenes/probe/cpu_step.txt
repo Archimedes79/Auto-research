@@ -1,0 +1,14 @@
+E499 `probe/cpu_step.py --extra=--compile=0 --bs 2`, 2 steps on the CPU, 2026-12-26: main dca502ef against the branch lane/more-scenes on it, `--more` off
+724 entries on main, 724 on the branch, 2 differ ['/step1/info/label_s', '/step2/info/label_s']
+step1 frames 2 same
+step1 batch 8 same
+step1 loss 0x1.78ce340000000p+3 same
+step1 info 45 DIFFERS
+step1 grad 305 same
+step1 weights f5787017902ac5e0cd42 same
+step2 frames 2 same
+step2 batch 8 same
+step2 loss 0x1.758ae20000000p+3 same
+step2 info 45 DIFFERS
+step2 grad 305 same
+step2 weights f5787017902ac5e0cd42 same

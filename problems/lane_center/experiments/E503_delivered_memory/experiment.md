@@ -136,7 +136,8 @@ The run also needs the stored states (`python -P -m lane_center.net.prep.carried
 - **Reading (3), by the state's age** (`probe/by_age.txt`): topo F1 +0.020 (+0.005 .. +0.036) at 0-1 keyframes (44 frames), +0.035 at 2-5 (88), +0.047 at 6 and more (741); junction F1 +0.08 (at the edge
   of the noise), +0.10, +0.14. It is better than the champion from the first frame of a drive on, and the gain grows with the past.
 - **Review** (`review_memory.md`, `ar-critic`): accept. Topo F1 rises on both seeds in 19 of 22 scenes and falls on both in none. Weak spots: scene 15 (a narrow road behind a bus: fewer lanes found, the memory itself
-  costs there), lanes found also in scenes 3 and 42, single frames where the own lane does not carry on at a merge (k184, k764). They are worth a card of their own.
+  costs there), lanes found also in scenes 3 and 42, single frames where the own lane does not carry on at a merge (k184, k764). They are worth a card of their own. The review's picture folder is deleted with the scratch (2026-12-26); its rule and its 24 frames are
+  `probe/PICTURE_RULE.md` and `probe/spec.json` (`jtoken_eval graphs`, then `tools/viz/qual_frames.py --spec`, from the kept dumps of E503.champ and E503.memory; the redraw was not tried).
 - **Told to the owner before the adoption** (the master chat, 2026-12-25): about 18:45 the ms (11.5 and 14.9, 3.4 more, below the line of 16.2 set before the run); about 19:40 the start rule (at the start of a drive the
   network reads the present frame as its own first look; a fixed rule at the delivery, not trained). D242 decided the switch for the case that merge, tests and time come out clean.
 - **What follows:** `research adopt lane_center E503 memory` with the recipe above. Beside the old champion's record (26.6 / 22.1 ms, timed eager) the new one's 14.9 (replayed) reads as faster; like for like it is 3.4 ms

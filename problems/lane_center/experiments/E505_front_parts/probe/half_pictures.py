@@ -1,13 +1,13 @@
 """Can the camera encoder read pictures of half the size and still give the ground map that it gives on full ones? The same encoder, trained on; everything behind it stays as it is.
 
     python -P half_pictures.py --pack <inputs.pkl> [--procs 4]                                                     once before it, CPU: what the frames need beside their pictures
-    python -P half_pictures.py <out folder> --inputs <inputs.pkl> [--steps 20000] [--bs 2] [--share 0.5] [--lr 1e-4] [--stop 200]        GPU, about 6 GB; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
+    python -P half_pictures.py <out folder> --inputs <inputs.pkl> [--steps 20000] [--bs 2] [--share 0.5] [--lr 2e-5] [--stop 200]        GPU, about 6 GB; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
     python -P front_speed.py x.json <run ...> --student <out folder>/encoder.pt                                    what the lanes and the clock say to it
 
 Teacher: the stored ground maps (the 39 channels that the lane network reads, made by the network on full pictures); no lane GT is read. Loss: smooth L1 between the maps of the student and the stored ones,
 in units of a channel's spread. Frames: TRAIN and the 183 additional training scenes (`more_scenes.json`); the scenes held out there and VAL are not trained on; every 1,000 steps the distance on 40 VAL frames.
 Steps: the encoder's batch-norm statistics are taken anew on half pictures (200 batches, nothing trained; its own line in the log), then fixed; AdamW on the encoder alone, the gradient comes through the rasteriser,
-the fuser, the decoder and the map head, which are frozen. Goes on from <out folder>/last.pt after a stop.
+the fuser, the decoder and the map head, which are frozen. Goes on from <out folder>/last.pt after a stop; ends itself (exit 3) when the loss runs away.
 The pack: the matrices and the radar points of every frame, as the front network's own loader makes them (compared with it, bit for bit, on one frame of every part). Without it every loader's worker would come
 to hold its own copy of nuScenes' tables (7 GB), too much for the RAM in a run of hours, and read 35 radar files a frame."""
 import argparse
@@ -187,7 +187,7 @@ def main():
     ap.add_argument("--steps", type=int, default=20000)
     ap.add_argument("--bs", type=int, default=2)
     ap.add_argument("--share", type=float, default=0.5)
-    ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--gb", type=float, default=9.0, help="GPU memory the process may keep: over the card's 12 GB Windows moves it to the RAM and a step takes 5 s")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--seed", type=int, default=0)
@@ -254,7 +254,7 @@ def main():
     def keep():
         torch.save(dict(encoder=enc.state_dict(), opt=opt.state_dict(), plan=plan.state_dict(), step=step, args=args), last + ".part")
         os.replace(last + ".part", last)
-    t0, first, sums, wait, t1 = time.time(), step, [], 0.0, time.time()
+    t0, first, sums, wait, t1, low = time.time(), step, [], 0.0, time.time(), np.inf
     for b in load(data, order(len(data), a.steps * a.bs, a.seed)[step * a.bs:], batch_size=a.bs, num_workers=a.workers, prefetch_factor=2):
         wait += time.time() - t1
         loss = F.smooth_l1_loss(front(b), front.target(b))
@@ -273,7 +273,10 @@ def main():
             assert np.isfinite(v), f"the loss is not finite at step {step}"
             say(f"step {step}/{a.steps} loss {v:.4f} grad {float(norm):.3f} lr {plan.get_last_lr()[0]:.2e} {(time.time() - t0) / (step - first):.3f} s/step ({wait / (step - first):.3f} for the loader), "
                 f"peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GB, kept {torch.cuda.memory_reserved() / 2 ** 30:.2f}")
-            sums = []
+            sums, low = [], min(low, v)
+            if v > 1.4 * low or float(norm) == 0:                                           # lr 1e-4 went this way from step 200 on: 0.27, 0.46 at 500, then no gradient at all
+                say(f"step {step}: it runs away (the loss was {low:.4f}, the gradient is {float(norm):.3f}); ended, nothing kept after the last look")
+                raise SystemExit(3)
         if step % 1000 == 0 or step == a.steps or step == a.stop:
             keep()
             say(f"step {step}:", look())
