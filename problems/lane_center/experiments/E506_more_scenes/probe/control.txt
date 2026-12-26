@@ -31,3 +31,17 @@ train     211 frames {'topo_F1': 0.8993, 'junction_F1': 0.7869, 'F1@0.5': 0.9171
 ## E502.lines minus E499.carried, mean of the two seeds, paired scene bootstrap (`roads.py read`)
 holland  770 frames,  19 scenes | topo_F1 0.7657 -> 0.7614 (-0.0043; -0.0081 .. -0.0007) | junction_F1 0.4642 -> 0.4612 (-0.0030; -0.0273 .. +0.0278) | F1@0.5 0.7974 -> 0.7931 (-0.0043; -0.0121 .. +0.0048) | miss_m 0.1643 -> 0.1653 (+0.0010; -0.0088 .. +0.0091) | miss_p80_m 0.3527 -> 0.3464 (-0.0063; -0.0202 .. +0.0081)
 train    211 frames, 211 scenes | topo_F1 0.9017 -> 0.9013 (-0.0004; -0.0040 .. +0.0033) | junction_F1 0.8033 -> 0.8064 (+0.0031; -0.0070 .. +0.0157) | F1@0.5 0.9235 -> 0.9202 (-0.0033; -0.0063 .. +0.0002) | miss_m 0.0690 -> 0.0727 (+0.0037; +0.0026 .. +0.0051) | miss_p80_m 0.1600 -> 0.1685 (+0.0084; +0.0064 .. +0.0115)
+
+## the control of the card as it runs, seed 0: E503.start (E499.carried's weights, the start rule; read 2026-12-26 13:20 to 13:36, while `more` was at step 3,000 to 4,600, before any number of it)
+val       873 frames {'topo_F1': 0.828, 'junction_F1': 0.618, 'F1@0.5': 0.7534, 'heading_err_deg': 6.7515, 'dup_frac': 0.0089, 'vert100_dp': 12.1178, 'miss_m': 0.1643, 'miss_p80_m': 0.4626} 172 s
+holland   770 frames {'topo_F1': 0.7455, 'junction_F1': 0.4704, 'F1@0.5': 0.7915, 'heading_err_deg': 15.2211, 'dup_frac': 0.0052, 'vert100_dp': 13.3685, 'miss_m': 0.1667, 'miss_p80_m': 0.3525} 308 s
+rain      284 frames {'topo_F1': 0.6904, 'junction_F1': 0.4147, 'F1@0.5': 0.6827, 'heading_err_deg': 13.4544, 'dup_frac': 0.0055, 'vert100_dp': 12.9321, 'miss_m': 0.1969, 'miss_p80_m': 0.4524} 366 s
+train     211 frames {'topo_F1': 0.9055, 'junction_F1': 0.8194, 'F1@0.5': 0.9238, 'heading_err_deg': 5.2499, 'dup_frac': 0.0091, 'vert100_dp': 13.4316, 'miss_m': 0.0691, 'miss_p80_m': 0.1605} 420 s
+more      184 frames {'topo_F1': 0.79, 'junction_F1': 0.5664, 'F1@0.5': 0.7863, 'heading_err_deg': 10.1467, 'dup_frac': 0.0096, 'vert100_dp': 14.1117, 'miss_m': 0.1435, 'miss_p80_m': 0.3497} 468 s
+
+## the same weights with the open-end layer (the champion, E503.memory_s0)
+val       873 frames {'topo_F1': 0.8281, 'junction_F1': 0.6567, 'F1@0.5': 0.7536, 'heading_err_deg': 6.7218, 'dup_frac': 0.0087, 'vert100_dp': 11.6118, 'miss_m': 0.1643, 'miss_p80_m': 0.4626} 172 s
+holland   770 frames {'topo_F1': 0.7458, 'junction_F1': 0.4856, 'F1@0.5': 0.7916, 'heading_err_deg': 15.1705, 'dup_frac': 0.0052, 'vert100_dp': 12.8954, 'miss_m': 0.1667, 'miss_p80_m': 0.3525} 304 s
+rain      284 frames {'topo_F1': 0.6904, 'junction_F1': 0.4115, 'F1@0.5': 0.6827, 'heading_err_deg': 13.4462, 'dup_frac': 0.0055, 'vert100_dp': 12.6845, 'miss_m': 0.1969, 'miss_p80_m': 0.4524} 360 s
+train     211 frames {'topo_F1': 0.9059, 'junction_F1': 0.8478, 'F1@0.5': 0.9239, 'heading_err_deg': 5.2293, 'dup_frac': 0.0086, 'vert100_dp': 13.0916, 'miss_m': 0.0691, 'miss_p80_m': 0.1605} 410 s
+more      184 frames {'topo_F1': 0.7902, 'junction_F1': 0.5838, 'F1@0.5': 0.7865, 'heading_err_deg': 10.106, 'dup_frac': 0.0091, 'vert100_dp': 13.6613, 'miss_m': 0.1435, 'miss_p80_m': 0.3497} 454 s
