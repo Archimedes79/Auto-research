@@ -1,0 +1,3 @@
+E504.curve_s0: 873 frames, networks done 885 s
+all            {'topo_F1': 0.8259, 'junction_F1': 0.651, 'junction_P': 0.6934, 'junction_R': 0.6135, 'F1@0.5': 0.7551, 'dup_frac': 0.0055, 'vert100_dp': 11.5534, 'heading_err_deg': 6.6875, 'sway_deg': 3.077, 'matched_m_a_frame': 488.5} 981 s
+without snap   {'topo_F1': 0.8335, 'junction_F1': 0.6525, 'junction_P': 0.697, 'junction_R': 0.6133, 'F1@0.5': 0.766, 'dup_frac': 0.0052, 'vert100_dp': 11.4576, 'heading_err_deg': 6.4044, 'sway_deg': 3.012, 'matched_m_a_frame': 499.6} 1078 s

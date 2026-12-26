@@ -150,5 +150,20 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 Code: `lane/smooth-loss` (losses, option, 7 mutants, the known values of both terms). Before the start: the mutant suites of the changed files, a CPU step with the option off (E499.carried's step, bit for bit) and one with it on,
 200 steps on the GPU. Budget: about 3.3 h a run, two runs, four if both go on; the readers after each run about 15 minutes.
 
+## Read so far: `curve`, seed 0 (2026-12-26, `probe/sway_curve_s0.txt`, `probe/without_curve_s0.txt`; one seed, no verdict)
+| 873 VAL frames, seed 0 | topology F1 | junction F1, open-end layer on | F1@0.5 | sway (deg) | `vert100_dp` |
+|---|---|---|---|---|---|
+| `memory` as delivered | 0.8277 (E503: 0.8281) | 0.6569 (E503) | 0.752 | 3.140 | 12.19 (11.85 with the layer, every 3rd frame) |
+| `curve` as delivered | 0.8260 | 0.6510 | 0.755 | 3.101 | 12.06 (11.55 with the layer) |
+| `curve` without the snap, with the layer | **0.8335** | 0.6525 | **0.766** | **3.012** | **11.46** |
+| `memory` without the snap, with the layer (every 3rd frame) | 0.8355 (0.8300 with it) | 0.6594 | 0.758 | 3.325 (3.130 with it) | 11.97 |
+
+- **NOT LOST: yes** (topology F1 -0.0017, junction F1 with the layer -0.006). **CALM: yes** (`b_dir` at most 0.010 after step 15000). **SMOOTHER: no.** -0.039 deg (-0.090 .. +0.006) as delivered; the bar was
+  -0.15 on a seed. So by the card's rule `curve` gets no seed 1 for its smoothness.
+- **THE SNAP GOES: yes on this seed.** Without the snap `curve` sways less than `memory` with it (3.012 against 3.140), has fewer vertices, and its topology F1 is 0.0076 HIGHER than with it (bar: at most 0.002
+  below), junction F1 +0.0015. For `memory` the snap bought 0.2 deg of smoothness; for `curve` it costs 0.065. The loss did what the step was there for; as delivered the step hides it.
+- The reading asks for "each seed", and the seed rule gives none: the two were written without seeing that they can part. Seed 1 of the form that goes on (`curve`, or `both` by its own reading) is therefore started for THE
+  SNAP GOES alone, its bars unchanged; SMOOTHER stays refuted for `curve` whatever seed 1 says. This is decided after seed 0 was seen and is said wherever the result is used.
+
 ## Conclusion
 Open.

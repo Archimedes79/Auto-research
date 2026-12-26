@@ -121,6 +121,7 @@ channels, one byte) for the training of the front network's last parts.
 - The readers exist and are tried on a known pair (`probe/roads.py`; E502.lines against E499.carried).
 - The control read on `holland`, `rain`, TRAIN and the new scenes (`probe/control.txt`), and the neutral pair on `holland` (the bar of GENERAL), before the training starts.
 - One training step on the CPU with the option off gives main's gradients bit for bit, and 200 steps with it on run on the GPU.
+  Done 2026-12-26 for the first half (main dca502ef against the branch on it, `E499 probe/cpu_step.py --extra=--compile=0 --bs 2`, 2 steps): 610 gradients, 0 differences.
 
 ## Design delta
 - None in the network. The TRAIN of the trainings after it becomes 395 scenes / 15,761 frames, if it HELPS; the split of record only by the owner.
