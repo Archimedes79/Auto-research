@@ -68,7 +68,8 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 
 **Start authority:** D241 (the order of the runs is the agents'; no training). The champion switch is NOT covered: the owner decides it.
 **Before the start:** E504.both on both seeds, its reading (`sway.py`, `without.py`), the snapshot code passes the fast tests, `test_replay` on `e507_both_s0`; the champion's own sway:
-`sway.py E503.memory_s0 E503.memory_s1 --step 1 --forms "as delivered"` (stored predictions, CPU). Reviewed by `ar-critic` 2026-12-26 (revise; every point taken in, before seed 1 of E504.both was read).
+`sway.py E503.memory_s0 E503.memory_s1 --step 1 --forms "as delivered"` (stored predictions, CPU): read 2026-12-26, `probe/sway_champ.txt`: 3.103 / 3.049 deg, `vert100_dp` 11.62 / 11.42, matched 494 / 485 m a frame. So bar (3) asks for at most 2.95 / 2.90 deg.
+Reviewed by `ar-critic` 2026-12-26 (revise; every point taken in, before seed 1 of E504.both was read).
 
 ## The network
 The champion's (E503.memory: base v2, the lane tracer's loss, the carried state, the start rule, the skip-link, gap and open-end layers) with two differences:
