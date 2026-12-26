@@ -112,6 +112,17 @@ any lane was scored, the fuser alone ran over in fp16 (largest input 9; an atten
 - **Smaller pictures:** the untrained cut costs 0.03 (three quarters) and 0.04 (half) in topology F1 and makes the nodes miss by 0.03 and 0.05 m more. The network never saw such pictures; what training wins back is open. It names the
   next step that needs no download: the same encoder, trained on half pictures to give the ground map that it gives on full ones (the stored maps of TRAIN are the target), before any smaller backbone is looked at.
 
+## Half pictures: the encoder taught by itself (`probe/half_pictures.py`; written 2026-12-26 before any step of it ran)
+**Question:** can the same camera encoder read pictures of 224 x 384 (in place of 448 x 800) and still give the ground map it gives on full ones? The encoder alone is trained, from its own weights, on the
+stored maps (39 channels, no lane GT): TRAIN and the 183 additional training scenes, 15.8 thousand frames; the rasteriser, the fuser, the decoder and the map head pass the gradient and stay frozen.
+No download, no new part in the network, and the lane network stays the one we have. The batch-norm statistics are taken anew first, a line of its own in the log: what that alone brings costs nothing.
+**Bar** (`front_speed.py --student`, 110 VAL frames, E499.carried's two seeds as they are, against `as is` of the same session, mean of the two):
+- SAME LANES = topology F1 and F1@0.5 at most 0.010 lower, junction F1 at most 0.020 lower (untrained: -0.043, -0.069, -0.066). Wider than FREE, because the lane network has never read the student's maps.
+- WORTH IT = the whole front network, half precision and compiled, at least 30 % faster than `half+compile` in the same session (189 ms: at most 132), on a quiet GPU.
+- Both: a card of its own follows (the features of all frames from the student, the lane network trained on them, both seeds). SAME LANES missed by less than as much again (-0.020, -0.020, -0.040): the same card
+  is worth one seed, because the lane network then learns the student's maps. Further off: half pictures are closed for this encoder, and three quarters is the next size.
+**Trial before the run:** 200 steps for the time, the memory and a falling loss; the number of steps is then set so that the run takes at most about 4 hours, and written here before it starts.
+
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,
 against E499.carried. Read: topology F1 at most 0.010 lower and junction F1 at most 0.010 lower = the shorter chain does it, with the front network's time measured beside. Later steps, each on a yes of the one

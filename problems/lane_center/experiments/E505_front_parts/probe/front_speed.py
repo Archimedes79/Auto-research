@@ -1,6 +1,6 @@
 """How much faster can the front network (GaussianCaR) run as it is, and what do the lanes say to it? Nothing is trained: the same weights in half precision, compiled, and fed with smaller pictures.
 
-    python -P front_speed.py <out.json> <run> [<run> ...] [--step 8] [--forms half half+compile ...]        GPU, about 3 GB; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
+    python -P front_speed.py <out.json> <run> [<run> ...] [--step 8] [--forms half half+compile ...] [--student encoder.pt]        GPU, about 3 GB; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
     (this folder and E504's probe folder on PYTHONPATH)
 
 `stored`: the features on disk; `as is`: made anew, fp32 and eager, as published (their distance is the noise of the rasteriser); `half`: the camera encoder, the decoder and the map head in fp16,
@@ -84,6 +84,7 @@ def main():
     ap.add_argument("run", nargs="+")
     ap.add_argument("--step", type=int, default=8)
     ap.add_argument("--forms", nargs="+", default=list(FORMS), choices=list(FORMS))
+    ap.add_argument("--student", help="an encoder trained on small pictures (half_pictures.py): the forms `student` and `student+compile` beside the others")
     a = ap.parse_args()
     dev, t0 = "cuda", time.time()
     torch.set_num_threads(2)
@@ -102,6 +103,12 @@ def main():
     mean, std = (torch.as_tensor(np.asarray(v[:39, None, None], np.float32)).to(dev) for v in FR.norm_stats())
     own = {k: getattr(m, k) for k in PARTS}
     parts = {n: own if f is None else {k: Half(own[k], t, f[0] if k == "image_encoder" else 1.0, f[1]) for k, t in PARTS.items()} for n, f in FORMS.items() if n in a.forms}
+    if a.student:
+        ck = torch.load(a.student, map_location="cpu", weights_only=True)
+        enc = copy.deepcopy(own["image_encoder"])
+        enc.load_state_dict(ck["encoder"])
+        for n, compiled in (("student", False), ("student+compile", True)):
+            parts[n] = {k: Half(enc if k == "image_encoder" else own[k], t, ck["share"] if k == "image_encoder" else 1.0, compiled) for k, t in PARTS.items()}
     names = ["stored"] + list(parts)
     P, clocks, off = {(r, n): [] for r in nets for n in names}, {n: Clock() for n in parts}, {n: [] for n in parts}
     with torch.no_grad():
