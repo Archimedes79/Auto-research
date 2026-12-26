@@ -182,5 +182,28 @@ Code: `lane/smooth-loss` (losses, option, 7 mutants, the known values of both te
 - What it leaves: with the nodes put on the true lane it would sway 2.12 deg (`memory` 2.23), with places and headings right 1.24 (1.31). The nodes' miss (0.163 m in the median) has not moved: that is the front network's part.
 - By the card's seed rule (`both` NOT LOST and at least 0.05 deg below `curve`'s sway) `both` gets seed 1, started 2026-12-26 06:04 from the same snapshot. `curve` gets none; the documented exception above is not used.
 
+## `both` on both seeds (2026-12-26; `probe/lost_both.txt`, `sway_both_s1.txt`, `sway_both.txt`, `without_both_s1.txt`, `headroom_both.txt`)
+Seed 1 ran 06:04 to 12:07: it stopped at step 4,316 by a failed read of the disk (ENOMEM), went on from step 4,000, and stood still from 09:08 to 11:46 while the PC slept.
+| 873 VAL frames, seed 0 / 1 | topology F1 | junction F1, open-end layer on | F1@0.5 | sway (deg) | `vert100_dp` |
+|---|---|---|---|---|---|
+| `memory` as delivered (the junctions, the layer: E503.memory) | 0.8277 / 0.8251 | 0.6567 / 0.6518 | 0.752 / 0.754 | 3.140 / 3.106 | 12.19 / 12.17 |
+| `both` as delivered | 0.8339 / 0.8254 | 0.6510 / 0.6375 | 0.756 / 0.754 | 2.976 / 3.082 | 11.85 / 12.02 |
+| `both` without the snap, with the layer | 0.8409 / 0.8338 | 0.6508 / 0.6382 | 0.767 / 0.767 | 2.827 / 2.966 | 11.21 / 11.37 |
+
+The junctions' `memory` row is E503.memory: E499.carried's weights with the start rule in the read, which `both` has in its file too; as the card names the control, without that rule, it reads 0.6601 / 0.6501.
+- **NOT LOST: NO, on the bar.** Topology F1 pooled +0.0033. Junction F1 with the layer, pooled, bar -0.010: against the control as the card names it -0.0109; against the same weights with the start rule on both
+  -0.0100 (-0.032 .. +0.013); in the way seed 0 was read above (`without.py` against E503's score) -0.0103. The card's own wording decides, so no. The interval is far wider than the bar: 22 scenes cannot tell this loss from none, nor from
+  a real one of twice the size.
+- **SMOOTHER: NO.** Pooled -0.094 deg (-0.140 .. -0.051), seed 1 alone -0.024 (-0.083 .. +0.030); the bars were -0.25 and -0.15 on each seed. The gain of seed 0 did not come back. A real but small effect.
+- **THE SNAP GOES: yes on both seeds:** without it 2.827 / 2.966 deg against `memory`'s 3.140 / 3.106 with it, fewer vertices, and its own topology F1 0.007 / 0.008 higher than with it, junction F1 +0.001 on both.
+- **THE NODE HALF STAYS:** cannot be read (`curve` has no seed 1). **CALM: yes** (`b_dir` at most 0.010 after step 15,000). **PAID BY LONGER LINKS: no** (junction precision without the skip layer 0.469 / 0.471, `dup_frac` 0.006 / 0.007).
+- **On TRAIN** (201 frames, the question for the case Not SMOOTHER): as delivered 2.39 / 2.46 deg against 2.46 / 2.49: hardly lower there either. Without the snap 2.18 / 2.44 against 2.59 / 2.69: the loss does reach the network,
+  and the snap, which moves the nodes onto the pixel map afterwards, takes most of it away again. So on the network's own lanes the form works; it is too weak where the lanes are handed over with the snap.
+
 ## Conclusion
-Open.
+**2026-12-26: the length form of the direction loss does not go into the recipe.** `curve` (seed 0) and `both` (seeds 0, 1) sway a little less, `both` pooled by 0.09 deg of 3.1, a third of what the card asked for, and `both`
+reads a hundredth of junction F1 lower, on the bar. The judge has no verdict: `curve` seed 1 was not started, by the card's own rule. What stays from it:
+- The map snap costs topology F1 on every network read so far (0.003 to 0.008) and is there for smoothness alone; with this loss the lanes without it are smoother than the champion's with it. As a pair (loss in, step out) the
+  gain in topology F1 is about 0.011 against the champion at 0.010 less junction F1: just at two bars, not past them. E507, which would have measured it as a delivery, needed NOT LOST and closes unread.
+- Smoother lanes need the nodes nearer to the lane (0.16 m off in the median on VAL, 0.07 on TRAIN; put right, the sway falls to 2.1 deg). That is a matter of new roads: E506 (more drives), E505 (the front network).
+- Next for this loss, only if E506 leaves the sway where it is: its weight, trained and delivered without the snap.

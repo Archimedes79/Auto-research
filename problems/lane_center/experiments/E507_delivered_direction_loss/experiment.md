@@ -88,4 +88,8 @@ The champion's (E503.memory: base v2, the lane tracer's loss, the carried state,
 - Recipe: `--recipe '{"replay": null, "stage2": {"dir_loss": "both", "output_snap": null}}'` on the base config of E503.memory.
 
 ## Conclusion
-Open.
+**2026-12-26: closed unread, nothing started.** The card's condition was that E504's reading on both seeds says NOT LOST and THE SNAP GOES for `both`. THE SNAP GOES holds on both seeds; NOT LOST does not, by junction F1 that
+lies on its bar (E504, "`both` on both seeds"). What this card would have found is known in part from E504's diagnostic of the same delivery, 873 VAL frames, seed 0 / 1: topology F1 0.8409 / 0.8338 against the champion's
+0.8281 / 0.8254, junction F1 0.6508 / 0.6382 against 0.6569 / 0.6514, sway 2.827 / 2.966 deg against 3.103 / 3.049. So bar (3), 0.15 deg on each seed, would have failed on seed 1 (0.083), and (1) would have stood on its two
+limits at once: +0.0106 where 0.010 is asked, a guard at -0.010 where 0.010 is allowed. It is not proposed as a champion. If E506 brings the additional drives into the recipe, the pair (this loss, no snap) is a new card on
+new trainings, not a second look at these. `e507_both_s0`, `e507_withsnap_s0`, `e507_nosnap_s0/_s1` stay until E506 is read (its control in between was scored from one of them).

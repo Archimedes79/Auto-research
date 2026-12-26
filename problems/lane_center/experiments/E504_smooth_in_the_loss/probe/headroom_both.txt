@@ -1,0 +1,16 @@
+# E503.memory_s0
+E503.memory_s0: 201 frames, networks done 444 s
+all            {'sway_deg': 2.461, 'matched_m_a_frame': 559.1, 'within_3_deg': 0.766, 'mean_below_12_deg': 1.933, 'over60_beside_its_own_lane': 0.908, 'nodes_across_m': [0.068, 0.154, 0.374], 'nodes_angle_deg': [0.975, 2.664, 7.373]} 463 s
+without snap   {'sway_deg': 2.594, 'matched_m_a_frame': 571.0, 'within_3_deg': 0.759, 'mean_below_12_deg': 1.983, 'over60_beside_its_own_lane': 0.9, 'nodes_across_m': [0.056, 0.146, 0.374], 'nodes_angle_deg': [1.692, 3.986, 8.367]} 502 s
+# E503.memory_s1
+E503.memory_s1: 201 frames, networks done 444 s
+all            {'sway_deg': 2.494, 'matched_m_a_frame': 553.5, 'within_3_deg': 0.763, 'mean_below_12_deg': 1.934, 'over60_beside_its_own_lane': 0.893, 'nodes_across_m': [0.067, 0.151, 0.37], 'nodes_angle_deg': [0.96, 2.694, 7.333]} 463 s
+without snap   {'sway_deg': 2.693, 'matched_m_a_frame': 566.6, 'within_3_deg': 0.756, 'mean_below_12_deg': 1.973, 'over60_beside_its_own_lane': 0.906, 'nodes_across_m': [0.056, 0.149, 0.393], 'nodes_angle_deg': [1.564, 3.72, 8.335]} 498 s
+# E504.both_s0
+E504.both_s0: 201 frames, networks done 53 s
+all            {'sway_deg': 2.388, 'matched_m_a_frame': 553.6, 'within_3_deg': 0.776, 'mean_below_12_deg': 1.88, 'over60_beside_its_own_lane': 0.904, 'nodes_across_m': [0.066, 0.15, 0.358], 'nodes_angle_deg': [0.913, 2.524, 6.932]} 62 s
+without snap   {'sway_deg': 2.177, 'matched_m_a_frame': 566.0, 'within_3_deg': 0.805, 'mean_below_12_deg': 1.712, 'over60_beside_its_own_lane': 0.914, 'nodes_across_m': [0.051, 0.133, 0.337], 'nodes_angle_deg': [0.915, 2.363, 5.967]} 73 s
+# E504.both_s1
+E504.both_s1: 201 frames, networks done 53 s
+all            {'sway_deg': 2.461, 'matched_m_a_frame': 548.7, 'within_3_deg': 0.762, 'mean_below_12_deg': 1.937, 'over60_beside_its_own_lane': 0.9, 'nodes_across_m': [0.067, 0.154, 0.359], 'nodes_angle_deg': [0.921, 2.59, 6.987]} 62 s
+without snap   {'sway_deg': 2.438, 'matched_m_a_frame': 561.3, 'within_3_deg': 0.791, 'mean_below_12_deg': 1.741, 'over60_beside_its_own_lane': 0.89, 'nodes_across_m': [0.053, 0.147, 0.399], 'nodes_angle_deg': [0.777, 2.106, 5.677]} 72 s
