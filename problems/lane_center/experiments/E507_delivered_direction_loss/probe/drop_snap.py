@@ -3,6 +3,7 @@ as E503's delivery) and no map snap (`output_snap` None: the step that moves the
 every other entry is the source's, bit for bit; `import.json` beside it says the source, both sha256 and what was changed.
 
     python3 -m research py lane_center <this file> <source run> <out> [snap]    # E504.both_s0 e507_both_s0, both below the runs root; `snap`: the same with the snap kept (the arm `withsnap`)
+    ... E503.memory_s0 e507_nosnap_s0                                            # the champion, which delivers with the layer already: only the snap goes (the arm `nosnap`)
     (E503's probe folder on PYTHONPATH: `same`)
 
 Nothing is overwritten: <out> must not exist; it is written as <out>.part, read back, compared, loaded as the predict step loads it, and only then renamed."""
@@ -30,8 +31,10 @@ def main(argv):
     ck = LN.load_checkpoint(src)
     a, layers = ck["args"], JK.DELIVER_LAYERS[LAYERS]
     old = {k: v for k, v in layers.items() if k != "open_ends"}
-    assert a["deliver_layers"] == old and all(a[k] == v for k, v in old.items()) and not a.get("open_ends"), "the source does not deliver with the two layers of D222 alone"
-    assert a["dir_loss"] == "both" and a["output_snap"] and ck["b_args"]["carried"] == CR.DELIVERED, "the source is not a run of E504.both as it was exported"
+    champ = a["deliver_layers"] == layers and a["open_ends"] == layers["open_ends"]
+    assert all(a[k] == v for k, v in old.items()) and (champ or (a["deliver_layers"] == old and not a.get("open_ends"))), "the source delivers with the layers of D222 alone or with those of E503"
+    assert a.get("dir_loss") == (None if champ else "both") and a["output_snap"] and ck["b_args"]["carried"] == CR.DELIVERED, "the source is neither a run with E504.both's loss as it was exported nor the champion"
+    assert not (champ and keep), "that is the champion itself"
     changed = dict(deliver_layers=layers, open_ends=layers["open_ends"], **({} if keep else dict(output_snap=None)))
     new = dict(ck, args=dict(a, **changed))
     os.makedirs(part)

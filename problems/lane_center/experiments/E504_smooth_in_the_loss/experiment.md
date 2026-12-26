@@ -175,8 +175,9 @@ Code: `lane/smooth-loss` (losses, option, 7 mutants, the known values of both te
 (`memory` and `curve`: the table above.)
 - **NOT LOST: yes** against `memory` (topology F1 +0.0062, junction F1 with the layer -0.0067) and against `curve` (+0.0079, -0.0008). **CALM: yes** (`b_dir` at most 0.009 after step 15000, no rollback).
 - **SMOOTHER: on this seed yes, pooled open.** -0.165 deg (-0.242 .. -0.093) as delivered: over the bar of a seed (0.15). The pooled bar (0.25) then needs -0.335 on seed 1, which nothing here makes likely.
-- **THE NODE HALF STAYS: yes on this seed, by the sway:** 0.125 deg lower than `curve` (-0.214 .. -0.041). Not by the turned headings (0.0163 against 0.0167; the bar was 0.002).
-- **THE SNAP GOES: yes on this seed,** clearer than for `curve`: without the snap 2.827 deg against `memory`'s 3.140 with it, `vert100_dp` 11.21, its own topology F1 +0.0069 and junction F1 +0.0006 against the form with the snap.
+- **THE NODE HALF STAYS: yes on this seed, by the sway:** 0.125 deg lower than `curve` (-0.214 .. -0.041). Not by the turned headings (0.0163 against 0.0167; the bar was 0.002). It cannot be
+  completed: the rule pools both seeds and `curve` gets no seed 1.
+- **THE SNAP GOES: yes on this seed,** clearer than for `curve` in the sway, alike in the score: without the snap 2.827 deg against `memory`'s 3.140 with it (read without the open-end layer; about 3.12 with the layer), `vert100_dp` 11.21, its own topology F1 +0.0069 and junction F1 +0.0006 against the form with the snap.
 - **PAID BY LONGER LINKS: no.** `dup_frac` 0.0062 (`memory` 0.0087), junction precision without the skip layer 0.469 (`memory` 0.440); the skip layer itself is still needed (junction F1 0.548 without it).
 - What it leaves: with the nodes put on the true lane it would sway 2.12 deg (`memory` 2.23), with places and headings right 1.24 (1.31). The nodes' miss (0.163 m in the median) has not moved: that is the front network's part.
 - By the card's seed rule (`both` NOT LOST and at least 0.05 deg below `curve`'s sway) `both` gets seed 1, started 2026-12-26 06:04 from the same snapshot. `curve` gets none; the documented exception above is not used.
