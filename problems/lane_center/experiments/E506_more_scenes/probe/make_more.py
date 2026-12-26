@@ -3,6 +3,7 @@
     python -P make_more.py list                                CPU: the scenes by the rule below -> net/prep/more_scenes.json (in git, checked by `more_frames`)
     python -P make_more.py feats <folder of E505's parts.py>   GPU, about 0.5 s a frame alone: <data>/feats/more_<name>/ (goes on from its mark after a stop)
     python -P make_more.py states                              CPU: the carried states of the same frames
+    python -P make_more.py check <folder of E505's `new`>      CPU: the frames that E505 made on their own beside the same frames here, a middle frame of every scene both hold
     python -P make_more.py tables                              CPU: the GT tables that the loader would make in the first epoch, and what they hold per city beside TRAIN
 
 Rule: an official nuScenes training scene, in none of our splits (TRAIN, VAL, TEST), whose six pictures and seven radar sweeps of every keyframe lie on this disk and whose keyframes all have a stored lane GT.
@@ -83,13 +84,13 @@ def make_list(a):
     cities = {c: [sum(v["city"] == c for v in out.values()), sum(v["frames"] for v in out.values() if v["city"] == c)] for c in sorted({v["city"] for v in out.values()})}
     print(f"{len(out)} scenes, {sum(v['frames'] for v in out.values())} frames; {cities}; left out: {why}; {time.time() - t0:.0f} s", flush=True)
     with open(LIST, "w", encoding="utf-8", newline="\n") as fh:
-        json.dump({NAME: dict(rule="official nuScenes training scenes in none of our splits, all pictures and radar sweeps on the disk, lane GT stored (D244)", frames=sum(v["frames"] for v in out.values()),
-                              scenes=sorted(out))}, fh, indent=1)
+        json.dump({NAME: dict(rule="official nuScenes training scenes in none of our splits, all pictures and radar sweeps on the disk, lane GT stored (D244)", scenes={n: out[n]["frames"] for n in sorted(out)},
+                              empty=[])}, fh, indent=1)               # the frames without a lane and the three sets of it: added after `tables` (E506, "The data")
 
 
 def frames_of():
     with open(LIST, encoding="utf-8") as fh:
-        names = json.load(fh)[NAME]["scenes"]
+        names = list(json.load(fh)[NAME]["scenes"])
     nxt = {x["token"]: x["next"] for x in tab("sample")}
     first = {s["name"]: s["first_sample_token"] for s in tab("scene")}
     out = []
@@ -115,6 +116,21 @@ def form(folder):
     return {k: torch.from_numpy(v).cuda() for k, v in np.load(p).items()}
 
 
+def rows_of(p, dtype, shape):
+    """-> (the open .npy file, put(row, array)), made when it is not there. Plain writes: the flush of a 17 GB memory map on /mnt/c ended a run at frame 4,500 (ENOMEM)"""
+    if not os.path.exists(p):
+        np.lib.format.open_memmap(p, mode="w+", dtype=dtype, shape=shape)
+    head = np.load(p, mmap_mode="r")
+    assert head.shape == shape and head.dtype == dtype, f"{p}: another array"
+    at, size, fh = head.offset, int(np.prod(shape[1:])) * head.itemsize, open(p, "r+b", buffering=0)
+
+    def put(row, x):
+        assert x.shape == shape[1:] and x.dtype == dtype
+        fh.seek(at + row * size)
+        assert fh.write(x.tobytes()) == size
+    return fh, put
+
+
 def feats(a):
     from omegaconf import OmegaConf
     names, toks = frames_of()
@@ -127,8 +143,7 @@ def feats(a):
     mean, base = (torch.from_numpy(x).cuda() for x in GF.basis())
     p = os.path.join(FOLDER, "train_ground.npy")
     shape = (len(toks), sum(FORM.values()), 200, 200)
-    ground = np.load(p, mmap_mode="r+") if os.path.exists(p) else np.lib.format.open_memmap(p, mode="w+", dtype=np.int8, shape=shape)
-    assert ground.shape == shape
+    ground, put = rows_of(p, np.int8, shape)
 
     def cut(k, x):
         v = torch.einsum("chw,cn->nhw", x[0].float() - Z[f"{k}_mean"][:, None, None], Z[f"{k}_U"]) / Z[f"{k}_unit"][:, None, None]
@@ -144,9 +159,9 @@ def feats(a):
             r = m.gs_render_radar(r["features"], r["centers"], r["covariances"], r["opacities"])[0]
             dec = m.decoder(m.fuser(c, r))
             out = m.head(dec)
-            ground[row] = torch.cat([cut("cam", c), cut("rad", r)]).cpu().numpy()                      # the network's own layout: what `fuser` reads
+            put(row, torch.cat([cut("cam", c), cut("rad", r)]).cpu().numpy())                                         # the network's own layout: what `fuser` reads
             if (row + 1) % 100 == 0 or row + 1 == len(toks):
-                ground.flush()
+                os.fsync(ground.fileno())
             got = dict(dec32=GF.project(dec[0].float(), mean, base), logit7=torch.cat([out[k] for k in GF.LAYERS], 1)[0].float())
             yield {g: GF.to_lane_layout(v).half().cpu().numpy() for g, v in got.items()}
     GF.write_part(FOLDER, "train", toks, source)
@@ -160,21 +175,40 @@ def normed():
     return lambda i: torch.from_numpy(((np.concatenate([np.asarray(m[i], np.float32) for m in maps]) - mean) / std).astype(np.float16))
 
 
+def check(a):
+    """two extractions of one frame: the bars are the table of `net/prep/foundation/README.md` (new against new: dec32 mean difference 0.016 .. 0.020, correlation of the worst channel 0.989 .. 0.997; logit7 0.046 .. 0.057, 0.9985)"""
+    names, toks = frames_of()
+    at, of = {t: i for i, t in enumerate(toks)}, {x["token"]: x["scene_token"] for x in tab("sample")}
+    with open(os.path.join(a.folder, "front_tokens.json")) as fh:
+        other = json.load(fh)
+    by = {}
+    for i, t in enumerate(other):
+        if t in at:
+            by.setdefault(of[t], []).append(i)
+    pick = [v[len(v) // 2] for v in by.values()]
+    for g in GF.GROUPS:
+        x, y = np.load(os.path.join(a.folder, f"front_{g}.npy"), mmap_mode="r"), np.load(os.path.join(FOLDER, f"train_{g}.npy"), mmap_mode="r")
+        u, v = (np.stack([np.asarray(m[i], np.float32) for i in ii]) for m, ii in ((x, pick), (y, [at[other[i]] for i in pick])))
+        c = [float(np.corrcoef(u[:, k].ravel(), v[:, k].ravel())[0, 1]) for k in range(u.shape[1])]
+        print(f"{g}: {len(pick)} frames, one a scene | mean |difference| {np.abs(u - v).mean():.3f} | correlation per channel: median {np.median(c):.4f}, worst {min(c):.4f} | worst frame "
+              f"{min(np.corrcoef(p.ravel(), q.ravel())[0, 1] for p, q in zip(u, v)):.4f}", flush=True)
+
+
 def states(a):
     names, toks = frames_of()
     x, P = normed(), CR._poses(toks, names)
     path, meta = (os.path.join(FOLDER, f"{CR.SIGNATURE}.{e}") for e in ("npy", "json"))
     assert not os.path.exists(meta), f"{meta} exists"
-    mm = np.lib.format.open_memmap(path + ".part", mode="w+", dtype=np.float16, shape=(len(toks), CR.PACKED, 200, 200))
+    fh, put = rows_of(path + ".part", np.float16, (len(toks), CR.PACKED, 200, 200))
     done = 0
     for i, r in CR.recursion(P, lambda i: CR.at_1m(x(i))):
-        mm[i] = CR.pack(r).half().numpy()
+        put(i, CR.pack(r).half().numpy())
         done += 1
         if done % 500 == 0:
             print(done, "of", len(toks), flush=True)
     assert done == len(toks)
-    mm.flush()
-    del mm
+    os.fsync(fh.fileno())
+    fh.close()
     os.replace(path + ".part", path)
     with open(meta, "w") as fh:
         json.dump(dict(CR.MADE_BY, split=f"more_{NAME}", rows=list(range(len(toks)))), fh)
@@ -222,12 +256,12 @@ def _call(i):
 def main():
     warnings.filterwarnings("ignore")
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("list", "feats", "states", "tables"))
+    ap.add_argument("what", choices=("list", "feats", "check", "states", "tables"))
     ap.add_argument("folder", nargs="?")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     torch.set_num_threads(3)
-    dict(list=make_list, feats=feats, states=states, tables=tables)[a.what](a)
+    dict(list=make_list, feats=feats, check=check, states=states, tables=tables)[a.what](a)
 
 
 if __name__ == "__main__":
