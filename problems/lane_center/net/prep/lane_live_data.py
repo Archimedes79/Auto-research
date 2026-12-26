@@ -32,6 +32,7 @@ from lane_center.net.prep import lane_tokcache as LC
 from lane_center.net.prep import map_store as MST
 from lane_center.net.prep import qtargets as QT
 from lane_center.net.prep import road_cells as RC
+from lane_center.net.prep import road_targets as RT
 
 NODE_KEYS = ("exists", "flags", "offset", "dirv", "sstart", "uout", "uin")                              # the maps `qgraph.node_loss` reads (B''s dense target)
 GRAPH_KEYS = tuple(k for k in LP.TOKEN_FIELDS if k != "valid")                                          # the token inputs of the head that carry the graph (valid is a constant)
@@ -169,7 +170,7 @@ class LiveData(torch.utils.data.Dataset):
         return len(self.rows)
 
     def __getitem__(self, i):
-        o = self.td[i]
+        o = RT.stored(self.td.__getitem__, i)                               # a failed read (ENOMEM) is made again
         turn = self.back > 0 and float(torch.rand(())) < self.back          # E487 (0: no number is drawn)
         k = int(torch.randint(1, 4, ())) if self.quarter > 0 and float(torch.rand(())) < self.quarter else 0
         out = dict(x=o["x"], token=o["token"], row=o["row"])
@@ -177,7 +178,7 @@ class LiveData(torch.utils.data.Dataset):
             out["table"] = {k: v for k, v in o.items() if k not in out}
         if self.maps == "train" or self.lines or self.pixels:
             import GtGenerator
-            g = GtGenerator.load_lane(o["token"])
+            g = RT.stored(GtGenerator.load_lane, o["token"])
             h = g
             if (self.splits != "joint" or self.intersections != "map") and (self.pixels or self.lines):      # D188, D221: the targets as the tables; the map stays the map
                 from lane_center.net.prep import lane_tok_data as TD
@@ -194,7 +195,6 @@ class LiveData(torch.utils.data.Dataset):
         if self.rcells:                                                     # D200: the road-level GT of the frame as a cell graph on the 4 m grid
             out["rcell"] = RC.cells_of_token(o["token"])
         if self.tracer is not None:                                         # the lane tracer in the one run (`jlive_tracer`): its pixel maps and paths
-            from lane_center.net.prep import road_targets as RT
             out["tracer"] = RT.frame_targets(o["token"], "lane", self.tracer, **({"backward": turn, "quarters": k} if turn or k else {}))
         out = quartered(out, k) if k else out
         return backward(out) if turn else out

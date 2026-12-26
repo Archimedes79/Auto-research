@@ -392,6 +392,44 @@ def _t_labels():
         LC.PMAX = pmax
 
 
+def _failed_reads(rows, toks):
+    """a read that fails with ENOMEM (WSL's file share of a Windows drive) is made again, of the item and of its lane GT; another error goes through"""
+    import errno
+
+    import GtGenerator
+    from lane_center.net.prep import qraster as QR
+    from lane_center.net.prep import road_targets as RT
+    left = {}
+
+    def read(what, code=errno.ENOMEM):
+        if left.get(what):
+            left[what] -= 1
+            raise OSError(code, os.strerror(code))
+
+    class Flaky(_Toy):
+        def __getitem__(self, i):
+            read("item"), read("lost", errno.ENOENT)
+            return super().__getitem__(i)
+    real = RT.time.sleep, GtGenerator.load_lane, QR.centre_points
+    RT.time.sleep, GtGenerator.load_lane, QR.centre_points = lambda s: None, lambda token: read("lane") or token, lambda g, box: (g, box)
+    try:
+        ds = LLD.LiveData("val", 0, td=Flaky(rows, toks), lines=True)
+        left.update(item=2, lane=1)
+        o = ds[5]
+        assert o["token"] == o["g05"] == "t5" and left == dict(item=0, lane=0), (o["token"], left)
+        left["lost"] = 1
+        try:
+            ds[5]
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("a file that is not there is no failed read")
+    except OSError as e:
+        raise AssertionError(f"a failed read ended the item: {e}") from e
+    finally:
+        RT.time.sleep, GtGenerator.load_lane, QR.centre_points = real
+
+
 def _t_data():
     import tempfile
     with open(os.path.join(BP.ROOT, "data", "splits.json")) as fh:
@@ -399,6 +437,7 @@ def _t_data():
     toks = [f"t{i}" for i in range(len(rows))]
     ds = LLD.LiveData("val", 0, td=_Toy(rows, toks))
     assert len(ds) == len(rows) and ds[5]["token"] == "t5" and ds[5]["row"] == rows[5] and float(ds[5]["x"].float().mean()) == 5.0 and float(ds[5]["table"]["pos"][0, 1]) == 10.5, "item i is frame i"
+    _failed_reads(rows, toks)
     b = LLD.collate([ds[3], ds[4]])
     assert b["x"].shape == (2, 39, 4, 4) and b["row"].tolist() == [rows[3], rows[4]] and b["token"] == ["t3", "t4"] and len(b["table"]) == 2 and sorted(b["targets"]) == sorted(LLD.NODE_KEYS)
     assert [float(t["pos"][0, 1]) for t in b["table"]] == [6.5, 8.5], "table[i] is the table of frame i"
@@ -1122,7 +1161,9 @@ CHECK_ORDER = "check_order(cache_dir or LP.cache_dir(split, seed, ident), self.r
 ORDER_ASSERT = "assert [int(r) for r in fr[\"rows\"]] == [int(r) for r in rows] and list(fr[\"tokens\"]) == list(tokens)"
 
 MUTANTS = [
-    ("D", "the item of frame i is frame i + 1", "o = self.td[i]", "o = self.td[(i + 1) % len(self.rows)]"),
+    ("D", "the item of frame i is frame i + 1", "o = RT.stored(self.td.__getitem__, i)", "o = RT.stored(self.td.__getitem__, (i + 1) % len(self.rows))"),
+    ("D", "a failed read of an item ends the run", "o = RT.stored(self.td.__getitem__, i)", "o = self.td[i]"),
+    ("D", "a failed read of the ground truth ends the run", "g = RT.stored(GtGenerator.load_lane, o[\"token\"])", "g = GtGenerator.load_lane(o[\"token\"])"),
     ("D", "every frame of a batch gets the table of the first", "table=[o[\"table\"] for o in b]", "table=[b[0][\"table\"] for o in b]"),
     ("D", "the TEST guard is removed", "check_rows(split, self.rows)  ", "pass  "),
     ("D", "the TEST guard ignores the order of VAL", "assert [int(r) for r in rows] == sv, \"the rows of the VAL cache", "assert sorted(int(r) for r in rows) == sorted(sv), \"the rows of the VAL cache"),

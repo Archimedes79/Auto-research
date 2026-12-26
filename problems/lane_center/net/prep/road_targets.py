@@ -76,7 +76,7 @@ def lane_graph(gt):
 
 
 def stored(load, token):
-    """`load(token)`, read again after a short wait when the read fails with ENOMEM. Under WSL a read from a Windows drive needs 64 KB of kernel memory in one
+    """`load(token)` (or of the place of an item), read again after a short wait when the read fails with ENOMEM. Under WSL a read from a Windows drive needs 64 KB of kernel memory in one
     piece, which a fragmented kernel does not always have at once (the kernel log: "page allocation failure: order:4"); without this a data worker's one failed
     read ends the training"""
     for k in range(1, READ_TRIES + 1):
@@ -85,7 +85,7 @@ def stored(load, token):
         except OSError as e:
             if e.errno != errno.ENOMEM or k == READ_TRIES:
                 raise
-            print(f"ground truth of {token}: out of memory on the read, try {k + 1} of {READ_TRIES}", flush=True)
+            print(f"{token}: out of memory on the read, try {k + 1} of {READ_TRIES}", flush=True)
             time.sleep(k)
 
 
