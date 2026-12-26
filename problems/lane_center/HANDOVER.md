@@ -1,7 +1,7 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-25, 20:30: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
-0.657 / 0.651, 14.9 ms replayed (E477.forkall before it: 0.784 / 0.781, 0.515 / 0.524, 11.5). **E504.curve_s0 trains** (since 20:01).
+**State 2026-12-26, 13:00: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
+0.657 / 0.651, 14.9 ms replayed. **E506.more_s0 trains** (since 12:52, about 3 h; its card's rules say what follows).
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
@@ -13,13 +13,12 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | one network | the master chat | `lane/smooth-loss`, `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for quiet 2 h |
 
-**Next (D241 - D244). The owner, 2026-12-25: "in doubt start a training".**
-1. E504 (`smooth-loss`): smooth lanes by the loss: curve s0, then both s0; seed 1 by the card's rule.
-2. E506 (`more-scenes`, holds smooth-loss and E505): 183 of the 216 unused scenes into TRAIN, Holland Village and one rain drive held out. Card accepted.
-   Before the start: the features from frame 6,100 on (`probe/make_more.py feats`, then check, states), the control on the held-out scenes, the CPU step
-   (`--compile=0`), 200 steps.
-3. E505: the lane loss into fuser and decoder (both needed; ground maps storable).
-4. The next merge: `lane/more-scenes` + b80b9c74 + the pins of `test_lane_train` for the new champion (fails on main until then).
+**Next (D241 - D244). The owner, 2026-12-25: "in doubt start a training".** All on `lane/more-scenes`.
+1. E506: 183 of the 216 unused scenes in TRAIN against E499.carried; read by `probe/roads.py`; seed 1 by its rule.
+2. E505, half pictures: the camera encoder taught by its own maps (`probe/half_pictures.py`, 17,000 steps, 4 h, 9 GB), then `front_speed.py --student`. Next on the GPU.
+   Front network 375 -> 189 ms by half precision + compile (lanes unchanged), not built in yet.
+3. E504 closed: the direction loss as a length stays out (sway -0.09 deg, junction F1 on its bar). The map snap costs topo F1; loss + no snap is a new card if E506 helps. E507 closed unread.
+4. The merge: `lane/more-scenes` + b80b9c74, after the mutants of `test_jlive_train` and `--all` (main's `test_lane_train` fails until then).
 
 **Open with the owner.**
 - E493's next step? The tracer's graph as a run's prediction (protected `evaluation/adapter.py`).
