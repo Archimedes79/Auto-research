@@ -92,7 +92,8 @@ of 2026-12-25 ("Any simplification possible? Looks complicated and seems to be s
 **Bar, written before the numbers:** a form is FREE when, in the mean of the two runs and against `as is`, topology F1 and F1@0.5 are at most 0.005 lower, junction F1 at most 0.015 lower (the bar of the stored maps above).
 The fastest free form becomes the front network's delivered form in the time we name; the stored features stay as they are. WORTH IT = at least 25 % less time for the whole front network, on a quiet GPU.
 `half 0.75` and `half 0.5` (the pictures shrunk before the encoder; the network never saw such) carry no bar: they say how much hangs on the resolution before a smaller camera encoder is trained.
-The radar's encoder (its attention does not run in half precision here) and the rasteriser stay in fp32, 52 ms that this probe cannot touch.
+The radar's encoder (its attention does not run in half precision here) and the rasteriser stay in fp32, 52 ms that this probe cannot touch. `half` is fp16, the fuser bf16: on one VAL frame, before
+any lane was scored, the fuser alone ran over in fp16 (largest input 9; an attention inside), every other part held with an error of 0.001 to 0.005 of its spread (bf16: 0.004 to 0.04).
 
 ## What the training will be (sketch, not the card)
 The memory network (E499.carried) with M or F as its input, one learned projection in front of the pyramid's stem, its memory built from the same channels; the same recipe, 20,000 steps, seeds 0 and 1,

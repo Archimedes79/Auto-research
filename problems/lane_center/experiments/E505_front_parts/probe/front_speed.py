@@ -3,8 +3,8 @@
     python -P front_speed.py <out.json> <run> [<run> ...] [--step 8] [--forms half half+compile ...]        GPU, about 3 GB; GCAR_REPO, GCAR_WEIGHTS as in net/prep/foundation/README.md
     (this folder and E504's probe folder on PYTHONPATH)
 
-`stored`: the features on disk; `as is`: made anew, fp32 and eager, as published (their distance is the noise of the rasteriser); `half`: the camera encoder, the fuser, the decoder and the map head in fp16,
-channels last; `half+compile`: the same through torch.compile; `half 0.75`, `half 0.5`: `half`, the pictures shrunk to that share of their sides before the encoder (the network never saw such pictures: a look
+`stored`: the features on disk; `as is`: made anew, fp32 and eager, as published (their distance is the noise of the rasteriser); `half`: the camera encoder, the decoder and the map head in fp16,
+the fuser in bf16 (its fp16 runs over), channels last; `half+compile`: the same through torch.compile; `half 0.75`, `half 0.5`: `half`, the pictures shrunk to that share of their sides before the encoder (the network never saw such pictures: a look
 at how much hangs on the resolution, no offer). The radar's encoder and the rasteriser stay in fp32. The memory channels are the stored ones in every row. VAL rows only.
 Times: the parts of one frame between two synchronisations of the GPU, as in parts.py; a first line says whether the GPU was free."""
 import argparse
@@ -35,24 +35,24 @@ from lane_center.net.prep import qtargets as QT
 from lane_center.net.prep.foundation import gcar_features as GF
 from lane_center.training import bflc_paths as BP
 
-PARTS = ("image_encoder", "fuser", "decoder", "head")
+PARTS = dict(image_encoder=torch.float16, fuser=torch.bfloat16, decoder=torch.float16, head=torch.float16)       # tried on one VAL frame: only the fuser runs over in fp16; bf16 is ten times coarser
 FORMS = {"as is": None, "half": (1.0, False), "half+compile": (1.0, True), "half 0.75": (0.75, False), "half 0.5": (0.5, False)}
 SHOW = ("topo_F1", "junction_F1", "F1@0.5", "miss_m", "heading_err_deg")
 WARM = 10                                                                                   # frames left out of the times
 
 
 class Half(torch.nn.Module):
-    """a part in fp16 and channels last, floats in and out; `share` < 1: the pictures are shrunk first (the geometry comes from the size of the full picture, which the model reads from its batch)"""
+    """a part in half precision and channels last, floats in and out; `share` < 1: the pictures are shrunk first (the geometry comes from the size of the full picture, which the model reads from its batch)"""
 
-    def __init__(self, part, share, compiled):
+    def __init__(self, part, dtype, share, compiled):
         super().__init__()
-        self.part, self.share = copy.deepcopy(part).half().to(memory_format=torch.channels_last), share
+        self.part, self.dtype, self.share = copy.deepcopy(part).to(dtype).to(memory_format=torch.channels_last), dtype, share
         self.run = torch.compile(self.part) if compiled else self.part
 
     def forward(self, *xs):
         if self.share < 1:                                                                  # the encoder's stride is 32
             xs = [F.interpolate(x, size=[int(round(s * self.share / 32)) * 32 for s in x.shape[-2:]], mode="bilinear", antialias=True) for x in xs]
-        down = lambda t: t.half().contiguous(memory_format=torch.channels_last) if t.dim() == 4 else t.half()  # noqa: E731
+        down = lambda t: t.to(self.dtype).contiguous(memory_format=torch.channels_last)  # noqa: E731
         return tree_map(lambda t: t.float().contiguous(), self.run(*tree_map(down, list(xs))))
 
 
@@ -101,7 +101,7 @@ def main():
     base = [torch.from_numpy(v).to(dev) for v in GF.basis()]
     mean, std = (torch.as_tensor(np.asarray(v[:39, None, None], np.float32)).to(dev) for v in FR.norm_stats())
     own = {k: getattr(m, k) for k in PARTS}
-    parts = {n: own if f is None else {k: Half(own[k], f[0] if k == "image_encoder" else 1.0, f[1]) for k in PARTS} for n, f in FORMS.items() if n in a.forms}
+    parts = {n: own if f is None else {k: Half(own[k], t, f[0] if k == "image_encoder" else 1.0, f[1]) for k, t in PARTS.items()} for n, f in FORMS.items() if n in a.forms}
     names = ["stored"] + list(parts)
     P, clocks, off = {(r, n): [] for r in nets for n in names}, {n: Clock() for n in parts}, {n: [] for n in parts}
     with torch.no_grad():
