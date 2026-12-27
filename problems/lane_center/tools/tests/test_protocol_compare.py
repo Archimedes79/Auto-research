@@ -7,7 +7,8 @@ evaluator). CPU, seconds; no frame of nuScenes is scored.
   splits   TEST is refused as a split; the closed list is exactly the rows of the VAL part's token file that are not VAL rows, shares no token with VAL or
            TRAIN, and the suite refuses a token of it before anything is read (the places it is given do not exist). As the tool closes the holdout
            (`holdout`, into a store made for the test) the list also holds every key frame of the TEST scenes, still shares no token with VAL or
-           TRAIN, and a later use on that store refuses them with nothing given. Skipped where the token files are not on the machine
+           TRAIN, and a later use on that store refuses them with nothing given (the machine's own list, which holds them too, is out of the way);
+           no sample token in the suite's README.md is one of them. Skipped where the token files are not on the machine
 
 That this problem's lane frame is the suite's `ego:CAM_FRONT` is a rule in the suite's test (a point by `(xy - t) @ R[:2, :2]`, x right / y forward) and a
 measurement on real frames: `compare ceiling`, our score ground truth on the protocol's (PLAN_nuscenes_protocol.md).
@@ -16,11 +17,14 @@ measurement on real frames: `compare ceiling`, our score ground truth on the pro
 import argparse
 import math
 import os
+import re
 import tempfile
 import types
+from unittest import mock
 
 import networkx as nx
 import numpy as np
+import NuscenesCompare
 from NuscenesCompare import Benchmark, Closed
 
 from lane_center.tools.protocol import compare as C
@@ -73,13 +77,16 @@ def splits():
         except Closed:
             continue
         raise AssertionError("a token of the holdout was not refused")
-    with tempfile.TemporaryDirectory() as tmp:                                    # as the tool closes it: the rows and the whole TEST scenes, kept in the store
-        try:
+    with tempfile.TemporaryDirectory() as tmp, mock.patch("NuscenesCompare.where.store", lambda: os.path.join(tmp, "the machine's own store")):
+        try:                                                                      # as the tool closes it: the rows and the whole TEST scenes, kept in the store
             kept = C.holdout(store=tmp).closed
         except OSError:
             return f"the closed list is the {len(held)} rows of the holdout (nuScenes' tables are not on this machine: its scenes were not checked)"
         assert set(held) <= kept and not kept & set(val) and not kept & set(train), (len(kept), len(kept & set(val)), len(kept & set(train)))
         assert Benchmark(store=tmp, dataroot="/nowhere/nuscenes").closed == kept     # a later use on that store refuses them with nothing given
+    with open(os.path.join(os.path.dirname(NuscenesCompare.__file__), "README.md"), encoding="utf-8") as f:
+        named = set(re.findall(r"\b[0-9a-f]{32}\b", f.read()))
+    assert named and not named & kept, named & kept
     return f"the closed list is the {len(held)} rows of the holdout and all {len(kept)} key frames of its scenes"
 
 

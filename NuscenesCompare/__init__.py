@@ -15,6 +15,7 @@ THE INTERFACE (all of it; README.md has the setup, the protocol in words and wha
       .score_against(truth, graphs, name, ...)                         `score` with the ground truth handed in
       .table(results=(), published=True)                               markdown; a result is the dict or the path of its .json
       .close(tokens, why)           keep sample tokens closed on this machine (<store>/closed.json): every later use refuses them, the command line too
+                                    (with a `store` of your own: every later use of that store)
       .close_scenes(names, why)     the same for whole scenes ("scene-0103"): every key frame of them
       .closed                       the sample tokens that are refused: those given, those kept in this store and those kept in the machine's own store
     Closed                          the error for a sample token of the closed list (a holdout): raised before anything of it is read

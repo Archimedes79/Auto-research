@@ -20,9 +20,10 @@ def _parser():
     parser = argparse.ArgumentParser(prog="python -m NuscenesCompare", description="results on nuScenes under a published protocol, beside the published numbers")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    def places(command):
+    def places(command, store=True):
         command.add_argument("--dataroot", help="nuScenes (default: <data root>/nuscenes of the machine file)")
-        command.add_argument("--store", help="where the protocol's ground truth is kept (default: <data root>/nuscenes_compare)")
+        if store:
+            command.add_argument("--store", help="where the protocol's ground truth is kept (default: <data root>/nuscenes_compare)")
 
     def stand_in(command):
         command.add_argument("--stand-in", action="store_true", help="match without the package rtree: numbers marked as not the protocol's")
@@ -51,7 +52,7 @@ def _parser():
     close.add_argument("list", help="a .json list of sample tokens (with --scenes: of scene names, scene-0103)")
     close.add_argument("--scenes", action="store_true", help="the list names scenes: every key frame of them is closed")
     close.add_argument("--why", required=True, help="what the holdout is (kept with every token)")
-    places(close)
+    places(close, store=False)                                                   # always the machine's own list: one in another store would not hold elsewhere
 
     table = commands.add_parser("table", help="results beside the published rows, as markdown")
     table.add_argument("results", nargs="*", help="result files of `score`")
@@ -95,7 +96,7 @@ def score(args):
 
 
 def close(args):
-    bench = Benchmark(dataroot=args.dataroot, store=args.store)
+    bench = Benchmark(dataroot=args.dataroot)
     added = (bench.close_scenes if args.scenes else bench.close)(_list(args.list), args.why)
     print(f"{added} sample tokens added to {os.path.join(bench.store, 'closed.json')}; {len(bench.closed)} are closed")
     return 0

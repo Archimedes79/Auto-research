@@ -6,7 +6,7 @@ Without the protocol's code (always):
             of its axes; a pose record is read as GtGenerator reads it
   cut       the cut at the protocol's box: a vertex on the border, a line that leaves and comes back, what becomes of its links
   joined    lines and links as a graph: a shared end is one vertex, a fork has two links out, a link over a gap is an edge
-  entries   what is accepted as a frame's graph and what is refused; a file of graphs as .json and as a pickle
+  entries   what is accepted as a frame's graph and what is refused; a file of graphs as .json and as a pickle; the example of README.md
   early     a wrong name, frame, spacing or graph, or a result that is there already, is said before the first slow step
   lost      a worker that is killed ends the run with a message
   numbers   the summary (their mean without the undefined frames, the interval), the official split, the table, a result through its .json
@@ -30,6 +30,7 @@ import math
 import multiprocessing
 import os
 import pickle
+import re
 import signal
 import tempfile
 from unittest import mock
@@ -156,6 +157,10 @@ def joined():
     for no_length in ([[0, 0], [0, 0]], [[0, 0]], []):
         g, want = graph(dict(point, lines=[point["lines"][0], no_length, *point["lines"][2:]])), graph(FORK)
         assert set(g.edges) == set(want.edges) and all(np.array_equal(g.nodes[v]["pos"], want.nodes[v]["pos"]) for v in want), no_length
+    many = range(1, 61)                                                          # 60 lines without length, each linked to all the others, before the two branches
+    g = graph(dict(lines=[FORK["lines"][0], *[[[0, 0]]] * 60, *FORK["lines"][1:]],
+                   links=[(0, 1), (60, 61), (60, 62), *((i, j) for i in many for j in many if i != j)]))
+    assert set(g.edges) == set(graph(FORK).edges)
     assert graph(LINE, 0.2).number_of_nodes() == 201
     moved = G.to_graph(*G.entry(LINE), K.BOX, lambda xy: xy + (20.0, 0.0))                          # `place` puts the line outside the box
     assert moved.number_of_nodes() == 0
@@ -176,6 +181,9 @@ def entries():
             continue
         raise AssertionError(f"taken as a graph: {bad!r}")
     refused(lambda: Benchmark().score_against({"s1": dict(scene="s", graph=None)}, {"s1": nan_line}, "n", "protocol"), "the graph of sample s1: ")
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "README.md"), encoding="utf-8") as f:
+        example = json.loads(re.search(r"```json\n(.*?)```", f.read(), re.S).group(1))
+    assert all(api.SAMPLE_TOKEN.fullmatch(t) and graph(g).number_of_edges() for t, g in example.items()) and len(example) == 1, example
     with tempfile.TemporaryDirectory() as tmp:
         plain = {"a": dict(lines=[[[0.0, 0.0], [0.0, 1.0]]], links=[])}
         with open(os.path.join(tmp, "g.json"), "w", encoding="utf-8") as f:
@@ -209,9 +217,11 @@ def early():
                            ("note", dict(note={"a", "b"})), ("line number", dict(graphs={"a": dict(lines=[], links=[5])}))):
             refused(lambda: bench.score(**{**dict(graphs=one, name="n", frame="protocol"), **call}), says)
         refused(lambda: bench.score(one, "there", "protocol", out=tmp), "already", FileExistsError)
+        refused(lambda: bench.score(one, "n" * 250, "protocol", out=tmp), "too long", OSError)
+        refused(lambda: bench.score(one, "n", "protocol", out="/proc/here"), "/proc/here", OSError)                # a folder nobody can write to
         with open(there, encoding="utf-8") as f:
             assert f.read() == "an earlier result"
-        assert bench._ready(one, ["a"], "there", "protocol", "right-forward", None, tmp, None, True)[1] == there
+        assert bench._ready(one, ["a"], "there", "protocol", "right-forward", None, tmp, None, True)[1] == there and os.listdir(tmp) == ["there.json"]
 
 
 def _kill_me(sig):
@@ -331,6 +341,13 @@ def closed():
             process.join()
         assert len(Benchmark(store=shared, **nowhere).closed) == 41              # and the one of the machine's own list
 
+        file = os.path.join(machine, "machine.json")                             # no machine file: no list of the machine. A damaged one: nothing is scored
+        with mock.patch.dict(os.environ, RESEARCH_DATA="", RESEARCH_MACHINE=file):
+            assert Benchmark(store=shared, **nowhere).closed and Benchmark(store="/nowhere/store", **nowhere).closed == frozenset()
+            with open(file, "w", encoding="utf-8") as f:
+                f.write("{ damaged")
+            refused(lambda: Benchmark(store=shared, **nowhere).truth([held]), "machine file")
+
         with open(os.path.join(store, "closed.json"), "w", encoding="utf-8") as f:
             f.write("{ damaged")
         for call in (lambda: Benchmark(store=store, **nowhere).truth([free]), lambda: Benchmark(store=store, **nowhere).close([held], "x")):
@@ -373,6 +390,7 @@ def theirs():
     stand_in = not K.installed()
     ev = K.evaluator(stand_in)
     assert isinstance(sys.modules["cgnet_topo_eval.apls"].random, K._Random38)
+    refused(lambda: K.evaluator(not stand_in), "a process of their own", K.KitMissing)
     random.seed(5)
     np.random.seed(5)
     after = random.random(), np.random.rand()

@@ -135,7 +135,7 @@ def _past_points(lines, links):
     for k, line in enumerate(lines):
         if len(line) == 0 or (line == line[0]).all():
             into, out_of = [i for i, j in links if j == k and i != k], [j for i, j in links if i == k and j != k]
-            links = [link for link in links if k not in link] + [(i, j) for i in into for j in out_of]
+            links = list(dict.fromkeys([link for link in links if k not in link] + [(i, j) for i in into for j in out_of]))    # each once: they would multiply
     return links
 
 

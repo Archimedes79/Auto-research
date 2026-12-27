@@ -163,8 +163,8 @@ def _load(stand_in):
     """their evaluator package under the name `cgnet_topo_eval` (their folder has no __init__.py; their APLS file puts the folder on the module path itself, which
     is what makes `from geotopo import ...` of their metrics file work) -> the module topo_evaluator"""
     if "eval" in _STATE:
-        if _STATE["stand_in"] and not stand_in:
-            raise KitMissing("this process loaded the kit with the stand-in index: the protocol's numbers need a process of their own")
+        if _STATE["stand_in"] != bool(stand_in):
+            raise KitMissing(f"this process has loaded the kit with {index()}: numbers with the other index need a process of their own")
         return _STATE["eval"]
     root = os.path.join(check(), EVAL_DIR)
     if not installed() and not stand_in:
@@ -175,11 +175,10 @@ def _load(stand_in):
         sys.modules["rtree"] = rtree_stand_in                                    # also where rtree is installed: the stand-in can be held against it
         if _module("utm") is None:
             sys.modules["utm"] = types.ModuleType("utm")                         # imported by their APLS file, no function of it is called on this path
-    used = bool(stand_in)
     pkg = types.ModuleType(_PKG)
     pkg.__path__ = [root]  # path work: their evaluator is a folder of a foreign clone with no install and no __init__.py
     sys.modules[_PKG] = pkg
-    _STATE["eval"], _STATE["stand_in"] = importlib.import_module(_PKG + ".topo_evaluator"), used
+    _STATE["eval"], _STATE["stand_in"] = importlib.import_module(_PKG + ".topo_evaluator"), bool(stand_in)
     sys.modules[_PKG + ".apls"].random = _Random38()                             # their APLS file's name `random`; the generator behind it is the same
     return _STATE["eval"]
 

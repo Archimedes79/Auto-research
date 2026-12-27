@@ -44,13 +44,13 @@ A file of graphs is `{sample token: such a dict}` as `.json` or as a pickle (a p
 For example, one frame with a fork, in the vehicle's frame (`--frame ego:CAM_FRONT`):
 
 ```json
-{"3950bd41f74548429c0f7700ff3d8269": {"lines": [[[0, 0], [0, 10]], [[0, 10], [0, 30]], [[0, 10], [8, 28]]], "links": [[0, 1], [0, 2]]}}
+{"adce54dcf6404d37bd170ffc4c2a7836": {"lines": [[[0, 0], [0, 10]], [[0, 10], [0, 30]], [[0, 10], [8, 28]]], "links": [[0, 1], [0, 2]]}}
 ```
 
 An empty frame is `{"lines": []}`; a frame that is asked for with `--tokens` and has no graph is an error, not a zero. Without `--tokens` the
 frames of the file are scored, and the row says how many key frames their scenes have ("873 of 881 frames"): a network that left out the frames it
 failed on shows there. Whatever is wrong with the input is said before the first slow step. A run that is ended before its last frame leaves no
-result: score a long list in parts (`--tokens`) where that matters.
+result; the ground truth it built stays in the store.
 
 **What comes back**: the protocol's ten numbers (0 .. 1) as the mean over the scored frames, on how many frames each is defined, the 95 %
 interval of the five headline numbers over scenes drawn with replacement, how the scored scenes lie in nuScenes' official split, and
@@ -59,7 +59,8 @@ every frame's numbers. `table` prints the headline five in per cent beside the p
 **A holdout stays closed.** A sample token on the closed list is refused before anything of it is read, built or scored (the error
 `Closed`, exit 2). The list is what `Benchmark(closed=[sample tokens])` (`--closed FILE`) gives for one call, what `<store>/closed.json`
 holds, and what the machine's own store holds, also when another `--store` is named: `bench.close(tokens, why)`, `bench.close_scenes(["scene-0103", ...], why)` or
-`python -m NuscenesCompare close LIST.json [--scenes] --why "..."` write into it, and nothing takes a token out again. A closed list
+`python -m NuscenesCompare close LIST.json [--scenes] --why "..."` write into it, and nothing takes a token out again. The command writes
+into the machine's own list; a `Benchmark` made with another `store` closes tokens for the uses of that store alone. A closed list
 that cannot be read stops every run: it is never read as empty. The command line knows a holdout by this list alone, so a problem
 closes its holdout from its own tool, which knows its splits (`problems/lane_center/tools/protocol/compare.py` does).
 

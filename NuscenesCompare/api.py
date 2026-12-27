@@ -80,7 +80,7 @@ def _each(work, tokens, workers):
         return
     try:
         with ProcessPoolExecutor(workers, multiprocessing.get_context("fork")) as pool:
-            yield from pool.map(work, tokens, chunksize=4)
+            yield from pool.map(work, tokens)                                    # one frame at a time: after an error only the frames begun are finished
     except BrokenProcessPool:                             # (a multiprocessing.Pool would wait for the lost worker for ever)
         raise ChildProcessError(f"one of the {workers} worker processes was ended from outside, most often for lack of memory (1 GB each is usual): "
                                 "no result was written; try fewer workers") from None
@@ -127,12 +127,24 @@ def _plain(value):
     return None if isinstance(value, float) and math.isnan(value) else value
 
 
+def _unfinished(path):
+    return f"{path}.{os.getpid()}.tmp"
+
+
 def _write(path, value, indent):
     """a .json file that is there whole or not at all"""
-    text, unfinished = json.dumps(value, indent=indent), f"{path}.{os.getpid()}.tmp"
-    with open(unfinished, "w", encoding="utf-8") as f:
+    text = json.dumps(value, indent=indent)
+    with open(_unfinished(path), "w", encoding="utf-8") as f:
         f.write(text)
-    os.replace(unfinished, path)
+    os.replace(_unfinished(path), path)
+
+
+def _try_to_write(path):
+    """an OSError now, and not after the scoring, where `_write` could not make this file: a folder that is not ours, a name that is too long"""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(_unfinished(path), "w", encoding="utf-8"):
+        pass
+    os.remove(_unfinished(path))
 
 
 def load(result):
@@ -205,7 +217,7 @@ class Benchmark:
         files = [os.path.join(self.store, "closed.json")] if self._store else []
         try:
             files.append(os.path.join(where.store(), "closed.json"))
-        except ValueError:                                                       # no data root on this machine
+        except where.NoDataRoot:                                                 # a machine without one has no list; a damaged machine file is an error
             pass
         return files
 
@@ -215,8 +227,9 @@ class Benchmark:
         return self._given.union(*(_read_closed(path) for path in self._closed_files()))
 
     def close(self, tokens, why):
-        """keep sample tokens closed on this machine: they go into <store>/closed.json with the reason, and every later use refuses them, the command line
-        too. Nothing is ever taken out here -> the number of tokens added"""
+        """keep sample tokens closed: they go into <store>/closed.json with the reason. In the machine's own store (no `store` was given) every later use on
+        this machine refuses them, the command line too; in a store that was named, only the uses of that store do. Nothing is ever taken out here
+        -> the number of tokens added"""
         tokens = _closable(tokens, "close")
         path = os.path.join(self.store, "closed.json")
         os.makedirs(self.store, exist_ok=True)
@@ -283,10 +296,9 @@ class Benchmark:
     def _put(self, record):
         path = self._path(record["token"])
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        unfinished = f"{path}.{os.getpid()}.tmp"
-        with open(unfinished, "wb") as f:
+        with open(_unfinished(path), "wb") as f:
             pickle.dump(record, f, protocol=4)
-        os.replace(unfinished, path)
+        os.replace(_unfinished(path), path)
 
     def truth(self, tokens, workers=4, say=print):
         """the protocol's ground truth of key frames -> {sample token: dict(token, scene, location, ego, lidar, graph)}; `graph` is None where the patch holds
@@ -370,7 +382,7 @@ class Benchmark:
         path = os.path.join(out, name + ("_standin" if self.stand_in else "") + ".json")
         if os.path.exists(path) and not replace:
             raise FileExistsError(f"there is a result of this name already: {path}. Take another name, or say that it may be replaced")
-        os.makedirs(out, exist_ok=True)
+        _try_to_write(path)
         return entries, path
 
     def _run(self, truth, entries, path, name, frame, axes, spacing, workers, note, say):
