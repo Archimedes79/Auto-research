@@ -1,6 +1,6 @@
 """Which of the fixed rule steps behind the learned network does the champion still need? Every combination of them on the same frames, from the same tokens; no training, no new weight.
 
-    python -P rules.py score <run> <out.pkl> [--step 3] [--limit N] [--procs 3]        GPU beside a training (one frame at a time), then CPU
+    python -P rules.py score <run> <out.pkl> [--step 3] [--limit N] [--procs 3]        CPU (--dev cuda: 1.3 GB; beside a training it filled the card and stopped it, 2026-12-27)
     python -P rules.py read <seed 0.pkl> <seed 1.pkl> [--out f.json]                   CPU: every combination minus all rules, the mean of the seeds, the paired scene bootstrap for the ones that pass
 
 The rules (DESIGN's modules 3b, 4b, 6), a letter each, a combination = the letters that stay:
@@ -29,6 +29,7 @@ import GtGenerator
 from lane_center.evaluation import adapter as AD
 from lane_center.evaluation import lane_predict as LPR
 from lane_center.evaluation import qgraph_eval as QE
+from lane_center.net.model import jtoken as JK
 from lane_center.net.model import lane_net as LN
 from lane_center.net.model import lane_readout as RO
 from lane_center.net.prep import lane_live_data as LLD
@@ -57,16 +58,34 @@ def score(a):
     ii = list(range(0, len(data), a.step))[:a.limit]
     T, t0 = [data.tokens[i] for i in ii], time.time()
     PRED.update({s: [] for s in SETS})
+    for attr, _ in layers.values():                                                 # the head once without them, then the layers in its own order
+        setattr(h, attr, None)
+    if a.check:
+        with torch.no_grad():
+            b = LN.head_batch(net.tokens(data[ii[0]]["x"][None].to(a.dev))[1], None)
+            q = h(b)
+            p, none = q["logp"], q["types"].softmax(-1)[..., 0]
+            for (_, cfg), f in zip(layers.values(), (JK.skip_suppress, JK.close_gaps, lambda *z: JK.open_ends(*z[:4], b["flags"], z[4]))):
+                p = f(p, q["cand"], none, q["chord"], cfg)
+            for attr, cfg in layers.values():
+                setattr(h, attr, cfg)
+            print("the head's own layers against the ones called here, largest difference", float((h(b)["logp"] - p).abs().max()))
+            for attr, _ in layers.values():
+                setattr(h, attr, None)
     for i in ii:
         with torch.no_grad():
             raw = net.tokens(data[i]["x"][None].to(a.dev), nms=False)[1]
             for close in ("C", ""):
                 tk = net.thinned(raw) if close else raw
                 b = LN.head_batch(tk, None)
+                plain = h(b)
+                cand, none, chord = plain["cand"], plain["types"].softmax(-1)[..., 0], plain["chord"]
                 for on in itertools.product((1, 0), repeat=3):
-                    for keep, (attr, cfg) in zip(on, layers.values()):
-                        setattr(h, attr, cfg if keep else None)
-                    out = h(b)
+                    p = plain["logp"]
+                    p = JK.skip_suppress(p, cand, none, chord, layers["K"][1]) if on[0] else p
+                    p = JK.close_gaps(p, cand, none, chord, layers["G"][1]) if on[1] else p
+                    p = JK.open_ends(p, cand, none, chord, b["flags"], layers["E"][1]) if on[2] else p
+                    out = dict(plain, logp=p)
                     left = close + "".join(r for r, k in zip(layers, on) if k)
                     for snap in ("S", "") if left in ("CKGE", "") else ("S",):
                         n = LLD.tokens_np(LLD.host_tokens(net.delivered(tk, out) if snap else tk), 0)
@@ -125,11 +144,12 @@ if __name__ == "__main__":
     s.add_argument("--step", type=int, default=3)
     s.add_argument("--limit", type=int)
     s.add_argument("--procs", type=int, default=3)
-    s.add_argument("--dev", default="cuda")
+    s.add_argument("--dev", default="cpu")
+    s.add_argument("--check", action="store_true", help="the first frame: the head with its own layers gives the same wiring")
     r = sub.add_parser("read")
     r.add_argument("pkl", nargs="+")
     r.add_argument("--out")
     r.add_argument("--draws", type=int, default=200)
     a = ap.parse_args()
-    torch.set_num_threads(2)
+    torch.set_num_threads(3)
     dict(score=score, read=read)[a.what](a)

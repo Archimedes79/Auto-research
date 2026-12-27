@@ -136,7 +136,7 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append", "compile",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width",
-          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read", "carried", "dir_loss", "more")
+          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read", "carried", "dir_loss", "more", "one_owner")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
@@ -144,7 +144,7 @@ RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
                        node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=None,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None,
-                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None, carried=None, dir_loss=None, more=None)
+                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None, carried=None, dir_loss=None, more=None, one_owner=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
 K = 512                     # tokens per frame, as the cache
@@ -267,6 +267,8 @@ def parse_args(argv=None):
     ap.add_argument("--more", default=None, choices=MF.SETS, help="D244: a set of TRAIN frames beside the split (`net/prep/more_frames.py`), shuffled in with it: more drives, the same number of steps")
     ap.add_argument("--dir-loss", default=None, choices=("curve", "both"), dest="dir_loss", help="a wrong direction is paid in proportion to its angle (`loss_qgraph.DIRECTION` chord) in place of 1 - cos: "
                     "'curve' = in the curve loss (lines that sway), 'both' = in B''s node loss as well (headings that turned round)")
+    ap.add_argument("--one-owner", type=int, choices=(0, 1), default=0, dest="one_owner", help="1 = a link's target is the one token assigned to the next GT node, not every token near it (E512, `lane_tokcache.owned`): "
+                    "a second token beside it is a wrong answer")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
                     "the first step compiles for 1 - 2 minutes")
     a = ap.parse_args(argv)
@@ -386,7 +388,7 @@ def resolve(a, runs):
             out.pop(k)
     out["carried"] = CR.OPTION[a.carried] or None                                                      # E499: which state the run reads: a resume under another one is refused
     out["more"] = MF.signature(a.more) if a.more else None                                          # D244: the list of scenes is part of the recipe
-    for k in ("compile", "backward", "quarter", "carried", "dir_loss", "more"):                                                           # E487: and a run without the compiled step and the turned items
+    for k in ("compile", "backward", "quarter", "carried", "dir_loss", "more", "one_owner"):                                                           # E487: and a run without the compiled step and the turned items
         if not out[k]:
             out.pop(k)
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
@@ -868,7 +870,7 @@ def make_loss(run, joint, args, hook):
         if i <= FRAMES_LOGGED:
             run.log(f"step {i} frames {list(b['token'])}")
         try:
-            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all")
+            lb = m.labelled(tk, b["table"], b["token"], b["row"], gate=False, groups=fork == "all", owner=bool(args.get("one_owner")))
         except LLD.LabelOverflow as e:
             for k in ("b", "h", "cov", "nact"):
                 m.rec[k].append(float("nan"))
@@ -1131,6 +1133,8 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"the pixel loss's centre-line target at sigma {a.centre_width} m (E478; without --centre-width: 1 m)")
     if a.more:
         run.log(f"D244: TRAIN and the set {args['more']} beside it, {len(loader.dataset)} frames in all")
+    if a.one_owner:
+        run.log("E512: a link's target is the one token that owns the next GT node (without --one-owner: every token near it)")
     if a.dir_loss:
         run.log(f"a wrong direction is paid in proportion to its angle in {'the curve loss' if a.dir_loss == 'curve' else 'the curve loss and the node loss'} (without --dir-loss: 1 - cos); b_dir stays the mean of 1 - cos")
     if a.token_nms or a.deliver_nms or a.output_snap:

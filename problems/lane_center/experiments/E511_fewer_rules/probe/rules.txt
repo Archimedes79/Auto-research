@@ -1,0 +1,20 @@
+291 VAL frames, 22 scenes, ['E503.memory_s0', 'E503.memory_s1']
+all rules  topo_F1 0.8288  junction_F1 0.6564  F1@0.5 0.7571  F1@1.0 0.9113  lanes_found 0.8076  dup_frac 0.0084  vert100_dp 11.5793  heading_err_deg 6.7439
+(none)        topo_F1 -0.0360  junction_F1 -0.2962  F1@0.5 +0.0041  F1@1.0 +0.0036  lanes_found +0.0107  dup_frac +0.0157  vert100_dp +7.4107  heading_err_deg +0.5920
+S             topo_F1 -0.0416  junction_F1 -0.2978  F1@0.5 -0.0020  F1@1.0 -0.0016  lanes_found +0.0021  dup_frac +0.0162  vert100_dp +7.0704  heading_err_deg +0.3857
+CS            topo_F1 -0.0159  junction_F1 -0.1441  F1@0.5 +0.0001  F1@1.0 -0.0012  lanes_found -0.0034  dup_frac +0.0076  vert100_dp +2.2716  heading_err_deg +0.0977
+GS            topo_F1 -0.0278  junction_F1 -0.2958  F1@0.5 -0.0003  F1@1.0 +0.0003  lanes_found +0.0085  dup_frac +0.0162  vert100_dp +6.5957  heading_err_deg +0.4781
+KS            topo_F1 -0.0312  junction_F1 -0.2049  F1@0.5 -0.0045  F1@1.0 -0.0026  lanes_found -0.0015  dup_frac +0.0066  vert100_dp +4.5520  heading_err_deg +0.3040
+ES            topo_F1 -0.0408  junction_F1 -0.2189  F1@0.5 -0.0017  F1@1.0 -0.0012  lanes_found +0.0012  dup_frac +0.0158  vert100_dp +4.2343  heading_err_deg +0.3188
+CKS           topo_F1 -0.0082  junction_F1 -0.0459  F1@0.5 -0.0014  F1@1.0 -0.0018  lanes_found -0.0053  dup_frac +0.0007  vert100_dp +0.7964  heading_err_deg -0.0478
+CGS           topo_F1 -0.0083  junction_F1 -0.1434  F1@0.5 +0.0014  F1@1.0 +0.0005  lanes_found +0.0024  dup_frac +0.0070  vert100_dp +2.0466  heading_err_deg +0.1576
+CES           topo_F1 -0.0154  junction_F1 -0.1103  F1@0.5 +0.0003  F1@1.0 -0.0010  lanes_found -0.0043  dup_frac +0.0074  vert100_dp +1.5935  heading_err_deg +0.0618
+KGS           topo_F1 -0.0168  junction_F1 -0.2041  F1@0.5 -0.0028  F1@1.0 -0.0007  lanes_found +0.0056  dup_frac +0.0067  vert100_dp +4.1065  heading_err_deg +0.4068
+GES           topo_F1 -0.0269  junction_F1 -0.2168  F1@0.5 +0.0001  F1@1.0 +0.0006  lanes_found +0.0078  dup_frac +0.0159  vert100_dp +3.8336  heading_err_deg +0.4157
+KES           topo_F1 -0.0307  junction_F1 -0.0543  F1@0.5 -0.0044  F1@1.0 -0.0023  lanes_found -0.0024  dup_frac +0.0060  vert100_dp +1.6889  heading_err_deg +0.2401
+CKGE   PASSES topo_F1 +0.0051  junction_F1 +0.0008  F1@0.5 +0.0039  F1@1.0 +0.0040  lanes_found +0.0081  dup_frac -0.0001  vert100_dp +0.2106  heading_err_deg +0.0438 | topo +0.0025 .. +0.0075, junction -0.0003 .. +0.0015
+CKGS          topo_F1 -0.0003  junction_F1 -0.0470  F1@0.5 -0.0002  F1@1.0 -0.0001  lanes_found +0.0007  dup_frac +0.0002  vert100_dp +0.5891  heading_err_deg +0.0276
+CKES          topo_F1 -0.0078  junction_F1 +0.0013  F1@0.5 -0.0013  F1@1.0 -0.0017  lanes_found -0.0062  dup_frac +0.0005  vert100_dp +0.1851  heading_err_deg -0.0786
+CGES          topo_F1 -0.0078  junction_F1 -0.1092  F1@0.5 +0.0017  F1@1.0 +0.0006  lanes_found +0.0017  dup_frac +0.0069  vert100_dp +1.3908  heading_err_deg +0.1247
+KGES          topo_F1 -0.0162  junction_F1 -0.0525  F1@0.5 -0.0025  F1@1.0 -0.0005  lanes_found +0.0048  dup_frac +0.0063  vert100_dp +1.3054  heading_err_deg +0.3485
+CKGES  PASSES topo_F1 +0.0000  junction_F1 +0.0000  F1@0.5 +0.0000  F1@1.0 +0.0000  lanes_found +0.0000  dup_frac +0.0000  vert100_dp +0.0000  heading_err_deg +0.0000

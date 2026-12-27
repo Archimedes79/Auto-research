@@ -94,6 +94,14 @@ def assign_greedy(near, d, K):
     return gt, gd
 
 
+def owned(gt, M):
+    """the assignment gt (K,) of `assign_greedy` as a matrix (K, M) bool: every GT node has at most ONE token, its owner (E512)"""
+    gt = np.asarray(gt, int)
+    m = np.zeros((len(gt), M), bool)
+    m[np.flatnonzero(gt >= 0), gt[gt >= 0]] = True
+    return m
+
+
 def types_of(flags):
     """GT flags (n, 8) bool in the order of `FLAGS` -> (n,) int8 of `TYPES` (1 lane point when no flag): split -> fork, merge, stop -> entry, exit, start / end / win_in / win_out -> boundary; priority split > merge > stop > exit > boundary"""
     f = np.asarray(flags, bool).reshape(-1, 8)
@@ -111,10 +119,11 @@ class PairOverflow(RuntimeError):
         self.pairs = pairs
 
 
-def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST):
+def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST, owner=False):
     """the labels of one frame. tk: numpy dict of the tokens in rank order (pos, dirv, valid, e_p; T >= K rows), table: the GT table of `lane_tok_data` (pos, dirv, flags, sstart, src, dst, long, conn, scale, cell, piece),
     allowed: (K, K) bool, the gate of `jtok.pair_geometry` on the first K tokens (None: all False) -> dict of the label fields (module docstring); the coverage statistics use the first ks[j] of the T given tokens.
-    A frame with more than PMAX target pairs raises `PairOverflow`"""
+    A frame with more than PMAX target pairs raises `PairOverflow`. owner (E512): a link's target is the ONE token that is assigned to the next GT node (`owned`), not every token near it; a GT node without an
+    owner is stepped over like one that no token is near. A second token beside the owner is then a wrong answer, so the network has to learn which of them carries the lane"""
     from lane_center.net.prep.lane_tok_data import sub_table
     T = len(tk["pos"])
     K = T if K is None else K
@@ -132,7 +141,8 @@ def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST)
         gaux[got] = np.stack([np.asarray(table["sstart"], bool)[gt[got]], uout[gt[got]], uin[gt[got]]], 1)
     gtype = np.zeros(K, np.int8)
     gtype[got] = types_of(gflags[got])
-    covered = near[:K].any(0)
+    hit = owned(gt, M) if owner else near[:K]
+    covered = hit.any(0)
     sub = sub_table(table, covered)
     kept = np.flatnonzero(covered)
     pair, plong, pscale, pgate, conflict, nosrc, reach = {}, {}, {}, {}, 0, 0, 0
@@ -145,7 +155,7 @@ def label_frame(tk, table, r=R_NEAR, cos=COS_NEAR, K=None, allowed=None, ks=KST)
             nosrc += 1
             continue
         lg, sc, ok = bool(sub["long"][l]), np.asarray(sub["scale"][l], np.float32), False
-        for j in np.flatnonzero(near[:K, b]):
+        for j in np.flatnonzero(hit[:, b]):
             if j == i:
                 continue
             g_ = bool(allowed[i, j]) if allowed is not None else False
@@ -520,6 +530,12 @@ def selftest():
         lab = label_frame(tk6, tb, K=2)
         assert lab["n_pairs"] == 1 and lab["ypair"][0].tolist() == [0, 1] and lab["ypair_long"][0] and lab["n_conflict"] == 1, (order, lab["n_pairs"], lab["ypair_long"][0], lab["n_conflict"])
     # the delivered statistics: a token with sigmoid(e) exactly 0.5 is delivered
+    # E512, one owner: a twin beside the owner is no target; a GT node that a token is near but does not own is stepped over
+    ends = lambda xy, t, o: {(int(i), int(j)) for i, j in label_frame(dict(pos=np.array(xy, float), dirv=np.tile([0.0, 1.0], (len(xy), 1)), valid=np.ones(len(xy), bool), e_p=np.full(len(xy), 0.9)), t, K=len(xy), owner=o)["ypair"] if i >= 0}  # noqa: E731
+    chain = gt_table([[0, 0], [0, 4], [0, 5], [0, 9]], [(0, 1), (1, 2), (2, 3)], [False] * 3)
+    assert ends([[0, 0], [0, 4.1], [0, 9]], chain, True) == {(0, 1), (1, 2)} and ends([[0, 0], [0, 4.1], [0, 9]], chain, False) == {(0, 1)}
+    twin = gt_table([[0, 0], [0, 4]], [(0, 1)], [False])
+    assert ends([[0, 0], [0, 4], [0.5, 4]], twin, True) == {(0, 1)} and ends([[0, 0], [0, 4], [0.5, 4]], twin, False) == {(0, 1), (0, 2)}
     lab = label_frame(dict(tk4, e_p=np.array([0.5, 0.49])), gt_table([[0, 0], [0, 4]], [(0, 1)], [False]), K=2)
     assert lab["n_deliv"] == 1 and lab["n_deliv_near"] == 1 and lab["n_gt_deliv_cov"] == 1 and lab["n_e50_in"] == 1
     # select_tokens: the other fields against a loop, the active threshold, the counts of the whole map

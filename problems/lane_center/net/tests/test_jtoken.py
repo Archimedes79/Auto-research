@@ -358,6 +358,18 @@ def _check_fork_labels():
     assert int(bits[0, 0, 6]) == one[0] | one[2], ("the shared token serves both successors", int(bits[0, 0, 6]), one)
     assert set(bits[0, 1][bits[0, 1] > 0].tolist()) == {1} and bits[0, 5].max() == 0 == bits[0, 7].max(), "one successor: bit 0; no successor: nothing"
     assert sorted((int(bits[1, 0, 4]), int(bits[1, 0, 2]))) == [1, 2] and int((bits[1] > 0).sum()) == 2, "frame B: its own two groups"
+    # E512, one owner: every GT successor has exactly one target token, the token that is assigned to it; the shared token (6) owns nothing and is no target
+    own = LLD.label_batch(tk, [a, b], ["a", "b"], [0, 1], 8, groups=True, owner=True)[0]
+    o, yo, gid = own["ygroup"].numpy(), own["y"].numpy(), own["label"][0]["gt_id"] if isinstance(own["label"], list) else own["label"]["gt_id"][0]
+    assert np.array_equal(o > 0, yo > 0) and sorted(o[0, 0][o[0, 0] > 0].tolist()) == [1, 2, 4, 8], ("one owner: four successors, one token each", o[0, 0])
+    assert int(np.asarray(gid)[6]) < 0 and not yo[0, :, 6].any() and y[0, :, 6].any(), "the token beside the owners is no target any more"
+    assert ((yo > 0) <= (y > 0)).all() and np.array_equal(own["ytype"].numpy(), batch["ytype"].numpy()), "nothing new is a target, the types are as before"
+    # a GT point (2) that a token is near but does not own is stepped over: its token (1) links on to the owner of the point behind it, in the pairs and in the groups; it has no successor without the option
+    c = _fork_table([[0, 0], [4, 0], [5, 0], [9, 0]], [(0, 1), (1, 2), (2, 3)])
+    pc = [[0, 0], [4.1, 0], [9, 0]] + [[30, 30]] * 5
+    tc = dict(tk, pos=torch.tensor([pc], dtype=torch.float32), **{k: tk[k][:1] for k in ("dirv", "valid", "e_p", "cell", "flags_p", "s_p")})
+    links = [{(int(i), int(j)) for i, j in zip(*LLD.label_batch(tc, [c], ["c"], [0], 8, groups=True, owner=w)[0][k].numpy()[0].nonzero())} for w in (True, False) for k in ("y", "ygroup")]
+    assert links == [{(0, 1), (1, 2)}] * 2 + [{(0, 1)}] * 2, links
 
 
 def _skip_brute(q, hops):
