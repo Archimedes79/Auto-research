@@ -32,6 +32,8 @@ from lane_center.evaluation import qgraph_eval as QE
 from lane_center.net.model import jtoken as JK
 from lane_center.net.model import lane_net as LN
 from lane_center.net.model import lane_readout as RO
+from lane_center.net.model import qsnap as QS
+from lane_center.net.model import qthin as QTH
 from lane_center.net.prep import lane_live_data as LLD
 from lane_center.net.prep import qtargets as QT
 from lane_center.training import bflc_paths as BP
@@ -49,11 +51,19 @@ def one(name):
         return name, QE.score_frames(PRED[name], FRAMES, records=True, lean=True)[1]["graph"]
 
 
+def settings(net):
+    """the settings of C, K, G, E, S: the run's own, and where the run delivers without a rule (E512) the champion's preset, which is then set on the network; -> (the layers of the head, the letters the run delivers with)"""
+    h, L = net.head, JK.DELIVER_LAYERS["skipgapends"]
+    on = "".join(r for r, v in zip(RULES, (net.nms, h.skip, h.gap, h.ends, net.out_snap)) if v)
+    net.nms, net.out_snap = net.nms or dict(QTH.PRESETS["dir14"]), net.out_snap or dict(QS.PRESETS["map"])
+    return dict(K=("skip", h.skip or L["skip_suppress"]), G=("gap", h.gap or L["close_gaps"]), E=("ends", h.ends or L["open_ends"])), on
+
+
 def score(a):
     net, ck = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, a.run, "model.pt"), a.dev, 512)
     h = net.head
-    layers = dict(K=("skip", h.skip), G=("gap", h.gap), E=("ends", h.ends))
-    assert net.nms and net.out_snap and all(v for _, v in layers.values()), "a rule is off in this run"
+    layers, on_here = settings(net)
+    assert not a.check or on_here == RULES, "--check compares with the head's own layers: a run that delivers with all five"
     data = LPR.live_data("val", 0, ck["args"]["ident"], carried=net.b.carried)
     ii = list(range(0, len(data), a.step))[:a.limit]
     T, t0 = [data.tokens[i] for i in ii], time.time()

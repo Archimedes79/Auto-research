@@ -110,8 +110,7 @@ def count(n, L, keep, p, thr, cand, lab):
 def score(a):
     net, ck = LN.LaneNet.from_checkpoint(os.path.join(BP.RUNS, a.run, "model.pt"), "cpu", 512)
     h = net.head
-    cfg = dict(K=h.skip, G=h.gap, E=h.ends)
-    assert net.nms and all(cfg.values()), "a rule is off in this run"
+    cfg = {k: v for k, (_, v) in R.settings(net)[0].items()}
     h.skip = h.gap = h.ends = None
     data = LPR.live_data(a.split, 0, ck["args"]["ident"], carried=net.b.carried)
     ii, t0 = list(range(0, len(data), a.step))[:a.limit], time.time()

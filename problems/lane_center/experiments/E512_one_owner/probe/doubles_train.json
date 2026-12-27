@@ -1,0 +1,58 @@
+{
+ "E503.memory_s0": {
+  "the owner is kept": {
+   "pairs_a_frame": 64.85,
+   "told": 0.996,
+   "told_clearly": 0.967,
+   "both_kept": 0.122,
+   "p_none_double": 0.993,
+   "p_none_owner": 0.0,
+   "along": 0.732,
+   "m_along": 0.89,
+   "m_across": 0.55,
+   "phase": 0.12,
+   "weaker": 0.995
+  },
+  "both kept": {
+   "pairs_a_frame": 7.89,
+   "told": 0.97,
+   "told_clearly": 0.73,
+   "both_kept": 1.0,
+   "p_none_double": 0.221,
+   "p_none_owner": 0.0,
+   "along": 0.908,
+   "m_along": 1.21,
+   "m_across": 0.3,
+   "phase": 0.213,
+   "weaker": 0.972
+  }
+ },
+ "E503.memory_s1": {
+  "the owner is kept": {
+   "pairs_a_frame": 68.41,
+   "told": 0.996,
+   "told_clearly": 0.971,
+   "both_kept": 0.122,
+   "p_none_double": 0.994,
+   "p_none_owner": 0.0,
+   "along": 0.781,
+   "m_along": 0.92,
+   "m_across": 0.44,
+   "phase": 0.105,
+   "weaker": 0.995
+  },
+  "both kept": {
+   "pairs_a_frame": 8.34,
+   "told": 0.967,
+   "told_clearly": 0.765,
+   "both_kept": 1.0,
+   "p_none_double": 0.238,
+   "p_none_owner": 0.0,
+   "along": 0.884,
+   "m_along": 1.14,
+   "m_across": 0.31,
+   "phase": 0.242,
+   "weaker": 0.969
+  }
+ }
+}
