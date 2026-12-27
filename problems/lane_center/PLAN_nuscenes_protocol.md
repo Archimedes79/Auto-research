@@ -14,6 +14,11 @@ needs no training and no GPU: the stored VAL outputs of the champion, of base v2
 tracer, on 22 of the 150 validation scenes. It becomes a comparison only beside CGNet's own network run on the same frames. What it can
 support is "better or worse than CGNet on these scenes at 30 m x 60 m, with radar"; it cannot support "state of the art on nuScenes".
 
+**Stage A is measured (section 10, 2026-12-27).** On the 873 VAL frames of the 22 scenes, mean of two seeds, GEO / TOPO / JTOPO F1,
+APLS, SDA: the champion `E503.memory` 75.2 / 63.8 / 53.8 / 66.4 / 25.0, the tracer's graph 81.1 / 74.5 / 64.3 / 68.9 / 24.1. The
+published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 / 14.5, on all 150 scenes and with cameras only: not the same test until their network
+has run on our frames (stage B, not started).
+
 ## 1. The candidate protocols
 
 Published centreline results on nuScenes fall into six families that share no number, plus the choice of split.
@@ -194,7 +199,7 @@ training at a time, so D and E are nights.
 5. **Diagnostic or record**: by hand it is a diagnostic. As a record it needs a card and a step of its own, and with it an edit of the
    protected `problem.json`.
 
-## 10. Stage A: what was built and measured (2026-12-20, first scores 2026-12-27)
+## 10. Stage A: what was built and measured (2026-12-20, the scores 2026-12-27)
 
 The owner said "Start stage A", then "Install them" (the two packages below), then asked for the tool as a suite of its own.
 
@@ -248,23 +253,47 @@ rows too; `ceiling --split val` loads it whole, as the scorer's own reader does,
 - **A frame whose graph matches nothing** has GEO 0 and no TOPO number, and their mean leaves it out; every result says on how many
   frames each number is defined.
 
-**The stored VAL outputs (2026-12-27, begun).** `compare run` and `compare road` read what the runs stored; nothing was predicted
-again, no GPU was used. Per cent, with the 95 % interval over the 22 scenes drawn with replacement:
+**The stored VAL outputs (2026-12-27).** `compare run` and `compare road` read what the runs stored; nothing was predicted again, no
+GPU was used. All 873 VAL frames of the 22 scenes, two seeds of each output; per cent, with the 95 % interval over the 22 scenes drawn
+with replacement. The last column is the number of frames JTOPO is defined on; SDA is defined on 776 frames in every row of ours, the
+other three numbers on all 873.
 
-| output | frames | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA |
-|---|---|---|---|---|---|---|
-| our score ground truth (the ceiling) | 873 | 100.0 | 100.0 | 100.0 | 99.7 (99.6 to 99.8) | 61.3 (52.9 to 71.0) |
-| champion `E503.memory`, seed 0 | 873 | 75.1 (69.8 to 79.5) | 63.2 (57.7 to 68.0) | 54.0 (48.2 to 59.4) | 67.0 (58.3 to 74.7) | 24.7 (18.4 to 31.8) |
-| champion `E503.memory`, seed 0 | 22 | 71.0 (63.6 to 76.9) | 58.2 (51.1 to 64.0) | 50.9 (43.5 to 58.2) | 60.6 (49.8 to 70.4) | 20.8 (12.4 to 29.8) |
-| base v2 `E479.a`, seed 0 | 22 | 69.9 (63.2 to 75.7) | 58.1 (51.4 to 64.3) | 48.2 (41.1 to 54.5) | 58.5 (48.3 to 68.1) | 21.4 (11.4 to 31.4) |
-| `E477.forkall`, seed 0 (champion until 2026-12-25) | 22 | 68.6 (61.0 to 75.0) | 56.6 (49.0 to 63.3) | 50.3 (42.3 to 57.8) | 57.7 (46.0 to 68.6) | 18.3 (10.4 to 26.8) |
-| the tracer's graph, `E489.tracer` seed 0 (`tracer_marks2`) | 22 | 78.4 (69.3 to 85.4) | 71.7 (62.1 to 79.5) | 66.9 (57.4 to 74.9) | 64.7 (53.0 to 75.6) | 22.3 (13.1 to 31.7) |
-| CGNet, 110 epochs, published | 6019 | 63.9 | 53.2 | 43.3 | 41.4 | 14.5 |
+| output | seed | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA | JTOPO on |
+|---|---|---|---|---|---|---|---|
+| our score ground truth (the ceiling) | | 100.0 | 100.0 | 100.0 | 99.7 (99.6 to 99.8) | 61.3 (52.9 to 71.0) | 760 |
+| champion `E503.memory` | 0 | 75.1 (69.8 to 79.5) | 63.2 (57.7 to 68.0) | 54.0 (48.2 to 59.4) | 67.0 (58.3 to 74.7) | 24.7 (18.4 to 31.8) | 742 |
+| | 1 | 75.3 (69.7 to 80.1) | 64.4 (58.4 to 69.7) | 53.7 (47.8 to 59.0) | 65.9 (57.2 to 73.4) | 25.2 (19.4 to 31.4) | 730 |
+| base v2 `E479.a` | 0 | 73.5 (68.0 to 78.4) | 62.0 (56.4 to 67.5) | 51.9 (45.6 to 57.8) | 64.1 (56.3 to 71.6) | 21.4 (15.9 to 27.0) | 724 |
+| | 1 | 72.8 (66.8 to 78.1) | 61.2 (54.9 to 67.1) | 51.2 (44.2 to 57.6) | 63.6 (55.6 to 71.4) | 21.7 (16.3 to 27.4) | 733 |
+| `E477.forkall` (champion until 2026-12-25) | 0 | 71.7 (65.8 to 76.7) | 59.7 (53.9 to 64.9) | 50.4 (44.4 to 55.6) | 61.2 (52.9 to 68.8) | 19.3 (14.3 to 25.0) | 737 |
+| | 1 | 72.5 (66.8 to 77.7) | 61.0 (55.0 to 66.6) | 50.5 (43.4 to 56.5) | 61.9 (53.8 to 69.7) | 20.5 (15.4 to 25.8) | 726 |
+| the tracer's graph, `E489.tracer` (`tracer_marks2`) | 0 | 80.9 (73.5 to 86.9) | 74.3 (66.3 to 81.1) | 64.7 (56.0 to 72.4) | 68.6 (59.5 to 76.8) | 24.1 (18.9 to 29.5) | 748 |
+| | 1 | 81.2 (74.8 to 86.7) | 74.6 (67.8 to 81.1) | 64.0 (55.7 to 71.2) | 69.2 (60.7 to 77.2) | 24.0 (18.8 to 29.8) | 745 |
+| CGNet, 110 epochs, published: cameras, all 150 scenes, 6,019 frames | | 63.9 | 53.2 | 43.3 | 41.4 | 14.5 | |
 
-- A row of 22 frames is every 40th VAL row, one frame a scene: a first look with wide intervals, not a result. The order of the three
-  networks is not settled by those rows, and the same network reads four points higher on GEO on all its frames than on the 22.
-- On the 873 frames JTOPO is defined on 760 frames for the ceiling and on 742 for the champion, SDA on 776 for both.
-- **What differs from the published test** (section 7 in full); the champion's row is no claim of a rank:
+The outputs were scored on the same frames, so one output against another is read scene by scene: the mean of the two seeds, the same
+scenes drawn for both sides (10,000 draws), from the values the result files keep for every frame. In points:
+
+| difference | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA |
+|---|---|---|---|---|---|
+| champion `E503.memory` minus base v2 | +2.1 (+1.2 to +3.0) | +2.2 (+1.1 to +3.3) | +2.3 (+0.8 to +3.8) | +2.6 (+1.3 to +3.9) | +3.4 (+1.8 to +5.2) |
+| champion minus `E477.forkall` | +3.1 (+2.2 to +4.1) | +3.4 (+2.4 to +4.4) | +3.4 (+2.0 to +4.9) | +4.9 (+3.3 to +6.5) | +5.1 (+3.4 to +6.9) |
+| base v2 minus `E477.forkall` | +1.0 (+0.6 to +1.6) | +1.2 (+0.7 to +1.9) | +1.1 (+0.2 to +2.0) | +2.3 (+1.4 to +3.4) | +1.7 (-0.0 to +3.6) |
+| the tracer's graph minus champion | +5.9 (+4.0 to +7.5) | +10.7 (+8.3 to +12.8) | +10.5 (+7.2 to +13.3) | +2.5 (+0.1 to +4.6) | -0.9 (-3.1 to +1.1) |
+| the tracer's graph minus base v2 | +7.9 (+6.5 to +9.0) | +12.9 (+11.1 to +14.3) | +12.8 (+10.7 to +14.6) | +5.1 (+3.1 to +6.7) | +2.5 (+0.4 to +4.8) |
+
+- **The three networks** stand in the order `E503.memory`, base v2, `E477.forkall`, 1.0 to 5.1 points apart; of the fifteen intervals
+  only one holds 0 (SDA, base v2 minus `E477.forkall`). The champion is ahead of base v2 on GEO in 18 of the 22 scenes.
+- **The tracer's graph is the best output under this protocol**: 5.9 points of GEO and about 10.5 of TOPO and JTOPO over the champion's
+  read-out, and ahead of it in 21 of the 22 scenes on GEO and on TOPO. On APLS its lead is 2.5 points with an interval that nearly
+  touches 0, on SDA there is none (ahead in 8 of the 22 scenes). The protocol reads 30 m x 60 m around the car only: this says nothing
+  about the far range of our own 100 m x 100 m.
+- **Seeds**: seed 1 minus seed 0 lies between -1.1 and +1.4 points on every number of every output, and its interval holds 0 in 19 of
+  the 20 cases (TOPO of `E477.forkall`: +1.4, 0.2 to 2.6). Two seeds show that the differences above are not one seed's luck; they
+  are no interval over seeds.
+- The intervals are over these 22 scenes, the ones our designs were chosen on by our own measure: a difference found here is a
+  difference on VAL.
+- **What differs from the published test** (section 7 in full); no row of ours is a claim of a rank:
   - *Scenes*: 22 of the 150 official validation scenes, 873 of the 6,019 frames (14.5 %), and they are the scenes our designs were
     chosen on, by our own measure. The published row is all 150.
   - *Sensors*: six cameras and five radars. Every published row is camera only.
@@ -272,15 +301,20 @@ again, no GPU was used. Per cent, with the 95 % interval over the 22 scenes draw
     supervision than the centreline graph the others learn from, and another backbone.
   - *Training scenes*: ours learned on 212 of the 700 training scenes (30 % of the frames), on our convention and for 100 m x 100 m;
     theirs on all 700 for this patch. That one is against us.
-  - *SDA*: a perfect graph reaches 61.3 here (the ceiling row), so the champion's 24.7 is 24.7 of 61.3. Whether the published 14.5
+  - *SDA*: a perfect graph reaches 61.3 here (the ceiling row), so the champion's 25.0 is 25.0 of 61.3. Whether the published 14.5
     was scored against a ground truth with the same self-linked nodes is not known (stage B).
-  - Only their network on the same frames makes the two rows one test (stage B).
-- The protocol's ground truth of the 851 VAL frames still missing took 17 s to build; a set of 873 frames takes 22 to 24 minutes with six
-  processes.
+  - Only their network on the same frames makes the published row and ours one test (stage B).
+- **Which code scored what.** The ceiling and the champion's seed 0 were scored by the suite as first merged (`9b0baf68`), the seven
+  other sets by the reviewed one (`62c6d695`). Before the sets the reviewed suite scored base v2, seed 0, on 22 frames again: all ten
+  numbers of the set agree with those of the first version to five digits.
+- A look at 22 frames (every 40th row, one frame a scene) came before the sets. It read 2.5 to 4.1 points lower on GEO than all
+  frames of the same output: one frame a scene is no stand-in for the set, and those rows are not kept here.
+- The protocol's ground truth of the 873 frames takes 43 s to build, a set of 873 frames 22 to 29 minutes with six processes. The
+  result files are in `<runs>/lane_center/protocol_cgnet/` (`compare table` prints them beside the published rows).
 
-**Not yet measured**: all 873 frames for base v2 (`E479.a`), the tracer's graph and `E477.forkall`, and the second seed of each
-output; the block that scores them ended itself when the graphics card became free for a training, and it goes on in the next
-window. Stage B (their network on the same frames) is not started.
+**Not measured**: stage B, their network on the same frames, which alone makes the published row and ours one test. It is not started
+and waits for the owner's word on the checkpoint and the second environment (section 9, decision 1). No output was scored on TRAIN
+scenes or with another vertex spacing.
 
 **One slip, said openly**: an early look at `poses_val.npz` printed its first two rows (position, map id, scene number, time stamp), and
 those rows belong to TEST. No frame, ground truth or prediction of TEST was read. Since then the tool refuses the TEST split, and the
