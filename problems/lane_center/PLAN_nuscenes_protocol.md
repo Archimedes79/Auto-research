@@ -21,8 +21,8 @@ the protocol counts nodes, and the read-out of our networks spaces its vertices 
 has. The same outputs written with a vertex every 0.496 m, as the protocol's ground truth is: the champion 80.2 / 73.0 / 62.3 / 66.1 /
 25.0, the tracer's graph 80.8 / 73.9 / 64.2 / 68.9 / 24.1. Paired over the scenes the tracer's graph is then ahead by 0.6 GEO, 0.9
 TOPO and 1.9 JTOPO points, each with an interval that holds 0, and by 2.8 APLS points (0.5 to 4.9): the two are level on the three
-node measures, and the tracer's graph is a little ahead on APLS. The champion stays 1.9 to 3.6 points ahead of base v2 (one seed of
-base v2 so far). The published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 /
+node measures, and the tracer's graph is a little ahead on APLS. The champion stays 2.2 to 3.4 points ahead of base v2. A perfect
+graph written by this rule reads 97.1 / 93.9 / 90.4 / 99.9 / 61.3, not 100. The published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 /
 14.5, on all 150 scenes and with cameras only: not the same test until their network has run on our frames (stage B, not started),
 and the distance to it depends by several points on how each method writes its lines.
 
@@ -342,29 +342,32 @@ scenes drawn for both sides (10,000 draws), from the values the result files kee
 
   | output, a vertex every 0.496 m | seed | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA | JTOPO on |
   |---|---|---|---|---|---|---|---|
+  | our score ground truth (the ceiling by this rule) | | 97.1 (96.8 to 97.5) | 93.9 (93.2 to 94.6) | 90.4 (89.2 to 91.6) | 99.9 (99.7 to 100.0) | 61.3 (52.9 to 71.0) | 760 |
   | champion `E503.memory` | 0 | 80.5 (74.6 to 85.6) | 73.3 (66.4 to 79.3) | 62.6 (55.5 to 69.3) | 66.6 (58.0 to 74.4) | 24.7 (18.4 to 31.8) | 746 |
   | | 1 | 80.0 (73.9 to 85.2) | 72.7 (65.7 to 78.8) | 62.0 (55.4 to 68.0) | 65.5 (57.0 to 73.0) | 25.2 (19.4 to 31.4) | 745 |
   | base v2 `E479.a` | 0 | 78.3 (72.4 to 83.8) | 70.9 (64.3 to 77.2) | 60.1 (52.7 to 67.1) | 63.7 (56.0 to 71.3) | 21.4 (15.9 to 27.0) | 739 |
+  | | 1 | 77.7 (71.2 to 83.6) | 70.1 (62.9 to 77.0) | 58.8 (50.9 to 66.0) | 63.2 (55.2 to 70.9) | 21.7 (16.3 to 27.4) | 742 |
   | the tracer's graph, `E489.tracer` (`tracer_marks2`) | 0 | 80.6 (73.2 to 86.5) | 73.7 (65.8 to 80.5) | 64.8 (55.9 to 72.4) | 68.6 (59.5 to 76.8) | 24.1 (18.9 to 29.5) | 746 |
   | | 1 | 81.0 (74.6 to 86.4) | 74.0 (67.2 to 80.4) | 63.6 (55.1 to 70.8) | 69.2 (60.7 to 77.2) | 24.0 (18.8 to 29.8) | 745 |
 
-  Not scored at this spacing: seed 1 of base v2, `E477.forkall`, and the ceiling on all 873 frames. The block of sets ended itself
-  at 20:39, three minutes into seed 1 of base v2, when the graphics card became free for a training (the rule agreed with the master
-  chat); no part of a set was kept.
+  The mean of the two seeds: champion 80.2 / 73.0 / 62.3 / 66.1 / 25.0, base v2 78.0 / 70.5 / 59.4 / 63.4 / 21.5, the tracer's graph
+  80.8 / 73.9 / 64.2 / 68.9 / 24.1. `E477.forkall` was not scored at this spacing. The sets were scored in two blocks: the first
+  ended itself at 20:39, three minutes into seed 1 of base v2, when the graphics card became free (the rule agreed with the master
+  chat; no part of a set was kept); the ceiling and seed 1 of base v2 followed from 20:46.
 
-  One output against another, scene by scene as above (the mean of the two seeds where there are two; base v2 is seed 0 alone), in
-  points:
+  One output against another, scene by scene as above (the mean of the two seeds on both sides), in points:
 
   | difference, both sides at 0.496 m | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA |
   |---|---|---|---|---|---|
   | the tracer's graph minus champion | +0.6 (-0.8 to +1.8) | +0.9 (-0.5 to +2.3) | +1.9 (-0.5 to +3.9) | +2.8 (+0.5 to +4.9) | -0.9 (-3.1 to +1.1) |
-  | champion minus base v2 (seed 0) | +1.9 (+1.0 to +2.8) | +2.1 (+1.1 to +3.1) | +2.2 (+0.8 to +3.7) | +2.4 (+0.8 to +3.8) | +3.6 (+1.8 to +5.5) |
-  | the tracer's graph minus base v2 (seed 0) | +2.5 (+1.2 to +3.5) | +3.0 (+1.7 to +4.1) | +4.1 (+2.2 to +5.8) | +5.2 (+2.8 to +7.3) | +2.7 (+0.6 to +5.0) |
+  | champion minus base v2 | +2.2 (+1.4 to +3.1) | +2.5 (+1.6 to +3.4) | +2.9 (+1.5 to +4.3) | +2.7 (+1.3 to +3.9) | +3.4 (+1.8 to +5.2) |
+  | the tracer's graph minus base v2 | +2.8 (+1.7 to +3.8) | +3.4 (+2.4 to +4.3) | +4.7 (+3.3 to +6.1) | +5.5 (+3.6 to +7.1) | +2.5 (+0.4 to +4.8) |
 
   | the same output: 0.496 m minus its own vertices | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA |
   |---|---|---|---|---|---|
+  | our score ground truth (the ceiling) | -2.9 (-3.2 to -2.5) | -6.1 (-6.8 to -5.4) | -9.6 (-10.8 to -8.4) | +0.2 (+0.1 to +0.2) | 0.0 |
   | champion | +5.0 (+4.4 to +5.7) | +9.2 (+7.9 to +10.4) | +8.5 (+7.2 to +9.7) | -0.3 (-0.5 to -0.2) | 0.0 |
-  | base v2, seed 0 | +4.9 (+4.3 to +5.4) | +8.8 (+7.8 to +9.8) | +8.2 (+7.0 to +9.3) | -0.4 (-0.6 to -0.2) | 0.0 |
+  | base v2 | +4.9 (+4.3 to +5.4) | +8.9 (+7.7 to +9.9) | +7.9 (+6.8 to +8.9) | -0.4 (-0.6 to -0.2) | 0.0 |
   | the tracer's graph | -0.2 (-0.3 to -0.2) | -0.6 (-0.7 to -0.5) | -0.2 (-0.4 to +0.1) | +0.0 (-0.0 to +0.1) | 0.0 |
 
   - **The tracer's graph and the champion are level on GEO, TOPO and JTOPO**: the three intervals hold 0, and the tracer's graph is
@@ -376,24 +379,28 @@ scenes drawn for both sides (10,000 draws), from the values the result files kee
     the two outputs holds 0.
   - What is left of the tracer's lead is recall again: GEO recall +2.4 (+0.9 to +3.7), GEO precision -1.4 (-2.9 to +0.1). That fits
     the 7 % more line its graph has in the patch.
-  - **The champion's lead over base v2 holds at equal spacing**: 1.9 to 3.6 points on all five numbers, every interval clear of 0,
-    on GEO in 19 of the 22 scenes. Base v2 has one seed here, so the like-for-like reading is seed 0 against seed 0: +2.2 / +2.4 /
-    +2.5 / +2.9 / +3.4 at 0.496 m, +1.6 / +1.2 / +2.1 / +2.9 / +3.4 with their own vertices (there the interval of TOPO holds 0:
-    -0.3 to +2.7). The lead is no effect of the read-out's spacing.
+  - **The champion's lead over base v2 holds at equal spacing**: 2.2 to 3.4 points on all five numbers, every interval clear of 0,
+    on GEO in 20 of the 22 scenes and on TOPO in 21. With their own vertices it was 2.1 to 3.4 points, in 18 and 16 scenes. The lead
+    is no effect of the read-out's spacing.
+  - **The tracer's graph is ahead of base v2 on all five numbers** at equal spacing, by 2.5 to 5.5 points, every interval clear of 0
+    (SDA: +2.5, +0.4 to +4.8).
   - The rule lifts every output of the read-out by 5 GEO, 9 TOPO and 8 JTOPO points and leaves the tracer's graph where it was (-0.2
     to -0.6). So the level of a row of ours under this protocol is set by the writing of the lines as much as by the network, and a
     comparison with a published row has to say how each side's lines are written.
   - JTOPO and SDA are defined on no frame of one VAL scene (`scene-0271`): those two are compared over 21 scenes.
-- **What the rule costs a perfect graph**: our score ground truth written every 0.496 m reads GEO 97.2, TOPO 93.6, JTOPO 91.5, APLS
-  99.7, SDA 60.6 on 22 frames (100.0 / 100.0 / 100.0 / 99.5 / 60.6 with its own vertices, which are the ground truth's): the vertices
-  no longer sit on those of the ground truth. On all 873 frames it is not scored yet.
+- **What the rule costs a perfect graph**: our score ground truth written every 0.496 m reads GEO 97.1, TOPO 93.9, JTOPO 90.4, APLS
+  99.9, SDA 61.3 on all 873 frames (100.0 / 100.0 / 100.0 / 99.7 / 61.3 with its own vertices, which are the ground truth's): the
+  vertices no longer sit on those of the ground truth, and precision and recall both fall (GEO precision 96.7, recall 97.6). So a
+  row at 0.496 m is read against 97 / 94 / 90, not against 100: the champion's 80.2 / 73.0 / 62.3 and the tracer's 80.8 / 73.9 /
+  64.2 stand below that ceiling by 17 / 21 / 28 and 16 / 20 / 26 points. The 22-frame look taken before the sets read 97.2 / 93.6 /
+  91.5 / 99.7 / 60.6.
 - **The level itself depends on the writing.** Between 0.48 m and 0.50 m the 73 frames move the champion by 1.8 GEO and 3.4 TOPO
   points, and its own vertices read 4 to 6 GEO points lower than any even spacing. The distance to a published row carries the same
   caveat: every method writes its lines its own way.
 - The protocol reads 30 m x 60 m around the car only: nothing here speaks about the far range of our own 100 m x 100 m.
 - **Seeds**: seed 1 minus seed 0 lies between -1.1 and +1.4 points on every number of every output, and its interval holds 0 in 19 of
-  the 20 cases (TOPO of `E477.forkall`: +1.4, 0.2 to 2.6). At 0.496 m it lies between -1.2 and +0.7 for the champion and the
-  tracer's graph, and its interval holds 0 in 9 of the 10 cases (JTOPO of the tracer's graph: -1.2, -2.0 to -0.3). Two seeds show
+  the 20 cases (TOPO of `E477.forkall`: +1.4, 0.2 to 2.6). At 0.496 m it lies between -1.2 and +0.7 for the champion, base
+  v2 and the tracer's graph, and its interval holds 0 in 14 of the 15 cases (JTOPO of the tracer's graph: -1.2, -2.0 to -0.3). Two seeds show
   that the differences above are not one seed's luck; they are no interval over seeds.
 - The intervals are over these 22 scenes, the ones our designs were chosen on by our own measure: a difference found here is a
   difference on VAL.
@@ -410,16 +417,16 @@ scenes drawn for both sides (10,000 draws), from the values the result files kee
   - Only their network on the same frames makes the published row and ours one test (stage B).
 - **Which code scored what.** The ceiling and the champion's seed 0 were scored by the suite as first merged (`9b0baf68`), the seven
   other sets by the reviewed one (`62c6d695`). Before the sets the reviewed suite scored base v2, seed 0, on 22 frames again: all ten
-  numbers of the set agree with those of the first version to five digits. The five sets at 0.496 m were scored by the reviewed
+  numbers of the set agree with those of the first version to five digits. The seven sets at 0.496 m were scored by the reviewed
   suite too, with `--spacing 0.496` and no change of code.
 - A look at 22 frames (every 40th row, one frame a scene) came before the sets. It read 2.5 to 4.1 points lower on GEO than all
   frames of the same output: one frame a scene is no stand-in for the set, and those rows are not kept here.
-- The protocol's ground truth of the 873 frames takes 43 s to build, a set of 873 frames 20 to 29 minutes with six processes. The
+- The protocol's ground truth of the 873 frames takes 43 s to build, a set of 873 frames 20 to 31 minutes with six processes. The
   result files are in `<runs>/lane_center/protocol_cgnet/` (`compare table` prints them beside the published rows).
 
 **Not measured**: stage B, their network on the same frames, which alone makes the published row and ours one test. It is not started
 and waits for the owner's word on the checkpoint and the second environment (section 9, decision 1). No output was scored on TRAIN
-scenes. At 0.496 m, seed 1 of base v2, `E477.forkall` and the ceiling on all 873 frames are open. This session scored no other
+scenes. `E477.forkall` was not scored at 0.496 m. This session scored no other
 spacing (the master chat's 73 frames at 0.48 m, 0.50 m and 0.25 m are in the bullet on the tracer's lead).
 
 **One slip, said openly**: an early look at `poses_val.npz` printed its first two rows (position, map id, scene number, time stamp), and
