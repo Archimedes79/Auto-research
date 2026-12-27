@@ -14,7 +14,14 @@
 THE READING, written before the numbers (2026-12-27; mean of two seeds, no map snap in any row). The gap is `CKGE x1` minus `none x1`, in topology F1 and in junction F1.
     CLOSED     a row without rules (or with one rule) closes at least 80 % of both gaps: no training is needed for it; that row becomes an arm of E511's card, the judge reads it on all 873 frames.
     PART       at least 40 % of the topology gap: the weight matters; a training with a higher `none_weight` is worth its hours, and the count says whether one owner goes with it (twins at least a third of what the rules remove).
-    NO         less: neither the weight nor the owner alone is the reason, no training of E512's kind starts; the count's largest group names the next idea."""
+    NO         less: neither the weight nor the owner alone is the reason, no training of E512's kind starts; the count's largest group names the next idea.
+
+3. KNOWN ROADS (`--split train --few`, written after 1 and 2 were read and before its own numbers, 2026-12-27). 2 said NO; the largest group is the surplus points, which the labels call `none` already. Does the network not
+   LEARN it, or not CARRY it to new roads? The same rows without the prior's on TRAIN frames, whose labels it has seen: the gap `CKGE x1` minus `none x1` there against VAL's, topology F1 and junction F1 (mean of two seeds).
+    NOT LEARNED     both gaps on TRAIN are at least two thirds of VAL's: the objective does not get it across even where the answer is known; what is asked of the network (the target, the choice of the points) has to change.
+    NOT CARRIED     both at most one third: it is learned, and lost on new roads; the rules are knowledge that holds everywhere, no other target helps, more drives or a fixed step inside the training forward does.
+    BOTH            anything else.
+   And the kept points that own nothing: `beside` an owner (within 1.5 m, the same direction: a double) or `alone` (a lane that the ground truth does not have)."""
 import argparse
 import importlib.util
 import json
@@ -44,6 +51,7 @@ R = importlib.util.module_from_spec(spec)
 sys.modules["e511_rules"] = R                                                    # the scoring processes find `R.one` by this name
 spec.loader.exec_module(R)
 ROWS = [(rules, c, c) for rules in ("CKGE", "", "C", "CK") for c in (1, 2, 4)] + [("", 4, 1), ("", 1, 4)]           # (rules, none x c in the links, none x c in the types)
+FEW = [r for r in ROWS if r[1] == r[2] == 1]
 KINDS = ("right", "twin", "surplus", "elsewhere")
 
 
@@ -77,7 +85,7 @@ def links(out, valid):
 
 
 def count(n, L, keep, p, thr, cand, lab):
-    y, yo, gid, near, has = lab
+    y, yo, gid, near, has, beside = lab
     n["links"] += int(L.sum())
     n["right"] += int((L & yo).sum())
     n["twin"] += int((L & y & ~yo).sum())
@@ -85,6 +93,7 @@ def count(n, L, keep, p, thr, cand, lab):
     n["elsewhere"] += int((L & has[:, None] & ~y & ~yo).sum())
     n["kept"] += int(keep.sum())
     n["kept, owns nothing"] += int((keep & ~has).sum())
+    n["of these beside an owner"] += int((keep & ~has & beside).sum())
     for s, j in zip(*np.nonzero(yo)):
         at = near[:, gid[j]].copy()
         at[s] = False
@@ -104,13 +113,14 @@ def score(a):
     cfg = dict(K=h.skip, G=h.gap, E=h.ends)
     assert net.nms and all(cfg.values()), "a rule is off in this run"
     h.skip = h.gap = h.ends = None
-    data = LPR.live_data("val", 0, ck["args"]["ident"], carried=net.b.carried)
+    data = LPR.live_data(a.split, 0, ck["args"]["ident"], carried=net.b.carried)
     ii, t0 = list(range(0, len(data), a.step))[:a.limit], time.time()
     T = [data.tokens[i] for i in ii]
-    R.PRED.update({name(r): [] for r in ROWS})
-    zero = dict.fromkeys(("links",) + KINDS + ("kept", "kept, owns nothing", "GT links", "reached", "an end is dropped", "split", "weak"), 0)
+    rows = FEW if a.few else ROWS
+    R.PRED.update({name(r): [] for r in rows})
+    zero = dict.fromkeys(("links",) + KINDS + ("kept", "kept, owns nothing", "of these beside an owner", "GT links", "reached", "an end is dropped", "split", "weak"), 0)
     n = {"none x1": dict(zero), "CKGE x1": dict(zero), "none x4": dict(zero)}
-    for i, table in zip(ii, GtGenerator_tables(T)):
+    for i, table in zip(ii, GtGenerator_tables(T, a.split)):
         with torch.no_grad():
             raw = net.tokens(data[i]["x"][None], nms=False)[1]
             sides = {}
@@ -121,9 +131,10 @@ def score(a):
                 K = len(t["valid"])
                 near, dist = LC.near_matrix(t["pos"], t["dirv"], t["valid"], table["pos"], table["dirv"])
                 gid = np.asarray(LC.assign_greedy(near, dist, K)[0])
-                lab = (LLD.successor_groups(t, table, gid, K) > 0, LLD.successor_groups(t, table, gid, K, owner=True) > 0, gid, near[:K], gid >= 0)
+                lab = (LLD.successor_groups(t, table, gid, K) > 0, LLD.successor_groups(t, table, gid, K, owner=True) > 0, gid, near[:K], gid >= 0,
+                       ((np.linalg.norm(t["pos"][:, None] - t["pos"][None], axis=2) < 1.5) & (t["dirv"] @ t["dirv"].T > 0.5) & (gid >= 0)[None]).any(1))
                 sides[close] = (h(b), b["flags"], LLD.tokens_np(LLD.host_tokens(tk), 0), lab)
-            for r in ROWS:
+            for r in rows:
                 out, flags, tn, lab = sides["C" in r[0]]
                 out = ruled(shifted(out, *r[1:]), flags, r[0], cfg)
                 rec = RO.batch_dump(out, dict(token=[None], row=[-1], tokens_np=[tn]))[0]
@@ -134,15 +145,15 @@ def score(a):
     t1 = time.time()
     R.FRAMES.extend(QE.Frame(q, q, t, 0, g) for q, (t, g) in enumerate(zip(T, GtGenerator.score_graphs(BP.NUSC, T))))
     with multiprocessing.get_context("fork").Pool(a.procs) as pool:
-        rec = dict(pool.imap_unordered(R.one, [name(r) for r in ROWS]))
+        rec = dict(pool.imap_unordered(R.one, [name(r) for r in rows]))
     with open(a.out, "wb") as fh:
-        pickle.dump(dict(run=a.run, token=T, rec=rec, count=n), fh)
+        pickle.dump(dict(run=a.run, split=a.split, token=T, rec=rec, count=n), fh)
     print(f"{a.run}: {len(T)} frames, networks {t1 - t0:.0f} s, scores {time.time() - t1:.0f} s", flush=True)
 
 
-def GtGenerator_tables(T):
+def GtGenerator_tables(T, split):
     """the GT tables of the training labels, frame by frame (the ones of `LiveData(tables=True)`; the predict data above reads none)"""
-    data = LLD.LiveData("val", 0)
+    data = LLD.LiveData(split, 0)
     at = {t: i for i, t in enumerate(data.tokens)}
     for t in T:
         yield data[at[t]]["table"]
@@ -154,17 +165,20 @@ def read(a):
         with open(f, "rb") as fh:
             runs.append(pickle.load(fh))
     assert all(r["token"] == runs[0]["token"] for r in runs), "other frames"
-    at = {name(r): {k: float(np.mean([float(QE.graph_numbers(q["rec"][name(r)])[k]) for q in runs])) for k in R.SHOWN} for r in ROWS}
+    rows = [r for r in ROWS if name(r) in runs[0]["rec"]]
+    at = {name(r): {k: float(np.mean([float(QE.graph_numbers(q["rec"][name(r)])[k]) for q in runs])) for k in R.SHOWN} for r in rows}
     top, low = at["CKGE x1"], at["none x1"]
-    print(f"{len(runs[0]['token'])} VAL frames, {[r['run'] for r in runs]}, no map snap\n{'':26s}" + "  ".join(f"{k:>12s}" for k in R.SHOWN) + "   share of the gap closed (topology, junction)")
+    print(f"{len(runs[0]['token'])} {runs[0].get('split', 'val').upper()} frames, {[r['run'] for r in runs]}, no map snap\n{'':26s}" + "  ".join(f"{k:>12s}" for k in R.SHOWN) + "   share of the gap closed (topology, junction)")
     share = {}
-    for r in ROWS:
+    for r in rows:
         s = share[name(r)] = [round((at[name(r)][k] - low[k]) / (top[k] - low[k]), 2) for k in ("topo_F1", "junction_F1")]
         print(f"{name(r):26s}" + "  ".join(f"{at[name(r)][k]:12.4f}" for k in R.SHOWN) + f"   {s[0]:5.2f} {s[1]:5.2f}")
     counts = {}
     for q in runs:
         print(q["run"])
         for k, v in q["count"].items():
+            if not v["links"]:
+                continue
             f = len(q["token"])
             print(f"  {k:9s} a frame: " + ", ".join(f"{m} {x / f:.1f}" for m, x in v.items()))
         no, yes = q["count"]["none x1"], q["count"]["CKGE x1"]
@@ -187,6 +201,8 @@ if __name__ == "__main__":
     s.add_argument("out")
     s.add_argument("--step", type=int, default=6)
     s.add_argument("--limit", type=int)
+    s.add_argument("--split", default="val", choices=("val", "train"))
+    s.add_argument("--few", action="store_true", help="the rows without the prior's")
     s.add_argument("--procs", type=int, default=3)
     s = sub.add_parser("read")
     s.add_argument("pkl", nargs=2)
