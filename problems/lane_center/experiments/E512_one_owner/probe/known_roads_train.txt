@@ -1,0 +1,14 @@
+291 TRAIN frames, ['E503.memory_s0', 'E503.memory_s1'], no map snap
+                               topo_F1   junction_F1        F1@0.5        F1@1.0   lanes_found      dup_frac    vert100_dp  heading_err_deg   share of the gap closed (topology, junction)
+CKGE x1                         0.9075        0.8476        0.9349        0.9815        0.9495        0.0073       13.3622        5.1438    1.00  1.00
+none x1                         0.8726        0.5149        0.9343        0.9817        0.9526        0.0180       19.9200        5.6465    0.00  0.00
+C x1                            0.8962        0.7121        0.9339        0.9808        0.9483        0.0112       15.0739        5.1852    0.67  0.59
+CK x1                           0.9013        0.7977        0.9335        0.9804        0.9472        0.0083       14.0224        5.1607    0.82  0.85
+E503.memory_s0
+  none x1   a frame: links 188.5, right 166.6, twin 8.9, surplus 9.3, elsewhere 3.8, kept 191.4, kept, owns nothing 11.7, of these beside an owner 8.3, GT links 178.9, reached 172.8, an end is dropped 1.3, split 3.0, weak 1.8
+  CKGE x1   a frame: links 162.4, right 155.7, twin 1.7, surplus 2.5, elsewhere 2.4, kept 166.7, kept, owns nothing 4.2, of these beside an owner 0.6, GT links 161.6, reached 157.3, an end is dropped 1.4, split 0.2, weak 2.8
+  links the rules remove, by kind: right 3166, twin 2077, surplus 1973, elsewhere 386 | share of the wrong ones: twin 0.47, surplus 0.44, elsewhere 0.09
+E503.memory_s1
+  none x1   a frame: links 189.1, right 164.7, twin 10.6, surplus 9.5, elsewhere 4.4, kept 191.1, kept, owns nothing 12.0, of these beside an owner 8.9, GT links 178.4, reached 172.4, an end is dropped 1.3, split 2.4, weak 2.2
+  CKGE x1   a frame: links 162.1, right 155.1, twin 2.3, surplus 2.2, elsewhere 2.4, kept 166.7, kept, owns nothing 3.8, of these beside an owner 0.7, GT links 161.9, reached 157.2, an end is dropped 1.2, split 0.2, weak 3.3
+  links the rules remove, by kind: right 2779, twin 2403, surplus 2110, elsewhere 580 | share of the wrong ones: twin 0.47, surplus 0.41, elsewhere 0.11
