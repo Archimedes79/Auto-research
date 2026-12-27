@@ -151,6 +151,10 @@ The reading: `roads.py score E509.half_s0 <pkl> --only val train` (the additiona
 ## Conclusion
 Not started: the condition written before the read failed. The card stays open for a better taught encoder (then with its own name in `carried.FRONTS`) and the same condition; else it is closed with E505's half pictures.
 
+**2026-12-27: its code is not on `main`** (the code review before the merge): `--carried 2`, `carried.FRONTS`, `carried.folder` and the front network's name in `carried.build`, which `probe/make_half.py` needs,
+are on the branch `lane/more-scenes` (e6637bf0's original be4d7bfe) and come in with a front network that meets the condition. Then also to do: a set whose features are not complete for TRAIN has to be refused
+(`feats/half1` holds its first 2,800 TRAIN rows only, the rest are zeros).
+
 ## By the distance from the car (2026-12-27, before the second teaching ended)
 
 The owner's question: can smaller pictures carry structures as fine as lane markings? Read on what the first teaching left (`probe/by_range.py`, 110 VAL frames, both seeds, `E503.start` -> the same weights on `half1`):
