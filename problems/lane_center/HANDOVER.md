@@ -1,7 +1,7 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-27, 02:45: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
-0.657 / 0.651, 14.9 ms replayed. **The GPU is the owner's** (`llama-server`, since 02:05): nothing of ours runs; two queues wait for the card: E510, then E513.lean_s0.
+**State 2026-12-27, 07:45: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
+0.657 / 0.651, 14.9 ms replayed. **The GPU is the owner's** (`llama-server`, since 02:05): three queues wait for the card: E510, E513.lean_s0, E514 then E512.owner_s0.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
@@ -10,17 +10,17 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | bottom-up lanes | "Bottom up lane center graph generation" | on main | rests |
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE; b80b9c74 goes in with the next merge |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496: gate not met; rests |
-| one network | the master chat | `lane/smooth-loss`, `lane/more-scenes` | below |
+| one network | the master chat | `lane/more-scenes`, `lane/merge-simplify` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for quiet 2 h |
 
-**Next: simplify the lane network first (the owner, 2026-12-27; D241, D245).** All on `lane/more-scenes`.
+**Next: the fast head made simple first (D246, D245).** All on `lane/more-scenes`.
 1. E511 (closed): only the map snap can go; the other four rules are needed. E510 judges it (quiet GPU, no training).
-2. E513: no helper maps' loss, no tracer's loss (89 % of the loss). Then E512: what the four rules do, learned.
+2. E513: no helper maps' loss, no tracer's loss (89 % of the loss). Then E512: what the four rules do, learned (one owner per lane point).
 3. E505, half pictures: second teaching paused at step 11,000 of 17,000 (`_scratch/E505/half_splats/last.pt`). E508 (40,000 steps) last. A larger teacher only after this and with the owner's yes to the download.
-4. The merge: + b80b9c74, after the mutants of `test_jlive_train` and `--all` (main's `test_lane_train` fails until then).
+4. The merge: `lane/merge-simplify` (+ b80b9c74): `--all`, the code review, then the mutants of `test_jlive_train` (main's `test_lane_train` fails until then).
 
 **Open with the owner.**
-- E493's next step? The tracer's graph as a run's prediction (protected `evaluation/adapter.py`).
+- E493's next step? May the unused old code go (stages 0 / 1, map assignment, 4 m context)?
 - `PROBLEM.md` still names one frame as the input (exact edit to come). `problem.json`: 13 test modules in no test list.
 - Three TEST-touch records; six old questions; `.private_patterns`; `temp/from_old_checkout/`.
 
