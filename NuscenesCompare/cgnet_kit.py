@@ -12,15 +12,7 @@ the files this module executes are compared with `FILES` (sha256). What it hands
     patch_pose(T)            the centre and the angle their patch is cut at, from the pose of the lidar at the LIDAR_TOP key frame (the ego pose of that
                              sample_data @ its calibrated sensor: `frames.poses`)
 
-The protocol as the pinned code has it (read 2026-12-20):
-  frame    the lidar frame of the key frame: x right, y forward. The patch is 30 m x 60 m (|x| <= 15, |y| <= 30; `point_cloud_range` of cgnet_ep110.py).
-  truth    every `lane` and `lane_connector` of the map whose polygon meets the patch: its centreline every 0.5 m (`discretize_lanes`), cut at the patch.
-           Consecutive points of a lane are linked; two lanes are joined only where they share a point exactly (`torch.unique`).
-  score    per frame, then the mean over the frames without the frames where a number is undefined (`np.nanmean`). The nodes are keyed in whole decimetres
-           (`int(x * 10)`, cut towards zero), every edge is filled to a spacing of 0.25 .. 0.5 m, and nodes are matched one to one within 0.5 m, nearest
-           first: GEO precision / recall = matched / all nodes, so it also counts how densely a graph is written. TOPO: from every tenth matched pair the
-           nodes within 8 m along the direction are matched the same way. JTOPO: the same from the matched pairs whose TRUE node has two links out. APLS:
-           path lengths of the undirected graphs. SDA: nodes with two links in or out, matched within 1 m. `HEADLINE` are the five numbers the papers print.
+What the protocol measures, in words, is in README.md ("The protocol, as the pinned code runs it").
 
 Two imports of their files are not in the environment `gcar`: `rtree` (the spatial index of the matching) and `utm` (imported by their APLS file, never called
 on this path). They are installed beside the clone (`CGNET_DEPS`, default ~/work/cgnet_deps: `pip install --target ~/work/cgnet_deps rtree utm`; put on the
@@ -33,8 +25,12 @@ took a set up to Python 3.10 and refuses it since 3.11; their code would turn th
 (`_Random38`: the set as a tuple first, as Python 3.8 did), so such a frame has the APLS their own environment computes. Their files stay unchanged."""
 import ast
 import collections.abc
+import contextlib
+import functools
 import hashlib
 import importlib
+import importlib.util
+import io
 import math
 import os
 import random
@@ -47,7 +43,7 @@ import numpy as np
 NAME = "cgnet"
 TITLE = "CGNet (XiaoMi/CGNet): centreline graph, 30 m x 60 m, their evaluator and their ground truth"
 COMMIT = "445038dd409b1ba06a4bba3afb6691ec04828881"
-CLONE = "git clone https://github.com/XiaoMi/CGNet ~/work/cgnet && git -C ~/work/cgnet checkout " + COMMIT            # 19 MB; the owner's go-ahead first
+CLONE = "git clone https://github.com/XiaoMi/CGNet ~/work/cgnet && git -C ~/work/cgnet checkout " + COMMIT            # 19 MB
 PIP = "python -m pip install --target ~/work/cgnet_deps --no-deps rtree utm"                                           # 2 MB, beside the clone
 EVAL_DIR = "projects/mmdet3d_plugin/datasets/topo_eval"
 DATASET = "projects/mmdet3d_plugin/datasets/nuscenes_map_dataset.py"
@@ -65,7 +61,9 @@ PATCH = (60.0, 30.0)                                                            
 BOX = (15.0, 30.0)                                                              # the same as half sizes (x, y) of their frame
 GT_ARGS = dict(map_classes=["centerline"], fixed_ptsnum_per_line=20, padding_value=-10000, only_centerline=True, nums_control_pts=4)      # cgnet_ep110.py, data.val
 NUMBERS = ("GEO F1", "TOPO F1", "JTOPO F1", "APLS", "SDA", "GEO Precision", "GEO Recall", "TOPO Precision", "TOPO Recall", "Graph IoU")
-HEADLINE = NUMBERS[:5]
+HEADLINE = NUMBERS[:5]                                                          # the five the papers print
+PACKAGES = ("cv2", "networkx", "nuscenes", "pyquaternion", "scipy", "shapely", "torch")              # what their files, or the suite, import besides numpy
+TRUTH_VERSION = 1                                                               # one more whenever `gt_graph` or `frames.poses` gives other records than before
 _PKG = "cgnet_topo_eval"
 _STATE = {}
 
@@ -74,20 +72,22 @@ class KitMissing(Exception):
     """the clone is not on this machine, or the two packages its files import are not (and no stand-in was asked for)"""
 
 
-def kit():
+def clone():
+    """where the clone of their repository is"""
     return os.path.expanduser(os.environ.get("CGNET_KIT", "~/work/cgnet"))
 
 
 def deps():
+    """where rtree and utm are, if they are not in the environment"""
     return os.path.expanduser(os.environ.get("CGNET_DEPS", "~/work/cgnet_deps"))
 
 
 def check():
     """the clone is there and the files that run are the pinned ones -> its folder; KitMissing when there is no clone, ValueError when a file differs"""
     if "root" not in _STATE:
-        root = kit()
+        root = clone()
         if not os.path.isfile(os.path.join(root, DATASET)):
-            raise KitMissing(f"no CGNet clone at {root} (another place: CGNET_KIT). It is fetched once, with the owner's go-ahead: {CLONE}")
+            raise KitMissing(f"no CGNet clone at {root} (another place: CGNET_KIT). Fetch it once: {CLONE}")
         for rel, want in FILES.items():
             with open(os.path.join(root, rel), "rb") as f:
                 have = hashlib.sha256(f.read()).hexdigest()
@@ -102,6 +102,11 @@ def _module(name):
         return importlib.import_module(name)
     except ImportError:
         return None
+
+
+def lacking_packages():
+    """the packages this environment does not have, of those their files and the suite import (rtree and utm apart: `installed`)"""
+    return [name for name in PACKAGES if importlib.util.find_spec(name) is None]
 
 
 def installed():
@@ -132,11 +137,12 @@ def environment():
                 devkit=_devkit(), compat="random.sample of a set as in Python 3.8, for their APLS file")
 
 
+@functools.lru_cache(maxsize=None)
 def truth_key():
-    """what the ground truth of a key frame depends on besides the map: the commit, the patch, the builder's arguments, and the two packages that read and
-    cut the lanes. A record of the store made under another key is built again"""
+    """what the ground truth of a key frame depends on besides the map: this module's own part, the commit, the patch, the builder's arguments, and the two
+    packages that read and cut the lanes. A record of the store made under another key is built again"""
     import shapely
-    text = repr((COMMIT, PATCH, sorted(GT_ARGS.items()), shapely.__version__, _devkit()))
+    text = repr((TRUTH_VERSION, COMMIT, PATCH, sorted(GT_ARGS.items()), shapely.__version__, _devkit()))
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
@@ -202,7 +208,7 @@ def score(gt, pred, ev=None, stand_in=False):
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            with np.errstate(all="ignore"):
+            with np.errstate(all="ignore"), contextlib.redirect_stdout(io.StringIO()):         # their APLS file prints a line for every graph without a path
                 out = ev.evaluate_graph(gt, pred)
     finally:
         random.setstate(state)

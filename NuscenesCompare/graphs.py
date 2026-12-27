@@ -11,7 +11,8 @@ protocol's code before a frame was scored, none fitted to a score:
   vertices  those the lines have. `spacing` rewrites every piece with a vertex every so many metres: the protocol's GEO numbers count nodes, so the
             spacing of the vertices moves them (a line written every 0.2 m instead of 0.5 m loses a fifth of its GEO precision with no point wrong)
   links     a link joins the two ends into one vertex where they are at the same place (the ground truth joins lanes at a shared point), else it is an
-            edge between them. A link of a line whose end, or start, was cut off by the box is dropped"""
+            edge between them. A link of a line whose end, or start, was cut off by the box is dropped
+  no length a line without two different points has no edge of its own: what is linked into it goes on at what it is linked to"""
 import json
 import pickle
 
@@ -22,7 +23,10 @@ JOIN = 1e-3                                              # two line ends this ne
 
 
 def _line(points):
-    a = np.asarray(points, float)
+    try:
+        a = np.asarray(points, float)
+    except (TypeError, ValueError):
+        raise ValueError(f"a line is points (n, 2) in metres, got {str(points)[:60]}") from None
     if a.size == 0:
         return np.zeros((0, 2))
     if a.ndim != 2 or a.shape[1] < 2:
@@ -32,12 +36,26 @@ def _line(points):
     return a[:, :2]
 
 
+def _link(link):
+    try:
+        i, j = link
+        if int(i) == i and int(j) == j:
+            return int(i), int(j)
+    except (TypeError, ValueError):
+        pass
+    raise ValueError(f"a link is a pair (i, j) of line numbers, got {str(link)[:60]}")
+
+
 def entry(graph):
     """one frame's graph, checked -> (lines: [array (n, 2)], links: [(i, j)])"""
     if not isinstance(graph, dict) or "lines" not in graph:
         raise ValueError("a frame's graph is dict(lines=[polylines], links=[(i, j)]); got " + (f"a dict with {sorted(graph)}" if isinstance(graph, dict) else type(graph).__name__))
-    lines = [_line(p) for p in graph["lines"]]
-    links = [(int(i), int(j)) for i, j in (graph.get("links") if graph.get("links") is not None else ())]
+    links = graph.get("links")
+    try:
+        lines, links = list(graph["lines"]), list(() if links is None else links)
+    except TypeError:
+        raise ValueError("`lines` is a list of polylines and `links` a list of pairs") from None
+    lines, links = [_line(p) for p in lines], [_link(k) for k in links]
     bad = [k for k in links if not (0 <= k[0] < len(lines) and 0 <= k[1] < len(lines))]
     if bad:
         raise ValueError(f"the link {bad[0]} names a line that is not there ({len(lines)} lines)")
@@ -51,7 +69,10 @@ def read(path):
             graphs = json.load(f)
     else:
         with open(path, "rb") as f:
-            graphs = pickle.load(f)
+            try:
+                graphs = pickle.load(f)
+            except (pickle.UnpicklingError, EOFError, AttributeError, ImportError, IndexError) as e:
+                raise ValueError(f"{path} is neither a .json file nor a pickle that can be read here ({type(e).__name__}: {e})") from None
     if not isinstance(graphs, dict):
         raise ValueError(f"{path}: a file of graphs is a dict {{sample token: dict(lines, links)}}, got {type(graphs).__name__}")
     return graphs
@@ -109,6 +130,15 @@ def resample(pts, spacing):
     return np.c_[np.interp(at, s, pts[:, 0]), np.interp(at, s, pts[:, 1])]
 
 
+def _past_points(lines, links):
+    """the links without those of the lines that have no length: a -> point -> b becomes a -> b, so a fork behind such a line stays a fork"""
+    for k, line in enumerate(lines):
+        if len(line) == 0 or (line == line[0]).all():
+            into, out_of = [i for i, j in links if j == k and i != k], [j for i, j in links if i == k and j != k]
+            links = [link for link in links if k not in link] + [(i, j) for i in into for j in out_of]
+    return links
+
+
 def to_graph(lines, links, box, place=None, spacing=None):
     """lines and links (`entry`) -> the evaluator's graph. `box`: the half sizes (x, y) of the protocol's patch; `place`: points (n, 2) of the frame the
     lines are in -> the protocol's frame (None: they are in it). The node positions are float32, like those a network's decoder writes"""
@@ -133,7 +163,7 @@ def to_graph(lines, links, box, place=None, spacing=None):
             same[v] = same[same[v]]
             v = same[v]
         return v
-    for i, j in links:
+    for i, j in _past_points(lines, links):
         if i in last and j in first:
             a, b = last[i], first[j]
             if np.linalg.norm(pos[a] - pos[b]) <= JOIN:

@@ -10,11 +10,11 @@ keeps their ground truth, and prints the table. Its numbers are diagnostics besi
 
 ## Use
 
-From the repository root, with the interpreter of the environment `gcar`:
+On Linux (or WSL), from the repository root, with the interpreter of the environment `gcar` (`autoresearch/env/`; `check` names the packages it needs):
 
 ```
 python -m NuscenesCompare check                                             # is everything there? what is missing comes with its command
-python -m NuscenesCompare score graphs.json --name "my net" --frame ego:CAM_FRONT     # -> the row, and <store>/results/my net.json
+python -m NuscenesCompare score graphs.json --name "my net" --frame ego:CAM_FRONT     # -> the row, and <store>/results/my net.json (never written over unasked)
 python -m NuscenesCompare table "<store>/results/my net.json"               # the row beside the published ones (markdown)
 python -m NuscenesCompare published                                         # the published rows alone
 python -m NuscenesCompare close holdout.json --why "my test split"          # sample tokens that are refused from now on (a holdout)
@@ -40,16 +40,25 @@ print(bench.table([result]))
 | `frame` | the frame the lines are in: `protocol` (the lidar at the LIDAR_TOP key frame), `ego:<CHANNEL>` (the vehicle, rear axle, at that sensor's key frame: `ego:CAM_FRONT` for a network timed by the front camera) or `global` (the map) |
 | `axes` | `right-forward` (x to the right, y ahead; the default) or `forward-left` (x ahead, y to the left: nuScenes' vehicle frame) |
 
-A file of graphs is `{sample token: such a dict}` as `.json` or as a pickle. An empty frame is `dict(lines=[])`; a frame that is asked
-for and has no graph is an error, not a zero.
+A file of graphs is `{sample token: such a dict}` as `.json` or as a pickle (a pickle can run code when it is read: only a file you made).
+For example, one frame with a fork, in the vehicle's frame (`--frame ego:CAM_FRONT`):
+
+```json
+{"3950bd41f74548429c0f7700ff3d8269": {"lines": [[[0, 0], [0, 10]], [[0, 10], [0, 30]], [[0, 10], [8, 28]]], "links": [[0, 1], [0, 2]]}}
+```
+
+An empty frame is `{"lines": []}`; a frame that is asked for with `--tokens` and has no graph is an error, not a zero. Without `--tokens` the
+frames of the file are scored, and the row says how many key frames their scenes have ("873 of 881 frames"): a network that left out the frames it
+failed on shows there. Whatever is wrong with the input is said before the first slow step. A run that is ended before its last frame leaves no
+result: score a long list in parts (`--tokens`) where that matters.
 
 **What comes back**: the protocol's ten numbers (0 .. 1) as the mean over the scored frames, on how many frames each is defined, the 95 %
 interval of the five headline numbers over scenes drawn with replacement, how the scored scenes lie in nuScenes' official split, and
 every frame's numbers. `table` prints the headline five in per cent beside the published rows.
 
 **A holdout stays closed.** A sample token on the closed list is refused before anything of it is read, built or scored (the error
-`Closed`, exit 2). The list is what `Benchmark(closed=[sample tokens])` (`--closed FILE`) gives for one call, and what
-`<store>/closed.json` holds for the machine: `bench.close(tokens, why)`, `bench.close_scenes(["scene-0103", ...], why)` or
+`Closed`, exit 2). The list is what `Benchmark(closed=[sample tokens])` (`--closed FILE`) gives for one call, what `<store>/closed.json`
+holds, and what the machine's own store holds, also when another `--store` is named: `bench.close(tokens, why)`, `bench.close_scenes(["scene-0103", ...], why)` or
 `python -m NuscenesCompare close LIST.json [--scenes] --why "..."` write into it, and nothing takes a token out again. A closed list
 that cannot be read stops every run: it is never read as empty. The command line knows a holdout by this list alone, so a problem
 closes its holdout from its own tool, which knows its splits (`problems/lane_center/tools/protocol/compare.py` does).
@@ -69,7 +78,7 @@ into this repository or changed. No sensor file of nuScenes is read, no GPU is u
 their APLS step, and a minute or more where the patch holds some thousand ground-truth nodes; the protocol's ground truth of a frame is
 built once (a minute for the tables and the maps, then 0.03 s a frame) and kept in `<data root>/nuscenes_compare/` (`--store`), which
 like nuScenes itself stays on the machine. A kept record is used only while the commit, the patch, the builder's arguments and the
-versions of Shapely and the devkit are those it was made with; otherwise, and where a record is damaged, it is built again.
+versions of Shapely and the devkit are those it was made with; otherwise, and where a record cannot be read, it is built again.
 
 Without `rtree` the suite can match with a stand-in (`--stand-in`, `rtree_stand_in.py`): the same pairs, exact ties possibly broken
 differently. Such a result is marked (`index: stand-in`, `_standin` in the file name) and is not the protocol's number. On 22 frames
@@ -101,21 +110,27 @@ Read these before a row of the suite is set beside a published one.
   0.5 m scores GEO precision 0.8 with no point wrong (selftest). A graph is scored with the vertices it has; `spacing` is for a
   sensitivity reading, not for tuning.
 - **Undefined frames are left out.** A frame whose graph matches nothing has GEO 0 but no TOPO number; a frame without a fork has no
-  JTOPO and no SDA. `defined` says on how many frames each mean stands.
+  JTOPO and no SDA, except that an empty graph gets JTOPO 0 there. So the frames behind a mean depend a little on the network; `defined` says how many
+  they are.
 - **SDA and JTOPO have an artefact in the ground truth.** As the protocol's builder runs here, about half of the nodes its SDA counts as
   a fork or merge are nodes linked to themselves, made where two arc segments of one map lane meet (the devkit repeats that point, the
   builder joins equal points). No delivered graph can have them. The lane ground truth of this repository, which is the same lanes and
-  points inside the patch, scores GEO, TOPO and JTOPO 1.00 and APLS 0.99 against the protocol's, and **SDA 0.62**
-  (`problems/lane_center/PLAN_nuscenes_protocol.md`). Whether the authors' own environment (Shapely 1.8) makes the same nodes is not yet
+  points inside the patch, scores GEO, TOPO, JTOPO and APLS 1.00 against the protocol's, and **SDA 0.61** (873 validation frames;
+  `problems/lane_center/PLAN_nuscenes_protocol.md`). Whether the authors' own environment (Shapely 1.8) makes the same nodes is not yet
   checked against a ground-truth file of their pipeline.
-- **APLS of a graph against itself is 0.98 to 1.0**, not exactly 1, by their code. Any error inside their APLS step is turned into APLS 0
+- **APLS of a graph against itself is 0.98 to 1.0**, not exactly 1, by their code, and its last decimal digit (1e-16) can change from run to run:
+  their code gives the nodes random names, and the order of a sum follows them. Any error inside their APLS step is turned into APLS 0
   by their code, and that 0 is in the mean, as it is in theirs; `apls_errors` counts those frames and the table names them, so a row
   with such frames is read with that count.
 - **The environment is not theirs**: their evaluator runs here on a newer Python and newer packages (Python 3.12 instead of 3.8,
   networkx 3 instead of 2.2, Shapely 2 instead of 1.8, rtree 1.4 instead of 1.0). Every result records the versions it ran on. One
   difference would change numbers and is taken out: for a ground truth of 2000 nodes or more their APLS code samples nodes with
   `random.sample` of a set, which Python 3.11 and later refuse, and their code would write APLS 0 for the frame. Their file is handed
-  the behaviour of Python 3.8 for that one call (`cgnet_kit.py`); their files stay unchanged.
+  the behaviour of Python 3.8 for that one call (`cgnet_kit.py`); their files stay unchanged. None of the 873 validation frames scored so far is that
+  large (the largest ground truth has 1253 nodes).
+- **Not checked against their own number**: the authors' trained network was not run here (its weights would have to be downloaded), so that this setup
+  gives the 53.2 of their paper for it is expected, not shown. What is shown: their files are the pinned ones, called with their arguments, and hand-counted
+  graphs come out as counted (`selftest`).
 
 ## Files
 
@@ -136,5 +151,5 @@ A problem's own part is small: which frames it may score, where its outputs are,
 (`problems/lane_center/tools/protocol/compare.py`). A run of an experiment does not import the suite (the snapshot of a run does not
 hold this folder).
 
-**Adding a published row**: a line in `published.py` with its source. **Adding a protocol**: a kit module like `cgnet_kit.py`, its name
-in `api.PROTOCOLS`, and its rows.
+**Adding a published row**: a line in `published.py` with its source. **Adding a protocol**: a kit module with the functions `api.py` calls on
+`cgnet_kit.py`, its rows, and in `api.py` the choice between the kits, which is not there yet: there is one.

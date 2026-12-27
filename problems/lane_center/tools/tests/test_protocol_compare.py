@@ -13,9 +13,11 @@ That this problem's lane frame is the suite's `ego:CAM_FRONT` is a rule in the s
 measurement on real frames: `compare ceiling`, our score ground truth on the protocol's (PLAN_nuscenes_protocol.md).
 
     python3 -m research py lane_center -m lane_center.tools.tests.test_protocol_compare      (not listed in problem.json: it is protected, the owner adds the line)"""
+import argparse
 import math
 import os
 import tempfile
+import types
 
 import networkx as nx
 import numpy as np
@@ -39,8 +41,13 @@ def taken():
         same.add_node(k, pos=np.array([0.0, k], np.float32))
     same.add_edges_from((k, k + 1) for k in range(6))
     bench = Benchmark(stand_in=not have["rtree, utm"], **NOWHERE)
-    res = bench.score_against({"frame": dict(scene="made up", graph=same)}, {"frame": C.as_graph(raw)}, "made up", workers=1, say=lambda text: None)
+    res = bench.score_against({"frame": dict(scene="made up", graph=same)}, {"frame": C.as_graph(raw)}, "made up", "protocol", workers=1, say=lambda text: None)
     assert res["frames"] == 1 and res["numbers"]["GEO F1"] == 1.0 and res["numbers"]["TOPO F1"] == 1.0 and res["empty_graphs"] == 0, res["numbers"]
+    calls = []                                                                    # what this problem hands to the suite: the lane frame, the frames in order
+    fake = types.SimpleNamespace(score=lambda graphs, name, frame, **more: calls.append((graphs, name, frame, more)))
+    C.score_set(fake, "net", {"t1": raw, "t2": raw, "t3": raw}, [("t2", 1), ("t1", 0)], argparse.Namespace(split="val", every=2, spacing=None, workers=3, out="o"), "note")
+    graphs, name, frame, more = calls[0]
+    assert (name, frame, more["tokens"], sorted(graphs)) == ("net_val_every2", "ego:CAM_FRONT", ["t2", "t1"], ["t1", "t2"]) and graphs["t1"]["links"] is raw["edges"], calls
     return f"a delivered graph scores 1.0 on itself (index {res['index']})"
 
 
@@ -62,7 +69,7 @@ def splits():
     bench = Benchmark(closed=held, **NOWHERE)
     for tokens in ([held[0]], [val[0], held[-1]]):
         try:
-            bench.score({t: dict(lines=[]) for t in tokens}, "x")
+            bench.score({t: dict(lines=[]) for t in tokens}, "x", "protocol")
         except Closed:
             continue
         raise AssertionError("a token of the holdout was not refused")

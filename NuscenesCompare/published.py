@@ -31,7 +31,8 @@ def scored_on(res):
         parts.append(f"{o['train']} TRAINING scenes")
     if o.get("other"):
         parts.append(f"{o['other']} scenes outside the official split")
-    return (" + ".join(parts) or f"{res.get('scenes', '?')} scenes") + f", {res['frames']} frames"
+    of = f" of {res['key_frames']}" if res.get("key_frames") else ""             # how many key frames these scenes have
+    return (" + ".join(parts) or f"{res.get('scenes', '?')} scenes") + f", {res['frames']}{of} frames"
 
 
 def note(res):
@@ -47,6 +48,8 @@ def note(res):
         out.append("defined: " + ", ".join(fewer) + " frames")
     if res.get("apls_errors"):
         out.append(f"APLS step failed on {res['apls_errors']} frames (counted as 0 by their code)")
+    if res.get("no_truth"):
+        out.append(f"{res['no_truth']} frames without a lane in the patch left out")
     if res.get("empty_graphs"):
         out.append(f"{res['empty_graphs']} frames with an empty graph")
     return "; ".join(out)

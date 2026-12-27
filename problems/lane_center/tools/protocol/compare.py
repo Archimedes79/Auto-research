@@ -75,7 +75,7 @@ def score_set(bench, name, raw, fr, a, note):
     """the graphs `raw` ({token: dict(pts, edges)}) of the frames -> the suite's result, written to `a.out`"""
     tag = f"{name}_{a.split}" + (f"_every{a.every}" if a.every > 1 else "") + (f"_sp{a.spacing:g}" if a.spacing else "")
     return bench.score({t: as_graph(raw[t]) for t, _ in fr}, tag, frame=FRAME, tokens=[t for t, _ in fr], spacing=a.spacing, workers=a.workers, out=a.out,
-                       note=note, say=lambda text: print(text, flush=True))
+                       note=note, replace=True, say=lambda text: print(text, flush=True))      # the tag names the run and the frames: the same thing again
 
 
 def delivered(net, fr):
@@ -116,6 +116,10 @@ def main(argv):
     p.add_argument("--out", default=OUT)
     p.add_argument("--stand-in", action="store_true")
     a = p.parse_args(argv)
+    if a.what in ("run", "road") and not a.items:
+        p.error(f"{a.what}: name at least one " + ("run folder" if a.what == "run" else "road_val.pkl"))
+    if a.every < 1:
+        p.error("--every: 1 or more")
     if a.what == "table":
         print(Benchmark.table(results(a.out)))
         return 0

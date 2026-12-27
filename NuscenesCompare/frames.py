@@ -26,6 +26,8 @@ import numpy as np
 TABLES = ("sample", "scene", "log", "calibrated_sensor", "sample_data", "ego_pose")
 MAPS = ("boston-seaport", "singapore-hollandvillage", "singapore-onenorth", "singapore-queenstown")
 AXES = ("right-forward", "forward-left")
+CHANNELS = ("CAM_BACK", "CAM_BACK_LEFT", "CAM_BACK_RIGHT", "CAM_FRONT", "CAM_FRONT_LEFT", "CAM_FRONT_RIGHT", "LIDAR_TOP", "RADAR_BACK_LEFT", "RADAR_BACK_RIGHT",
+            "RADAR_FRONT", "RADAR_FRONT_LEFT", "RADAR_FRONT_RIGHT")                                      # the twelve sensors of nuScenes' car
 _RECORD = re.compile(r"\{[^{}]*\}")                      # a record of the two big tables is a flat dict: no braces inside
 
 
@@ -125,8 +127,8 @@ def parse(frame):
     if frame in ("protocol", "global"):
         return frame, None
     kind, _, channel = str(frame).partition(":")
-    if kind != "ego" or not channel:
-        raise ValueError(f"frame {frame!r}: protocol, global or ego:<CHANNEL> (ego:CAM_FRONT, ego:LIDAR_TOP, ...)")
+    if kind != "ego" or channel not in CHANNELS:
+        raise ValueError(f"frame {frame!r}: protocol, global or ego:<CHANNEL> with one of nuScenes' sensors ({', '.join(CHANNELS)})")
     return kind, channel
 
 
