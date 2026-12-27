@@ -21,7 +21,12 @@ THE READING, written before the numbers (2026-12-27; mean of two seeds, no map s
     NOT LEARNED     both gaps on TRAIN are at least two thirds of VAL's: the objective does not get it across even where the answer is known; what is asked of the network (the target, the choice of the points) has to change.
     NOT CARRIED     both at most one third: it is learned, and lost on new roads; the rules are knowledge that holds everywhere, no other target helps, more drives or a fixed step inside the training forward does.
     BOTH            anything else.
-   And the kept points that own nothing: `beside` an owner (within 1.5 m, the same direction: a double) or `alone` (a lane that the ground truth does not have)."""
+   And the kept points that own nothing: `beside` an owner (within 1.5 m, the same direction: a double) or `alone` (a lane that the ground truth does not have).
+
+4. THINNED IN THE FORWARD (`--few` on E489.step and E489.tracer, proposed by the critic; written before its numbers, 2026-12-27). `step` was trained with the close-token step inside its forward, `tracer` is its control, with the
+   step at the delivery only; both are older than the champion (no carried state). What K, G and E still give behind C = `CKGE x1` minus `C x1`, in topology F1 and in junction F1 (mean of two seeds):
+    LESS NEEDED     for `step` at most half of what it is for `tracer`, in both: a training with the points thinned first is the way to a head without the other three rules.
+    AS NEEDED       more than half in either: thinning in the forward does not teach the wiring; it saves no rule and is not trained for that reason."""
 import argparse
 import importlib.util
 import json
