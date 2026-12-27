@@ -1,0 +1,175 @@
+{
+ "frames": 291,
+ "rows": {
+  "CKGE x1": {
+   "topo_F1": 0.8129061685783556,
+   "junction_F1": 0.6057869522009335,
+   "F1@0.5": 0.7185474259841016,
+   "F1@1.0": 0.8907393696253569,
+   "lanes_found": 0.7849075975359343,
+   "dup_frac": 0.007671984399644372,
+   "vert100_dp": 13.608358640682424,
+   "heading_err_deg": 8.33057088091091
+  },
+  "none x1": {
+   "topo_F1": 0.7798463610524016,
+   "junction_F1": 0.18873813461815045,
+   "F1@0.5": 0.7150674757128607,
+   "F1@1.0": 0.8909859609058588,
+   "lanes_found": 0.8043414491053095,
+   "dup_frac": 0.038822413780889804,
+   "vert100_dp": 31.21798715613322,
+   "heading_err_deg": 10.326894182235208
+  },
+  "C x1": {
+   "topo_F1": 0.7969845557733968,
+   "junction_F1": 0.4218133307261715,
+   "F1@0.5": 0.719757983496675,
+   "F1@1.0": 0.8910773295605985,
+   "lanes_found": 0.7860809621589909,
+   "dup_frac": 0.02203486053608264,
+   "vert100_dp": 16.682371391590216,
+   "heading_err_deg": 8.413114260291803
+  },
+  "CK x1": {
+   "topo_F1": 0.8101204689457198,
+   "junction_F1": 0.5424612116601841,
+   "F1@0.5": 0.7175590397402376,
+   "F1@1.0": 0.8898038924262706,
+   "lanes_found": 0.7821941918451158,
+   "dup_frac": 0.008338786253397457,
+   "vert100_dp": 14.593546930070403,
+   "heading_err_deg": 8.328962838100082
+  }
+ },
+ "share": {
+  "CKGE x1": [
+   1.0,
+   1.0
+  ],
+  "none x1": [
+   0.0,
+   0.0
+  ],
+  "C x1": [
+   0.52,
+   0.56
+  ],
+  "CK x1": [
+   0.92,
+   0.85
+  ]
+ },
+ "runs": {
+  "E489.step_s0": {
+   "count": {
+    "none x1": {
+     "links": 65319,
+     "right": 41114,
+     "twin": 3456,
+     "surplus": 16489,
+     "elsewhere": 4260,
+     "kept": 64238,
+     "kept, owns nothing": 16970,
+     "of these beside an owner": 9787,
+     "GT links": 49071,
+     "reached": 43487,
+     "an end is dropped": 3368,
+     "split": 146,
+     "weak": 2070
+    },
+    "CKGE x1": {
+     "links": 49202,
+     "right": 39796,
+     "twin": 742,
+     "surplus": 6188,
+     "elsewhere": 2476,
+     "kept": 51224,
+     "kept, owns nothing": 7320,
+     "of these beside an owner": 708,
+     "GT links": 44909,
+     "reached": 40461,
+     "an end is dropped": 2453,
+     "split": 26,
+     "weak": 1969
+    },
+    "none x4": {
+     "links": 0,
+     "right": 0,
+     "twin": 0,
+     "surplus": 0,
+     "elsewhere": 0,
+     "kept": 0,
+     "kept, owns nothing": 0,
+     "of these beside an owner": 0,
+     "GT links": 0,
+     "reached": 0,
+     "an end is dropped": 0,
+     "split": 0,
+     "weak": 0
+    }
+   },
+   "removed": {
+    "right": 1318,
+    "twin": 2714,
+    "surplus": 10301,
+    "elsewhere": 1784
+   }
+  },
+  "E489.step_s1": {
+   "count": {
+    "none x1": {
+     "links": 66235,
+     "right": 41019,
+     "twin": 3430,
+     "surplus": 17513,
+     "elsewhere": 4273,
+     "kept": 65164,
+     "kept, owns nothing": 17935,
+     "of these beside an owner": 10646,
+     "GT links": 48973,
+     "reached": 43446,
+     "an end is dropped": 3272,
+     "split": 169,
+     "weak": 2086
+    },
+    "CKGE x1": {
+     "links": 49052,
+     "right": 39824,
+     "twin": 705,
+     "surplus": 6169,
+     "elsewhere": 2354,
+     "kept": 51118,
+     "kept, owns nothing": 7301,
+     "of these beside an owner": 641,
+     "GT links": 44831,
+     "reached": 40447,
+     "an end is dropped": 2441,
+     "split": 33,
+     "weak": 1910
+    },
+    "none x4": {
+     "links": 0,
+     "right": 0,
+     "twin": 0,
+     "surplus": 0,
+     "elsewhere": 0,
+     "kept": 0,
+     "kept, owns nothing": 0,
+     "of these beside an owner": 0,
+     "GT links": 0,
+     "reached": 0,
+     "an end is dropped": 0,
+     "split": 0,
+     "weak": 0
+    }
+   },
+   "removed": {
+    "right": 1195,
+    "twin": 2725,
+    "surplus": 11344,
+    "elsewhere": 1919
+   }
+  }
+ }
+}

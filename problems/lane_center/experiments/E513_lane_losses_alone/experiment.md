@@ -88,10 +88,13 @@ calm rule, the wider bar for seed 1, the design delta.
 - **HOLDS** (two seeds, the judge): TIE or better, no guard broken. Then the pixel loss, the tracer's loss and its head leave the lane recipe (D245), as one question to the owner together with E510's answer.
 - **MISSED:** anything else. Then `tracer_weight` 0 alone is the next run (E489 says it is free), with the pixel loss in place.
 - **CALM:** no logged row of `b_dir` above 0.03 after step 15,000 (the champion's seeds: at most 0.010). A run that is not calm, or with a roll-back (`rollbacks_at`; the guard reads the total loss, which is nine times smaller here and so
-  relatively rougher), is not read as MISSED and not as HOLDS: it is run again with the guard off, or the cause is named.
+  relatively rougher), is repeated ONCE, with the guard off; the repeat is read whatever it does.
 Beside it: junction precision and recall, the nodes' distance across the lane, sway (E504 `probe/sway.py`), seconds a step and memory (the champion's run: 0.59 s, 7.0 GB).
 **Before the recipe changes:** the road-level output (D199) is a head trained on this network's frozen pyramid, which the pixel loss has shaped. It is trained once on the new pyramid and read by `road_eval` against the present one. The
 tracer's head is also what the top-down path builds on: its code and its plan stay, only the lane recipe stops training it.
+**What goes with the tracer's head:** it is no mere helper. The lines it traces on the memory network score higher than the delivered graph (a diagnostic, E499: topology F1 0.859 / 0.863 against 0.834 for the champion's best delivery on every
+3rd frame, junction F1 0.667 / 0.658 against 0.657), at about twice the time (38 to 42 ms against 24 in the same protocol) and with a dozen thresholds of its own (seeds, stop, join, marks). Whether the delivered graph should be the lines is the
+owner's open question. If they say yes, this card's result does not hold for that recipe: only the pixel loss could then go.
 
 ## Design delta (only with the owner's yes)
 The losses' row loses stage 0's pixel loss and the tracer's; step 6 (map snap) goes; R6 loses "stage 0's pixel loss" and `output_snap`; R14's open point "the pixel maps still learn points" is closed, because nothing learns points any more.
