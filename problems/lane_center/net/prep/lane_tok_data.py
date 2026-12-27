@@ -23,6 +23,7 @@ import torch
 
 from lane_center.training import bflc_paths as BP  # where code, data and runs are
 import GtGenerator  # the ground truth: its public interface only
+from lane_center.net.prep import carried as CR
 from lane_center.net.prep import lane_gt_data as LD
 from lane_center.net.prep import lane_parting as LPT
 from lane_center.net.prep import lane_table as LTB
@@ -107,9 +108,9 @@ class TokData(torch.utils.data.Dataset):
         if split not in ("train", "val"):
             raise LaneError(f"split {split!r}: the token data are train and val")
         assert (QT.N, QT.RES) == (50, 2.0), "qtargets is not on its 2 m defaults outside a lattice block"
-        self.qd = LD.QData("train" if split == "train" else "val_clean", map_mode="error", pixels=False, held=tables, carried=carried)
+        self.qd = LD.QData("train" if split == "train" else "val_clean", map_mode="error", pixels=False, held=tables)
         self.split, self.res, self.feats, self.tables = split, float(res), feats, tables
-        self.carried = self.qd.carried
+        self.carried = CR.Carried(self.qd.bd.part, carried) if carried else None
         cache = cache if tables else None
         self.rows = [int(self.qd.bd.rows[k]) for k in self.qd.ks]
         self.tokens = [self.qd.tokens[r] for r in self.rows]

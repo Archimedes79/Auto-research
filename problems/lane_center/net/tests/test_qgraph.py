@@ -292,15 +292,17 @@ def carried_state():
                            ("the list's order for the time's", "key=lambda i: (P[i][1], P[i][2])", "key=lambda i: P[i][1]"), ("no fading", "new = KEEP * state + new", "new = state + new"),
                            ("left and right swapped", "_AXES = torch.tensor([[0.0, 1.0], [-1.0, 0.0]])", "_AXES = torch.tensor([[0.0, 1.0], [1.0, 0.0]])"),
                            ("the start rule without its weight", "torch.full_like(x1[:1], 1.0 - KEEP)", "torch.zeros_like(x1[:1])"), ("the start rule in every place", "r[C:] > W_MIN * (1.0 - KEEP)", "r[C:] > 2.0"),
-                           ("the start rule nowhere", "r[C:] > W_MIN * (1.0 - KEEP)", "r[C:] > -1.0"), ("the start rule for a run in training too", "self.look, self.folder = read == DELIVERED, ", "self.look, self.folder = True, "),
-                           ("the start rule for no run", "self.look, self.folder = read == DELIVERED, ", "self.look, self.folder = False, "), ("a live system without the start rule", "pack(first_look(read(state).to(own), own))", "pack(read(state).to(own))"),
+                           ("the start rule nowhere", "r[C:] > W_MIN * (1.0 - KEEP)", "r[C:] > -1.0"), ("the start rule for a run in training too", "self.look = want == DELIVERED", "self.look = True"),
+                           ("the start rule for no run", "self.look = want == DELIVERED", "self.look = False"), ("a live system without the start rule", "pack(first_look(read(state).to(own), own))", "pack(read(state).to(own))"),
                            ("a live system hands on the present frame's state for the next one's", "return (state, own), ", "return (None, own), "),
                            ("no threshold", "KEEP, W_MIN, VERSION = 0.9, 0.05, 1", "KEEP, W_MIN, VERSION = 0.9, 0.0, 1"), ("a ten times larger threshold", "KEEP, W_MIN, VERSION = 0.9, 0.05, 1", "KEEP, W_MIN, VERSION = 0.9, 0.5, 1"),
                            ("a sliver of a look read as one", " * (w > W_MIN), w * (1.0 - KEEP)", ", w * (1.0 - KEEP)"), ("the nearest cell for the mean of four", 'mode="bilinear"', 'mode="nearest"'),
-                           ("states of other numbers accepted", "if any(have.get(k) != v for k, v in MADE_BY.items()):", "if False:"), ("the states of any front network", "if have.get(\"front\") != FRONTS.get(front):", "if False:"), ("the published network's features with the other's states", "read == DELIVERED, folder(front)", "read == DELIVERED, folder()"),
-                           ("an unknown front network", "or front and front not in FRONTS", ""), ("the published network's states for every front network's", "self.path, meta = at or paths(part, front)", "self.path, meta = at or paths(part)"),
-                           ("a sum for the mean", "state[:C] / w.clamp_min(W_MIN)", "state[:C]"), ("the motion's shift halved", "+ R[:2, 3]) @ _AXES", "+ R[:2, 3] / 2) @ _AXES")):
+                           ("states of other numbers accepted", "if any(have.get(k) != v for k, v in MADE_BY.items()):", "if False:"), ("a sum for the mean", "state[:C] / w.clamp_min(W_MIN)", "state[:C]"), ("the motion's shift halved", "+ R[:2, 3]) @ _AXES", "+ R[:2, 3] / 2) @ _AXES")):
         killed(name, selftest, mutated(CR.__file__, (old, new)))
+    more = lambda mod: mod._selftest()  # noqa: E731
+    for name, old, new in (("a frame of VAL or TEST in the pool", "set(tokens) & held_out() or ", ""), ("other frames than the marked ones", " or mark(tokens) != marked(of)", ""), ("a set with held-out scenes for the trainer", "SETS = (\"train183\",)", "SETS = (\"train183\", \"off216\")"),
+                           ("a frame of TRAIN in the pool", " or set(tokens) & set(like.tokens)", ""), ("the frame without a lane kept", " if tokens[i] not in set(empty)]", "]")):
+        killed(name, more, mutated(MF.__file__, (old, new)))
     state_of_the_readers()
 
 
@@ -330,20 +332,6 @@ def state_of_the_readers():
                     assert torch.allclose(M[:CR.C], own, atol=2e-3) and torch.allclose(M[CR.C], torch.tensor(1 - CR.KEEP), atol=1e-4), (name, "the start rule did not reach this reader")
                 else:
                     assert not M.any(), (name, "the plain read of a first frame is empty")
-    half = CR.OPTION[2]                                                     # E509: the input of another front network: its features and its states, never a mix
-    if not os.path.exists(CR.paths("val", "half1")[1]):
-        print("state_of_the_readers: the front network on half pictures SKIPPED (no stored states)")
-        return
-    raw = [np.load(os.path.join(CR.folder("half1"), f"val_{g}.npy"), mmap_mode="r") for g in ("dec32", "logit7")]
-    mean, std = (v[:CR.C, None, None] for v in LD.FR.norm_stats())
-    for want in (half, CR.delivered(half)):
-        mine = CR.Carried("val", want)
-        for name, ds in (("predict", PR.live_data("val", 0, "e292_a", want)), ("road", RT.RoadData("val", paths=0, truth=False, carried=want)),
-                         ("gate", LD.QData("val_clean", map_mode="exact", pixels=False, held=False, carried=want))):
-            for i in (first, later):
-                x, row = ds[i]["x"].numpy(), plain.rows[i]
-                own = ((np.concatenate([np.asarray(m[row], np.float32) for m in raw]) - mean) / std).astype(np.float16)
-                assert np.array_equal(x, mine.behind(own, row)) and not np.array_equal(own, plain[i]["x"][:CR.C].numpy()), (name, want, "the features and the state of the front network that the input names")
 
 
 def zero_init(py):

@@ -65,7 +65,7 @@ SET = {"stage1": [dict(ident="e273_p", head_seed_offset=5, none_weight=0.5, step
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=0.5, token_ramp=7, pyr_shield=5,        # E457: one run from the E271 grid head
                        centre_width=0.75),                                                          # E478: needs the pixel loss
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", node_d=32, head_d=32, head_ffn=40, ctx_append="4,8",
-                       tracer_weight=0.5, tracer_start=7, tracer_ramp=3, tracer_ego=0.3, tracer_read="tok2", compile=1, backward=0.5, quarter=0.5, dir_loss="both", one_owner=1, more="train183"),      # the lane tracer in the one run      # E469: widths and context
+                       tracer_weight=0.5, tracer_start=7, tracer_ramp=3, tracer_ego=0.3, tracer_read="tok2", compile=1, backward=0.5, quarter=0.5, one_owner=1, more="train183"),      # the lane tracer in the one run      # E469: widths and context
                   dict(head_init="random", none_weight=0.5, train_pyr=1, b_init="random", carried=1)]}      # E499: the carried state (not with the turned items)
 E456 = dict(head_init="random", none_weight=0.25, steps=15000, lr=0.001, node_lr_mult=0.1, curve_weight=1.0, curve_ramp=5000, guard_ratio=1.5, node_pos="none")      # the arm live15k of the card
 E457 = dict(head_init="random", none_weight=0.25, steps=20000, lr=0.0005, train_pyr=1, node_pos="none", curve_weight=1.0, b_init="e271", e271_from="runs/e271_a_s{seed}/model.pt", pixel_weight=1.0, token_ramp=4000, pyr_shield=4000)  # the arm ramp of the card
@@ -213,7 +213,7 @@ def test_one_run():
 
 
 def test_width_context():
-    """E469's widths and appended context on the champion's block: off by default, a base config without the keys reads as off, on they parse (ctx_append as the
+    """E469's widths and appended context on the champion's block: off when unset (the parser's and the recipe's defaults), a base config without the keys reads as off, on they parse (ctx_append as the
     list of levels), and the refusals: without --b-init / a random head, a width that does not fit, unknown or doubled levels"""
     new = ("node_d", "head_d", "head_ffn", "ctx_append")
     off = parsed(plain_of(), "stage2")
@@ -229,7 +229,6 @@ def test_width_context():
         refused(lambda: parsed(with_block(chain_of(), "stage2", head_run="h", **{k: v}), "stage2"), "need --head-init random")
     refused(lambda: parsed(with_block(on, "stage2", node_d=100), "stage2"), "a positive multiple of 8")
     assert off["carried"] == 0 and parsed(with_block(on, "stage2", carried=1), "stage2")["carried"] == 1                                         # E499: the carried state
-    assert off["dir_loss"] is None and parsed(with_block(on, "stage2", dir_loss="both"), "stage2")["dir_loss"] == "both"                      # the form of the direction terms
     assert off["one_owner"] == 0 and parsed(with_block(on, "stage2", one_owner=1), "stage2")["one_owner"] == 1                               # E512: one target token per GT node
     assert off["more"] is None and parsed(with_block(on, "stage2", more="train183"), "stage2")["more"] == "train183"                             # D244: the frames beside the split
     refused(lambda: parsed(with_block(chain_of(), "stage2", head_run="h", carried=1), "stage2"), "need")
@@ -257,7 +256,7 @@ def test_gt_intersections():
     def stop(*args, **kw):
         raise Reached(kw["intersections"])
 
-    toy = SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"], carried=None)
+    toy = SimpleNamespace(ks=[0], bd=SimpleNamespace(rows=[0]), tokens=["t"])
     keep = GtGenerator.load_lane, GtGenerator.load_outline_lane, LD.QData, LD.pixel_item, QR.centre_points, TD.frame_table, TD.TokData
     keep_trainer = JLT.resolve, JLT.check_start, JLT.build, JLT.start_file
     with tempfile.TemporaryDirectory() as tmp:

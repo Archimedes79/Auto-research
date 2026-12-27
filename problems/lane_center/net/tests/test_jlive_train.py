@@ -147,21 +147,14 @@ MUTANTS = [
     ("the recipe lacks tok_sigma_pix: a resume with another value is not refused", ", \"tok_sigma_pix\",", ","),
     ("a config of before the sigma chain does not resume", "nll=0, nll_beta=0.5, anchor_weight=0.0, tok_sigma_pix=1,", "nll=0, nll_beta=0.25, anchor_weight=0.0, tok_sigma_pix=1,"),
     ("a config of before --tok-sigma-pix does not resume", "anchor_weight=0.0, tok_sigma_pix=1,", "anchor_weight=0.0, tok_sigma_pix=0,"),
-    ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no_b, b[\"targets\"], pos=node_pos, **node_dir) if node_pos else", "LQG.node_loss(no_b, b[\"targets\"], **node_dir) if node_pos else"),
-    ("--dir-loss does not reach the node loss", "pos=node_pos, **node_dir)", "pos=node_pos)"),
-    ("--dir-loss curve reaches the node loss", "((\"curve\", \"both\"), (\"both\",))", "((\"curve\", \"both\"), (\"curve\", \"both\"))"),
-    ("--dir-loss does not reach the curve loss", "sigma=sigma, **curve_dir)", "sigma=sigma)"),
-    ("an unset --dir-loss stays a key of the args", "\"quarter\", \"carried\", \"dir_loss\", \"more\", \"one_owner\"):", "\"quarter\", \"carried\", \"more\", \"one_owner\"):"),
-    ("the recipe lacks dir_loss", "\"tracer_read\", \"carried\", \"dir_loss\", \"more\", \"one_owner\")", "\"tracer_read\", \"carried\", \"more\", \"one_owner\")"),
-    ("an unset --more stays a key of the args", "\"carried\", \"dir_loss\", \"more\", \"one_owner\"):", "\"carried\", \"dir_loss\", \"one_owner\"):"),
-    ("the recipe lacks more", "\"carried\", \"dir_loss\", \"more\", \"one_owner\")\n", "\"carried\", \"dir_loss\", \"one_owner\")\n"),
-    ("an unset --one-owner stays a key of the args", "\"dir_loss\", \"more\", \"one_owner\"):", "\"dir_loss\", \"more\"):"),
+    ("the lateral node position loss does not reach the loss (D172)", "LQG.node_loss(no_b, b[\"targets\"], pos=node_pos) if node_pos else", "LQG.node_loss(no_b, b[\"targets\"]) if node_pos else"),
+    ("an unset --more stays a key of the args", "\"carried\", \"more\", \"one_owner\"):", "\"carried\", \"one_owner\"):"),
+    ("the recipe lacks more", "\"carried\", \"more\", \"one_owner\")\n", "\"carried\", \"one_owner\")\n"),
+    ("an unset --one-owner stays a key of the args", "\"carried\", \"more\", \"one_owner\"):", "\"carried\", \"more\"):"),
     ("the recipe lacks one_owner", "\"more\", \"one_owner\")\n", "\"more\")\n"),
     ("--one-owner does not reach the labels", "owner=bool(args.get(\"one_owner\"))", "owner=False"),
     ("--more does not reach the loader", "**({\"more\": a.more} if a.more else {}))", ")"),
     ("the args name the set without its scenes", "MF.signature(a.more) if a.more", "a.more if a.more"),
-    ("--dir-loss with --nll is accepted", "assert not (a.dir_loss and a.nll)", "assert True or not (a.dir_loss and a.nll)"),
-    ("--dir-loss without the curve loss is accepted", "assert not a.dir_loss or (", "assert True or ("),
     ("the fork loss does not reach the loss (E437)","base = JKT.make_loss(run, none_weight=args[\"none_weight\"], fork=fork)", "base = JKT.make_loss(run, none_weight=args[\"none_weight\"])"),
     ("the close-token step does not reach the trained network", "nms=args.get(\"token_nms\"), out_snap", "nms=None, out_snap"),
     ("the output snap is not kept in the model", "output_snap=QS.PRESETS[a.output_snap] if a.output_snap else None", "output_snap=None"),
@@ -218,7 +211,7 @@ MUTANTS = [
     ("the tracer's loss does not reach the loss", "            loss = loss + tracer_w * loss_t\n", "            pass\n"),
     ("the tracer's head gets no optimiser group", "if a.train_pyr else []) + tracer\n", "if a.train_pyr else [])\n"),
     ("the loader is asked for the delivered read (E503)", "{\"carried\": CR.OPTION[a.carried]} if", "{\"carried\": CR.DELIVERED} if"),
-    ("model.pt names the read of the training, without the start rule (E503)", "b_args = dict(b_args, carried=CR.delivered(b_args[\"carried\"])) if b_args.get(\"carried\") else b_args", "pass"),
+    ("model.pt names the read of the training, without the start rule (E503)", "b_args = dict(b_args, carried=CR.DELIVERED) if b_args.get(\"carried\") else b_args", "pass"),
     ("--tracer-weight without --b-init is accepted", "assert a.tracer_weight >= 0 and (a.b_init or not a.tracer_weight),", "assert True,"),
     ("a run without the tracer keeps its keys in the args", "        for k in (\"tracer_weight\", \"tracer_start\", \"tracer_ramp\", \"tracer_ego\"):\n            out.pop(k)\n", "        pass\n"),
     ("the tracer's head is not in model.pt", "torch.save(dict(tracer, state=joint.head.state_dict(),", "torch.save(dict(state=joint.head.state_dict(),"),
@@ -805,7 +798,7 @@ def runs(T, w, tmp):
               anchor_weight=lambda v: v + 0.5, tok_sigma_pix=lambda v: 1 - v,
               head_init=lambda v: "random", ident=lambda v: v + "x", node_lr_mult=lambda v: v * 2, curve_ramp=lambda v: v + 5, guard_ratio=lambda v: 2.0,
               b_init=lambda v: "e271", e271_from=lambda v: "x", e271_sha256=lambda v: "0" * 64, pixel_weight=lambda v: v + 1.0, token_ramp=lambda v: v + 5, pyr_shield=lambda v: v + 5,        # E457
-              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), dir_loss=lambda v: "both" if v is None else None, more=lambda v: "other", one_owner=lambda v: 1 - (v or 0), quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
+              node_d=lambda v: 32, head_d=lambda v: 32, head_ffn=lambda v: 40, ctx_append=lambda v: [4, 8], compile=lambda v: 1 - (v or 0), backward=lambda v: (v or 0.0) + 0.5, carried=lambda v: 1 - (v or 0), more=lambda v: "other", one_owner=lambda v: 1 - (v or 0), quarter=lambda v: (v or 0.0) + 0.5,                                                                            # E469
               centre_width=lambda v: 0.5,                                                                                                                                            # E478
               gt_intersections=lambda v: "outline",
               tracer_weight=lambda v: (v or 0.0) + 1.0, tracer_start=lambda v: (v or 0) + 5, tracer_ramp=lambda v: (v or 0) + 5, tracer_ego=lambda v: (v or 0.0) + 0.1,      # the lane tracer
@@ -1680,14 +1673,9 @@ def e457_start(T, w, tmp, e271, gh):
     got = T.resolve(T.parse_args(one(["--node-d", "32", "--head-d", "32", "--head-ffn", "40", "--ctx-append", "4,8"])), tmp)
     assert [got[k] for k in e469] == [32, 32, 40, [4, 8]], [got.get(k) for k in e469]
     assert "carried" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--carried", "1"])), tmp)["carried"] == T.CR.SIGNATURE, "E499: unset, the args of before the option"
-    assert T.resolve(T.parse_args(one(["--carried", "2"])), tmp)["carried"] == "half1+" + T.CR.SIGNATURE, "E509: the front network on half pictures, by name"
-    # --dir-loss: unset, no key of the run's args; set, the key; only where both of its losses are, never beside the NLL
     curves = ["--curve-weight", "1.0"]
     # --one-owner (E512): unset, no key of the run's args; set, the key
     assert "one_owner" not in T.resolve(T.parse_args(one(curves)), tmp) and T.resolve(T.parse_args(one(curves + ["--one-owner", "1"])), tmp)["one_owner"] == 1
-    assert "dir_loss" not in T.resolve(T.parse_args(one(curves)), tmp) and T.resolve(T.parse_args(one(curves + ["--dir-loss", "both"])), tmp)["dir_loss"] == "both"
-    refuses(lambda: T.parse_args(one(["--dir-loss", "both"])), "--dir-loss needs")
-    refuses(lambda: T.parse_args(cli(w, "x", 1, extra=["--dir-loss", "both", "--curve-weight", "1", "--tok-sigma", "1", "--nll", "1"])), "--dir-loss with --nll")
     real_batches, asked = T.batches, []
 
     def ask(*x, **k):                                                                           # what `train` asks its loader for: the very state the run's args name, read as it is stored
@@ -1695,14 +1683,14 @@ def e457_start(T, w, tmp, e271, gh):
         raise LookupError("asked")
     T.batches = ask
     try:
-        for n in ("0", "1", "2"):
+        for n in ("0", "1"):
             try:
-                T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n] + ["--more", "train183"] * (n == "1"))), runs=tmp)
+                T.train(T.parse_args(one(["--name", f"carried{n}", "--carried", n] + ["--more", "train183"] * int(n))), runs=tmp)
             except LookupError:
                 pass
     finally:
         T.batches = real_batches
-    assert asked == [(None, None), (T.CR.SIGNATURE, "train183"), ("half1+" + T.CR.SIGNATURE, None)], asked
+    assert asked == [(None, None), (T.CR.SIGNATURE, "train183")], asked
     assert "more" not in T.resolve(T.parse_args(one()), tmp) and T.resolve(T.parse_args(one(["--more", "train183"])), tmp)["more"] == T.MF.signature("train183") != "train183", "D244: unset, no key of the args; set, the set with its scenes"
     # the pixel targets of a batch: a known answer (centre points padded with 1e4, tangents with 0, m05 the real points), and the live loader's collate hands them on as `pixels`
     p1, p2 = toy_pixels(1, 3), toy_pixels(2, 5)
@@ -1777,20 +1765,6 @@ def e457_loss(T, w, tmp, e271):
             assert loss.requires_grad and abs(float(loss) - float(want)) <= 1e-6 * abs(float(want)), f"ramp {ramp} step {step}: the loss {float(loss)} is not {hw} x the head's loss {float(lh)} + B''s node loss {float(lb)} + 0.5 x the pixel loss {float(lpx)} + {hw} x the curve loss {float(lc)}"
             assert (info["head_w"] == hw if ramp else "head_w" not in info) and "shield" not in info and "px_centre" in info, (ramp, step, sorted(info))
             assert abs(info["px"] - float(lpx)) <= 1e-5 * float(lpx) and abs(info["head"] - float(lh)) <= 1e-5 * float(lh) and abs(info["b_loss"] - float(lb)) <= 1e-5 * float(lb), (info["px"], float(lpx), info["head"], float(lh))
-    # --dir-loss: `both` changes the form of the two direction terms of the step, each by its own function, `curve` the curve loss's alone; nothing else moves
-    for form, node_form in (("both", "chord"), ("curve", "cos")):
-        joint, lf, hook, run, args = direct_one(T, tmp, one("d" + form, 50, ["--pixel-weight", "0.5", "--dir-loss", form]))
-        ref = copy.deepcopy(joint)
-        Pr = ref.pyramid(cb["x"])
-        no, tk = ref.tokens(cb["x"], P=Pr)
-        out = ref.head(LLD.head_inputs(tk))
-        lb = {k: float(LQG.node_loss(no, cb["targets"], pos="none", direction=k)[0]) for k in LQG.DIRECTION}
-        lc = {k: float(LCV.curve_loss(out, tk["pos"], tk["dirv"], cb["lines"], direction=k)[0]) for k in LQG.DIRECTION}
-        info = lf(joint, cb)[1]
-        for got_, parts, k in ((info["b_loss"], lb, node_form), (info["curve"], lc, "chord")):      # (the toy's node loss is large beside its direction term: measured against the gap of the two forms)
-            gap = abs(parts["chord"] - parts["cos"])
-            assert gap > 5e-6 * parts["cos"] and abs(got_ - parts[k]) < 0.2 * gap, (form, k, got_, parts)
-        assert ("b_len50" in info) == (form == "both"), sorted(info)
     # --one-owner (E512): the step asks the label step for one target token per GT node, without the option for every token near it
     for extra, want in (([], False), (["--one-owner", "1"], True)):
         joint, lf, hook, run, args = direct_one(T, tmp, one(f"o{int(want)}", 50, ["--pixel-weight", "0.5"] + extra))
@@ -2009,9 +1983,6 @@ def e457_run(T, w, tmp, e271):
         sb = dict(cb, x=torch.cat([cb["x"], torch.randn(len(cb["x"]), T.CR.PACKED, *cb["x"].shape[2:]).to(cb["x"])], 1))
         with Built(T, [sb]):
             T.train(T.parse_args(random_cli(e271, "e499_st", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--carried", "1"])), runs=tmp, ckpt_every=2)
-        with Built(T, [sb]):
-            T.train(T.parse_args(random_cli(e271, "e509_st", 2, ["--curve-weight", "1.0", "--node-pos", "none", "--pixel-weight", "1.0", "--carried", "2"])), runs=tmp, ckpt_every=2)
-        assert LN.LaneNet.from_checkpoint(os.path.join(tmp, "e509_st", "model.pt"))[0].b.carried == "half1+" + T.CR.DELIVERED, "E509: delivered on the front network it was trained on"
         ms, ss = torch.load(os.path.join(tmp, "e499_st", "model.pt"), weights_only=False), torch.load(T.start_path(tmp, "e499_st"), weights_only=False)
         assert (ms["b_args"]["carried"], ms["args"]["carried"], ss["b_args"]["carried"]) == (T.CR.DELIVERED, T.CR.SIGNATURE, T.CR.SIGNATURE), (ms["b_args"], ms["args"]["carried"], ss["b_args"])
         assert set(ss["b_state"]) == set(ms["b_state"]), "the start file holds the whole start state, the new convolution included"

@@ -3,9 +3,9 @@
     td = MoreData("train183", like)                  like = the TokData of TRAIN: the same labels, lattice, stored tables (keyed by the sample token) and carried state
     lane_live_data.loader("train", ..., more="train183")          TRAIN and these frames, shuffled together
 
-Which scenes: `more_scenes.json` next to this file. A pool {rule, scenes: {scene: its frames}, empty: the sample tokens without a lane (gaps of the map; TRAIN has none, so they are left out)} is what was made
+Which scenes: `more_scenes.json` next to this file. A pool {rule, tokens: the `mark` of its frames' list, scenes: {scene: its frames}, empty: the sample tokens without a lane (gaps of the map; TRAIN has none, so they are left out)} is what was made
 in one piece; a set {of: its pool, rule, scenes} is a part of it: `train183` for the training, `holland` (a quarter no split of ours has) and `rain` (one recording day's drive, whole) held out of it to be
-read. A scene of TRAIN, VAL or TEST in a set is refused at every use. The official VALIDATION scenes are never taken (the nuScenes comparison needs them; the self-test asks the devkit's list).
+read. A scene or a frame of TRAIN, VAL or TEST in a set is refused at every use, and so are other frames than the marked ones. The official VALIDATION scenes are never taken (the nuScenes comparison needs them; the self-test asks the devkit's list).
 A pool's files, in `<data>/lane_center/b123/feats/more_<pool>/`: train_{dec32,logit7}.npy and train_tokens.json as `foundation/gcar_features.write_part` writes them, and the carried states
 `<carried.SIGNATURE>.{npy,json}` by the frame's place in the pool (E506 `probe/make_more.py` made off216). The row of a frame is ROW0 + its place in the pool: no row of the stored splits. Self-test (no stored features): python -P -m lane_center.net.prep.more_frames"""
 import hashlib
@@ -23,7 +23,7 @@ from lane_center.net.prep.errors import LaneError
 from lane_center.training import bflc_paths as BP
 
 LIST = os.path.join(BP.ROOT, "net", "prep", "more_scenes.json")
-SETS = ("train183", "off216")                                               # the trainer's --more
+SETS = ("train183",)                                                         # the trainer's --more
 ROW0 = 1_000_000
 
 
@@ -43,6 +43,23 @@ def scenes(name, path=LIST):
     if not set(have[name]["scenes"]) <= set(pool):
         raise LaneError(f"the set {name!r} holds a scene that its pool {of!r} has not")
     return of, pool, sorted(have[name]["scenes"]), have[of]["empty"]
+
+
+def mark(tokens):
+    """the first 16 digits of the sha256 of a list of sample tokens"""
+    return hashlib.sha256(json.dumps(tokens).encode()).hexdigest()[:16]
+
+
+def marked(of, path=LIST):
+    """the `mark` of the pool's frames that the list of scenes names"""
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)[of]["tokens"]
+
+
+def held_out():
+    """the sample tokens of VAL and TEST (one feature file holds both)"""
+    with open(os.path.join(FR.D, "feats", "val_tokens.json"), encoding="utf-8") as fh:
+        return set(json.load(fh))
 
 
 def places(name):
@@ -67,14 +84,16 @@ class MoreData(torch.utils.data.Dataset):
     def __init__(self, name, like, folder=None):
         of, pool, _, empty = scenes(name)
         n = sum(pool.values())
-        self.folder = folder or os.path.join(like.carried.folder if like.carried else CR.folder(), f"more_{of}")      # of the front network that TRAIN's come from
-        at, mark = os.path.join(self.folder, "train_tokens.json"), os.path.join(self.folder, "train.extracting")
-        if not os.path.exists(at) or os.path.exists(mark):
+        self.folder = folder or os.path.join(FR.D, "feats", f"more_{of}")
+        at = os.path.join(self.folder, "train_tokens.json")
+        if not os.path.exists(at) or os.path.exists(os.path.join(self.folder, "train.extracting")):
             raise LaneError(f"the features of {of!r} are not complete in {self.folder}")
         with open(at) as fh:
             tokens = json.load(fh)
         if len(tokens) != n or set(tokens) & set(like.tokens) or not set(empty) <= set(tokens):
             raise LaneError(f"{at}: {len(tokens)} frames, {len(set(tokens) & set(like.tokens))} of them TRAIN's; the pool {of!r} has {n} of its own")
+        if set(tokens) & held_out() or mark(tokens) != marked(of):
+            raise LaneError(f"{at}: {len(set(tokens) & held_out())} frames of our VAL or TEST, mark {mark(tokens)}; the list of scenes names the pool {of!r} with {marked(of)}")
         kept = [(i, s) for i, s in zip(*places(name)) if tokens[i] not in set(empty)]
         self.at, self.scene = [i for i, _ in kept], [s for _, s in kept]
         self.tokens = [tokens[i] for i in self.at]
@@ -103,7 +122,7 @@ class MoreData(torch.utils.data.Dataset):
 def _selftest():
     """the list: no scene of ours, none of the official validation, the sets for the training and the sets held out share no scene; a pool of four frames in a folder of its own: a set's items, its rows, its states, the frame
     without a lane left out; what is refused"""
-    global scenes
+    global scenes, marked, held_out
     from types import SimpleNamespace
 
     from nuscenes.utils.splits import create_splits_scenes
@@ -123,8 +142,9 @@ def _selftest():
         except LaneError as e:
             assert what in str(e), e
             return
-        raise SystemExit(f"accepted although it must be refused: {what}")
-    real, rng = scenes, np.random.default_rng(0)
+        raise AssertionError(f"accepted although it must be refused: {what}")
+    assert SETS == ("train183",) and not {"holland", "rain"} & set(SETS), "the trainer is offered no set with a held-out scene"
+    real, reals, rng = scenes, (scenes, marked, held_out), np.random.default_rng(0)
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(BP.ROOT, "data", "splits.json"), encoding="utf-8") as fh:
             ours = json.load(fh)["scenes"]
@@ -145,6 +165,7 @@ def _selftest():
             json.dump(dict(CR.MADE_BY, rows=[0, 1, 2, 3]), fh)
         like = SimpleNamespace(tokens=["t"], res=2.0, splits="joint", refined=False, intersections="map", tables=False, feats=True, dir=None, carried=SimpleNamespace(want=CR.SIGNATURE))
         scenes = lambda name, path=LIST: ("p", {"scene-w": 1, "scene-x": 3}, ["scene-x"], ["b"])  # noqa: E731
+        marked, held_out = lambda of: mark(["w", "a", "b", "c"]), lambda: {"v"}  # noqa: E731
         try:
             refused(lambda: MoreData("toy", like, d), "not complete")
             with open(os.path.join(d, "train_tokens.json"), "w") as fh:
@@ -157,6 +178,17 @@ def _selftest():
             assert np.array_equal(o["x"][39:].numpy(), past[3]), "the carried state of the frame"
             assert MoreData("toy", SimpleNamespace(**dict(vars(like), carried=None)), d)[0]["x"].shape == (39, 200, 200), "without the state the features alone"
             refused(lambda: MoreData("toy", SimpleNamespace(**dict(vars(like), tokens=["b"])), d), "1 of them TRAIN's")
+            for frames, what in ((["w", "a", "b", "v"], "1 frames of our VAL or TEST"), (["a", "w", "b", "c"], "0 frames of our VAL or TEST, mark")):      # a frame held out; the same frames in another order
+                with open(os.path.join(d, "train_tokens.json"), "w") as fh:
+                    json.dump(frames, fh)
+                refused(lambda: MoreData("toy", like, d), what)
+            marked = lambda of: mark(["w", "a", "b", "v"])  # noqa: E731
+            with open(os.path.join(d, "train_tokens.json"), "w") as fh:
+                json.dump(["w", "a", "b", "v"], fh)
+            refused(lambda: MoreData("toy", like, d), "1 frames of our VAL or TEST")      # also when the list marks it
+            marked = lambda of: mark(["w", "a", "b", "c"])  # noqa: E731
+            with open(os.path.join(d, "train_tokens.json"), "w") as fh:
+                json.dump(["w", "a", "b", "c"], fh)
             open(os.path.join(d, "train.extracting"), "w").close()
             refused(lambda: MoreData("toy", like, d), "not complete")
             os.remove(os.path.join(d, "train.extracting"))
@@ -164,7 +196,7 @@ def _selftest():
                 json.dump(dict(CR.MADE_BY, rows=[0, 1]), fh)
             refused(lambda: MoreData("toy", like, d), "not those of the 4 frames")
         finally:
-            scenes = real
+            scenes, marked, held_out = reals
     print("more_frames selftest ok: the list against our splits and the official validation, the items, the rows, the states, the refusals")
 
 

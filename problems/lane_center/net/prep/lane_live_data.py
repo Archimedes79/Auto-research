@@ -137,7 +137,7 @@ def backward(o):
 class LiveData(torch.utils.data.Dataset):
     """the frames of `lane_tok_data.TokData(split, res=2.0, feats=True, tables)` in the order of the E365 cache of B' seed `seed` (asserted against its frames.json); the item is x, token, row and, with
     `tables`, the GT table (tables=False: no ground truth is read, the predict step). `td` (and `cache_dir`, the directory whose frames.json is checked instead of the cache of `seed`) are injected by the
-    selftest only"""
+    selftest; `loader` gives `td` for the frames beside the split (`more_frames`, whose own checks stand for that of the cache's order)"""
 
     tracer, back, quarter = None, 0.0, 0.0                                  # (the class's defaults: an item of a set made without __init__, as a test does, has none)
 
@@ -182,7 +182,7 @@ class LiveData(torch.utils.data.Dataset):
             h = g
             if (self.splits != "joint" or self.intersections != "map") and (self.pixels or self.lines):      # D188, D221: the targets as the tables; the map stays the map
                 from lane_center.net.prep import lane_tok_data as TD
-                h = TD.lane_graph(o["token"], self.splits, self.intersections)
+                h = RT.stored(lambda t: TD.lane_graph(t, self.splits, self.intersections), o["token"])
             if self.pixels:                                                 # E457: the pixel-stage targets, as `QData` makes them (stage 0's pixel loss)
                 from lane_center.net.prep import lane_gt_data as LD
                 out["pix"] = LD.pixel_item(h)
@@ -193,7 +193,7 @@ class LiveData(torch.utils.data.Dataset):
                 from lane_center.net.prep import qraster as QR
                 out["g05"], out["t05"] = QR.centre_points(h, box=50.0)      # the whole window (48 m, the pixel targets' box, would end lines early)
         if self.rcells:                                                     # D200: the road-level GT of the frame as a cell graph on the 4 m grid
-            out["rcell"] = RC.cells_of_token(o["token"])
+            out["rcell"] = RT.stored(RC.cells_of_token, o["token"])
         if self.tracer is not None:                                         # the lane tracer in the one run (`jlive_tracer`): its pixel maps and paths
             out["tracer"] = RT.frame_targets(o["token"], "lane", self.tracer, **({"backward": turn, "quarters": k} if turn or k else {}))
         out = quartered(out, k) if k else out
@@ -222,12 +222,12 @@ def collate(b):
 def loader(split="train", seed=0, bs=8, workers=4, shuffle=None, ident="e292_a", maps=None, lines=False, rcells=False, splits="joint", table=None, pixels=False,
            intersections="map", tracer=None, back=0.0, quarter=0.0, carried=False, more=None):
     """more (D244): a set of `more_frames` whose frames are shuffled in with TRAIN's"""
+    assert not more or split == "train", f"more frames ({more}) with {split}: they are for the training alone"
     shuffle = split == "train" if shuffle is None else shuffle
     kw = dict(maps=maps, lines=lines, rcells=rcells, splits=splits, table=table, pixels=pixels, intersections=intersections, tracer=tracer, back=back, quarter=quarter, carried=carried)
     ds = LiveData(split, seed, ident, **kw)
     if more:
         from lane_center.net.prep import more_frames as MF
-        assert split == "train", f"more frames ({more}) with {split}: they are for the training alone"
         ds = torch.utils.data.ConcatDataset([ds, LiveData(split, seed, ident, td=MF.MoreData(more, ds.td), **kw)])
     return ds, torch.utils.data.DataLoader(ds, batch_size=bs, shuffle=shuffle, num_workers=workers, collate_fn=collate, drop_last=shuffle, persistent_workers=workers > 0, prefetch_factor=2 if workers > 0 else None)
 

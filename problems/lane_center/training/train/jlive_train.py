@@ -136,7 +136,7 @@ RECIPE = ("seed", "head_run", "head_sha256", "b_run", "b_sha256", "train_nodes",
           "head_init", "ident", "node_lr_mult", "curve_ramp", "guard_ratio",
           "node_d", "head_d", "head_ffn", "ctx_append", "compile",
           "b_init", "e271_from", "e271_sha256", "pixel_weight", "token_ramp", "pyr_shield", "centre_width",
-          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read", "carried", "dir_loss", "more", "one_owner")
+          "tracer_weight", "tracer_start", "tracer_ramp", "tracer_ego", "tracer_signature", "backward", "quarter", "tracer_read", "carried", "more", "one_owner")
 RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_lr_mult=1.0,       # E393's keys as a config of before them reads (the other keys: `lane_net.ARCH_DEFAULTS`)
                        token_nms=None, output_snap=None, deliver_nms=None, deliver_layers=None, fork_loss=None, node_pos=None, assign_map=0, curve_weight=0.0, assign_level="node",
                        assign_detach=0, ctx=None, ctx_rounds=1, road_weight=0.0, ctx_lr_mult=1.0, ctx_init=None, ctx_init_sha256=None, road_signature=None, gt_splits="joint", gt_table=None, gt_intersections="map",
@@ -144,7 +144,7 @@ RECIPE_DEFAULTS = dict(b_state_from=None, b_state_sha256=None, train_pyr=0, pyr_
                        head_init="stage1", node_lr_mult=1.0, curve_ramp=0, guard_ratio=None,
                        node_d=None, head_d=None, head_ffn=None, ctx_append=None, compile=None,
                        b_init=None, e271_from=None, e271_sha256=None, pixel_weight=0.0, token_ramp=0, pyr_shield=0, centre_width=None,
-                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None, carried=None, dir_loss=None, more=None, one_owner=None)
+                       tracer_weight=None, tracer_start=None, tracer_ramp=None, tracer_ego=None, tracer_signature=None, backward=None, quarter=None, tracer_read=None, carried=None, more=None, one_owner=None)
 B_ARGS = dict(width=48, soft_nms=["mnms", 1.75, 0.1])  # E457: the B' that stage 0 builds for the champion (qgraph_train's width, E292 a's Matrix-NMS layer; test_lane_train pins it to base.json)
 GATE_EVERY, GATE_N = 1000, 150                      # E457: the node gate every GATE_EVERY steps (and at the last) on GATE_N VAL frames
 K = 512                     # tokens per frame, as the cache
@@ -263,10 +263,8 @@ def parse_args(argv=None):
     ap.add_argument("--backward", type=float, default=0.0, help="E487: the share of the training items that come turned back to front with every lane driven the other way (`lane_live_data.backward`; 0 = off)")
     ap.add_argument("--quarter", type=float, default=0.0, help="E487: the share of the training items that come turned by one, two or three quarter turns (`lane_live_data.quartered`; 0 = off)")
     ap.add_argument("--carried", type=int, choices=tuple(CR.OPTION), default=0, help="E499, with --b-init: 1 = the pyramid also reads the carried state (`net/prep/carried.py`: what the features of the earlier frames of the scene said about every place, moved with the car), "
-                    "one convolution that starts at zero; the model delivers with the start rule (`carried.DELIVERED`), written into its b_args at the export; 2 = the same on the features and states of the front network that reads half pictures (E509, `carried.FRONTS`)")
+                    "one convolution that starts at zero; the model delivers with the start rule (`carried.DELIVERED`), written into its b_args at the export")
     ap.add_argument("--more", default=None, choices=MF.SETS, help="D244: a set of TRAIN frames beside the split (`net/prep/more_frames.py`), shuffled in with it: more drives, the same number of steps")
-    ap.add_argument("--dir-loss", default=None, choices=("curve", "both"), dest="dir_loss", help="a wrong direction is paid in proportion to its angle (`loss_qgraph.DIRECTION` chord) in place of 1 - cos: "
-                    "'curve' = in the curve loss (lines that sway), 'both' = in B''s node loss as well (headings that turned round)")
     ap.add_argument("--one-owner", type=int, choices=(0, 1), default=0, dest="one_owner", help="1 = a link's target is the one token assigned to the next GT node, not every token near it (E512, `lane_tokcache.owned`): "
                     "a second token beside it is a wrong answer")
     ap.add_argument("--compile", type=int, choices=(0, 1), default=0, help="1 = torch.compile on the step's heavy element-by-element chains (`compile_step`) and expandable GPU segments; "
@@ -320,8 +318,6 @@ def parse_args(argv=None):
     assert not (a.b_init and a.curve_ramp and a.token_ramp), f"--b-init {a.b_init}: --curve-ramp and --token-ramp are two ramps on the curve loss (they multiply): give one"
     assert a.pixel_weight >= 0 and 0 <= a.token_ramp <= a.steps and 0 <= a.pyr_shield <= a.steps, f"--pixel-weight {a.pixel_weight} --token-ramp {a.token_ramp} --pyr-shield {a.pyr_shield}: not negative, the steps not above --steps {a.steps}"
     assert not (a.b_init and a.tok_sigma), "--tok-sigma 1 with --b-init e271 was never built together (that B' has no pixel scale, the ramps and the token anchor were never joined)"
-    assert not (a.dir_loss and a.nll), "--dir-loss with --nll was never built together (the NLL curve loss has its own direction term)"
-    assert not a.dir_loss or (a.train_nodes and a.curve_weight > 0), "--dir-loss needs --train-nodes 1 and --curve-weight > 0 (the losses it is a form of)"
     assert a.centre_width is None or (a.centre_width > 0 and a.pixel_weight > 0), f"--centre-width {a.centre_width}: above 0, and only with --pixel-weight (it is the pixel loss's target)"
     return a
 
@@ -388,7 +384,7 @@ def resolve(a, runs):
             out.pop(k)
     out["carried"] = CR.OPTION[a.carried] or None                                                      # E499: which state the run reads: a resume under another one is refused
     out["more"] = MF.signature(a.more) if a.more else None                                          # D244: the list of scenes is part of the recipe
-    for k in ("compile", "backward", "quarter", "carried", "dir_loss", "more", "one_owner"):                                                           # E487: and a run without the compiled step and the turned items
+    for k in ("compile", "backward", "quarter", "carried", "more", "one_owner"):                                                           # E487: and a run without the compiled step and the turned items
         if not out[k]:
             out.pop(k)
     if one:                                                                                     # E457: the evaluation's `check_b` reads b_sha256 where it is a key, and the start state from b_state_from
@@ -834,14 +830,13 @@ def make_loss(run, joint, args, hook):
     nodes, pyrs = joint.node_params(), joint.pyr_params()
     one, pixel_w, token_ramp, shield_n = bool(args.get("b_init")), args.get("pixel_weight") or 0.0, args.get("token_ramp") or 0, args.get("pyr_shield") or 0       # E457 (module docstring): all off = the stage-2 step as before
     centre_w = args.get("centre_width")                                                          # E478: None = the pixel loss of before
-    curve_dir, node_dir = ({"direction": "chord"} if args.get("dir_loss") in on else {} for on in (("curve", "both"), ("both",)))      # the form of the direction terms
     tracer_w = args.get("tracer_weight") or 0.0                                                  # the lane tracer in the one run (`jlive_tracer`)
     win, st = collections.deque(maxlen=LOG_EVERY), dict(last=None, checked=False, tokens=not one)    # win: the label numbers of the last 100 steps of the process; tokens: the head's loss has had a valid token (E457: not before)
 
     def b_terms(no_b, Pyr, b):
         """B''s own terms of the step, none of them reads the labels: the node loss (float32 outside the autocast, a graph only where B' trains) and, E457, stage 0's pixel loss on the pyramid output -> (loss_b, info_b, (loss_px, info_px) or None)"""
         with torch.autocast(device_type=no_b["e"].device.type, enabled=False), torch.set_grad_enabled(tn):
-            loss_b, info_b = LQG.node_loss(no_b, b["targets"], pos=node_pos, **node_dir) if node_pos else LQG.node_loss(no_b, b["targets"], **node_dir)
+            loss_b, info_b = LQG.node_loss(no_b, b["targets"], pos=node_pos) if node_pos else LQG.node_loss(no_b, b["targets"])
         assert loss_b.dtype == torch.float32, f"B''s node loss in {loss_b.dtype}, not float32"
         if pixel_w > 0:
             with torch.autocast(device_type=Pyr["centre1"].device.type, enabled=False):
@@ -908,7 +903,7 @@ def make_loss(run, joint, args, hook):
         if curve_w > 0:                                                                         # D177: the links' curves on the GT lane centre, in float32; the sigma chain: on the fused positions, with the NLL
             sigma = dict(b=fz["b"], common=out["bcommon"], beta=nll_beta) if nll else None
             with torch.autocast(device_type=out["logp"].device.type, enabled=False):
-                loss_c, info_c = LCV.curve_loss(out, tk["pos"] if fz is None else fz["pos"], tk["dirv"], b["lines"], sigma=sigma, **curve_dir)
+                loss_c, info_c = LCV.curve_loss(out, tk["pos"] if fz is None else fz["pos"], tk["dirv"], b["lines"], sigma=sigma)
             if not math.isfinite(float(loss_c)):
                 raise Kill(f"step {i}: the curve loss is not finite ({float(loss_c)})")
             cw = curve_weight_at(i, curve_w, ramp)
@@ -1044,7 +1039,7 @@ def export(run, joint, args, b_args, start):
         kept = dict(args, token_nms=args["deliver_nms"]) if args.get("deliver_nms") else args          # delivered with the step, trained without it
         layers = args.get("deliver_layers") or {}
         kept = dict(kept, **layers)                                                                     # D222: delivered with the layers, trained without them
-        b_args = dict(b_args, carried=CR.delivered(b_args["carried"])) if b_args.get("carried") else b_args      # E503: delivered by the start rule, trained on the plain read
+        b_args = dict(b_args, carried=CR.DELIVERED) if b_args.get("carried") else b_args                # E503: delivered by the start rule, trained on the plain read
         tracer = {} if joint.road is None else dict(road_state={k: v.cpu() for k, v in joint.road.state_dict().items()}, road_args=joint.road.args,
                                                     road_train=dict(graph="lane", road_signature=args["tracer_signature"], joint=True, ego=args["tracer_ego"]))
         torch.save(dict(tracer, state=joint.head.state_dict(), args=kept, steps=args["steps"], b_state=joint.b.state_dict(), b_args=b_args, rec=joint.get_extra_state(),
@@ -1135,8 +1130,6 @@ def train(a, runs=T.RUNS, ckpt_every=500):
         run.log(f"D244: TRAIN and the set {args['more']} beside it, {len(loader.dataset)} frames in all")
     if a.one_owner:
         run.log("E512: a link's target is the one token that owns the next GT node (without --one-owner: every token near it)")
-    if a.dir_loss:
-        run.log(f"a wrong direction is paid in proportion to its angle in {'the curve loss' if a.dir_loss == 'curve' else 'the curve loss and the node loss'} (without --dir-loss: 1 - cos); b_dir stays the mean of 1 - cos")
     if a.token_nms or a.deliver_nms or a.output_snap:
         run.log(f"steps on top: token_nms {args['token_nms']}, deliver_nms {args['deliver_nms']}, output_snap {args['output_snap']}")
     if a.deliver_layers:
@@ -1157,7 +1150,7 @@ def train(a, runs=T.RUNS, ckpt_every=500):
     if a.ctx_append:
         run.log(f"appended context (E469): the pyramid's {' and '.join(f'{x} m' for x in a.ctx_append)} maps sampled at every token ({joint.head.cnorm.normalized_shape[0]} channels), added to its embedding through a zero-initialised projection")
     if a.carried:
-        run.log(f"carried state (E499), {CR.OPTION[a.carried]}: the pyramid adds a zero-initialised convolution of the earlier frames' features ({joint.b.pyr.past.in_channels} channels at 1 m) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters; the export names the read with the start rule, {CR.delivered(CR.OPTION[a.carried])}")
+        run.log(f"carried state (E499), {CR.OPTION[a.carried]}: the pyramid adds a zero-initialised convolution of the earlier frames' features ({joint.b.pyr.past.in_channels} channels at 1 m) to its 1 m stem; {n_par(joint.b.pyr.past.parameters())} parameters; the export names the read with the start rule, {CR.DELIVERED}")
     if a.gt_intersections != "map":
         import GtGenerator
         run.log(f"the labels' stop / exit and intersection areas: the guessed outlines (D221, form {GtGenerator.outline_lane_signature()}); the node gate reads the stored VAL GT")

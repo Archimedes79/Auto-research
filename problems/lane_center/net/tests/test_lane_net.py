@@ -294,25 +294,6 @@ def _t_targets():
     no = dict(e=ex * 24 - 12, flags=tg["flags"] * 24 - 12, off=tg["offset"], dir_raw=tg["dirv"] + (1 - ex)[:, None] * torch.tensor([0.0, 1.0]).view(1, 2, 1, 1), s=tg["sstart"] * 24 - 12, uout=tg["uout"] * 24 - 12, uin=tg["uin"] * 24 - 12)
     good, info = LQG.node_loss(no, tg)
     assert float(good) < 0.01 and sorted(info) == ["dir", "e", "flags", "off", "s", "u"], (float(good), info)
-    # direction "chord": a right heading still costs nothing; the pull on a RAW heading is as strong at 180 deg as at 20 (1 - cos: none at 180), also for a long vector;
-    # info["dir"] stays the mean of 1 - cos
-    assert float(LQG.node_loss(no, tg, direction="chord")[0]) < 0.01
-    def pull(deg, length, **k):
-        a = np.radians(deg)
-        turn = torch.tensor([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]], dtype=torch.float32)
-        raw = (length * torch.einsum("ij,bjhw->bihw", turn, no["dir_raw"])).requires_grad_(True)
-        l_, i_ = LQG.node_loss(dict(no, dir_raw=raw), tg, **k)
-        l_.backward()
-        return float(raw.grad[0, :, 20, 27].norm()), i_["dir"]
-    (c20, d20), (c180, d180), (o180, e180) = pull(20, 1.0, direction="chord"), pull(180, 4.0, direction="chord"), pull(180, 4.0)
-    assert c180 > 0.95 * c20 > 0 and o180 < 1e-3 * c180, (c20, c180, o180)
-    # the known answer: at 60 deg and length 1 the two forms differ by 0.5 (sqrt(1 + eps^2) - eps - 0.5) (every GT node turned alike); the logged lengths are the raw vectors'
-    turned = lambda deg, length: dict(no, dir_raw=length * torch.einsum("ij,bjhw->bihw", torch.tensor([[np.cos(np.radians(deg)), -np.sin(np.radians(deg))], [np.sin(np.radians(deg)), np.cos(np.radians(deg))]], dtype=torch.float32), LQG.QN.unit(no["dir_raw"])))  # noqa: E731
-    gap = float(LQG.node_loss(turned(60, 1.0), tg, direction="chord")[0] - LQG.node_loss(turned(60, 1.0), tg)[0])
-    assert abs(gap - 0.5 * ((1 + 0.05 ** 2) ** 0.5 - 0.05 - 0.5)) < 1e-4, gap
-    lens = LQG.node_loss(turned(60, 3.0), tg, direction="chord")[1]
-    assert abs(lens["len5"] - 3.0) < 1e-4 and abs(lens["len50"] - 3.0) < 1e-4 and "len5" not in info, lens
-    assert abs(d180 - 2.0) < 1e-5 and abs(e180 - 2.0) < 1e-5 and abs(d20 - (1 - np.cos(np.radians(20)))) < 1e-5, (d20, d180, e180)
     assert float(LQG.node_loss(dict(no, e=-no["e"]), tg)[0]) > 1.0 and float(LQG.node_loss(no, {k: v.transpose(-1, -2) for k, v in tg.items()})[0]) > 0.1
 
 
@@ -430,6 +411,28 @@ def _failed_reads(rows, toks):
         RT.time.sleep, GtGenerator.load_lane, QR.centre_points = real
 
 
+def _more_frames():
+    """`loader(more=)` (D244): the frames of the set behind those of TRAIN, in one shuffled set, each item as the live data gives it, the set asked for by its name and told what TRAIN is; for the training alone"""
+    from lane_center.net.prep import lane_tok_data as LT
+    from lane_center.net.prep import more_frames as MF
+    asked, real = [], (LT.TokData, LP.cache_dir, MF.MoreData)
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "frames.json"), "w") as fh:
+            json.dump(dict(rows=[7, 3, 5], tokens=["a", "b", "c"]), fh)
+        LT.TokData, LP.cache_dir = lambda split, **k: _Toy([7, 3, 5], ["a", "b", "c"]), lambda *z: tmp
+        MF.MoreData = lambda name, like: (asked.append((name, like.tokens)), _Toy([MF.ROW0 + 1, MF.ROW0 + 4], ["x", "y"]))[1]
+        try:
+            ds, dl = LLD.loader("train", 0, bs=5, workers=0, more="train183")
+            alone = LLD.loader("train", 0, bs=3, workers=0)[0]
+            refuses(lambda: LLD.loader("val", 0, more="train183"), "for the training alone")
+        finally:
+            LT.TokData, LP.cache_dir, MF.MoreData = real
+    assert asked == [("train183", ["a", "b", "c"])] and (len(ds), len(alone)) == (5, 3), (asked, len(ds), len(alone))
+    assert [ds[i]["token"] for i in range(5)] == ["a", "b", "c", "x", "y"] and ds[4]["row"] == MF.ROW0 + 4 and float(ds[4]["table"]["pos"][0, 1]) == 2.5, "the items of the set follow TRAIN's"
+    b, = list(dl)
+    assert sorted(b["token"]) == ["a", "b", "c", "x", "y"] and len(b["table"]) == 5, b["token"]
+
+
 def _t_data():
     import tempfile
     with open(os.path.join(BP.ROOT, "data", "splits.json")) as fh:
@@ -438,6 +441,7 @@ def _t_data():
     ds = LLD.LiveData("val", 0, td=_Toy(rows, toks))
     assert len(ds) == len(rows) and ds[5]["token"] == "t5" and ds[5]["row"] == rows[5] and float(ds[5]["x"].float().mean()) == 5.0 and float(ds[5]["table"]["pos"][0, 1]) == 10.5, "item i is frame i"
     _failed_reads(rows, toks)
+    _more_frames()
     b = LLD.collate([ds[3], ds[4]])
     assert b["x"].shape == (2, 39, 4, 4) and b["row"].tolist() == [rows[3], rows[4]] and b["token"] == ["t3", "t4"] and len(b["table"]) == 2 and sorted(b["targets"]) == sorted(LLD.NODE_KEYS)
     assert [float(t["pos"][0, 1]) for t in b["table"]] == [6.5, 8.5], "table[i] is the table of frame i"
@@ -651,6 +655,12 @@ def _t_graph():
         out, tk2 = net(x)
     assert all(torch.equal(tk[k], tk2[k]) for k in tk) and sorted(out) == sorted(o2) and all(torch.equal(out[k], o2[k]) for k in out if torch.is_tensor(out[k])), "forward = tokens + the head on the head's inputs"
     want = [RO.graph(t, f, t["valid"], d) for t, f in zip(lb["tokens_np"], recs)]
+    # E512, the option goes through to the labels: a second token (2) beside the owner (1) of the next GT node is a target without it, none with it
+    twin = {k: v.clone() if torch.is_tensor(v) else v for k, v in tk.items()}
+    twin["pos"][:, :3], twin["dirv"][:, :3] = torch.tensor([[0.0, 0.0], [4.0, 0.0], [4.0, 0.5]]), torch.tensor([1.0, 0.0])
+    twin["valid"] = torch.arange(K).expand(B, K) < 3
+    pairs = [[tuple(p) for p in net.labelled(twin, [toy_table([[0, 0], [4, 0]], [(0, 1)], [False])] * B, ["a", "b"], [0, 1], owner=w)["y"][1].nonzero().tolist()] for w in (False, True)]
+    assert pairs == [[(0, 1), (0, 2)], [(0, 1)]], pairs
     same = lambda p, q: all(np.array_equal(p[g][k], q[g][k]) for g in ("nodes", "links") for k in p[g] if p[g][k] is not None)  # noqa: E731
     assert len(got) == B and all(sorted(p) == ["assign", "links", "maps", "nodes"] and same(p, q) for p, q in zip(got, want)), "graph(x) is not the read-out of the predict path's records"
     n_nodes, n_links = sum(len(p["nodes"]["e"]) for p in got), sum(len(p["links"]["src"]) for p in got)
@@ -1164,6 +1174,9 @@ MUTANTS = [
     ("D", "the item of frame i is frame i + 1", "o = RT.stored(self.td.__getitem__, i)", "o = RT.stored(self.td.__getitem__, (i + 1) % len(self.rows))"),
     ("D", "a failed read of an item ends the run", "o = RT.stored(self.td.__getitem__, i)", "o = self.td[i]"),
     ("D", "a failed read of the ground truth ends the run", "g = RT.stored(GtGenerator.load_lane, o[\"token\"])", "g = GtGenerator.load_lane(o[\"token\"])"),
+    ("D", "the frames beside the split are not in the loader", "    if more:\n", "    if False:\n"),
+    ("D", "the frames beside the split come with VAL as well", "assert not more or split == \"train\", f\"more", "assert True, f\"more"),
+    ("N", "the network does not pass the owner option on", "if gate else None, groups, owner)", "if gate else None, groups)"),
     ("D", "every frame of a batch gets the table of the first", "table=[o[\"table\"] for o in b]", "table=[b[0][\"table\"] for o in b]"),
     ("D", "the TEST guard is removed", "check_rows(split, self.rows)  ", "pass  "),
     ("D", "the TEST guard ignores the order of VAL", "assert [int(r) for r in rows] == sv, \"the rows of the VAL cache", "assert sorted(int(r) for r in rows) == sorted(sv), \"the rows of the VAL cache"),
