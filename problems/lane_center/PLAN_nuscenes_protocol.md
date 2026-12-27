@@ -16,9 +16,10 @@ support is "better or worse than CGNet on these scenes at 30 m x 60 m, with rada
 
 **Stage A is measured (section 10, 2026-12-27), and the level depends on how a line is written.** On the 873 VAL frames of the 22
 scenes, mean of two seeds, GEO / TOPO / JTOPO F1, APLS, SDA, each output with the vertices it has: the champion `E503.memory` 75.2 /
-63.8 / 53.8 / 66.4 / 25.0, the tracer's graph 81.1 / 74.5 / 64.3 / 68.9 / 24.1. Most of the tracer's lead in these rows is the spacing
-of its vertices, not lanes: the protocol counts nodes. The same outputs written with a vertex every 0.496 m, as the protocol's ground
-truth is, are being scored; until those rows are here the two have no order. The published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 /
+63.8 / 53.8 / 66.4 / 25.0, the tracer's graph 81.1 / 74.5 / 64.3 / 68.9 / 24.1. Most of the tracer's lead in these rows is not lanes:
+the protocol counts nodes, and the read-out of our networks spaces its vertices so that it hands in 11 % fewer than the ground truth
+has. The same outputs written with a vertex every 0.496 m, as the protocol's ground truth is, are being scored; until those rows
+are here the two have no order. The published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 /
 14.5, on all 150 scenes and with cameras only: not the same test until their network has run on our frames (stage B, not started).
 
 ## 1. The candidate protocols
@@ -249,14 +250,28 @@ rows too; `ceiling --split val` loads it whole, as the scorer's own reader does,
   and later refuse (theirs is 3.8), and their code writes APLS 0 for such a frame. A made-up frame of 2057 nodes against itself gave
   APLS 0.0 with that error before and 1.0000 after. None of the 873 VAL frames is that large: the largest graph handed to their APLS
   step has 1,253 nodes (counted by the master chat, 2026-12-27), so that branch is not taken for any number of this section.
-- **Their GEO and TOPO count nodes, and the count depends on how a line is written.** Before it matches, their code cuts every segment
-  into equal parts (`interpolateGraph` in `topo_eval/geotopo.py`, called with 0.25 m): a segment under 0.5 m stays as it is, one of
-  0.5 m or more becomes parts of 0.25 to 0.5 m. Then the nodes of the two graphs are matched one to one inside 0.5 m, nearest first;
-  GEO precision is matched over predicted nodes, GEO recall matched over true nodes, and TOPO and JTOPO are those two times a
-  reachability term. Their ground truth has a vertex every 0.496 m in the median and is not cut. A graph whose segments lie just over
-  0.5 m hands in up to twice the nodes of the ground truth for the same line: recall up, precision down, with no point moved. The rule
-  fixed before a VAL score of a network was read was "the vertices they have" (the read-out 0.47 m apart in the median, the tracer
-  0.50 m). The scores below show that this rule does not compare two outputs fairly; see "the tracer's lead" there.
+- **Their GEO and TOPO count nodes, and the count depends on how a line is written.** Their code first cuts every position down to
+  whole decimetres (`int(10 x)` in `nx_to_geo_topo_format`), then cuts every segment of 5 such units or more into equal parts of 2.5
+  to 5 units (`interpolateGraph` in `topo_eval/geotopo.py`, called with 2.5); a shorter segment stays as it is. Then the nodes of the
+  two graphs are matched one to one inside 5 units, nearest first; GEO precision is matched over predicted nodes, GEO recall matched
+  over true nodes, and TOPO and JTOPO are those two times a reachability term. So a segment of 0.52 m gives twice the nodes of one of
+  0.45 m, with no point moved. Counted on 31 VAL frames (every 29th row; nodes after their cutting, per metre of line):
+
+  | graph | segment length: median (5 % to 95 %) | segments their code cuts | nodes per metre after the cutting |
+  |---|---|---|---|
+  | the protocol's ground truth | 0.496 m (0.481 to 0.500) | 85 % | 3.70 |
+  | champion `E503.memory` seed 0, its own vertices | 0.465 m (0.382 to 0.614) | 53 % | 3.29 |
+  | the tracer's graph, seed 0, its own vertices | 0.500 m (0.497 to 0.501) | 90 % | 3.82 |
+  | champion, a vertex every 0.496 m | 0.496 m | 88 % | 3.79 |
+  | the tracer's graph, a vertex every 0.496 m | 0.496 m | 87 % | 3.78 |
+  | our score ground truth, a vertex every 0.496 m | 0.496 m | 88 % | 3.74 |
+  | champion or tracer, a vertex every 0.25 m | 0.250 m | 0 % | 3.96 |
+
+  The ground truth's segments of 0.496 m are 5 units long after the cut to decimetres in 85 % of the cases, so it is cut nearly
+  everywhere: 3.70 nodes a metre, not the 2.06 it is handed in with. The read-out of our networks writes uneven segments, 43 % of
+  them under 0.45 m: only 53 % are cut, and its graph has 11 % fewer nodes a metre than the ground truth. Every node it lacks is a
+  match it cannot have: recall. The rule fixed before a VAL score of a network was read was "the vertices they have". The count shows
+  that this rule puts the read-out at a disadvantage that has nothing to do with lanes; see "the tracer's lead" below.
 - **A frame whose graph matches nothing** has GEO 0 and no TOPO number, and their mean leaves it out; every result says on how many
   frames each number is defined.
 
@@ -292,7 +307,7 @@ scenes drawn for both sides (10,000 draws), from the values the result files kee
 - **The three networks** stand in the order `E503.memory`, base v2, `E477.forkall`, 1.0 to 5.1 points apart; of the fifteen intervals
   only one holds 0 (SDA, base v2 minus `E477.forkall`). The champion is ahead of base v2 on GEO in 18 of the 22 scenes. All three are
   written by the same read-out; whether the champion's lead over base v2 holds at equal spacing is being measured (next bullet).
-- **The tracer's lead in these rows is mostly the spacing of its vertices, not lanes.** The master chat found this on 2026-12-27,
+- **The tracer's lead in these rows is mostly how the vertices are spaced, not lanes.** The master chat found this on 2026-12-27,
   after the rows above were written; the counts of this bullet are its own and were not repeated here. All of the lead is recall:
   paired over the scenes GEO recall is +12.9 and +12.7 points for the two seeds, precision about -2. By geometry the two outputs
   cover nearly the same: of the ground truth's vertices 15.7 % lie farther than 0.5 m from the champion's lines and 14.0 % from the
@@ -306,15 +321,21 @@ scenes drawn for both sides (10,000 draws), from the values the result files kee
   | every 0.50 m | 81.1 / 73.9 / 61.9 | 81.3 / 74.8 / 64.9 |
   | every 0.25 m | 80.6 / 72.7 / 60.6 | 80.8 / 73.4 / 64.4 |
 
-  The cause is in their code (above, "Their GEO and TOPO count nodes"): the tracer's segments are 0.50 m in the median, so about half
-  of them are cut in two, and it hands in more nodes than the ground truth has. What in the champion's own vertices costs it four
-  points against an even 0.48 m is not isolated. So the two rows "the tracer's graph minus ..." above are no statement about lanes.
+  The cause is the count above ("Their GEO and TOPO count nodes"), made by this session after the master chat's finding: with their
+  own vertices the champion's graph has 3.29 nodes a metre after their cutting and the tracer's 3.82, against 3.70 of the ground
+  truth. The read-out is under-counted, the tracer about right. The tracer's graph also has 7 % more line in the patch on those
+  frames (255 m a frame against 237 m); what that is worth, the rows at equal spacing will show. So the two rows "the tracer's graph
+  minus ..." above are no statement about lanes, and the rows of the three networks with their own vertices read too low by the
+  same cause.
 - **The rule from now on**: every output is written with a vertex every 0.496 m, the median spacing of the protocol's own ground truth
-  (`--spacing 0.496`; the median was measured before any VAL score). No chord then reaches 0.5 m, nothing is cut, and the density of
-  nodes is the ground truth's. Said openly: this rule replaces "the vertices they have" after scores were seen, and the master chat
-  had seen the 73-frame readings above before it proposed it. Both kinds of row are kept and named. The sets at 0.496 m are being
-  scored (the champion, the tracer's graph and base v2, two seeds each, and the ceiling); the tracer against the champion is then
-  given as a paired difference at equal spacing only.
+  (`--spacing 0.496`; the median was measured before any VAL score). Their code then cuts it as it cuts the ground truth (88 % of
+  the segments against 85 %), and the champion and the tracer have the same nodes a metre (3.79 and 3.78). Said openly: this rule
+  replaces "the vertices they have" after scores were seen, and the master chat had seen the 73-frame readings above before it
+  proposed it. Both kinds of row are kept and named. The sets at 0.496 m are being scored (the champion, the tracer's graph and base
+  v2, two seeds each, and the ceiling); the tracer against the champion is then given as a paired difference at equal spacing only.
+- **What the rule costs a perfect graph**: our score ground truth written every 0.496 m reads GEO 97.2, TOPO 93.6, JTOPO 91.5, APLS
+  99.7, SDA 60.6 on 22 frames (100.0 / 100.0 / 100.0 / 99.5 / 60.6 with its own vertices, which are the ground truth's): the vertices
+  no longer sit on those of the ground truth. All 873 frames follow with the sets.
 - **The level itself depends on the writing.** Between 0.48 m and 0.50 m the 73 frames move the champion by 1.8 GEO and 3.4 TOPO
   points, and its own vertices read 4 to 6 GEO points lower than any even spacing. The distance to a published row carries the same
   caveat: every method writes its lines its own way.
