@@ -240,7 +240,8 @@ rows too; `ceiling --split val` loads it whole, as the scorer's own reader does,
   211 frames. A frame takes 2 to 20 s of CPU, nearly all of it APLS. One difference of the Python would have changed numbers and is
   taken out in the suite: for a ground truth of 2000 nodes or more their APLS code calls `random.sample` on a set, which Python 3.11
   and later refuse (theirs is 3.8), and their code writes APLS 0 for such a frame. A made-up frame of 2057 nodes against itself gave
-  APLS 0.0 with that error before and 1.0000 after; whether a frame of ours is that large is not yet counted.
+  APLS 0.0 with that error before and 1.0000 after. None of the 873 VAL frames is that large: the largest graph handed to their APLS
+  step has 1,253 nodes (counted by the master chat, 2026-12-27), so that branch is not taken for any number of this section.
 - **Their GEO counts nodes**: the same line written with a vertex every 0.2 m scores GEO precision 0.8. Our graphs are scored with the
   vertices they have (the read-out 0.47 m apart in the median, the tracer 0.50 m, their ground truth 0.496 m); fixed before a VAL score
   of a network was read.
@@ -263,9 +264,17 @@ again, no GPU was used. Per cent, with the 95 % interval over the 22 scenes draw
 - A row of 22 frames is every 40th VAL row, one frame a scene: a first look with wide intervals, not a result. The order of the three
   networks is not settled by those rows, and the same network reads four points higher on GEO on all its frames than on the 22.
 - On the 873 frames JTOPO is defined on 760 frames for the ceiling and on 742 for the champion, SDA on 776 for both.
-- The published row is a camera-only network on all 150 validation scenes. Ours is camera + radar on a frozen encoder, on 22 of those
-  scenes, and a perfect graph reaches about 61 on SDA here: section 7 says what such a row does and does not say. It is no claim of
-  a rank.
+- **What differs from the published test** (section 7 in full); the champion's row is no claim of a rank:
+  - *Scenes*: 22 of the 150 official validation scenes, 873 of the 6,019 frames (14.5 %), and they are the scenes our designs were
+    chosen on, by our own measure. The published row is all 150.
+  - *Sensors*: six cameras and five radars. Every published row is camera only.
+  - *Encoder*: a frozen GaussianCaR, which learned seven dense map layers on the 700 training scenes (none of validation): more map
+    supervision than the centreline graph the others learn from, and another backbone.
+  - *Training scenes*: ours learned on 212 of the 700 training scenes (30 % of the frames), on our convention and for 100 m x 100 m;
+    theirs on all 700 for this patch. That one is against us.
+  - *SDA*: a perfect graph reaches 61.3 here (the ceiling row), so the champion's 24.7 is 24.7 of 61.3. Whether the published 14.5
+    was scored against a ground truth with the same self-linked nodes is not known (stage B).
+  - Only their network on the same frames makes the two rows one test (stage B).
 - The protocol's ground truth of the 851 VAL frames still missing took 17 s to build; a set of 873 frames takes 22 to 24 minutes with six
   processes.
 
