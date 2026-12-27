@@ -14,10 +14,12 @@ needs no training and no GPU: the stored VAL outputs of the champion, of base v2
 tracer, on 22 of the 150 validation scenes. It becomes a comparison only beside CGNet's own network run on the same frames. What it can
 support is "better or worse than CGNet on these scenes at 30 m x 60 m, with radar"; it cannot support "state of the art on nuScenes".
 
-**Stage A is measured (section 10, 2026-12-27).** On the 873 VAL frames of the 22 scenes, mean of two seeds, GEO / TOPO / JTOPO F1,
-APLS, SDA: the champion `E503.memory` 75.2 / 63.8 / 53.8 / 66.4 / 25.0, the tracer's graph 81.1 / 74.5 / 64.3 / 68.9 / 24.1. The
-published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 / 14.5, on all 150 scenes and with cameras only: not the same test until their network
-has run on our frames (stage B, not started).
+**Stage A is measured (section 10, 2026-12-27), and the level depends on how a line is written.** On the 873 VAL frames of the 22
+scenes, mean of two seeds, GEO / TOPO / JTOPO F1, APLS, SDA, each output with the vertices it has: the champion `E503.memory` 75.2 /
+63.8 / 53.8 / 66.4 / 25.0, the tracer's graph 81.1 / 74.5 / 64.3 / 68.9 / 24.1. Most of the tracer's lead in these rows is the spacing
+of its vertices, not lanes: the protocol counts nodes. The same outputs written with a vertex every 0.496 m, as the protocol's ground
+truth is, are being scored; until those rows are here the two have no order. The published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 /
+14.5, on all 150 scenes and with cameras only: not the same test until their network has run on our frames (stage B, not started).
 
 ## 1. The candidate protocols
 
@@ -247,16 +249,21 @@ rows too; `ceiling --split val` loads it whole, as the scorer's own reader does,
   and later refuse (theirs is 3.8), and their code writes APLS 0 for such a frame. A made-up frame of 2057 nodes against itself gave
   APLS 0.0 with that error before and 1.0000 after. None of the 873 VAL frames is that large: the largest graph handed to their APLS
   step has 1,253 nodes (counted by the master chat, 2026-12-27), so that branch is not taken for any number of this section.
-- **Their GEO counts nodes**: the same line written with a vertex every 0.2 m scores GEO precision 0.8. Our graphs are scored with the
-  vertices they have (the read-out 0.47 m apart in the median, the tracer 0.50 m, their ground truth 0.496 m); fixed before a VAL score
-  of a network was read.
+- **Their GEO and TOPO count nodes, and the count depends on how a line is written.** Before it matches, their code cuts every segment
+  into equal parts (`interpolateGraph` in `topo_eval/geotopo.py`, called with 0.25 m): a segment under 0.5 m stays as it is, one of
+  0.5 m or more becomes parts of 0.25 to 0.5 m. Then the nodes of the two graphs are matched one to one inside 0.5 m, nearest first;
+  GEO precision is matched over predicted nodes, GEO recall matched over true nodes, and TOPO and JTOPO are those two times a
+  reachability term. Their ground truth has a vertex every 0.496 m in the median and is not cut. A graph whose segments lie just over
+  0.5 m hands in up to twice the nodes of the ground truth for the same line: recall up, precision down, with no point moved. The rule
+  fixed before a VAL score of a network was read was "the vertices they have" (the read-out 0.47 m apart in the median, the tracer
+  0.50 m). The scores below show that this rule does not compare two outputs fairly; see "the tracer's lead" there.
 - **A frame whose graph matches nothing** has GEO 0 and no TOPO number, and their mean leaves it out; every result says on how many
   frames each number is defined.
 
 **The stored VAL outputs (2026-12-27).** `compare run` and `compare road` read what the runs stored; nothing was predicted again, no
-GPU was used. All 873 VAL frames of the 22 scenes, two seeds of each output; per cent, with the 95 % interval over the 22 scenes drawn
-with replacement. The last column is the number of frames JTOPO is defined on; SDA is defined on 776 frames in every row of ours, the
-other three numbers on all 873.
+GPU was used. All 873 VAL frames of the 22 scenes, two seeds of each output, **each output with the vertices it has**; per cent, with
+the 95 % interval over the 22 scenes drawn with replacement. The last column is the number of frames JTOPO is defined on; SDA is
+defined on 776 frames in every row of ours, the other three numbers on all 873.
 
 | output | seed | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA | JTOPO on |
 |---|---|---|---|---|---|---|---|
@@ -283,11 +290,35 @@ scenes drawn for both sides (10,000 draws), from the values the result files kee
 | the tracer's graph minus base v2 | +7.9 (+6.5 to +9.0) | +12.9 (+11.1 to +14.3) | +12.8 (+10.7 to +14.6) | +5.1 (+3.1 to +6.7) | +2.5 (+0.4 to +4.8) |
 
 - **The three networks** stand in the order `E503.memory`, base v2, `E477.forkall`, 1.0 to 5.1 points apart; of the fifteen intervals
-  only one holds 0 (SDA, base v2 minus `E477.forkall`). The champion is ahead of base v2 on GEO in 18 of the 22 scenes.
-- **The tracer's graph is the best output under this protocol**: 5.9 points of GEO and about 10.5 of TOPO and JTOPO over the champion's
-  read-out, and ahead of it in 21 of the 22 scenes on GEO and on TOPO. On APLS its lead is 2.5 points with an interval that nearly
-  touches 0, on SDA there is none (ahead in 8 of the 22 scenes). The protocol reads 30 m x 60 m around the car only: this says nothing
-  about the far range of our own 100 m x 100 m.
+  only one holds 0 (SDA, base v2 minus `E477.forkall`). The champion is ahead of base v2 on GEO in 18 of the 22 scenes. All three are
+  written by the same read-out; whether the champion's lead over base v2 holds at equal spacing is being measured (next bullet).
+- **The tracer's lead in these rows is mostly the spacing of its vertices, not lanes.** The master chat found this on 2026-12-27,
+  after the rows above were written; the counts of this bullet are its own and were not repeated here. All of the lead is recall:
+  paired over the scenes GEO recall is +12.9 and +12.7 points for the two seeds, precision about -2. By geometry the two outputs
+  cover nearly the same: of the ground truth's vertices 15.7 % lie farther than 0.5 m from the champion's lines and 14.0 % from the
+  tracer's (291 frames). And with both outputs written with a vertex at even distances the lead on GEO and TOPO is gone (73 frames,
+  every 12th, one seed, APLS left out; GEO / TOPO / JTOPO F1):
+
+  | vertices | champion `E503.memory` | the tracer's graph |
+  |---|---|---|
+  | their own | 75.2 / 63.5 / 53.0 | 81.5 / 75.1 / 64.8 |
+  | every 0.48 m | 79.3 / 70.5 / 58.7 | 79.7 / 71.6 / 61.3 |
+  | every 0.50 m | 81.1 / 73.9 / 61.9 | 81.3 / 74.8 / 64.9 |
+  | every 0.25 m | 80.6 / 72.7 / 60.6 | 80.8 / 73.4 / 64.4 |
+
+  The cause is in their code (above, "Their GEO and TOPO count nodes"): the tracer's segments are 0.50 m in the median, so about half
+  of them are cut in two, and it hands in more nodes than the ground truth has. What in the champion's own vertices costs it four
+  points against an even 0.48 m is not isolated. So the two rows "the tracer's graph minus ..." above are no statement about lanes.
+- **The rule from now on**: every output is written with a vertex every 0.496 m, the median spacing of the protocol's own ground truth
+  (`--spacing 0.496`; the median was measured before any VAL score). No chord then reaches 0.5 m, nothing is cut, and the density of
+  nodes is the ground truth's. Said openly: this rule replaces "the vertices they have" after scores were seen, and the master chat
+  had seen the 73-frame readings above before it proposed it. Both kinds of row are kept and named. The sets at 0.496 m are being
+  scored (the champion, the tracer's graph and base v2, two seeds each, and the ceiling); the tracer against the champion is then
+  given as a paired difference at equal spacing only.
+- **The level itself depends on the writing.** Between 0.48 m and 0.50 m the 73 frames move the champion by 1.8 GEO and 3.4 TOPO
+  points, and its own vertices read 4 to 6 GEO points lower than any even spacing. The distance to a published row carries the same
+  caveat: every method writes its lines its own way.
+- The protocol reads 30 m x 60 m around the car only: nothing here speaks about the far range of our own 100 m x 100 m.
 - **Seeds**: seed 1 minus seed 0 lies between -1.1 and +1.4 points on every number of every output, and its interval holds 0 in 19 of
   the 20 cases (TOPO of `E477.forkall`: +1.4, 0.2 to 2.6). Two seeds show that the differences above are not one seed's luck; they
   are no interval over seeds.
