@@ -150,3 +150,20 @@ The reading: `roads.py score E509.half_s0 <pkl> --only val train` (the additiona
 
 ## Conclusion
 Not started: the condition written before the read failed. The card stays open for a better taught encoder (then with its own name in `carried.FRONTS`) and the same condition; else it is closed with E505's half pictures.
+
+## By the distance from the car (2026-12-27, before the second teaching ended)
+
+The owner's question: can smaller pictures carry structures as fine as lane markings? Read on what the first teaching left (`probe/by_range.py`, 110 VAL frames, both seeds, `E503.start` -> the same weights on `half1`):
+
+| metres from the car | 0-10 | 10-20 | 20-30 | 30-40 | 40-51 |
+|---|---|---|---|---|---|
+| median distance across the lane, seed 0 | 0.111 -> 0.130 | 0.112 -> 0.139 | 0.135 -> 0.161 | 0.161 -> 0.202 | 0.238 -> 0.321 |
+| seed 1 | 0.108 -> 0.123 | 0.107 -> 0.136 | 0.132 -> 0.156 | 0.158 -> 0.192 | 0.241 -> 0.319 |
+| nodes within 0.5 m of a lane, seed 0 / 1 | -0.012 / -0.027 | -0.034 / -0.023 | -0.044 / -0.034 | -0.046 / -0.024 | -0.080 / -0.079 |
+| lane dividers of the full map still there (within a cell) | 0.996 | 0.983 | 0.985 | 0.965 | 0.885 |
+
+The loss is everywhere and about three times as large beyond 40 m as within 30 m. The markings themselves stay in the map up to 40 m; what goes is where exactly they lie, and beyond 40 m also some of them.
+This read cannot part the two causes: `half1` had a quarter of the Gaussians as well as a quarter of the pixels. The second teaching (`--splats 1`) has the Gaussians back, so it parts them.
+**How it is read, written before that encoder exists:** the start condition above stays as it is; beside it `by_range.py lanes` on both seeds. Within 30 m no worse than 0.010 m but beyond 40 m still worse than 0.040 m in both seeds = the pixels
+are what is missing far away: then the next form is not three quarters of the size everywhere but small pictures plus the strip below the horizon at full sharpness (all ground beyond 30 m lies in few rows of the picture). Worse near the car too = not the
+pixels alone, the form is not worth a further teaching of that kind.
