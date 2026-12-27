@@ -529,13 +529,13 @@ def selftest():
         tb = gt_table([[0, 0], [0, 7.5], [0, 9.0]], [links6[o] for o in order], [longs6[o] for o in order])
         lab = label_frame(tk6, tb, K=2)
         assert lab["n_pairs"] == 1 and lab["ypair"][0].tolist() == [0, 1] and lab["ypair_long"][0] and lab["n_conflict"] == 1, (order, lab["n_pairs"], lab["ypair_long"][0], lab["n_conflict"])
-    # the delivered statistics: a token with sigmoid(e) exactly 0.5 is delivered
     # E512, one owner: a twin beside the owner is no target; a GT node that a token is near but does not own is stepped over
     ends = lambda xy, t, o: {(int(i), int(j)) for i, j in label_frame(dict(pos=np.array(xy, float), dirv=np.tile([0.0, 1.0], (len(xy), 1)), valid=np.ones(len(xy), bool), e_p=np.full(len(xy), 0.9)), t, K=len(xy), owner=o)["ypair"] if i >= 0}  # noqa: E731
     chain = gt_table([[0, 0], [0, 4], [0, 5], [0, 9]], [(0, 1), (1, 2), (2, 3)], [False] * 3)
     assert ends([[0, 0], [0, 4.1], [0, 9]], chain, True) == {(0, 1), (1, 2)} and ends([[0, 0], [0, 4.1], [0, 9]], chain, False) == {(0, 1)}
     twin = gt_table([[0, 0], [0, 4]], [(0, 1)], [False])
     assert ends([[0, 0], [0, 4], [0.5, 4]], twin, True) == {(0, 1)} and ends([[0, 0], [0, 4], [0.5, 4]], twin, False) == {(0, 1), (0, 2)}
+    # the delivered statistics: a token with sigmoid(e) exactly 0.5 is delivered
     lab = label_frame(dict(tk4, e_p=np.array([0.5, 0.49])), gt_table([[0, 0], [0, 4]], [(0, 1)], [False]), K=2)
     assert lab["n_deliv"] == 1 and lab["n_deliv_near"] == 1 and lab["n_gt_deliv_cov"] == 1 and lab["n_e50_in"] == 1
     # select_tokens: the other fields against a loop, the active threshold, the counts of the whole map

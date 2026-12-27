@@ -1155,7 +1155,7 @@ ASSERTED = re.compile(r"^(AssertionError|RuntimeError: accepted although)", re.M
 MARK = "\n# " + "-" * 126 + " the mutants (the text below this line is not mutated)\n"
 
 HEAD_IN = "return {k: tk[k] for k in GRAPH_KEYS + (\"valid\",)}"
-LABEL_CALL = "tables[b], K=K, allowed=None if allowed is None else allowed[b])"
+LABEL_CALL = "tables[b], K=K, allowed=None if allowed is None else allowed[b], owner=owner)"
 TNP = "floats.update({\"np_\" + k: gap(tok(a[\"tnp\"], k, ja), tok(w[\"tnp\"], k, jw)) for k in NP_KEYS})"
 CHECK_ORDER = "check_order(cache_dir or LP.cache_dir(split, seed, ident), self.rows, self.tokens)"
 ORDER_ASSERT = "assert [int(r) for r in fr[\"rows\"]] == [int(r) for r in rows] and list(fr[\"tokens\"]) == list(tokens)"
@@ -1179,9 +1179,9 @@ MUTANTS = [
     ("D", "e and e_raw are swapped", HEAD_IN, "return {k: tk[\"e_raw\" if k == \"e\" else \"e\" if k == \"e_raw\" else k] for k in GRAPH_KEYS + (\"valid\",)}"),
     ("D", "the head's inputs lack valid", HEAD_IN, "return {k: tk[k] for k in GRAPH_KEYS}"),
     ("D", "the head's input keys lose the flags", "GRAPH_KEYS = tuple(k for k in LP.TOKEN_FIELDS if k != \"valid\")", "GRAPH_KEYS = tuple(k for k in LP.TOKEN_FIELDS if k not in (\"valid\", \"flags\"))"),
-    ("D", "the labels are those of another K", LABEL_CALL, "tables[b], K=K // 2, allowed=None if allowed is None else allowed[b])"),
+    ("D", "the labels are those of another K", LABEL_CALL, "tables[b], K=K // 2, allowed=None if allowed is None else allowed[b], owner=owner)"),
     ("D", "the labels are made of tokens that carry the graph", "return {k: tk[k].detach().cpu().numpy() for k in", "return {k: tk[k].cpu().numpy() for k in", "requires grad"),
-    ("D", "the pair gate is read from the wrong direction", "else allowed[b])", "else allowed[b].T)"),
+    ("D", "the pair gate is read from the wrong direction", "else allowed[b], owner=owner)", "else allowed[b].T, owner=owner)"),
     ("N", "the pair gate is computed although it is off", "pair_gate(tk, self.K) if gate else None", "pair_gate(tk, self.K) if True else None"),
     ("N", "the network does not pass the gate on", "batch=self.labelled(tk, tables, token, row, gate))", "batch=self.labelled(tk, tables, token, row))"),
     ("D", "a frame over PMAX is not named", "raise LabelOverflow(token[b], e.pairs) from e", "raise"),
