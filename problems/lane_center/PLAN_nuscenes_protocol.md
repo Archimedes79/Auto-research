@@ -194,7 +194,7 @@ training at a time, so D and E are nights.
 5. **Diagnostic or record**: by hand it is a diagnostic. As a record it needs a card and a step of its own, and with it an edit of the
    protected `problem.json`.
 
-## 10. Stage A: what was built and measured (2026-12-20)
+## 10. Stage A: what was built and measured (2026-12-20, first scores 2026-12-27)
 
 The owner said "Start stage A", then "Install them" (the two packages below), then asked for the tool as a suite of its own.
 
@@ -224,6 +224,7 @@ rows too; `ceiling --split val` loads it whole, as the scorer's own reader does,
   |---|---|---|---|---|---|---|
   | 211 TRAIN (every 40th row, one a scene) | stand-in | 99.98 | 99.97 | 99.98 | 99.2 | 62.4 (58.0 to 66.6) |
   | 22 VAL (every 40th row, one a scene) | rtree 1.4.1 | 100.0 | 100.0 | 100.0 | 99.5 | 60.6 (52.3 to 70.2) |
+  | all 873 VAL (2026-12-27) | rtree 1.4.1 | 100.0 | 100.0 | 100.0 | 99.7 | 61.3 (52.9 to 71.0) |
 
   Inside 30 m x 60 m the two ground truths are the same lanes and points; step 4's question "how much does our convention cost" has the
   answer "nothing on four of the five numbers". The stand-in index and rtree gave the same numbers to four decimals on the 22 VAL frames.
@@ -246,9 +247,31 @@ rows too; `ceiling --split val` loads it whole, as the scorer's own reader does,
 - **A frame whose graph matches nothing** has GEO 0 and no TOPO number, and their mean leaves it out; every result says on how many
   frames each number is defined.
 
-**Not yet measured**: the stored VAL outputs of the champion `E477.forkall`, base v2 (`E479.a`) and the tracer's graph on the 873 VAL
-frames (about 45 minutes a set with six processes on this machine); their rows are added here when they are scored. Stage B (their
-network on the same frames) is not started.
+**The stored VAL outputs (2026-12-27, begun).** `compare run` and `compare road` read what the runs stored; nothing was predicted
+again, no GPU was used. Per cent, with the 95 % interval over the 22 scenes drawn with replacement:
+
+| output | frames | GEO F1 | TOPO F1 | JTOPO F1 | APLS | SDA |
+|---|---|---|---|---|---|---|
+| our score ground truth (the ceiling) | 873 | 100.0 | 100.0 | 100.0 | 99.7 (99.6 to 99.8) | 61.3 (52.9 to 71.0) |
+| champion `E503.memory`, seed 0 | 873 | 75.1 (69.8 to 79.5) | 63.2 (57.7 to 68.0) | 54.0 (48.2 to 59.4) | 67.0 (58.3 to 74.7) | 24.7 (18.4 to 31.8) |
+| champion `E503.memory`, seed 0 | 22 | 71.0 (63.6 to 76.9) | 58.2 (51.1 to 64.0) | 50.9 (43.5 to 58.2) | 60.6 (49.8 to 70.4) | 20.8 (12.4 to 29.8) |
+| base v2 `E479.a`, seed 0 | 22 | 69.9 (63.2 to 75.7) | 58.1 (51.4 to 64.3) | 48.2 (41.1 to 54.5) | 58.5 (48.3 to 68.1) | 21.4 (11.4 to 31.4) |
+| `E477.forkall`, seed 0 (champion until 2026-12-25) | 22 | 68.6 (61.0 to 75.0) | 56.6 (49.0 to 63.3) | 50.3 (42.3 to 57.8) | 57.7 (46.0 to 68.6) | 18.3 (10.4 to 26.8) |
+| the tracer's graph, `E489.tracer` seed 0 (`tracer_marks2`) | 22 | 78.4 (69.3 to 85.4) | 71.7 (62.1 to 79.5) | 66.9 (57.4 to 74.9) | 64.7 (53.0 to 75.6) | 22.3 (13.1 to 31.7) |
+| CGNet, 110 epochs, published | 6019 | 63.9 | 53.2 | 43.3 | 41.4 | 14.5 |
+
+- A row of 22 frames is every 40th VAL row, one frame a scene: a first look with wide intervals, not a result. The order of the three
+  networks is not settled by those rows, and the same network reads four points higher on GEO on all its frames than on the 22.
+- On the 873 frames JTOPO is defined on 760 frames for the ceiling and on 742 for the champion, SDA on 776 for both.
+- The published row is a camera-only network on all 150 validation scenes. Ours is camera + radar on a frozen encoder, on 22 of those
+  scenes, and a perfect graph reaches about 61 on SDA here: section 7 says what such a row does and does not say. It is no claim of
+  a rank.
+- The protocol's ground truth of the 851 VAL frames still missing took 17 s to build; a set of 873 frames takes 22 to 24 minutes with six
+  processes.
+
+**Not yet measured**: all 873 frames for base v2 (`E479.a`), the tracer's graph and `E477.forkall`, and the second seed of each
+output; the block that scores them ended itself when the graphics card became free for a training, and it goes on in the next
+window. Stage B (their network on the same frames) is not started.
 
 **One slip, said openly**: an early look at `poses_val.npz` printed its first two rows (position, map id, scene number, time stamp), and
 those rows belong to TEST. No frame, ground truth or prediction of TEST was read. Since then the tool refuses the TEST split, and the
