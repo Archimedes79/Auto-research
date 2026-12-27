@@ -89,7 +89,7 @@ how the verdict is made and what counts is the card as the snapshot holds it; a 
 same frames, topology AND junction F1 with numbers, a reading of the new network WITH the rules, the calm rule, the wider bar for seed 1, the design delta. Second look (the same day): revise; `bare` is a card of its own (E514), the
 readings have numbers and ends, the claim on the labels' order is cut down to what the number says.
 
-## What the rules repair (no training; both seeds of the champion; 291 frames of VAL and of TRAIN, `doubles` 97 and 101; every reading committed before its numbers)
+## What the rules repair (no training; both seeds of the champion; 291 frames of VAL and of TRAIN, `doubles` 97 and 101; every reading committed before its numbers, after a try on 2 to 4 frames)
 | `probe/` | question | read |
 |---|---|---|
 | E511 `rules.txt` | which of the five rules can go | the map snap alone. Without the other four: topology F1 -0.04, junction F1 -0.30 |
