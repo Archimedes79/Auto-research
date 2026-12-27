@@ -1,7 +1,7 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-26, 23:55: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
-0.657 / 0.651, 14.9 ms replayed. **The GPU's night:** E505's second teaching (full splats), then E510, then E508 (6.5 h).
+**State 2026-12-27, 02:45: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
+0.657 / 0.651, 14.9 ms replayed. **The GPU is the owner's** (`llama-server`, since 02:05): nothing of ours runs; two queues wait for the card: E510, then E513.lean_s0.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
@@ -13,12 +13,11 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | one network | the master chat | `lane/smooth-loss`, `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | `lane/nuscenes-protocol` | waits for quiet 2 h |
 
-**Next (D241 - D244). The owner, 2026-12-25: "in doubt start a training".** All on `lane/more-scenes`.
-1. E506 (183 more drives): TIE on both seeds; in rain far better (F1@0.5 +0.11), junctions on known roads worse. E508: 40,000 steps, by its rule; then the owner decides on the drives (rain).
-2. E505, half pictures: the taught encoder (124 ms) costs 0.055 F1@0.5 once the memory comes from it too: E509 not started. Second teaching with `--splats 1`, rule at step 3,000.
-   Front network 387 -> 201 ms by half precision + compile (lanes unchanged), not built in.
-3. E510 (D245: a tie goes to the simpler system): the champion without the map snap; no training, quiet GPU.
-4. The merge: `lane/more-scenes` + b80b9c74, after the mutants of `test_jlive_train` and `--all` (main's `test_lane_train` fails until then).
+**Next: simplify the lane network first (the owner, 2026-12-27; D241, D245).** All on `lane/more-scenes`.
+1. E511 (closed): only the map snap can go; the other four rules are needed. E510 judges it (quiet GPU, no training).
+2. E513: no helper maps' loss, no tracer's loss (89 % of the loss). Then E512: what the four rules do, learned.
+3. E505, half pictures: second teaching paused at step 11,000 of 17,000 (`_scratch/E505/half_splats/last.pt`). E508 (40,000 steps) last. A larger teacher only after this and with the owner's yes to the download.
+4. The merge: + b80b9c74, after the mutants of `test_jlive_train` and `--all` (main's `test_lane_train` fails until then).
 
 **Open with the owner.**
 - E493's next step? The tracer's graph as a run's prediction (protected `evaluation/adapter.py`).
