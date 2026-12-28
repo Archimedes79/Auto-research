@@ -14,7 +14,7 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main (f6a45909) | VAL scored; stage B: owner |
 
 **Next: the fast head made simple first (D246, D245).** The queues start from `lane/more-scenes`: no edit, no rebase there.
-1. E511 (closed): only the map snap can go; the other four rules are needed. E510 judges it (quiet GPU, no training).
+1. E511 (closed): only the map snap can go; the other four rules are needed. E510 judges it (being read).
 2. E513: no helper maps' loss, no tracer's loss (89 % of the loss). Then E512: what the four rules do, learned (one owner per lane point).
 3. E505, half pictures: second teaching paused at step 11,000 of 17,000 (`_scratch/E505/half_splats/last.pt`). E508 (40,000 steps) last. A larger teacher only after this and with the owner's yes to the download.
 4. On main (43c36a60): `--more train183`, `--one-owner`, both off. Only on `lane/more-scenes` (tag it first): half pictures (E509), `--dir-loss`.
