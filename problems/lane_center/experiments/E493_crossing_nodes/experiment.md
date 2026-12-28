@@ -455,3 +455,6 @@ from the commit.
 thread, mostly hidden behind the GPU). `tools/fork_places.py` stays (a reading this card uses). The code is in `main`'s history and at the tags `lane_center/E493` (the snapshot the runs used) and
 `archive/lane/open-ends-pre-rebase` (the branch before the rebase, where the commit ids cited before it still resolve). Probes here that call the removed code run from one of those tags only. This card
 now cites the commits by their ids after the rebase.
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 14 files, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E493/`.

@@ -204,3 +204,6 @@ The rule and its weight were fixed on every second frame of seed 0 (`start_s0_ha
 
 The price of a restart is gone and a full state loses nothing. The weight 1 (`parked`) reads the same as 0.1. Not all of it is even: at 2-5 keyframes of seed 1 (88 frames) the rule costs 0.005 (0.000 .. 0.010).
 It belongs into `carried.read` when the state is merged (one line, a new VERSION; the stored states stay: the rule needs only the read and the present frame). A diagnostic, VAL.
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 4 files, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E499/`.

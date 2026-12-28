@@ -1,7 +1,0 @@
-test_lane_net selftest ok
-check --split val --n 20: node targets vs QData on 20 frames: exists equal, flags equal, offset equal, dirv equal, sstart equal, uout equal, uin equal
-check --split train --n 20: node targets vs QData on 20 frames: exists equal, flags equal, offset equal, dirv equal, sstart equal, uout equal, uin equal
-fixture --n 8 --seeds 0 1: FIXTURE bs 4 PASS (CPU: the label step on the cached tokens is exact; the token path within CPU_TOL of the cache at bs 4, exact only on the GPU)
-fixture --n 8 --seeds 1 --bs 8: FIXTURE bs 8 PASS (CPU: the label step on the cached tokens is exact; the token path within CPU_TOL of the cache at bs 4, exact only on the GPU)
-grad --n 2 --head e373_cb_s0: val 2 frames, B' seed 0, head e373_cb_s0: head loss 1.461, B's node loss 2.108; all 38 node-head tensors get a gradient from the head's loss, no frozen stage does, the pyramid is unchanged by a step; gradient norm on the node head: from the head's loss 6.129, from B's loss 8.673 (the head's share 0.414)
-test_lane_net ok

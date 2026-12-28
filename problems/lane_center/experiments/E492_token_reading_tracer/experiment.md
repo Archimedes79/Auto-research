@@ -287,3 +287,6 @@ are too few for a scene bootstrap, so the intervals are narrower than they shoul
   leaves the code; `tok2`'s switch stays while E494 (the top-down lines, whose arm is `tok2`'s settings plus `tracer_read: lines`)
   builds on it, and goes with E494's verdict if E494 is not adopted. The change goes through the fast tests in a quiet window after the
   trainings. Question 4 is read in that window.
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 16 files, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E492/`.

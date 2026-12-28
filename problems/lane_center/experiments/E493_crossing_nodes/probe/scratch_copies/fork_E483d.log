@@ -1,4 +1,0 @@
-06:15:43 MemAvailable 12907 MB
-E483.d_s0                 inside_false 0.978 inside_false_near 0.647 inside_true 0.093 outside_false 0.448 outside_true 0.652
-E483.d_s1                 inside_false 0.919 inside_false_near 0.630 inside_true 0.086 outside_false 0.433 outside_true 0.569
-06:17:04 exit 0, lowest MemAvailable 12228 MB

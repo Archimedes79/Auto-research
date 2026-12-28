@@ -231,3 +231,6 @@ merge and the pick (on the 512 tokens, not the 2500 cells), which keeps what the
 The master chat's ruling (2026-12-21): the follow-up is carded behind a gate written before its numbers (its delivery-only test must show a gain on junction F1 without the lanes-found
 loss; only then its two trainings run, after E494); `lane/pull-train` stays unmerged until then; if the follow-up fails, the branch is tagged `archive/lane/e495` and dropped (D176). This card
 reaches main without the code; the code merge waits.
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 3 files, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E495/`.

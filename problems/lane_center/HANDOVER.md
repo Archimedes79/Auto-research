@@ -1,7 +1,7 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-27, 15:25: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
-0.657 / 0.651, 14.9 ms replayed. **The GPU is the owner's** (`llama-server`): one queue waits: E510 seed 1, E513.lean_s0, E514, E512.owner_s0.
+**State 2026-12-28, 22:40: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
+0.657 / 0.651, 14.9 ms replayed. One queue runs overnight: E513.lean_s0, E514.bare_s0 / _s1, E512.owner_s0; WSL stays up.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments, its questions are asked there. This file
 and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat").
@@ -11,7 +11,7 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/top-down`, `lane/tracer-iii` | E494: TIE (records 32759df1); rests |
 | road level, map | "Bottom up lane center graph and road graph generation" | `lane/true-road-tokens` | E496: gate not met; rests |
 | one network | the master chat | `lane/more-scenes` | below |
-| nuScenes protocols | "Plan a nuScenes protocol comparison" | on main (62c6d695) | scores VAL (CPU) |
+| nuScenes protocols | "Plan a nuScenes protocol comparison" | on main (f6a45909) | VAL scored; stage B: owner |
 
 **Next: the fast head made simple first (D246, D245).** The queues start from `lane/more-scenes`: no edit, no rebase there.
 1. E511 (closed): only the map snap can go; the other four rules are needed. E510 judges it (quiet GPU, no training).
@@ -22,7 +22,7 @@ and the owner's questions: the master chat ("Auto Research Spurmitte Masterchat"
 **Open with the owner.**
 - E493's next step? May the unused old code go (stages 0 / 1, map assignment, 4 m context)?
 - `PROBLEM.md` still names one frame as the input (exact edit to come). `problem.json`: 13 test modules in no list.
-- Push of `main` (since 2026-12-19): push-check refuses only 83 probe `.log` files; the owner has the edit.
+- `main` pushed 2026-12-28 (f6a45909); probe logs now in `<runs>/lane_center/_kept/E<n>/` (D247); the owner undoes `gitio.py`.
 - Three TEST-touch records; six old questions; `.private_patterns`; `temp/from_old_checkout/`.
 
 **Know.**

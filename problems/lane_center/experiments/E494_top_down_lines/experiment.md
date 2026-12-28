@@ -351,3 +351,6 @@ on the lines, past the guard of 0.010. Not pursued here; a learned decision on t
 - What follows: no further training card for the walked lines as they are. A tie decision inside the network (T3 / T4 of PLAN_top_down.md) is a build of its own.
 - The code of this experiment did not go into main (verdict TIE, D176(4): no switches of an arm that was not adopted). The tag lane_center/E494 holds it as the runs ran it; the
   probe scripts that import `line_readout` run on the tag's code with this folder's `probe/` copied in.
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 38 files, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E494/`.

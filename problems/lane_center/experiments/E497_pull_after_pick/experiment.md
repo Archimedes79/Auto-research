@@ -155,3 +155,6 @@ What it shows: moving only the picked tokens, with the pick and the token set un
 in E497's design as well, where its trainer would label on the moved tokens. The merge's coverage loss has the other part too: about 43 % of it (-0.023 of -0.054) stays on the unmoved positions, because the merge drops 12 - 14 % of the tokens (rival 1). So M0 shows both rivals at work on the stored weights, and the 0.041 of the pick is the part that E497 would add to its labels.
 What it does not show: the forward test is on weights trained for unmoved tokens, so a head trained on moved tokens could place nodes differently and recover some of the 0.041; M0 cannot say how much, and it is the card's own criterion that decides, written before the numbers. The odds written before the run were P(GO) about 0.3.
 What followed: the owner closed the card and archived E495's branch (D240). A changed experiment would be a new card, not this one (a changed experiment is a new experiment); none is carded.
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 1 file, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E497/`.

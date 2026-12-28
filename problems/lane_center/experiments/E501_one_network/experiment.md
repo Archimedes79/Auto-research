@@ -166,3 +166,6 @@ Stopped on one seed. The three gains do not add: the two-sided wiring brings not
 (E498's switch stays off). The memory and the token-reading lines go on without it: E502.
 
 **After E502 (2026-12-24):** its seed 1 turned headings too (0.029), without `mutual`. So the wiring is not the whole cause; see E502, "Both seeds".
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 3 files, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E501/`.

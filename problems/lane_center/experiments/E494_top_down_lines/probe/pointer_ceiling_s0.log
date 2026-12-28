@@ -1,6 +1,0 @@
-﻿VAL: 873 frames, 388 s, GPU peak 0.95 GB
-the rules    topo F1 0.8426  junction F1 0.6781 (P 0.655 R 0.703)  lanes 0.8215  dup 0.0134
-the pointer  topo F1 0.8435  junction F1 0.6821 (P 0.646 R 0.722)  lanes 0.8246  dup 0.0120
-the oracle   topo F1 0.8328  junction F1 0.6344 (P 0.561 R 0.729)  lanes 0.8226  dup 0.0660
-the pointer minus the rules: junction +0.0040 (-0.0118 .. +0.0214), topo +0.0009 (-0.0011 .. +0.0031)
-the oracle minus the rules: junction -0.0437 (-0.0736 .. -0.0060), topo -0.0098 (-0.0154 .. -0.0040)

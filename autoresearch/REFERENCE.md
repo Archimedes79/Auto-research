@@ -117,6 +117,7 @@ into git (`experiments/E###_slug/runs/<run>/`); a reader takes the run root's co
 |---|---|---|
 | a process's temp files | a folder of its own, `<tmp>/research-<uid>/<pid>-<name>-<random>/`, given as `TMPDIR`, `TEMP`, `TMP` and `RESEARCH_TMP` | when the process ends; what a killed worker or a reboot left, when the next job starts |
 | an experiment's scratch: probe outputs, pictures to look at | `<runs>/<p>/_scratch/E<n>/` (`new` makes and prints it) | when a command closes a phase of the experiment: `judge --write`, `review`, `adopt`, `register` |
+| an output that a card names and that is no file for git (a log) | `<runs>/<p>/_kept/E<n>/`, moved there before the scratch goes (lane_center D247) | never |
 | scratch code | no file: piped into WSL (`../CLAUDE.md`, "Working here"). A probe worth keeping is a tracked file of its experiment (`experiments/E###_slug/probe/`) | never |
 
 - **The fence.** Every process `research` starts for a problem - a run's step, a test of `tests`, `py`, the anchor test - may create, write,

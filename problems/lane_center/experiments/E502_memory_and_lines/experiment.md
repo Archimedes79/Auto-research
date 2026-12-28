@@ -170,3 +170,6 @@ seeds do not prove, and it came with turned headings once in two trainings. It r
 
 **Open:** the cause of the late heading bursts, before the two are trained together again. Ready: the direction loss `vector` of `E501 probe/recover.py` (its pull does not vanish at 180 deg; that the present loss
 cannot heal was refuted there, so it is one arm, not the known fix). The ms of the state's step and of the token read wait for a quiet window.
+
+**Logs (D247, 2026-12-28).** The `.log` outputs that were below `probe/` are out of git: 4 files, unchanged and under the same names, in
+`<runs>/lane_center/_kept/E502/`.

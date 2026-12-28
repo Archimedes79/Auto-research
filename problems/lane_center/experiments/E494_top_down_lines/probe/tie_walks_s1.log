@@ -1,6 +1,0 @@
-﻿=== 03:33:05 walk seed 1
-VAL: 873 frames, 5410 ties (59 s); TRAIN truth against the scorer's on 100 VAL frames: 351 of 351 junctions within 1 m
-TRAIN done: 1629 frames, 212 scenes, 13142 ties (420 s), GPU peak 1.22 GB
-=== 04:13:26 walk seed 1 marks
-VAL: 873 frames, 5037 ties (59 s); TRAIN truth against the scorer's on 100 VAL frames: 351 of 351 junctions within 1 m
-TRAIN done: 2625 frames, 212 scenes, 20244 ties (420 s), GPU peak 1.01 GB
