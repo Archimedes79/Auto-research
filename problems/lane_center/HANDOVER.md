@@ -1,19 +1,19 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-29, 04:45: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
+**State 2026-12-29, 07:15: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
 0.657 / 0.651, 14.9 ms replayed. D248: all paths go on; in doubt a bottom-up simplification (structure, losses) first.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments. This file, the GPU and the owner's questions: the master chat.
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | the training targets follow the tokens (`PLAN_after_E512.md`): a ceiling, then the card |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | E523: the training targets follow the tokens |
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518: four points a look; seed 0 by hand after the bottom-up runs |
 | road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E519 no: the lanes do not replace the road head; next: that head on the champion's pyramid |
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
 
-**The GPU queue** (`_scratch/queue/list.txt`, only the master chat writes it): E515.maps_s0 (no tracer loss; to 07:00), the bottom-up card if ready, E521.three_s0 (E516, E520,
-E517 in one; the singles after a miss). Then by hand E518, the road head. `more-scenes`, `queue-*`: no edit, no rebase meanwhile.
+**The GPU queue** (`_scratch/queue/list.txt`, only the master chat writes it): E523.follow_s0 (runs), E515.maps_s1 (no tracer loss; seed 0 passed), E521.three_s0 (E516, E520,
+E517 in one; the singles after a miss). **Then the PC is shut down (owner)**: start nothing. After it, by hand: E518, E522 (road head on the champion). `more-scenes`, `queue-*`: no edit, no rebase meanwhile.
 Read: E510 TIE without the map snap; E513 MISSED (no pixel, no tracer loss); E512 NO (the doubles are good points between two GT points).
 Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokcache-place` (343bb74b) mends it: cherry-pick it, merge after `--all`.
 If several ties hold: one combined run, two seeds, then ONE question to the owner (champion, recipe).
