@@ -1,19 +1,20 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-29, 01:30: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
+**State 2026-12-29, 02:30: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
 0.657 / 0.651, 14.9 ms replayed. D248: all paths go on; in doubt a bottom-up simplification (structure, losses) first.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments. This file, the GPU and the owner's questions: the master chat.
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | E516: the pixel loss without its lines part; then what follows E512 |
-| top-down tracer | "Bottom up top down lane center graph generation" | own worktree | lines in few large steps, no join rules, time first |
-| road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E518: each lane token names its left and right neighbour; no map (D243) |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | E516 (lines part of the pixel loss), E520 (node marks) queued; `PLAN_after_E512.md` waits for E512 |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518: four points a look; seed 0 by hand after the bottom-up runs (at best 1.3 x the lane path's time) |
+| road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E519: each lane token names its left and right neighbour; no map (D243) |
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
 
 **The GPU queue** (from E512 on; list `_scratch/queue/list.txt`, only the master chat writes it): E512.owner_s0 (one owner per lane point, no fixed rules; running),
-E515.maps_s0 (no tracer loss), E517.noctx_s0 (tokens without the 4 / 8 m maps). `more-scenes`: no code edit, no rebase while it runs.
+E515.maps_s0 (no tracer loss), E516, E520, E517.noctx_s0 (tokens without the 4 / 8 m maps); E521 (the last three at once, with the critic) would go before them.
+`more-scenes`, `queue-e516`, `queue-e520`: no edit, no rebase while they run.
 Read: E510 TIE without the map snap (sways 0.2 deg more); E513 MISSED (no pixel, no tracer loss: junction F1 -0.06); E514 the rule-free reference (junction F1 0.37).
 If several ties hold: one combined run, two seeds, then ONE question to the owner (champion, recipe).
 Later: E505 half pictures (paused at 11,000 of 17,000), E508 (40,000 steps). A larger teacher only with the owner's yes to the download.
