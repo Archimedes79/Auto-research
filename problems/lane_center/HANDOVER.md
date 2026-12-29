@@ -1,22 +1,23 @@
 # HANDOVER - lane_center (rewritten, at most 3 KB; the master chat keeps it)
 
-**State 2026-12-29, 19:05: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
+**State 2026-12-29, 23:57: champion `champions/lane_center/E503.memory/` (D242)**: the memory network with the end-piece cut. VAL topo F1 0.828 / 0.825, junction F1
 0.657 / 0.651, 14.9 ms replayed. D248: all paths go on; in doubt a bottom-up simplification (structure, losses) first.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments. This file, the GPU and the owner's questions: the master chat.
 | path | chat | where | now |
 |---|---|---|---|
-| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | E523 reads NO, not calm: its repeat E524 is a draft |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518: four points a look; seed 0 tonight |
-| road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E519 no; E522, the road head on the champion's pyramid, tonight |
+| bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | E523 reads NO, not calm: repeat E524 queued |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518: four points a look; seed 0 queued |
+| road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E519 no; E522, the road head on the champion's pyramid, queued |
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
 
-**The GPU queue** (only the master chat writes `_scratch/queue/`): `list.txt`: E521.three_s0 (E516, E520, E517 in one; the singles after a miss), E515.maps_s1 (no
-tracer loss; seed 0 passed); then `list14.txt`: what E521 decides, E518, E522, E524. No shutdown (owner, 19:00). `more-scenes`, `queue-*`, `chunk-lines`, `road-pointers`: no edit, no rebase meanwhile.
-Read: E510 TIE without the map snap; E513 MISSED (no pixel, no tracer loss); E512 NO (the doubles are good points between two GT points). A second seed must stand in the card's `seeds`.
+**The GPU queue** (`_scratch/queue/list14.txt`, master chat only): E521.three_s1 (three parts out) runs, then E526, E518, E522, E524. No shutdown (owner).
+`more-scenes`, `queue-*`, `chunk-lines`, `road-pointers`: no edit of code, no rebase meanwhile.
+E515 (no tracer loss): TIE, junction F1 -0.0156, seed 1 not calm: E526 repeats it, the pair decides. Both hold (E515 / E526, E521): E525 (all four out, `queue/E520`) starts. E521 misses: its singles E516, E520, E517.
+Read: E510 TIE without the map snap; E513 MISSED (no pixel, no tracer loss); E512 NO. A second seed must stand in the card's `seeds`.
 Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokcache-place` (343bb74b) mends it: cherry-pick it, merge after `--all`.
-If several ties hold: one combined run, two seeds, then ONE question to the owner (champion, recipe).
+After E525 (two seeds): ONE question to the owner (champion, recipe).
 Later: E505 half pictures (paused at 11,000 of 17,000), E508 (40,000 steps). A larger teacher only with the owner's yes to the download.
 
 **Open with the owner.**
