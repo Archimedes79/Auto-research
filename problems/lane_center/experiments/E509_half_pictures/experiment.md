@@ -122,7 +122,7 @@ longer teaching before another size (the first version chose the next step by a 
 
 ## Plan
 Code: `--carried 2` (`carried.FRONTS`, `carried.folder`), 4 new mutants in `test_qgraph`. `probe/make_half.py`: features and states of TRAIN and VAL (GPU about 1.2 h beside a training, 39 GB on the disk; TEST rows are not made). Then the run, about 3.4 h.
-The reading: `roads.py score E509.half_s0 <pkl> --only val train` (the additional drives have no features of this front network), then `roads.py read` against `_scratch/E506/score/E503.start_s0.pkl`. Scratch: `_scratch/E509/`.
+The reading: `roads.py score E509.half_s0 <pkl> --only val train` (the additional drives have no features of this front network), then `roads.py read` against `_kept/E506/score/E503.start_s0.pkl`. Scratch: `_scratch/E509/`.
 
 ## The untrained read (2026-12-26, 20:22, `probe/untrained.txt`): the start condition is NOT met, this training does not start
 873 VAL frames, 22 scenes, mean of the two seeds; the features and the memory both from the front network on half pictures:

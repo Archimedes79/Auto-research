@@ -188,3 +188,5 @@ VAL's near-zero is a gain on the new drives' roads against a loss on TRAIN's, wh
 **2026-12-26: a TIE on VAL, on both seeds.** With 183 more drives and the same number of steps the lane network is no better where VAL looks, it is not shown to be better on a quarter it has never seen, and it is far better in rain, which neither our TRAIN nor
 VAL has. It learns the roads of the drives it gets and pays with junctions on the roads it now sees half as often. The drives do not go into the recipe by this card. Next: E508 (twice the steps, by this card's rule) says whether the price goes away; then
 the owner decides on the drives for the sake of rain (D245 does not decide it: more data ties here, it is not simpler).
+
+**Outputs (2026-12-29).** The scratch is gone (reviewed by ar-critic). The scored graphs (`score/*.pkl`, which E508's and E509's readings compare with), the logs and the tables are unchanged in `<runs>/lane_center/_kept/E506/` (76 files).
