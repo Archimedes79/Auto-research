@@ -1,20 +1,20 @@
 # HANDOVER - lane_center (at most 3 KB; the master chat keeps it)
 
-**State 2026-12-30, 02:59: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
+**State 2026-12-30, 05:55: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
 0.657 / 0.651, 14.9 ms replayed. D248: all paths go on; in doubt a bottom-up simplification (structure, losses) first.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments. This file, the GPU and the owner's questions: the master chat.
 | path | chat | where | now |
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | E523 reads NO, not calm: repeat E524 queued |
-| top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518: four points a look; seed 0 queued |
+| top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518: four points a look; seed 0 runs |
 | road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E519 no; E522, the road head on the champion's pyramid, queued |
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
 
-**The GPU queue** (`_scratch/queue/list14.txt`): E526.maps_s1 runs, then E518, E522, E516, E520, E517, E524. No shutdown (owner).
+**The GPU queue** (`_scratch/queue/list14.txt`): E518 seed 0 runs, then E522, E516, E520, E517, E524. No shutdown (owner).
 `more-scenes`, `queue-*`, `chunk-lines`, `road-pointers`: no edit of code, no rebase meanwhile.
-E515 (no tracer loss): TIE, junction F1 -0.0156, seed 1 not calm: E526 repeats it, the pair decides. E521 (three parts out): TIE, junction F1 -0.0106 (guard 0.0100), smoother: UNDECIDED, its singles run; E525 closed.
+E515 + E526 (no tracer loss): UNDECIDED, topology F1 -0.0085, junction F1 -0.0130, more sway: it stays. E521 (three parts out): TIE, junction F1 -0.0106 (guard 0.0100), smoother: UNDECIDED, its singles run; E525 closed.
 Read: E510 TIE without the map snap; E513 MISSED; E512 NO. A second seed must stand in the card's `seeds`.
 Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokcache-place` (343bb74b) mends it: cherry-pick it, merge after `--all`.
 What holds is trained together, two seeds; then ONE question to the owner (champion, recipe).
