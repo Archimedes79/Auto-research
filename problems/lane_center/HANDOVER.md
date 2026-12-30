@@ -12,7 +12,7 @@
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
 
-**The GPU queue** (`_scratch/queue/list14.txt`): E517 runs, then E520 seed 1, E524, E530. No shutdown (owner).
+**The GPU queue** (`_scratch/queue/list14.txt`): E517 runs, then E520 seed 1, E530, E524. No shutdown (owner).
 `more-scenes`, `queue-*`: no edit of code, no rebase meanwhile.
 E515 + E526 (no tracer loss): UNDECIDED, topology F1 -0.0085, junction F1 -0.0130, more sway: it stays. E521 (three parts out): TIE, junction F1 -0.0106 (guard 0.0100), smoother: UNDECIDED; E516 HOLDS; E520 seed 0 up, smoother.
 Read: E510 TIE without the map snap; E513 MISSED; E512 NO. A second seed must stand in the card's `seeds`.
