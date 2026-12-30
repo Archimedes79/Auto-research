@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (at most 3 KB; the master chat keeps it)
 
-**State 2026-12-30, 10:17: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
+**State 2026-12-30, 10:20: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
 0.657 / 0.651, 14.9 ms replayed. D248: all paths go on; in doubt a bottom-up simplification (structure, losses) first.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments. This file, the GPU and the owner's questions: the master chat.
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | bottom-up lanes | "Bottom up lane center graph generation" | `lane/pixel-lines` | E523 reads NO, not calm: repeat E524 queued |
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518 NO-GO (four points a look); E527, a learned join: TIE, 3 x slower |
-| road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E522 GAIN: the road head sits on the champion's pyramid; car turns next |
+| road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E522 GAIN: the road head sits on the champion's pyramid. Rests |
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
 
