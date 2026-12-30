@@ -14,7 +14,7 @@
 
 **The GPU queue** (`_scratch/queue/list14.txt`): E526.maps_s1 runs, then E518, E522, E516, E520, E517, E524. No shutdown (owner).
 `more-scenes`, `queue-*`, `chunk-lines`, `road-pointers`: no edit of code, no rebase meanwhile.
-E515 (no tracer loss): TIE, junction F1 -0.0156, seed 1 not calm: E526 repeats it, the pair decides (`pooled.py`). E521 (three parts out): TIE, junction F1 -0.0106 (guard 0.0100), smoother: UNDECIDED, its singles run; E525 closed.
+E515 (no tracer loss): TIE, junction F1 -0.0156, seed 1 not calm: E526 repeats it, the pair decides. E521 (three parts out): TIE, junction F1 -0.0106 (guard 0.0100), smoother: UNDECIDED, its singles run; E525 closed.
 Read: E510 TIE without the map snap; E513 MISSED; E512 NO. A second seed must stand in the card's `seeds`.
 Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokcache-place` (343bb74b) mends it: cherry-pick it, merge after `--all`.
 What holds is trained together, two seeds; then ONE question to the owner (champion, recipe).
