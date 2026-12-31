@@ -23,7 +23,8 @@ has. The same outputs written with a vertex every 0.496 m, as the protocol's gro
 TOPO and 1.9 JTOPO points, each with an interval that holds 0, and by 2.8 APLS points (0.5 to 4.9): the two are level on the three
 node measures, and the tracer's graph is a little ahead on APLS. The champion stays 2.2 to 3.4 points ahead of base v2. A perfect
 graph written by this rule reads 97.1 / 93.9 / 90.4 / 99.9 / 61.3, not 100. The published CGNet row is 63.9 / 53.2 / 43.3 / 41.4 /
-14.5, on all 150 scenes and with cameras only: not the same test until their network has run on our frames (stage B, not started),
+14.5, on all 150 scenes and with cameras only: not the same test until their network has run on our frames (stage B, not run:
+the owner's decision of 2026-12-31, section 10),
 and the distance to it depends by several points on how each method writes its lines.
 
 ## 1. The candidate protocols
@@ -424,9 +425,11 @@ scenes drawn for both sides (10,000 draws), from the values the result files kee
 - The protocol's ground truth of the 873 frames takes 43 s to build, a set of 873 frames 20 to 31 minutes with six processes. The
   result files are in `<runs>/lane_center/protocol_cgnet/` (`compare table` prints them beside the published rows).
 
-**Not measured**: stage B, their network on the same frames, which alone makes the published row and ours one test. It is not started
-and waits for the owner's word on the checkpoint and the second environment (section 9, decision 1). No output was scored on TRAIN
-scenes. `E477.forkall` was not scored at 0.496 m. This session scored no other
+**Not measured**: stage B, their network on the same frames, which alone makes the published row and ours one test. **The owner
+decided on 2026-12-31 to leave it out**: the comparison stays as it is, the suite `NuscenesCompare/` run by hand, our rows beside the
+published ones, and every row of ours says "22 of 150 scenes, camera + radar". So a lead over CGNet can be shown, its size cannot be
+claimed. Were it ever wanted: `cgnet_ep110.pth` is 467 MB, PyTorch 1.9.1 for the second environment 2.0 GB, and their network reads the
+CAN bus files, which are not here (their converter writes zeros without them). No output was scored on TRAIN scenes. `E477.forkall` was not scored at 0.496 m. This session scored no other
 spacing (the master chat's 73 frames at 0.48 m, 0.50 m and 0.25 m are in the bullet on the tracer's lead).
 
 **One slip, said openly**: an early look at `poses_val.npz` printed its first two rows (position, map id, scene number, time stamp), and
