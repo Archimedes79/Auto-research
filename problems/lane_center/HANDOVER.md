@@ -10,7 +10,7 @@
 | top-down tracer | "Bottom up top down lane center graph generation" | `lane/chunk-lines` | E518 (four points a look) NO; learned join (E529) rests |
 | road level | "Bottom up lane center graph and road graph generation" | `lane/road-pointers` | E522 GAIN: the road head sits on the champion's pyramid. Rests |
 | one network | the master chat | `lane/more-scenes` | below |
-| nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
+| nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; no stage B |
 
 **The GPU**: E505 half pictures (to ~19:20), E533 (clock, traced lines, road head of E531's pair, to ~22:30), E508 (40,000 steps, ~6.5 h).
 `more-scenes`, `queue-*`: no code edit, no rebase.
