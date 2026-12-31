@@ -20,7 +20,7 @@ Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokca
 Teacher: owner. Report and its tool form (`reporter.py new --status`): `lane/status-report`, merge after `--all`.
 
 **Open with the owner.**
-- Recipe: ONE question, E531's pair (without map snap, node marks, lines map); `ar-critic` reads it first.
+- Recipe: ONE question, E531's pair; `ar-critic` reads it first.
 - May the unused old code go (stages 0 / 1, map assignment, 4 m context)?
 - `PROBLEM.md` still names one frame as the input (exact edit to come). `problem.json`: 13 test modules in no list.
 - Commits since ee8ef55b are not pushed. Three TEST-touch records; six old questions; `.private_patterns`; `temp/from_old_checkout/`.
