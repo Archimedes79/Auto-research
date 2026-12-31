@@ -14,7 +14,7 @@
 
 **The GPU queue** (`_scratch/queue/list14.txt`): E530 runs, then E531 seed 1.
 `more-scenes`, `queue-*`: no edit of code, no rebase meanwhile.
-E515 + E526 (no tracer loss): UNDECIDED, topology F1 -0.0085, junction F1 -0.0130, more sway: it stays. E521 (three parts out): TIE, junction F1 -0.0106 (guard 0.0100), smoother: UNDECIDED; E516, E520 HOLD (junction F1 -0.006, -0.009); E517 MISSED. E531 (E516 + E520 together) seed 0: calm, inside every bar, smoother.
+E515 + E526 (no tracer loss): UNDECIDED, junction F1 -0.0130, more sway: it stays. E521 (three parts out): TIE, junction F1 -0.0106 : UNDECIDED; E516, E520 HOLD (junction F1 -0.006, -0.009); E517 MISSED. E531 (E516 + E520 together) seed 0: calm, inside every bar, smoother.
 Read: E510 TIE without the map snap; E513 MISSED; E512 NO. A second seed must stand in the card's `seeds`.
 Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokcache-place` (343bb74b) mends it: cherry-pick it, merge after `--all`.
 What holds is trained together, two seeds; then ONE question to the owner (champion, recipe).
