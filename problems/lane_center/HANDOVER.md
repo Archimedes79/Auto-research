@@ -18,7 +18,7 @@ E515 + E526 (no tracer loss): UNDECIDED, junction F1 -0.0130, more sway: it stay
 Read: E510 TIE without the map snap; E513 MISSED; E512 NO. A second seed must stand in the card's `seeds`.
 Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokcache-place` (343bb74b) mends it: cherry-pick it, merge after `--all`.
 What holds is trained together, two seeds; then ONE question to the owner (champion, recipe).
-Later: E505 half pictures (paused at 11,000 of 17,000), E508 (40,000 steps). Teacher download: owner.
+Later: E505 half pictures (paused at 11,000 of 17,000), E508 (40,000 steps). Teacher: owner.
 Status report: `lane/status-report`, `reports/status/`.
 
 **Open with the owner.**
@@ -30,6 +30,6 @@ Status report: `lane/status-report`, `reports/status/`.
 **Know.**
 - VAL: 22 scenes; 669 of 873 frames within 10 m of a TRAIN frame. One run's junction F1 has a noise of about 0.01.
 - One training at a time; 15.5 GB RAM. Beside it ONE CPU job of all chats: `flock /tmp/lane_light.lock nice -n 10 ...`, 3 GB, 15 min.
-  Keep WSL attached, the PC awake (sleeps after 15 min). ms compare only quiet and like for like (replayed or eager). TEST is not touched.
+  Keep WSL attached, the PC awake (sleeps in 15 min). ms compare only quiet and like for like (replayed or eager). TEST is not touched.
 - Mutants of `test_jlive_train` (2 h, at most 6 at once) and `--all` when quiet, before a merge.
 - Scratch: `research rm` only (D233); what a card names goes to `_kept/E<n>/` (D247); `git worktree` only with WSL git.
