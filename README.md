@@ -8,6 +8,7 @@ is problem-independent.
 | [`autoresearch/`](autoresearch/README.md) | the system: experiments, runs and verdicts (`research/`), the training and evaluation engines, reports, the method, agent roles, templates |
 | [`GtGenerator/`](GtGenerator/README.md) | the nuScenes ground-truth generator: BEV ground truth (map layers, objects, velocity) and the lane graph, versioned by signature |
 | [`NuscenesCompare/`](NuscenesCompare/README.md) | a result on nuScenes under a published protocol, run from its authors' own code, beside the numbers the papers report (so far: CGNet's lane-centre graph); diagnostics, never a record |
+| [`H5AutoGt/`](H5AutoGt/README.md) | lane ground truth from centre-line HDF5 files, in the form of the nuScenes lane graphs |
 | [`datasets/nuscenes/`](datasets/nuscenes/README.md) | the nuScenes dataset: description, manifest (raw data by hashes), download / check / link tools |
 | [`problems/`](problems/README.md) | one folder per research problem: `lane_center` (Spurmitte), `bev_fusion`, and the reference problem `toy` |
 | [`champions/`](champions/README.md) | the facts of each problem's best network and its comparison networks |
