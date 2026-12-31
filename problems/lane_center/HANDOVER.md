@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (at most 3 KB; the master chat keeps it)
 
-**State 2026-12-31, 12:00: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
+**State 2026-12-31, 15:15: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
 0.657 / 0.651, 14.9 ms replayed. D248: all paths go on; in doubt a bottom-up simplification (structure, losses) first.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments. This file, the GPU and the owner's questions: the master chat.
@@ -12,17 +12,16 @@
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; stage B: owner |
 
-**The GPU queue** (`_scratch/queue/list15.txt`): E531 seed 1, then E530 seed 1.
+**The GPU queue** (`_scratch/queue/list15.txt`): E530 seed 1 runs; if E530 holds, E532 (the sum with E531).
 `more-scenes`, `queue-*`: no edit of code, no rebase meanwhile.
-E515 + E526 (no tracer loss): UNDECIDED, junction F1 -0.0130, more sway: it stays. E521 (three parts out): TIE, junction F1 -0.0106: UNDECIDED; E516, E520 HOLD (junction F1 -0.006, -0.009); E517 MISSED. E531 (E516 + E520 together) and E530 (no tracker step: no traced lines), seed 0 each: calm, inside every bar, smoother.
+E515 + E526 (no tracer loss): UNDECIDED, junction F1 -0.0130, more sway: it stays. E521 (three parts out): TIE, junction F1 -0.0106: UNDECIDED; E516, E520 HOLD (junction F1 -0.006, -0.009); E517 MISSED. E531 (E516 + E520 together) HOLDS: topo F1 +0.005, junction F1 -0.001, sway -0.36 deg. E530 (no tracker step: no traced lines) seed 0: calm, inside every bar.
 E510 TIE without the map snap. A second seed must stand in the card's `seeds`.
 Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokcache-place` (343bb74b) mends it: cherry-pick it, merge after `--all`.
-What holds is trained together, two seeds; then ONE question to the owner (champion, recipe).
-Later: E505 half pictures (paused at 11,000 of 17,000), E508 (40,000 steps). Teacher: owner.
+Later: E505 half pictures (paused), E508 (40,000 steps). Teacher: owner.
 Report: `lane/status-report`; skill: owner.
 
 **Open with the owner.**
-- Recipe: ONE question after E530 and E531.
+- Recipe: ONE question after E530 (and E532).
 - May the unused old code go (stages 0 / 1, map assignment, 4 m context)?
 - `PROBLEM.md` still names one frame as the input (exact edit to come). `problem.json`: 13 test modules in no list.
 - Commits since ee8ef55b are not pushed. Three TEST-touch records; six old questions; `.private_patterns`; `temp/from_old_checkout/`.
