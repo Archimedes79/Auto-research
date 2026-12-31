@@ -1,6 +1,6 @@
 # HANDOVER - lane_center (at most 3 KB; the master chat keeps it)
 
-**State 2026-12-31, 18:25: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
+**State 2026-12-31, 22:35: champion `champions/lane_center/E503.memory/` (D242)**; VAL topo F1 0.828 / 0.825, junction F1
 0.657 / 0.651, 14.9 ms replayed. D248: all paths go on; in doubt a bottom-up simplification (structure, losses) first.
 
 **Who holds what.** One chat per path: its state is in its PLAN file and experiments. This file, the GPU and the owner's questions: the master chat.
@@ -12,7 +12,7 @@
 | one network | the master chat | `lane/more-scenes` | below |
 | nuScenes protocols | "Plan a nuScenes protocol comparison" | on main | VAL scored; no stage B |
 
-**The GPU**: E505 half pictures (to ~19:20), E533 (clock, traced lines, road head of E531's pair, to ~22:30), E508 (40,000 steps, ~6.5 h).
+**The GPU**: E508 (40,000 steps, to ~05:00), then E505's reading (half pictures; needs a quiet GPU).
 `more-scenes`, `queue-*`: no code edit, no rebase.
 E515 + E526 (no tracer loss): UNDECIDED, junction F1 -0.0130, more sway: it stays. E521 (three parts out): TIE, junction F1 -0.0106: UNDECIDED; E516, E520 HOLD (junction F1 -0.006, -0.009); E517 MISSED. E531 (E516 + E520 together) HOLDS: topo F1 +0.005, junction F1 -0.001, sway -0.36 deg. E530 (no tracker step): TIE, junction F1 -0.0139: UNDECIDED, it stays; E532 closed.
 E510 TIE without the map snap. A second seed must stand in the card's `seeds`.
@@ -20,7 +20,7 @@ Evaluator hash: main b8ba58557f38, the runs since E510 4b40ee062fee; `lane/tokca
 Teacher: owner. Report and its tool form (`reporter.py new --status`): `lane/status-report`, merge after `--all`.
 
 **Open with the owner.**
-- Recipe: ONE question, E531's pair, after E533 (`ar-critic`: doubt, junctions).
+- Recipe: E531's pair, asked 2026-12-31 (E533: time, traced lines, road level; `ar-critic`: doubt, junctions).
 - May the unused old code go (stages 0 / 1, map assignment, 4 m context)?
 - `PROBLEM.md` still names one frame as the input (exact edit to come). `problem.json`: 13 test modules in no list.
 - Commits since ee8ef55b are not pushed. Three TEST-touch records; six old questions; `.private_patterns`; `temp/from_old_checkout/`.
